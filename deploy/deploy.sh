@@ -104,6 +104,34 @@ fi
 [ -n "${TEDARIK_DOMAIN:-}" ] && export TEDARIK_PUBLIC_URL="https://$TEDARIK_PRIMARY_DOMAIN"
 chmod 0700 "$BASE" "$BASE/secrets" "$BASE/backups"
 
+# Uygulamalar arası veri paylaşımı (PostgreSQL FDW, K-038): $BASE/fdw.env içinde TEDARIK_FDW=1 varsa veritabanı
+# konteyneri Evren veritabanına ulaşabildiği ağa da bağlanır (deploy/compose.fdw.yaml). Dosya yoksa kurulum değişmez.
+# TEDARIK_FDW_NETWORK=<ad> verilirse platformun önceden açtığı ortak ağa katılınır; bu betik ortak ağı açmaz.
+FDW_SETTINGS="$BASE/fdw.env"
+if [ -f "$FDW_SETTINGS" ]; then
+  TEDARIK_FDW=0
+  TEDARIK_FDW_NETWORK=
+  . "$FDW_SETTINGS"
+fi
+if [ "${TEDARIK_FDW:-0}" = 1 ]; then
+  if [ -n "${TEDARIK_FDW_NETWORK:-}" ]; then
+    case "$TEDARIK_FDW_NETWORK" in *[!a-zA-Z0-9_.-]*) echo "Geçersiz ağ adı: $TEDARIK_FDW_NETWORK" >&2; exit 1;; esac
+    if ! docker network inspect "$TEDARIK_FDW_NETWORK" >/dev/null 2>&1; then
+      echo "Ortak FDW ağı ($TEDARIK_FDW_NETWORK) yok; platform yöneticisi açmalı: docker network create $TEDARIK_FDW_NETWORK" >&2
+      exit 1
+    fi
+    export TEDARIK_FDW_NETWORK_NAME="$TEDARIK_FDW_NETWORK" TEDARIK_FDW_NETWORK_EXTERNAL=true
+  else
+    export TEDARIK_FDW_NETWORK_NAME=tedarik_fdw TEDARIK_FDW_NETWORK_EXTERNAL=false
+  fi
+  mkdir -p "$BASE/fdw"
+  chown 70:70 "$BASE/fdw"                                    # postgres (alpine): istemci sertifikası ve anahtarı okunur
+  chmod 0700 "$BASE/fdw"
+  export TEDARIK_FDW_CERTS="$BASE/fdw"
+  COMPOSE="$COMPOSE -f $SRC/deploy/compose.fdw.yaml"
+  echo "FDW ağı etkin: veritabanı ${TEDARIK_FDW_NETWORK_NAME} ağına da bağlanır"
+fi
+
 others() {   # bu projeye ait olmayan konteynerler: kimlik, ad, başlama zamanı
   docker ps -aq | while read -r id; do
     docker inspect --format '{{.Id}} {{.Name}} {{.State.StartedAt}} {{index .Config.Labels "com.docker.compose.project"}}' "$id"

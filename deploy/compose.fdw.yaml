@@ -1,0 +1,26 @@
+# Uygulamalar arası veri paylaşımı (PostgreSQL FDW; K-038). Yalnızca $TEDARIK_BASE/fdw.env içinde TEDARIK_FDW=1 varsa
+# deploy.sh bu dosyayı compose.yaml'ın üstüne ekler; yoksa kurulum bugünkü gibi kalır.
+#
+# Neden: veritabanı yalnızca "internal" ağdadır (dışarıya çıkışı yoktur). GRC, Evren'in paylaşım şemasını (share_v1)
+# postgres_fdw ile okurken bağlantıyı veritabanı sunucusu (db konteyneri) açar; bu yüzden db'nin Evren veritabanına
+# ulaşabildiği bir ağa da bağlanması gerekir. Uygulama konteyneri bu ağa bağlanmaz.
+#
+# İki biçim:
+#   - TEDARIK_FDW_NETWORK verilmezse: projeye ait, dışarıya çıkışı olan "tedarik_fdw" köprü ağı (Evren başka sunucuda).
+#   - TEDARIK_FDW_NETWORK=<ad>: platformun önceden açtığı ortak ağ (Evren aynı Docker sunucusunda; ör. esm-data).
+#     Ortak ağı deploy.sh açmaz (yalıtım kuralı: yalnızca bu projeye dokunulur); yoksa hata verir.
+#
+# Bağlantı yönetimini ESM orkestratörü ve GRC tarafındaki ajanı yapar; bu dosya yalnızca ağ ve sertifika yolunu açar.
+# İstemci sertifikası kullanılırsa (kurum PKI'si) dosyalar $TEDARIK_BASE/fdw altında durur ve db'ye salt okunur bağlanır
+# (/etc/esm-fdw). Parola (SCRAM) yönteminde bu klasör boş kalabilir; parola düz metin olarak Git'e ya da günlüğe girmez.
+services:
+  db:
+    networks:
+      internal: {}
+      fdw: {}
+    volumes:
+      - ${TEDARIK_FDW_CERTS:?TEDARIK_FDW_CERTS gerekli (deploy.sh doldurur)}:/etc/esm-fdw:ro
+networks:
+  fdw:
+    name: ${TEDARIK_FDW_NETWORK_NAME:-tedarik_fdw}
+    external: ${TEDARIK_FDW_NETWORK_EXTERNAL:-false}

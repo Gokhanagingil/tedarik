@@ -1,6 +1,6 @@
 # Durum
 
-Son güncelleme: 2026-11-26 · Aşama: uygulama tedarikçi portalından **GRC platformuna** dönüştü (K-016 – K-020; adı sonra belirlenecek, `TEDARIK_APP_NAME`). Test sunucusu: https://tedarik.204-168-247-101.sslip.io (sentetik demo verisi). KS GRC artık kullanılmıyor (K-016).
+Son güncelleme: 2026-12-06 · Aşama: uygulama tedarikçi portalından **GRC platformuna** dönüştü (K-016 – K-020; adı sonra belirlenecek, `TEDARIK_APP_NAME`). Test sunucusu: https://tedarik.204-168-247-101.sslip.io (sentetik demo verisi). KS GRC artık kullanılmıyor (K-016).
 Bu dosya her çalışma oturumunun sonunda güncellenir: kararlar, yapılanlar, sıradaki adımlar.
 
 ## Kararlar (özet)
@@ -39,6 +39,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   değerlendirme, bulgu/DÖF), KVKK–GDPR eşlemesi (K-033). Yapay zekâ sistemleri envanteri ve AB Yapay Zekâ Tüzüğü risk
   sınıflandırma sihirbazı (sınıf elle girilmez), veriye ve KVKK envanterine bağlı açıklar (K-034).
 - Rol ve yetki matrisi koddan hesaplanır (Yönetim → Kullanıcılar); kurulum birden çok alan adını birlikte sunar (K-035).
+- Uygulamalar arası veri paylaşımı (FDW): veritabanı isteğe bağlı olarak Evren'e ulaşan ağa da bağlanır
+  (`deploy/compose.fdw.yaml`, `fdw.env`); bağlantıyı ESM orkestratörü kurar (K-038).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -345,7 +347,22 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - Önceki test sayısı: 61 uçtan uca test; SQLite'ta ve PostgreSQL 16'da tamamı geçiyor. Birim kapsamı ve Entra rol eşlemesi testlerinin hatayı yakaladığı kasıtlı bozmayla doğrulandı.
 - Belgeler: `docs/MIMARI.md`, `docs/VERI_MODELI.md`, `docs/UYUM_SOZLESMESI.md`, `docs/KARARLAR.md`, `docs/TOPLAYICI.md`.
 
+- **ESM orkestratörü için denetim ve FDW hazırlığı (2026-12-06, K-038).** Gökhan Bey, uygulamalar arası FDW bağlantılarını
+  yönetecek orkestratörden önce GRC'nin PostgreSQL ile çalışmasının doğrulanmasını ve engel varsa kaldırılmasını istedi.
+  - Doğrulandı: üretim kurulumu PostgreSQL 16 (`postgres:16-alpine`, `postgres_fdw` imajda var); test takımı PostgreSQL 16'da
+    yerelde yeniden çalıştırıldı: 193 test, tamamı geçti (1 atlandı); SQL motor bağımsız, `search_path` yalnız uygulama şemasını kapsadığı için
+    yabancı tablolar nitelikli adla (`evren.ci`) okunur.
+  - Engel: veritabanı yalnız `internal: true` ağdaydı; FDW bağlantısını veritabanı sunucusu açtığı için Evren'e ulaşamazdı.
+    Giderildi: `deploy/compose.fdw.yaml` + `deploy.sh` içinde `fdw.env` ile isteğe bağlı ağ; varsayılan kurulum değişmedi.
+    Test: `tests/test_dagitim_fdw.py` (ek dosya yalnız veritabanını bağlar, port açmaz, betik yalnız istenince ekler, sözdizimi).
+  - Bulgu (engel değil): uygulama `tedarik` rolüyle bağlanıyor ve bu rol süper kullanıcı (resmî imajın `POSTGRES_USER`'ı).
+    Bilinen eksiklere yazıldı.
+
 ## Bilinen eksikler
+
+- Uygulamanın veritabanı rolü (`tedarik`) süper kullanıcıdır. FDW ile birlikte bu daha önemli hâle gelir: süper kullanıcı her
+  yabancı sunucunun kullanıcı eşlemesini görebilir ve değiştirebilir. Öneri: ayrı, en az yetkili uygulama rolü
+  (`tedarik_app`, nesnelerin sahibi), `tedarik` yalnız kurulum ve bakım için (K-038; ayrı karar ve göç).
 
 - **SAP ve Dynamics başlıkları hâlâ tahmin** (`transfer.py` `ALIASES`); gerçek dışa aktarım bekleniyor. Portalın kendi şablonu bu tahmine bağlı değildir.
 - **Entra akışı gerçek kiracıda denenmedi.** Testler sentetik token ve anahtarla; kurumsal kabul testleri KS GRC `docs/ENTRA_ID.md` tablosundaki gibi kiracıda yapılmalı.

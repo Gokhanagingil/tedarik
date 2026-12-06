@@ -114,6 +114,23 @@ Tanım eksikse uygulama Entra modunda açılmaz ve kurulum sağlık denetiminde 
 - `seed_demo` işaretlenirse sentetik demo verisi yüklenir (`python -m tedarik.demo`; yalnızca boş ya da yalnızca demo verisi içeren veritabanına). Önceki sürümle yüklenmiş demoya yeni sürümün bölümleri (şirketler, süreç haritası, kurumsal risk, dokümanlar, CMDB, iş sürekliliği) kullanıcılara ve mevcut kayıtlara dokunmadan eklenir. Demo kullanıcılarının geçici parolaları `/opt/tedarik/.demo-users` dosyasındadır (yalnızca root). Yönetici, Kullanıcılar ekranında "Geçici parola ver" ile yeni parola da üretebilir.
 - `acceptance` işaretlenirse kurulumdan sonra `scripts/acceptance.py` canlı adrese karşı çalışır: rol bazlı uçtan uca senaryolar, güvenlik, MCP, yanıt süreleri ve tarayıcı turu. `kabul.yonetici` hesabı geçici parolayla açılır/sıfırlanır; parola ve MCP anahtarı günlükte maskelenir, iş sonunda kabul yöneticisinin parolası yeniden rastgele yapılır. Test, "KABUL" işaretli kayıtlar yazar ve kendi açtığı test hesaplarını devre dışı bırakır. Sonuç, işin özetinde ve `kabul-<çalıştırma>` eserinde (ekran görüntüleri yalnızca sentetik veri).
 
+## Uygulamalar arası veri paylaşımı (FDW, K-038, isteğe bağlı)
+
+GRC'nin Evren'in paylaşım şemasını (`share_v1`) okuyabilmesi için veritabanı konteynerinin Evren veritabanına ulaşması
+gerekir. Bağlantıyı ESM orkestratörü ve GRC tarafındaki ajanı kurar; sunucuda yalnızca ağ açılır:
+
+```
+# Evren başka bir sunucudaysa (projeye ait, dışarıya çıkışı olan köprü ağı):
+printf 'TEDARIK_FDW=1\n' > /opt/tedarik/fdw.env
+# Evren aynı Docker sunucusundaysa (platformun açtığı ortak ağ):
+printf 'TEDARIK_FDW=1\nTEDARIK_FDW_NETWORK=esm-data\n' > /opt/tedarik/fdw.env
+sh deploy/deploy.sh
+```
+
+Veritabanı iç ağda kalır; portu dışarıya açılmaz, uygulama konteyneri FDW ağına bağlanmaz. Kurum PKI'siyle istemci
+sertifikası kullanılırsa sertifika ve anahtar `/opt/tedarik/fdw` klasörüne konur (sahibi 70, anahtar 0600) ve veritabanında
+`/etc/esm-fdw` altında salt okunur görünür. `fdw.env` silinip kurulum yeniden çalıştırılırsa ağ bağlantısı kalkar.
+
 ## Erişim (SSH ile, TLS olmadan)
 
 Uygulama bilerek yalnızca sunucunun içinden erişilebilir. İlk deneme için SSH port yönlendirmesi yeterlidir; dışarıya hiçbir şey açılmaz:
