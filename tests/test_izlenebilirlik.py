@@ -1,5 +1,6 @@
 """K-043: ilişki türleri rehberi, madde ilişkisinin etkisi ve standart → madde → kontrol → hedef → risk izlenebilirliği.
 Veriler sentetiktir."""
+import importlib.util
 import unittest
 from datetime import date, timedelta
 
@@ -101,8 +102,12 @@ class Izlenebilirlik(IzBase):
         self.assertIn("Yedekten dönülemez", text)
         self.assertIn("Kontrol yok", text)
         status, raw = self.call("GET", f"/standards/{self.a}/traceability?format=xlsx")
-        self.assertEqual(status, 200)
-        self.assertTrue(raw.content.startswith(b"PK"))
+        if importlib.util.find_spec("defusedxml"):
+            self.assertEqual(status, 200)
+            self.assertTrue(raw.content.startswith(b"PK"))
+        else:                                          # paketsiz kurulum (CI SQLite işi): Excel yerine CSV önerilir
+            self.assertEqual(status, 400)
+            self.assertIn("CSV", raw["error"])
         self.assertEqual(self.call("GET", f"/standards/{self.a}/traceability?format=pdf")[0], 400)
 
     def test_formul_enjeksiyonu_onlenir(self):
