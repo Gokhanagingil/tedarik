@@ -6,6 +6,7 @@ from ..db import one, rows, today
 from ..http import API
 from ..schema import RESOURCES
 from .core import policy
+from .firms import supplier_only
 
 M = "dashboard"
 
@@ -17,14 +18,16 @@ def _count(db, column, table):
 def summary(c):
     authz.check(c.principal, RESOURCES["suppliers"], "read")
     db, data = c.db, {}
+    suppliers = f"(SELECT * FROM tdr_suppliers WHERE {supplier_only()}) s"     # K-044: yalnızca tedarikçi ilişkisi
     data["suppliers"] = {
-        "total": one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers")["n"],
-        "by_status": _count(db, "status", "tdr_suppliers"),
-        "by_tier": _count(db, "tier", "tdr_suppliers"),
+        "total": one(db, f"SELECT COUNT(*) AS n FROM {suppliers}")["n"],
+        "by_status": _count(db, "status", suppliers),
+        "by_tier": _count(db, "tier", suppliers),
         "by_type": rows(db, """SELECT t.name AS key, COUNT(m.supplier_id) AS count FROM tdr_supplier_types t
             LEFT JOIN tdr_supplier_type_map m ON m.type_id=t.id GROUP BY t.id ORDER BY count DESC"""),
         "without_owner": one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE owner IS NULL "
-                                 "AND status='active'")["n"],
+                                 f"AND status='active' AND {supplier_only()}")["n"],
+        "firms": one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers")["n"],
     }
     data["engagements"] = {
         "by_beneficiary": _count(db, "beneficiary", "tdr_engagements"),
@@ -85,7 +88,8 @@ def schedule(c):
                       "SELECT MAX(r.submitted_at) AS last FROM tdr_survey_responses r JOIN tdr_survey_targets t "
                       "ON t.id=r.target_id WHERE t.supplier_id=? AND r.status='submitted'"))
     items = []
-    for supplier in rows(db, "SELECT id, code, name, tier, owner, created_at FROM tdr_suppliers WHERE status='active'"):
+    for supplier in rows(db, "SELECT id, code, name, tier, owner, created_at FROM tdr_suppliers WHERE status='active' "
+                             f"AND {supplier_only()}"):
         for kind, cadence, sql in kinds:
             months = cadence.get(supplier["tier"]) if isinstance(cadence, dict) else None
             if not months:

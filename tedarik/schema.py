@@ -90,6 +90,7 @@ class Resource:
         self.scope = None               # birim kapsamı: (db, kayıt) -> kaydın ait olduğu birim kimlikleri
         self.row_filter = None          # satır görünürlüğü: principal -> (SQL koşulu, parametreler) veya None
         self.after_create = None        # kanca: (db, kimlik, principal) — kayıt açıldıktan sonra (ör. bildirim)
+        self.after_insert = None        # kanca: (db, kimlik, veri, principal) — her ekleme yolunda, aynı işlem içinde
         self.can_read = None            # tek kayıt görünürlüğü: (principal, kayıt, db) -> bool (ör. kısıtlı kanıt)
         self.custom_code = False        # True: kodu before_save üretir (ör. doküman: tür + süreç kısaltması, K-040)
         self.required = [f for f, c in self.columns.items() if c.required and f not in self.readonly]

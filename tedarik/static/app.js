@@ -133,7 +133,16 @@ function pill(text, cls = 'neutral') { return h('span', {class: 'pill ' + cls, t
 function refRecord(res, id) { return (S.cache[res] || []).find(r => r.id === id); }
 function titleOf(r) { if (!r) return ''; if (r.clause !== undefined && r.standard !== undefined) return [r.clause, r.name].filter(Boolean).join(' ') || ('#' + r.id); return [r.code, r.name || r.title || r.username].filter(Boolean).join(' — ') || ('#' + r.id); }
 const NAME_ONLY = new Set(['companies', 'org_units', 'processes', 'catalog_items', 'supplier_types']);   // kod yerine ad yeter
+// K-044: firma = tek tüzel kişi; tedarikçi, müşteri, iş ortağı... firmanın ilişkileridir (relation_kinds özeti)
+const firmKinds = r => (r?.relation_kinds || '').split(',').filter(Boolean);
+const isSupplierFirm = r => firmKinds(r).includes('supplier');
+function relationChips(kinds) {
+  const list = Array.isArray(kinds) ? kinds : String(kinds || '').split(',').filter(Boolean);
+  if (!list.length) return h('span', {class: 'muted', text: 'İlişki yok'});
+  return h('span', {class: 'chips rel-kinds'}, list.map(k => h('span', {class: 'pill rel-' + k, text: META.option('firm_relations', 'relation', k)})));
+}
 function display(res, name, value) {
+  if (name === 'relation_kinds') return relationChips(value);
   if (value === null || value === undefined || value === '') return h('span', {class: 'muted', text: '—'});
   const f = META.field(res, name);
   if (!f) return String(value);
@@ -154,6 +163,8 @@ function display(res, name, value) {
 // Binlerce kaydı olabilen kaynaklar (ör. standart maddeleri) bütünüyle yüklenmez: formda aranarak seçilir,
 // listede yalnızca görünen kimlikler istenir (ensureRefs).
 const LARGE_REFS = new Set(['clauses', 'data_tables', 'data_columns', 'glossary_terms', 'evidence']);
+const SUPPLIER_REFS = new Set(['engagements.supplier_id', 'performance_reviews.supplier_id', 'performance_events.supplier_id',
+  'survey_targets.supplier_id', 'bia_suppliers.supplier_id', 'need_candidates.supplier_id', 'quotes.supplier_id']);
 async function loadRefs(res, fields) {
   const refs = new Set((META.def(res)?.fields || []).filter(f => f.ref && !LARGE_REFS.has(f.ref) && (!fields || fields.includes(f.name))).map(f => f.ref));
   await Promise.all([...refs].map(r => list(r).catch(() => [])));
@@ -348,6 +359,7 @@ function inputFor(res, f, value) {
     const records = S.cache[f.ref] || [];
     control = h('select', {id, name: f.name}, h('option', {value: '', text: f.required ? '— Seçin —' : '— Yok —'}),
       records.slice().filter(r => !(f.ref === 'data_criticality_levels' && r.active === 0 && r.id !== value))
+        .filter(r => !(f.ref === 'suppliers' && SUPPLIER_REFS.has(res + '.' + f.name) && !isSupplierFirm(r) && r.id !== value))
         .sort((a, b) => (f.ref === 'data_criticality_levels' ? a.position - b.position : 0) || titleOf(a).localeCompare(titleOf(b), TR, {numeric: true}))
         .map(r => h('option', {value: r.id, text: titleOf(r), selected: r.id === value})));
   } else if (FLAGS.has(f.name)) {
@@ -402,18 +414,22 @@ function editableFields(res, {only, skip = []} = {}) {
   return only ? fields.sort((a, b) => only.indexOf(a.name) - only.indexOf(b.name)) : fields;      // form sırası `only` listesindeki sıradır
 }
 /** Kayıt formu: oluşturma ve düzenleme. Yalnızca değişen alanlar gönderilir. */
-async function recordForm(res, record = null, {defaults = {}, only, skip, title, onsaved, extra} = {}) {
+async function recordForm(res, record = null, {defaults = {}, only, skip, title, onsaved, extra, choices, collect, oncancel} = {}) {
   const def = META.def(res); const fields = editableFields(res, {only, skip});
   await Promise.all([loadRefs(res, fields.map(f => f.name)), fields.some(f => PERSON.has(f.name)) ? ensurePeople() : null]);
   const form = h('form', {class: 'formgrid', novalidate: true});
   form.append(h('div', {class: 'notice bad wide form-error hidden', role: 'alert'}));
   if (def.unit_scoped && S.me.role === 'UNIT_USER') form.append(h('div', {class: 'notice wide', text: 'Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz.'}));
-  for (const f of fields) form.append(inputFor(res, f, record ? record[f.name] : defaults[f.name]));
+  for (const f of fields) {
+    const narrowed = choices?.[f.name] && f.options ? {...f, options: f.options.filter(o => choices[f.name].includes(o.value))} : f;
+    form.append(inputFor(res, narrowed, record ? record[f.name] : defaults[f.name]));
+  }
   if (extra) form.append(extra);
   const save = async button => {
     const {data, errors} = readForm(form, res, fields);
     if (Object.keys(errors).length) { showErrors(form, errors, 'Eksik veya hatalı alanları düzeltin'); return; }
     let payload = data;
+    if (collect) { try { Object.assign(data, collect(form)); } catch (e) { showErrors(form, {}, e.message); return; } }
     if (record) { payload = {}; for (const [k, v] of Object.entries(data)) if ((record[k] ?? null) !== v) payload[k] = v; if (!Object.keys(payload).length) { toast('Değişiklik yok'); return; } }
     else {
       for (const k of Object.keys(payload)) if (payload[k] === null) delete payload[k];
@@ -432,7 +448,7 @@ async function recordForm(res, record = null, {defaults = {}, only, skip, title,
   };
   form.addEventListener('submit', e => { e.preventDefault(); save(); });
   Drawer.open(title || (record ? 'Düzenle: ' + titleOf(record) : 'Yeni: ' + def.label), form,
-    [btn('Vazgeç', () => (record ? openRecord(res, record.id) : Drawer.close()), 'secondary'), btn(record ? 'Kaydet' : 'Oluştur', save)], def.label);
+    [btn('Vazgeç', () => (oncancel ? oncancel() : record ? openRecord(res, record.id) : Drawer.close()), 'secondary'), btn(record ? 'Kaydet' : 'Oluştur', save)], def.label);
   setTimeout(() => form.querySelector('input:not([type=checkbox]),select,textarea')?.focus(), 50);
 }
 
@@ -467,7 +483,7 @@ const MENU = [
   ['Kişisel veri (KVKK)', [['privacy', 'shield', 'KVKK Panosu'], ['regulation', 'target', 'KVKK / GDPR Boşluk Analizi'], ['discovery', 'search', 'Kişisel Veri Keşfi'], ['r/processing_activities', 'clipboard'],
     ['r/subject_requests', 'mail'], ['r/data_requests', 'inbox'], ['r/privacy_breaches', 'alert'], ['r/dpias', 'scale'], ['r/retention_rules', 'clock'],
     ['r/disposal_runs', 'archive']]],
-  ['Tedarikçi yönetimi', [['r/suppliers', 'building'], ['r/engagements', 'link'], ['r/contracts', 'file'], ['r/catalog_items', 'grid'], ['schedule', 'clock', 'Değerlendirme takvimi'], ['r/sla_definitions', 'clock'], ['r/sla_measurements', 'check'], ['r/performance_events', 'flag'], ['r/performance_reviews', 'star'], ['r/survey_templates', 'list'], ['r/survey_campaigns', 'mail']]],
+  ['Firmalar ve tedarikçiler', [['r/suppliers', 'building'], ['r/engagements', 'link'], ['r/contracts', 'file'], ['r/catalog_items', 'grid'], ['schedule', 'clock', 'Değerlendirme takvimi'], ['r/sla_definitions', 'clock'], ['r/sla_measurements', 'check'], ['r/performance_events', 'flag'], ['r/performance_reviews', 'star'], ['r/survey_templates', 'list'], ['r/survey_campaigns', 'mail']]],
   ['Mimari', [['process-map', 'flow', 'Süreç Haritası'], ['map', 'share', 'İlişki Haritası'], ['r/processes', 'flow'], ['r/process_categories', 'layers'], ['r/audit_universe', 'grid']]],
   ['Kaynak bulma', [['r/needs', 'search'], ['r/quotes', 'coin']]],
   ['Yönetim', [['roadmap', 'route', 'Yol Haritası'], ['integrations', 'plug', 'Entegrasyonlar', 'admin'], ['notifications', 'bell', 'Bildirimler', 'admin'], ['users', 'users', 'Kullanıcılar', 'admin'], ['roles', 'key', 'Rol ve Yetki Matrisi'], ['platform-access', 'shield', 'Platform Erişim Gözden Geçirmesi'], ['r/companies', 'building'], ['r/org_units', 'home'], ['r/policies', 'sliders'], ['transfer', 'swap', 'Aktarım', 'manage'], ['r/import_batches', 'list'], ['r/cmdb_sync_runs', 'repeat'], ['r/personal_data_categories', 'list'], ['r/data_subject_groups', 'users'], ['r/supplier_types', 'grid'], ['r/review_criteria', 'star'], ['r/audit_log', 'list']]],
@@ -500,7 +516,7 @@ function icon(name, cls = '') {
 }
 const PAGES = {};   // ek sayfalar (pages.js): PAGES[rota](parçalar, parametreler)
 const COLUMNS = {
-  suppliers: ['code', 'name', 'tier', 'status', 'segment', 'owner', 'city'],
+  suppliers: ['code', 'name', 'relation_kinds', 'tier', 'status', 'owner', 'city'],
   engagements: ['code', 'supplier_id', 'catalog_item_id', 'org_unit_id', 'beneficiary', 'criticality', 'business_owner', 'status'],
   contracts: ['code', 'title', 'supplier_id', 'end_date', 'notice_days', 'status'],
   catalog_items: ['code', 'name', 'kind', 'category', 'active'], org_units: ['code', 'name', 'parent_id', 'manager', 'active'],
@@ -576,7 +592,7 @@ const COLUMNS = {
   dpias: ['code', 'title', 'activity_id', 'residual_risk', 'decision', 'status'], pii_suggestions: ['column_id', 'category_id', 'confidence', 'method', 'status'],
 };
 const FILTERS = {
-  suppliers: ['tier', 'status', 'segment', 'type_id'], engagements: ['supplier_id', 'org_unit_id', 'beneficiary', 'criticality', 'status'],
+  suppliers: ['relation', 'tier', 'status', 'segment', 'type_id'], engagements: ['supplier_id', 'org_unit_id', 'beneficiary', 'criticality', 'status'],
   contracts: ['supplier_id', 'status'], catalog_items: ['kind'], supplier_risks: ['company_id', 'status', 'risk_level', 'category', 'source', 'process_id'],
   companies: ['kind'], kris: ['last_status', 'frequency'], risk_cycles: ['status', 'company_id'], cmdb_cis: ['ci_class', 'environment', 'company_id', 'business_criticality', 'source'],
   ci_exposures: ['rule', 'status'], cmdb_sync_runs: ['status', 'source'], bias: ['status', 'criticality', 'company_id'], bc_plans: ['status', 'plan_type'],
@@ -596,13 +612,13 @@ const FILTERS = {
   dpias: ['status'], disposal_runs: ['status'], personal_data_categories: ['special', 'active'],
 };
 const DESCRIPTIONS = {
-  suppliers: 'Tekil tüzel kişiler. Kritiklik seviyesi değerlendirme, anket ve risk gözden geçirme sıklığını belirler.',
+  suppliers: 'Her tüzel kişi bir kez kaydedilir; tedarikçi, müşteri, iş ortağı, bayi, danışman, belgelendirme kuruluşu… firmanın ilişkileridir. Kritiklik ve durum tedarikçi ilişkisine aittir.',
   engagements: 'Hangi birim, hangi ürün veya hizmeti, kimden, kimin için ve kimin sahipliğinde alıyor.',
   contracts: 'Sözleşme referansları; asıl kayıt kaynak sistemdedir.', catalog_items: 'Alınan ürün ve hizmetler.',
   sla_definitions: 'Angajman bazında hizmet seviyesi hedefleri.', sla_measurements: 'Dönemlik ölçümler; hedefin tutup tutmadığı sunucuda hesaplanır.',
   performance_events: 'SLA ihlali, kesinti, gecikme, eskalasyon ve takdir kayıtları.', performance_reviews: 'Kriter bazlı dönemlik değerlendirmeler.',
   supplier_risks: 'Kurumsal risk kaydı (ISO 31000): kendi şirketlerimizin ve müşterilerimizin riskleri; tedarikçi, CMDB ve anket kaynaklı riskler dahil. Olasılık × etki, kontrol katkısı, artık risk, iştah ve değişmez kararlar.',
-  companies: 'Kendi grup şirketlerimiz ve müşterilerimiz. Her risk, BİA, plan ve CI bir şirkete bağlanır; böylece kendi risklerimizle müşteri riskleri ayrışır.',
+  companies: 'Kendi grup şirketlerimiz ve müşterilerimiz (risk kapsamı). Her risk, BİA, plan ve CI bir şirkete bağlanır; müşteri şirketi firma kaydına bağlıdır, böylece aynı kurum iki kez girilmez.',
   kris: 'Anahtar risk göstergeleri: eşik aşıldığında riskin yeniden değerlendirilmesi gerektiğini erken bildirir.',
   kri_values: 'Gösterge ölçümleri; durum (yeşil, sarı, kırmızı) eşiklere göre sunucuda hesaplanır ve değiştirilemez.',
   risk_cycles: 'Dönemsel risk değerlendirmeleri (ör. yarıyıl). İlerleme, dönem içinde değerlendirilen risklerle ölçülür.',
@@ -733,6 +749,11 @@ function navigation() {
 
 // ------------------------------------------------------------------ genel liste
 function filterControl(res, name, value, onchange) {
+  if (name === 'relation') {
+    const options = META.field('firm_relations', 'relation')?.options || [];
+    return h('select', {class: 'compact', 'aria-label': 'İlişki türü', onchange: e => onchange(e.target.value)},
+      h('option', {value: '', text: 'Tüm ilişkiler'}), options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === value})));
+  }
   if (name === 'type_id') {
     const types = S.cache.supplier_types || [];
     return h('select', {class: 'compact', 'aria-label': 'Tedarikçi tipi', onchange: e => onchange(e.target.value)},
@@ -803,7 +824,8 @@ async function listView(res, {params} = {}) {
     }));
     const body = h('tbody', {}, pageRows.map(r => {
       const tr = h('tr', {class: 'clickable', tabindex: '0', dataset: {row: r.id}, 'aria-label': titleOf(r) + ' kaydını aç'},
-        columns.map((c, i) => h('td', {class: (i === 0 ? 'cell-primary' : '') + (isNumeric(res, c) ? ' num' : '')}, display(res, c, r[c]))));
+        columns.map((c, i) => h('td', {class: (i === 0 ? 'cell-primary' : '') + (isNumeric(res, c) ? ' num' : '')},
+          res === 'suppliers' && SUPPLIER_ONLY.includes(c) && !isSupplierFirm(r) ? h('span', {class: 'muted', text: '—'}) : display(res, c, r[c]))));
       const open = () => { document.querySelectorAll('tr.selected').forEach(x => x.classList.remove('selected')); tr.classList.add('selected'); openRecord(res, r.id); };
       tr.addEventListener('click', e => { if (!getSelection().toString()) open(); });
       tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
@@ -818,7 +840,7 @@ async function listView(res, {params} = {}) {
   await load();
 }
 function singular(label) {
-  return {Tedarikçiler: 'Tedarikçi', Angajmanlar: 'Angajman', Birimler: 'Birim', Riskler: 'Risk', 'Risk Kaydı': 'Risk', 'Risk Kataloğu': 'Senaryo',
+  return {Firmalar: 'Firma', 'Firma İlişkileri': 'İlişki', Tedarikçiler: 'Tedarikçi', Angajmanlar: 'Angajman', Birimler: 'Birim', Riskler: 'Risk', 'Risk Kaydı': 'Risk', 'Risk Kataloğu': 'Senaryo',
     Kontroller: 'Kontrol', Denetimler: 'Denetim', Bulgular: 'Bulgu', Kanıtlar: 'Kanıt', 'Düzeltici Faaliyetler': 'Faaliyet', Standartlar: 'Standart',
     Maddeler: 'Madde', Süreçler: 'Süreç', 'Kontrol Hedefleri': 'Hedef', Dokümanlar: 'Doküman', Şirketler: 'Şirket', 'Anahtar Risk Göstergeleri': 'Gösterge',
     'Risk Değerlendirme Dönemleri': 'Dönem', 'Risk İştahı': 'İştah beyanı', 'Risk Kriterleri': 'Kriter', 'Konfigürasyon Öğeleri': 'CI', 'İş Etki Analizleri': 'BİA',
@@ -844,6 +866,7 @@ async function createRecord(res, defaults = {}) {
   return recordForm(res, null, {defaults: clean, onsaved: r => { refreshList(res); openRecord(res, r.id); }});
 }
 const CREATE = {};
+const SUPPLIER_ONLY = ['status', 'tier', 'segment'];     // firmanın tedarikçi ilişkisine ait alanlar
 function refreshList(res) { const {parts} = Router.parse(); if (parts[0] === 'r' && parts[1] === res) listView(res, {params: Router.parse().params}); }
 
 // ------------------------------------------------------------------ genel detay
@@ -892,20 +915,23 @@ DETAILS.suppliers = async function supplierDetail(id) {
     has('risks') ? api(`supplier_risks?supplier_id=${id}&limit=200`).catch(() => []) : [],
     has('surveys') ? api(`suppliers/${id}/surveys`).catch(() => []) : []]);
   const def = META.def('suppliers'); const can = def.can_write;
+  const supplier = ctx.relations.some(r => r.relation === 'supplier');
   const warnings = [];
-  if (!ctx.owner && ctx.status === 'active') warnings.push('İlişki sahibi atanmamış.');
-  if (ctx.tier === 'critical' && has('risks') && !risks.length) warnings.push('Kritik tedarikçi için kayıtlı risk yok.');
+  if (!ctx.relations.some(r => r.status !== 'ended')) warnings.push('Sürmekte olan ilişki yok; firma yalnızca geçmiş kayıtlar için tutuluyor.');
+  if (supplier && !ctx.owner && ctx.status === 'active') warnings.push('İlişki sahibi atanmamış.');
+  if (supplier && ctx.tier === 'critical' && has('risks') && !risks.length) warnings.push('Kritik tedarikçi için kayıtlı risk yok.');
   const ending = ctx.contracts.filter(k => k.status === 'active' && k.end_date && k.end_date <= today(90));
   if (ending.length) warnings.push(`${ending.length} sözleşme 90 gün içinde bitiyor.`);
   const summary = () => h('div', {},
-    h('div', {class: 'chips'}, display('suppliers', 'tier', ctx.tier), display('suppliers', 'status', ctx.status), ctx.segment ? display('suppliers', 'segment', ctx.segment) : null,
+    h('div', {class: 'chips'}, ctx.relation_kinds ? relationChips(ctx.relation_kinds) : null, supplier ? [display('suppliers', 'tier', ctx.tier), display('suppliers', 'status', ctx.status), ctx.segment ? display('suppliers', 'segment', ctx.segment) : null] : null,
       ctx.types.map(t => h('span', {class: 'chip', text: t.name}))), h('br'),
     warnings.length ? h('div', {class: 'notice warn'}, warnings.map(w => h('div', {text: '• ' + w}))) : null,
+    firmRelations(ctx),
     section('Kimlik', kv([['Kod', ctx.code], ['VKN', ctx.tax_id], ['Ülke / şehir', [ctx.country, ctx.city].filter(Boolean).join(' / ')], ['Web', ctx.website],
-      ['İlişki sahibi', ctx.owner], ['Açıklama', ctx.description]])),
+      ['İlişki sahibi', ctx.owner], supplier ? ['Tedarikçi durumu', display('suppliers', 'status', ctx.status)] : null, ['Açıklama', ctx.description]])),
     section('Kaynak sistem kimlikleri', ctx.source_refs.length ? h('ul', {class: 'mini'}, ctx.source_refs.map(r => h('li', {}, h('strong', {text: META.option('source_refs', 'source_system', r.source_system)}), ' · ', r.external_id, r.external_name ? ' · ' + r.external_name : '')))
       : h('div', {class: 'muted small', text: 'Kaynak sistem eşlemesi yok'})),
-    card ? section('Son 12 ay', h('div', {class: 'grid two'},
+    card && supplier ? section('Son 12 ay', h('div', {class: 'grid two'},
       gauge(card.sla.rate, 'SLA başarısı', {suffix: '%', good: 95, mid: 85, sub: `${card.sla.met}/${card.sla.total} ölçüm`}),
       gauge(card.review.score === null ? null : (card.review.score - 1) * 25, 'Değerlendirme puanı', {sub: card.review.score === null ? 'Değerlendirme yok' : `${fmt.num(card.review.score, 2)} / 5 · ${card.review.reviews} değerlendirme`}))) : null);
   const engagementsTab = () => h('div', {}, ctx.engagements.length ? h('ul', {class: 'mini'}, ctx.engagements.map(e => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord('engagements', e.id)},
@@ -931,15 +957,73 @@ DETAILS.suppliers = async function supplierDetail(id) {
   section('Sorumluluklar', ctx.responsibilities.length ? h('ul', {class: 'mini'}, ctx.responsibilities.map(r => h('li', {class: 'link', onclick: () => openRecord('responsibilities', r.id)},
     h('strong', {text: r.person}), ' · ', META.option('responsibilities', 'role', r.role), ' · ', r.raci))) : h('div', {class: 'muted small', text: 'Sorumluluk kaydı yok'}),
   META.def('responsibilities')?.can_write ? btn('+ Sorumluluk', () => createRecord('responsibilities', {supplier_id: id}), 'ghost small') : null));
-  const items = [{key: 'summary', label: 'Özet', render: summary}, {key: 'engagements', label: 'Angajmanlar', count: ctx.engagements.length, render: engagementsTab}];
+  const items = [{key: 'summary', label: 'Özet', render: summary}];
+  if (supplier || ctx.engagements.length) items.push({key: 'engagements', label: 'Angajmanlar', count: ctx.engagements.length, render: engagementsTab});
   if (has('risks')) items.push({key: 'risks', label: 'Riskler', count: risks.length, render: riskTab});
-  if (has('surveys')) items.push({key: 'surveys', label: 'Anketler', count: surveys.length, render: surveyTab});
+  if (has('surveys') && (supplier || surveys.length)) items.push({key: 'surveys', label: 'Anketler', count: surveys.length, render: surveyTab});
   items.push({key: 'contracts', label: 'Sözleşmeler', count: ctx.contracts.length, render: contractTab}, {key: 'people', label: 'Kişiler', count: ctx.contacts.length + ctx.responsibilities.length, render: peopleTab});
   for (const t of SUPPLIER_TABS) if (!t.visible || t.visible()) items.push({key: t.key, label: t.label, render: () => t.render(id)});
   Drawer.open(ctx.name, tabs(items), [
-    can ? btn('Tipler', () => editTypes(ctx), 'secondary') : null,
-    can ? btn('Düzenle', () => recordForm('suppliers', ctx, {onsaved: () => { refreshList('suppliers'); DETAILS.suppliers(id); }})) : null], 'Tedarikçi 360 · ' + ctx.code);
+    can && supplier ? btn('Tipler', () => editTypes(ctx), 'secondary') : null,
+    can ? btn('Düzenle', () => recordForm('suppliers', ctx, {skip: ['relation_kinds', ...(supplier ? [] : SUPPLIER_ONLY)], oncancel: () => DETAILS.suppliers(id),
+      onsaved: () => { refreshList('suppliers'); DETAILS.suppliers(id); }})) : null], 'Firma 360 · ' + ctx.code);
 };
+function firmRelations(ctx) {
+  const can = META.def('firm_relations')?.can_write; const reopen = () => { refreshList('suppliers'); DETAILS.suppliers(ctx.id); };
+  const company = kind => ctx.companies.find(c => c.kind === kind);
+  const row = r => {
+    const linked = r.relation === 'customer' ? company('customer') : r.relation === 'group_company' ? company('own') : null;
+    const when = r.start_date || r.end_date ? `${r.start_date ? fmt.date(r.start_date) : '?'} – ${r.end_date ? fmt.date(r.end_date) : 'sürüyor'}` : null;
+    return h('li', {class: 'rel-row' + (r.status === 'ended' ? ' ended' : '')},
+      h('div', {class: 'rel-head'}, h('span', {class: 'pill rel-' + r.relation, text: META.option('firm_relations', 'relation', r.relation)}), display('firm_relations', 'status', r.status),
+        can ? h('button', {type: 'button', class: 'btn ghost small', text: 'Düzenle', 'aria-label': META.option('firm_relations', 'relation', r.relation) + ' ilişkisini düzenle', onclick: () => editFirmRelation(ctx, r)}) : null),
+      h('span', {class: 'cell-sub', text: [r.owner ? 'Sahip: ' + r.owner : null, when, r.note].filter(Boolean).join(' · ')}),
+      linked ? h('a', {class: 'small', href: '#/r/companies/' + linked.id, text: `Risk kapsamı: ${linked.code} · ${linked.name}`}) :
+        r.relation === 'customer' && r.status !== 'ended' && META.def('companies')?.can_write ? h('button', {type: 'button', class: 'btn ghost small', text: 'Risk kapsamı için şirket kaydı aç',
+          onclick: () => createRecord('companies', {kind: 'customer', name: ctx.name, tax_id: ctx.tax_id, country: ctx.country, firm_id: ctx.id})}) : null);
+  };
+  return section('İlişkiler', h('div', {},
+    ctx.relations.length ? h('ul', {class: 'rel-list'}, ctx.relations.map(row)) : h('div', {class: 'muted small', text: 'Bu firmayla kayıtlı ilişki yok.'}),
+    h('p', {class: 'muted small', text: 'Aynı firma bir kez kaydedilir; ilişkiler bu kayda eklenir. İlişki silinmez, sona erdirilir. Tedarikçi ilişkisinin durumu firmanın tedarikçi durumundan gelir.'})),
+  can ? btn('+ İlişki ekle', () => addFirmRelation(ctx, reopen), 'ghost small') : null);
+}
+function addFirmRelation(ctx, done) {
+  const taken = new Set(ctx.relations.map(r => r.relation));
+  const free = (META.field('firm_relations', 'relation')?.options || []).map(o => o.value).filter(v => !taken.has(v));
+  if (!free.length) { toast('Bu firmada tüm ilişki türleri kayıtlı', false); return; }
+  return recordForm('firm_relations', null, {only: ['relation', 'owner', 'start_date', 'note'], choices: {relation: free}, title: 'İlişki ekle: ' + ctx.name,
+    defaults: {supplier_id: ctx.id, relation: free[0], owner: S.me.username, start_date: today()}, oncancel: () => DETAILS.suppliers(ctx.id), onsaved: done,
+    extra: h('div', {class: 'notice wide', text: 'Var olan ilişki türleri listelenmez; sona ermiş ilişkiyi yeniden başlatmak için onu düzenleyin. Tedarikçi ilişkisi eklenirse firmanın tedarikçi durumu, kritiklik ve segment alanları kullanılır.'})});
+}
+function editFirmRelation(ctx, r) {
+  const supplier = r.relation === 'supplier';
+  return recordForm('firm_relations', r, {only: supplier ? ['owner', 'start_date', 'note'] : ['status', 'owner', 'start_date', 'end_date', 'note'],
+    title: META.option('firm_relations', 'relation', r.relation) + ' ilişkisi: ' + ctx.name, oncancel: () => DETAILS.suppliers(ctx.id),
+    onsaved: () => { refreshList('suppliers'); DETAILS.suppliers(ctx.id); },
+    extra: supplier ? h('div', {class: 'notice wide', text: 'Tedarikçi ilişkisinin durumu firmanın tedarikçi durumundan gelir (Firma → Düzenle → Tedarikçi durumu). Sonlandırılan tedarikçinin ilişkisi sona erer.'}) : null});
+}
+CREATE.suppliers = defaults => {
+  const options = META.field('firm_relations', 'relation')?.options || [];
+  const chosen = new Set(String(defaults.relation_kinds || 'supplier').split(','));
+  const sync = () => {
+    const form = boxes.closest('form'); if (!form) return;
+    const on = boxes.querySelector('input[value="supplier"]').checked;
+    for (const n of SUPPLIER_ONLY) form.querySelector(`[name="${n}"]`)?.closest('.field')?.classList.toggle('hidden', !on);
+  };
+  const boxes = h('fieldset', {class: 'wide rel-pick'}, h('legend', {}, 'İlişki türleri', h('span', {class: 'req', text: ' *'})),
+    h('div', {class: 'choices'}, options.map(o => h('label', {}, h('input', {type: 'checkbox', value: o.value, checked: chosen.has(o.value), onchange: sync}), o.label))),
+    h('div', {class: 'muted small', text: 'Firma bir kez kaydedilir. Aynı firma hem tedarikçi hem müşteri olabilir; ilişkiler sonradan da eklenir. Kritiklik ve tedarikçi durumu yalnızca tedarikçi ilişkisinde kullanılır.'}));
+  const {relation_kinds, ...rest} = defaults;
+  const opened = recordForm('suppliers', null, {skip: ['relation_kinds'], defaults: rest, extra: boxes, title: 'Yeni firma',
+    collect: () => {
+      const kinds = [...boxes.querySelectorAll('input:checked')].map(i => i.value);
+      if (!kinds.length) throw new Error('En az bir ilişki türü seçin');
+      return {relation_kinds: kinds.join(',')};
+    },
+    onsaved: r => { refreshList('suppliers'); openRecord('suppliers', r.id); }});
+  return opened.then(sync);
+};
+
 async function editTypes(supplier) {
   const types = await list('supplier_types'); const chosen = new Set(supplier.types.map(t => t.id));
   const boxes = h('div', {class: 'choices'}, types.map(t => h('label', {}, h('input', {type: 'checkbox', value: t.id, checked: chosen.has(t.id)}), t.name)));
@@ -1299,7 +1383,7 @@ async function campaignTargets(k) {
   const can = META.def('survey_campaigns').can_write && k.status !== 'closed';
   const add = async body => { const r = await api(`survey_campaigns/${k.id}/targets`, {method: 'POST', body}); toast(`${r.added} eklendi${r.skipped ? ', ' + r.skipped + ' zaten vardı' : ''}`); campaignPage(k.id, 'targets'); };
   const picker = async () => {
-    const res = k.subject === 'engagement' ? 'engagements' : 'suppliers'; const records = (await list(res, true)).filter(r => r.status === 'active');
+    const res = k.subject === 'engagement' ? 'engagements' : 'suppliers'; const records = (await list(res, true)).filter(r => r.status === 'active' && (res !== 'suppliers' || isSupplierFirm(r)));
     const taken = new Set(k.targets.map(t => k.subject === 'engagement' ? t.engagement_id : t.supplier_id));
     const search = h('input', {type: 'search', placeholder: 'Ara…', 'aria-label': 'Ara'});
     const box = h('div', {class: 'choices'});

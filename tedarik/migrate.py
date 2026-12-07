@@ -109,6 +109,14 @@ def _exception_subjects(db):
         WHERE risk_link IS NULL""")
 
 
+def _firm_model(db):
+    """K-044: firma modeli. Her firmaya yaşam döngüsünden tedarikçi ilişkisi, her müşteri şirketine firma bağı."""
+    if "relation_kinds" not in db.columns("tdr_suppliers") or "firm_id" not in db.columns("tdr_companies"):
+        return
+    from .modules import firms
+    firms.backfill(db)
+
+
 # (sıra, açıklama, işlev(db)). Tablo yapısı bildirimsel eşitlemeden gelir; burada yalnızca dönüşümler.
 MIGRATIONS = [
     (1, "Tek risk kaydı: supplier_risks.supplier_id isteğe bağlı (K-015)", _risk_supplier_optional),
@@ -116,6 +124,7 @@ MIGRATIONS = [
     (3, "Doküman yaşam döngüsü ve ilk revizyonlar (K-020)", _document_lifecycle),
     (4, "Geçersiz dokümanlar arşive (K-040)", _document_archive),
     (5, "Politika istisnası konu türü ve risk bağı (K-042)", _exception_subjects),
+    (6, "Firma modeli: ilişki türleri ve müşteri şirketi bağı (K-044)", _firm_model),
 ]
 
 

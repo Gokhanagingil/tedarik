@@ -1,29 +1,70 @@
 # Tedarikçi yönetimi
 
-> Menü: Tedarikçi yönetimi. Kimler için: tedarikçi sahipleri, satın alma, birim sorumluları.
+> Menü: Firmalar ve tedarikçiler. Kimler için: tedarikçi sahipleri, satın alma, birim sorumluları, müşteri ve iş ortağı ilişkisi yürütenler.
 
-Tedarikçi modülü kimden ne aldığınızı, hizmetin ne kadar iyi verildiğini ve tedarikçinin taşıdığı riskleri izler.
+Bu modül kurumun çalıştığı firmaları tek listede tutar; kimden ne aldığınızı, hizmetin ne kadar iyi verildiğini ve tedarikçinin taşıdığı riskleri izler.
 
 ## Temel kavramlar
 
 | Kavram | Anlamı | Örnek |
 |---|---|---|
-| Tedarikçi | Tekil tüzel kişi. | Örnek Bilişim A.Ş. |
+| Firma | Tekil tüzel kişi; bir kez kaydedilir. | Örnek Bilişim A.Ş. |
+| İlişki türü | Firmayla kurulan ilişki: tedarikçi, müşteri, iş ortağı, bayi, danışman, belgelendirme kuruluşu, bağımsız denetçi, düzenleyici kurum, grup şirketi, diğer. Bir firmada birden çok ilişki olabilir. | Örnek Sigorta: hem müşteri hem tedarikçi (poliçe) |
+| Tedarikçi | Tedarikçi ilişkisi olan firma. Kritiklik, segment ve tedarikçi durumu bu ilişkiye aittir. | Örnek Bilişim A.Ş. (kritik, aktif) |
 | Ürün ve Hizmet | Satın alınan şeyin katalog tanımı. | Veri merkezi barındırma |
 | Angajman | Hangi birim, hangi ürün/hizmeti, hangi tedarikçiden, kimin için (iç birim veya müşteri), kimin sahipliğinde alıyor. | BT Altyapı → barındırma → Örnek Bilişim, sahibi ayse.yilmaz |
 | Sözleşme Referansı | Sözleşmenin numarası, tarihleri ve sorumlusu; asıl belge kaynak sistemdedir. | SZL-2026-014, bitiş 31.12.2026 |
 | SLA | Angajmana bağlı hizmet seviyesi hedefi. | Erişilebilirlik ≥ %99,9 (aylık) |
 
-## Tedarikçi eklemek
+## Firmalar ve ilişki türleri
 
-1. **Tedarikçiler → + Yeni Tedarikçi**: ad, vergi numarası, ülke/şehir, sahip.
-2. **Kritiklik** seçin: *kritik*, *önemli* veya *standart*. Kritiklik; performans değerlendirmesi, memnuniyet anketi ve risk gözden geçirme sıklığını belirler (sıklıklar Yönetim → Politika Parametreleri'nde).
-3. **Segment** (stratejik, kaldıraç, darboğaz, rutin) isteğe bağlıdır.
-4. Durum: aday → aktif → askıda / çıkış sürecinde → sonlandırıldı.
+Aynı kurum bir kez kaydedilir. Bir firma hem tedarikçiniz hem müşteriniz olabilir; iş ortağı, bayi veya belgelendirme kuruluşu da aynı kayda ilişki olarak eklenir. Böylece bir firmayla ilgili riskler, sözleşmeler, kişiler ve geçmiş tek yerde görünür.
 
-## Tedarikçi 360
+| İlişki türü | Ne zaman | Not |
+|---|---|---|
+| Tedarikçi | Firmadan ürün veya hizmet alıyorsanız. | Angajman, SLA, performans değerlendirmesi ve anket yalnızca bu ilişkisi olan firmada açılır. Durumu firmanın **tedarikçi durumundan** gelir. |
+| Müşteri | Firmaya ürün veya hizmet veriyorsanız. | Risklerini izlediğiniz müşteri için risk kapsamı şirketi açılır (aşağıda). |
+| İş ortağı | Ortak teklif, gelir paylaşımı, çözüm ortaklığı. | |
+| Bayi / distribütör | Ürün veya hizmetinizi sizin adınıza satan firma. | |
+| Danışman | Proje bazlı danışmanlık veren firma. | Hizmet sözleşmesiyle çalışıyorsa tedarikçi ilişkisi de eklenir. |
+| Belgelendirme kuruluşu | ISO sertifikasyonu ve gözetim denetimi yapan kuruluş. | Sertifika kayıtlarındaki kuruluş adıyla aynı adı kullanın. |
+| Bağımsız denetçi | Güvence raporu (ör. ISAE 3402) veya mali denetim yapan firma. | |
+| Düzenleyici / denetleyici kurum | Lisans, raporlama veya yerinde denetimle bağlı olduğunuz kurum. | |
+| Grup şirketi | Kendi grup şirketimiz aynı zamanda firma olarak geçiyorsa. | Yönetim → Şirketler'de firmaya bağlanınca kendiliğinden eklenir. |
+| Diğer | Yukarıdakilere uymayan ilişki (ör. binayı kiraya veren). | Açıklama zorunludur. |
 
-Tedarikçiye tıklayınca tüm bilgileri tek ekranda görürsünüz: özet, angajmanlar, riskler, anketler, sözleşmeler, kişiler, **kişisel veri** (veri işleyen veya alıcı olduğu KVKK işleme faaliyetleri ve veri işleme sözleşmesi (DPA) durumu) ve **yapay zekâ** (sağladığı yapay zekâ sistemleri).
+Kurallar:
+
+- **Aynı firma iki kez girilmez.** Vergi numarası tekildir; vergi numarası girilmemişse aynı adla (büyük/küçük harf ve Türkçe karakter farkı gözetilmeden) ikinci firma açılmaz. Aynı adlı ama farklı vergi numaralı iki tüzel kişi ayrı kaydedilebilir.
+- **İlişki silinmez, sona erdirilir.** İlişkiyi düzenleyip durumunu *Sona erdi* yapın; bitiş tarihi boşsa bugün yazılır. Sona ermiş ilişki geçmiş olarak görünür, listedeki rozetlerde yer almaz.
+- Bir firmada her ilişki türünden bir kayıt olur; sona ermiş ilişkiyi yeniden başlatmak için onu düzenleyin.
+- **Tedarikçi ilişkisinin durumu** firmanın tedarikçi durumundan gelir (aday, aktif, askıda, çıkış sürecinde → sürüyor, sonlandırıldı → sona erdi). Tedarikçi durumunu firmayı düzenleyerek değiştirin.
+- Panodaki tedarikçi sayıları, değerlendirme takvimi, otomatik kontroller ve "tüm kritik tedarikçiler" anket hedefi yalnızca tedarikçi ilişkisi olan firmaları sayar.
+- Firma kodları sunucuda üretilir: yeni firmalar **FRM-** ile başlar. Firma modeline geçişten önce açılmış tedarikçiler eski **TED-** kodlarını korur, çünkü bu kodlar dış sistemlerde ve belgelerde kullanılıyor olabilir.
+
+### Müşteri şirketi ve risk kapsamı
+
+Yönetim → Şirketler'deki müşteri kaydı, risk, BİA, plan ve CMDB öğelerinin bağlandığı **risk kapsamıdır**. Her müşteri şirketi bir firmaya bağlıdır (Firma kaydı alanı):
+
+- Müşteri şirketi firma seçilmeden açılırsa aynı vergi numaralı ya da (vergi numarası yoksa) aynı adlı firma bulunup bağlanır; bulunamazsa firma kendiliğinden açılır ve müşteri ilişkisi eklenir.
+- Firma 360'ta müşteri ilişkisinin altında bağlı şirket görünür; yoksa yönetici **Risk kapsamı için şirket kaydı aç** düğmesiyle açabilir.
+- Bir firma tek şirkete bağlanır.
+
+## Firma eklemek
+
+1. **Firmalar → + Yeni Firma**: ad, vergi numarası, ülke/şehir, ilişki sahibi.
+2. **İlişki türlerini** işaretleyin (en az bir). Tedarikçi işaretliyse tedarikçi durumu, kritiklik ve segment alanları görünür.
+3. **Kritiklik** (yalnızca tedarikçi): *kritik*, *önemli* veya *standart*. Kritiklik; performans değerlendirmesi, memnuniyet anketi ve risk gözden geçirme sıklığını belirler (sıklıklar Yönetim → Politika Parametreleri'nde).
+4. **Segment** (stratejik, kaldıraç, darboğaz, rutin) isteğe bağlıdır.
+5. Tedarikçi durumu: aday → aktif → askıda / çıkış sürecinde → sonlandırıldı.
+
+Var olan firmaya yeni ilişki eklemek için Firma 360 → İlişkiler → **+ İlişki ekle**; ilişki türü, ilişki sahibi, başlangıç tarihi ve açıklama girilir.
+
+Listede **İlişki türü** süzgeciyle yalnızca müşterileri, iş ortaklarını veya belgelendirme kuruluşlarını görebilirsiniz.
+
+## Firma 360
+
+Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İlişkiler** (tür, durum, sahip, tarih aralığı, bağlı risk kapsamı şirketi), angajmanlar (tedarikçide), riskler, anketler (tedarikçide), sözleşmeler, kişiler, **kişisel veri** (veri işleyen veya alıcı olduğu KVKK işleme faaliyetleri ve veri işleme sözleşmesi (DPA) durumu) ve **yapay zekâ** (sağladığı yapay zekâ sistemleri). Tedarikçiye özgü uyarılar (ilişki sahibi yok, kritik tedarikçide risk yok) yalnızca tedarikçi ilişkisi olan firmada çıkar.
 
 ## Hizmet seviyesi (SLA)
 
@@ -48,7 +89,7 @@ Tedarikçiye tıklayınca tüm bilgileri tek ekranda görürsünüz: özet, anga
 
 ## Tedarikçi riski
 
-Tedarikçi riski ayrı bir kayıt değildir: Risk Kaydı'nda tedarikçi seçilen kurumsal risktir. Tedarikçi 360'taki **Riskler** sekmesinden görünür. Ayrıntı "Risk yönetimi" kılavuzundadır.
+Tedarikçi riski ayrı bir kayıt değildir: Risk Kaydı'nda tedarikçi seçilen kurumsal risktir. Firma 360'taki **Riskler** sekmesinden görünür. Ayrıntı "Risk yönetimi" kılavuzundadır.
 
 ## Uyum bağlantıları
 

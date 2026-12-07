@@ -66,6 +66,15 @@ En büyük dosya 12 MB'tır. Kabul edilen türler: PDF, Word, Excel, PowerPoint,
 **Bir standart maddesinin hangi kontrol, kontrol hedefi ve riskle bağlı olduğunu toplu nasıl görürüm?**
 [İzlenebilirlik](#/trace) ekranı (Uyum menüsü) standardın her maddesi için zinciri tek satırda gösterir ve boşlukları işaretler. Excel veya CSV olarak da indirilebilir.
 
+**Bir firma hem tedarikçimiz hem müşterimiz; iki kez mi kaydetmeliyim?**
+Hayır. Firmayı bir kez kaydedin ve Firma 360 → İlişkiler → **+ İlişki ekle** ile ikinci ilişkiyi ekleyin. Aynı adla (vergi numarası olmadan) ikinci firma açılmaz; ileti var olan firmanın kodunu gösterir.
+
+**Müşteri firmasına angajman açamıyorum.**
+Angajman, firmadan ürün veya hizmet aldığınızı gösterir; yalnızca tedarikçi ilişkisi olan firmada açılır. Firmaya tedarikçi ilişkisi ekleyin veya hizmeti müşteriye sunduğunuz angajmanda faydalanan olarak müşteriyi seçin.
+
+**Neden bazı firma kodları TED-, bazıları FRM- ile başlıyor?**
+Firma modeline geçişten önce açılan tedarikçiler TED- kodlarını korur (dış sistemlerde kullanılıyor olabilir); sonra açılan firmalar FRM- alır. İkisi de aynı türden kayıttır.
+
 **İki madde arasında hangi ilişki türünü seçmeliyim?**
 Madde ekranında **Türler rehberi** düğmesine basın. Emin değilseniz **Kesişir** seçin. **İlgili** türü bulgu etkisini ve entegre denetim gruplamasını etkilemez.
 

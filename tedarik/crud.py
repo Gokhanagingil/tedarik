@@ -164,7 +164,10 @@ def insert(db, res, payload, principal=None):
         if field in res.fields:
             data[field] = now
     cols, marks = ", ".join(data), ", ".join("?" for _ in data)
-    return db.execute(f"INSERT INTO {res.table} ({cols}) VALUES ({marks})", tuple(data.values())).lastrowid
+    record_id = db.execute(f"INSERT INTO {res.table} ({cols}) VALUES ({marks})", tuple(data.values())).lastrowid
+    if res.after_insert:                # API, içe aktarım, demo ve göç aynı yoldan geçer (ör. firmanın ilişkileri, K-044)
+        res.after_insert(db, record_id, data, principal)
+    return record_id
 
 
 def update(db, res, record_id, payload, principal=None):

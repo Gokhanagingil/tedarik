@@ -58,7 +58,7 @@ Yüksek önemli açıklar sistem sahibinin **İşlerim** listesine düşer; yasa
 
 ## 5. Listeler ve rapor
 
-Envanter ekranında risk sınıfı dağılımı (tıklayarak süzün), arama, "Yalnızca açığı olanlar" süzgeci ve **CSV indir** vardır. Tedarikçi 360'ta **Yapay zekâ** sekmesi tedarikçinin sağladığı sistemleri gösterir.
+Envanter ekranında risk sınıfı dağılımı (tıklayarak süzün), arama, "Yalnızca açığı olanlar" süzgeci ve **CSV indir** vardır. Firma 360'ta **Yapay zekâ** sekmesi tedarikçinin sağladığı sistemleri gösterir.
 
 ## Uygulama takvimi
 

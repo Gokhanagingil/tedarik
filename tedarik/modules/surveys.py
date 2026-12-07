@@ -30,6 +30,7 @@ from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
 from ..http import API, guard_readonly
 from ..schema import RESOURCES, Resource, fk
+from .firms import supplier_only
 
 M = "surveys"
 KINDS = ("scale_1_5", "nps_0_10", "yes_no", "single_choice", "multi_choice", "text", "number", "date")
@@ -384,8 +385,8 @@ def add_targets(c):
     else:
         ids = c.body.get("supplier_ids") or []
         if c.body.get("tier"):
-            ids += [r["id"] for r in rows(c.db, "SELECT id FROM tdr_suppliers WHERE tier=? AND status='active'",
-                                          (c.body["tier"],))]
+            ids += [r["id"] for r in rows(c.db, "SELECT id FROM tdr_suppliers WHERE tier=? AND status='active' "
+                                                f"AND {supplier_only()}", (c.body["tier"],))]
         items = [{"supplier_id": i} for i in dict.fromkeys(ids)]
     added, skipped = [], 0
     for item in items:

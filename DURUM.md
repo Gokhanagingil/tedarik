@@ -49,6 +49,11 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - Veri yönetişimi tanımları: düzenlenebilir kritiklik seviyeleri (DAMA/BCBS 239 önerisi, CDE ve kalite kuralı gerekliliği,
   dayanak doküman) ve gizlilik sınıfı tanımları; kayıt (satır) düzeyinde terim bağı ve kod tablosu eşleme (platform kaydı
   okumaz); kalite kuralı ↔ terim; hedefli ve geçmişli göstergeler (CMDB'ye göre kataloglanma, sözlükle ilişkilendirme) (K-041).
+- Firma modeli: bir tüzel kişi bir kez kaydedilir (`tdr_suppliers` = firma, ekranda "Firmalar"); tedarikçi, müşteri, iş
+  ortağı, bayi, danışman, belgelendirme kuruluşu, bağımsız denetçi, düzenleyici, grup şirketi, diğer ilişkileri
+  `tdr_firm_relations` satırlarıdır. Tedarikçi durumu, kritiklik ve segment tedarikçi ilişkisine aittir; tedarikçi sayımları
+  yalnızca tedarikçi ilişkisini kapsar. Müşteri şirketi (risk kapsamı, K-018) firmaya bağlıdır. Yeni kodlar FRM-, eski TED-
+  kodları korunur (K-044).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -452,6 +457,26 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   veride üç senaryoda kaldı (çok eşleşen anket satırı, kontrol planı olmayan sürmekte denetim). `scripts/acceptance.py`
   veriye dayanıklı yapıldı, yerel provada (yerel giriş, taze zengin demo) 25/25; yeniden dağıtım (commit `15f42f1`, çalışma
   47810198990) demo zaten yüklü, canlı kabul testi 25/25.
+- **GRC geri bildirimi — Adım 7: Firma modeli (2026-12-07, K-044).** "Tedarikçiler" artık **Firmalar** (menü: Firmalar ve
+  tedarikçiler; ayrıntı: Firma 360). Bir firmaya birden çok ilişki eklenir (`tdr_firm_relations`: tür, durum, sahip,
+  başlangıç/bitiş, açıklama; silinmez, sona erdirilir; her türden bir satır). Yeni firma formunda ilişki türleri işaretlenir;
+  tedarikçi seçilmezse kritiklik/durum/segment gizlenir. Firma 360'ta İlişkiler bölümü (düzenle, + İlişki ekle, bağlı risk
+  kapsamı şirketi veya "Risk kapsamı için şirket kaydı aç"). Listede ilişki rozetleri ve **İlişki türü** süzgeci
+  (`?relation=`). Kurallar: aynı kurum iki kez girilmez (VKN tekil; VKN'siz kayıtta aynı ad reddedilir, ileti var olan kodu
+  verir); tedarikçi ilişkisinin durumu yaşam döngüsünden gelir; angajman yalnızca tedarikçi ilişkisi olan firmaya açılır;
+  pano, değerlendirme takvimi, otomatik kontroller ve "tüm kritik tedarikçiler" anket hedefi yalnızca tedarikçileri sayar;
+  angajman/performans/anket/BİA seçicileri yalnızca tedarikçileri listeler. Şirketler: `firm_id`; firma seçilmeden açılan
+  müşteri şirketi VKN veya adla firmaya bağlanır, yoksa firma açılır; kendi grup şirketimiz bağlanırsa "grup şirketi"
+  ilişkisi. Yeni genel kanca `Resource.after_insert` (her ekleme yolunda, aynı işlemde). Göç 6: her firmaya yaşam
+  döngüsünden tedarikçi ilişkisi, her müşteri şirketine firma bağı (veri silinmez; eski biçimli demo veritabanında
+  denendi: 45 tedarikçi, 3 müşteri şirketi firmaya bağlandı). Excel içe aktarımında "İlişki türleri" sütunu Türkçe adları
+  kabul eder. Demo `volume_firms`: belgelendirme kuruluşları (sertifika kayıtlarındaki adlarla), bağımsız denetçi,
+  düzenleyici, danışman, bayi, sona ermiş bayilik, iş ortağı + müşteri, aday müşteri, kiraya veren (diğer); müşterimiz olan
+  sigorta şirketi aynı zamanda tedarikçi (poliçe sözleşmesi); tedarikçilerden biri müşteri (risk kapsamı şirketiyle), biri iş
+  ortağı, biri danışman. Kılavuzlar: Tedarikçi yönetimi (Firmalar ve ilişki türleri, Müşteri şirketi ve risk kapsamı, Firma
+  eklemek, Firma 360), Tedarikçi Yöneticisi, Yönetici, SSS. Testler: `test_firma` (8), `test_demo` firma denetimleri; tarayıcı
+  duman testine "firma_iliskileri" adımı; kabul testine "Firma: tek kayıt, birden çok ilişki türü" senaryosu (yerel prova
+  26/26).
 
 ## Bilinen eksikler
 
@@ -513,7 +538,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      doküman hiyerarşisi~~ (K-040) · ~~4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
      bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı~~ (K-041) ·
      ~~5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi~~ (K-042) · ~~6. Görünürlük: ilişki
-     türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · 7. Firma modeli (çoklu ilişki türü).
+     türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · ~~7. Firma modeli (çoklu ilişki türü)~~ (K-044).
+     Sırada: süreç analiz dokümanı (her süreç için amaç, kapsam, roller, akış, iş kuralları, kabuller ve varsayımlar,
+     istisnalar, veri, kontroller, raporlama, açık noktalar).
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz
      niteliğinde bir doküman istendi (her süreç için süreç akışı, kabuller, varsayımlar ve analizde olması gereken bölümler).
 12. **Kaynak bulma.** Süreç tasarımı onaylanınca `workflow,sourcing` modüllerini aç, ekranlarını yap.

@@ -36,6 +36,7 @@ from ..db import one, rows, utcnow
 from ..http import API, MAX_UPLOAD_BODY, Raw, guard_readonly
 from ..schema import RESOURCES, Resource, fk
 from .core import PROCESSES, policy, supplier_units
+from .firms import supplier_only
 from .grc_library import link_rules
 
 M = "grc"
@@ -684,19 +685,20 @@ def _today():
 
 def _rule_supplier_owner(db, app):
     items = rows(db, "SELECT code, name FROM tdr_suppliers WHERE status='active' AND (owner IS NULL OR owner='') "
-                     "ORDER BY code")
-    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active'")["n"]
+                     f"AND {supplier_only()} ORDER BY code")
+    checked = one(db, f"SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND {supplier_only()}")["n"]
     return checked, items, "Aktif tedarikçilerin ilişki sahibi atanmış"
 
 
 def _rule_reviews(db, app):
     months = int(policy(db, "review.cadence_months", {}).get("critical", 6))
     limit = (date.today() - timedelta(days=round(months * 30.44))).isoformat()
-    items = rows(db, """SELECT s.code, s.name, MAX(r.period_end) AS last_review FROM tdr_suppliers s
+    items = rows(db, f"""SELECT s.code, s.name, MAX(r.period_end) AS last_review FROM tdr_suppliers s
         LEFT JOIN tdr_performance_reviews r ON r.supplier_id=s.id
-        WHERE s.status='active' AND s.tier='critical' GROUP BY s.id, s.code, s.name
+        WHERE s.status='active' AND s.tier='critical' AND {supplier_only("s")} GROUP BY s.id, s.code, s.name
         HAVING MAX(r.period_end) IS NULL OR MAX(r.period_end) < ? ORDER BY s.code""", (limit,))
-    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND tier='critical'")["n"]
+    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND tier='critical' "
+                      f"AND {supplier_only()}")["n"]
     return checked, items, f"Kritik tedarikçiler son {months} ayda değerlendirilmiş"
 
 
@@ -734,10 +736,11 @@ def _rule_sla(db, app):
 def _rule_surveys(db, app):
     months = int(policy(db, "survey.cadence_months", {}).get("critical", 12))
     limit = (datetime.now(timezone.utc) - timedelta(days=round(months * 30.44))).isoformat(timespec="seconds")
-    items = rows(db, """SELECT s.code, s.name FROM tdr_suppliers s WHERE s.status='active' AND s.tier='critical'
-        AND NOT EXISTS (SELECT 1 FROM tdr_survey_targets t JOIN tdr_survey_responses r ON r.target_id=t.id
+    items = rows(db, f"""SELECT s.code, s.name FROM tdr_suppliers s WHERE s.status='active' AND s.tier='critical'
+        AND {supplier_only("s")} AND NOT EXISTS (SELECT 1 FROM tdr_survey_targets t JOIN tdr_survey_responses r ON r.target_id=t.id
         WHERE t.supplier_id=s.id AND r.status='submitted' AND r.submitted_at >= ?) ORDER BY s.code""", (limit,))
-    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND tier='critical'")["n"]
+    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND tier='critical' "
+                      f"AND {supplier_only()}")["n"]
     return checked, items, f"Kritik tedarikçiler son {months} ayda ankete konu olmuş"
 
 

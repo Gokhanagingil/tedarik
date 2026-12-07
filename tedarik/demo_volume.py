@@ -1492,5 +1492,98 @@ class VolumeSections:
             db.execute("UPDATE tdr_survey_campaigns SET status='closed', closed_at=? WHERE id=?", (closed_at, campaign_id))
 
 
+    # -------------------------------------------------------------- firmalar ve çoklu ilişki türü (K-044)
+    def volume_firms(self):
+        """Aynı firmayla birden çok ilişki: tedarikçi olan müşteri, müşterimiz de olan tedarikçi, iş ortağı, bayi,
+        danışman, belgelendirme kuruluşu, bağımsız denetçi, düzenleyici; sona ermiş ve aday ilişkiler."""
+        from . import crud
+        from .demo_platform import TAG, day
+        from .modules import firms
+        from .schema import RESOURCES
+        db, F = self.db, RESOURCES["suppliers"]
+
+        def firm(name, kinds, **extra):
+            found = one(db, "SELECT id FROM tdr_suppliers WHERE name=?", (name,))
+            if found:
+                for kind in kinds.split(","):
+                    firms.add_relation(db, found["id"], kind)
+                firms.refresh_kinds(db, found["id"])
+                return found["id"]
+            tax_id = str(self.rnd.randint(1000000000, 9999999999))
+            while one(db, "SELECT id FROM tdr_suppliers WHERE tax_id=?", (tax_id,)):   # yeniden yüklemede sayı tekrar eder
+                tax_id = str(self.rnd.randint(1000000000, 9999999999))
+            data = {"name": name, "relation_kinds": kinds, "country": "Türkiye", "description": TAG,
+                    "tax_id": tax_id, **extra}
+            return crud.insert(db, F, data, None)
+
+        def relation(firm_id, kind, owner=None, start=None, note=None, status=None, end=None):
+            firms.add_relation(db, firm_id, kind)
+            sets, args = ["owner=?", "start_date=?", "note=?"], [owner, day(start) if start is not None else None, note]
+            if status and kind != "supplier":
+                sets.append("status=?")
+                args.append(status)
+            if end is not None:
+                sets.append("end_date=?")
+                args.append(day(end))
+            db.execute(f"UPDATE tdr_firm_relations SET {', '.join(sets)} WHERE supplier_id=? AND relation=?",
+                       (*args, firm_id, kind))
+            firms.refresh_kinds(db, firm_id)
+
+        # belgelendirme kuruluşları (sertifika kayıtlarındaki adlarla aynı)
+        for name, city in (("Örnek Belgelendirme A.Ş.", "İstanbul"), ("Kurgu Sertifikasyon Ltd.", "Ankara")):
+            fid = firm(name, "certification_body", city=city, owner="selin.aydin")
+            relation(fid, "certification_body", "selin.aydin", -900, "ISO/IEC 27001, 20000-1 ve 22301 belgelendirme ve "
+                     "gözetim denetimleri; akreditasyon kapsamı yıllık doğrulanır.")
+        audit_firm = firm("Örnek Bağımsız Denetim ve YMM A.Ş.", "auditor", city="İstanbul", owner="can.ozturk")
+        relation(audit_firm, "auditor", "can.ozturk", -730, "Yıllık ISAE 3402 tip II güvence raporu ve BT genel kontrolleri "
+                 "denetimi; bağımsızlık beyanı her yıl alınır.")
+        regulator = firm("Kurgu Sektör Düzenleme ve Denetleme Kurumu", "regulator", city="Ankara", owner="selin.aydin")
+        relation(regulator, "regulator", "selin.aydin", -1500, "Ödeme hizmetleri lisansı kapsamında raporlama ve yerinde "
+                 "denetim; yazışmalar Uyum biriminden yürütülür.")
+        consultant = firm("Demo Strateji Danışmanlık Ltd. Şti.", "consultant", city="İstanbul", owner="kerem.aksoy")
+        relation(consultant, "consultant", "kerem.aksoy", -240, "İş sürekliliği programı olgunluk değerlendirmesi "
+                 "(proje bazlı, sözleşme ile sınırlı erişim).")
+        dealer = firm("Örnek Bölgesel Dağıtım A.Ş.", "dealer", city="İzmir", owner="zeynep.demir")
+        relation(dealer, "dealer", "zeynep.demir", -420, "Ege bölgesinde yönetilen hizmet paketlerinin satışı ve ilk seviye destek.")
+        old_dealer = firm("Kurgu Eski Bayi Ltd. Şti.", "dealer", city="Bursa", owner="zeynep.demir")
+        relation(old_dealer, "dealer", "zeynep.demir", -1300, "Bayilik sözleşmesi yenilenmedi; açık hak ediş kalmadı.",
+                 status="ended", end=-120)
+        partner = firm("Kurgu Çözüm Ortaklığı A.Ş.", "partner,customer", city="İstanbul", owner="deniz.koc")
+        relation(partner, "partner", "deniz.koc", -560, "Ortak teklif ve entegrasyon projeleri; gelir paylaşımlı iş ortaklığı.")
+        relation(partner, "customer", "zeynep.demir", -300, "Kendi müşterileri için yönetilen izleme hizmeti alıyor.")
+        prospect = firm("Kurgu Lojistik A.Ş.", "customer", city="Kocaeli", owner="zeynep.demir")
+        relation(prospect, "customer", "zeynep.demir", -20, "Yönetilen bulut hizmeti için teklif aşamasında.", status="prospect")
+        landlord = firm("Demo Gayrimenkul Yatırım A.Ş.", "other", city="İstanbul", owner="ayse.yilmaz")
+        relation(landlord, "other", "ayse.yilmaz", -2000, "Genel müdürlük binasını kiraya veren; fiziksel güvenlik "
+                 "ve bina sürekliliği yükümlülükleri kira sözleşmesinde.")
+        # müşterimiz olan firma bize de hizmet veriyor (sigorta): tek kayıt, iki ilişki
+        insurer = one(db, "SELECT id FROM tdr_suppliers WHERE name=?", ("Örnek Sigorta A.Ş.",))
+        if insurer:
+            db.execute("UPDATE tdr_suppliers SET tier='important', segment='routine', owner=COALESCE(owner, ?), "
+                       "city=COALESCE(city, ?) WHERE id=?", ("ayse.yilmaz", "İstanbul", insurer["id"]))
+            relation(insurer["id"], "supplier", "ayse.yilmaz", -700, "Mesleki sorumluluk ve siber risk sigortası poliçeleri.")
+            relation(insurer["id"], "customer", "zeynep.demir", -1100, "Çekirdek sigortacılık uygulamalarının barındırılması.")
+            if not one(db, "SELECT id FROM tdr_contracts WHERE supplier_id=?", (insurer["id"],)):
+                crud.insert(db, RESOURCES["contracts"], {"supplier_id": insurer["id"], "title": "Siber risk sigorta poliçesi",
+                                                         "start_date": day(-200), "end_date": day(165), "notice_days": 30,
+                                                         "source_system": "manual"}, None)
+        # tedarikçimiz olan firmalardan biri müşterimiz, biri iş ortağımız, biri bağımsız denetçimiz
+        picks = rows(db, f"""SELECT id, name FROM tdr_suppliers s WHERE status='active' AND {firms.supplier_only("s")}
+            AND NOT EXISTS (SELECT 1 FROM tdr_firm_relations r WHERE r.supplier_id=s.id AND r.relation<>'supplier')
+            ORDER BY CASE tier WHEN 'critical' THEN 0 WHEN 'important' THEN 1 ELSE 2 END, id LIMIT 3""")
+        if picks:
+            both = picks[0]
+            relation(both["id"], "customer", "zeynep.demir", -365, "Kendi şube ağı için bizden yönetilen ağ hizmeti alıyor.")
+            if not one(db, "SELECT id FROM tdr_companies WHERE firm_id=?", (both["id"],)):
+                crud.insert(db, RESOURCES["companies"], {"name": both["name"], "kind": "customer", "firm_id": both["id"],
+                                                         "sector": "Bilgi teknolojileri", "country": "Türkiye",
+                                                         "description": TAG}, None)
+        if len(picks) > 1:
+            relation(picks[1]["id"], "partner", "deniz.koc", -500, "Bulut pazar yeri üzerinden ortak çözüm sunumu.")
+        if len(picks) > 2:
+            relation(picks[2]["id"], "consultant", "kerem.aksoy", -150, "Sızma testi sonrası iyileştirme danışmanlığı.")
+
+
 VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
-                   ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"))
+                   ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
+                   ("volume_firms", "core"))

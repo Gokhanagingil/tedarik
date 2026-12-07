@@ -484,6 +484,10 @@ def template(name):
                         "INTEGER": "Tamsayı", "REAL": "Sayı", "DECIMAL": "Tutar"}.get(column.kind, "Metin")
                 if f in res.enums:
                     hint = "Şunlardan biri: " + ", ".join(choice(name, f, v) for v in res.enums[f])
+                elif f == "relation_kinds":                                    # K-044
+                    from .firms import RELATIONS
+                    hint = ("Virgülle ayrılmış ilişki türleri; boşsa Tedarikçi. Yalnızca yeni firmada okunur: "
+                            + ", ".join(choice("firm_relations", "relation", v) for v in RELATIONS))
                 elif _ref_target(res, f) is not None:
                     hint = f"{_ref_target(res, f).label} kaydının kodu veya adı"
             header.append(label + (" *" if needed else ""))

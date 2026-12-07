@@ -672,3 +672,13 @@ tr.trace-na td{color:var(--muted)}.trace-table th:nth-child(5){text-align:right}
 .dg-role{border:1px solid var(--stroke);border-radius:8px;padding:12px}.dg-role ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55}.dg-role-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 @media(max-width:900px){.dg-role-grid{grid-template-columns:1fr}}
 .rel-guide .rel-dir{display:grid;gap:2px;margin-bottom:6px}.rel-guide td:nth-child(2){min-width:220px}.rel-guide td:nth-child(3){min-width:180px}
+/* K-044: firma ilişkileri */
+.rel-kinds{gap:4px;flex-wrap:wrap}
+.pill.rel-supplier{color:var(--info);background:var(--info-soft)}.pill.rel-customer{color:var(--violet);background:var(--violet-soft)}
+.pill.rel-partner,.pill.rel-dealer{color:var(--good);background:var(--good-soft)}.pill.rel-consultant,.pill.rel-auditor,.pill.rel-certification_body{color:#9a5b00;background:var(--warn-soft)}
+.pill.rel-regulator{color:#fff;background:#4b5563}.pill.rel-group_company,.pill.rel-other{color:#4b5563;background:#f0f1f3}
+.rel-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rel-row{display:grid;gap:3px;padding:9px 12px;border:1px solid var(--stroke);border-radius:8px;background:var(--surface)}
+.rel-row.ended{opacity:.7;background:#fafafb}.rel-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rel-head .btn{margin-left:auto}
+fieldset.rel-pick{border:1px solid var(--stroke);border-radius:8px;padding:10px 12px;margin:0}fieldset.rel-pick legend{font-weight:600;font-size:13px;padding:0 4px}
+fieldset.rel-pick .choices{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin:4px 0 8px}fieldset.rel-pick .choices label{padding:7px 10px;font-size:13px}

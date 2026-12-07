@@ -727,3 +727,20 @@ def field(name, resource=None):
 def choice(resource, name, value):
     table = CHOICES.get(f"{resource}.{name}") or CHOICES.get(name) or {}
     return table.get(value, value)
+
+# K-044: firma modeli (bir tüzel kişi, birden çok ilişki türü)
+FIELDS.update({
+    "relation_kinds": "İlişki türleri", "firm_relations.relation": "İlişki türü", "firm_id": "Firma kaydı",
+    "firm_relations.supplier_id": "Firma", "firm_relations.owner": "İlişki sahibi", "firm_relations.note": "Açıklama",
+    "firm_relations.status": "İlişki durumu", "suppliers.status": "Tedarikçi durumu",
+    "suppliers.owner": "İlişki sahibi",
+    "contracts.supplier_id": "Firma", "supplier_contacts.supplier_id": "Firma", "source_refs.supplier_id": "Firma",
+    "responsibilities.supplier_id": "Firma", "audits.supplier_id": "Denetlenen firma",
+    "processing_processors.supplier_id": "Firma",
+})
+CHOICES.update({
+    "firm_relations.relation": {"supplier": "Tedarikçi", "customer": "Müşteri", "partner": "İş ortağı", "dealer": "Bayi / distribütör",
+                 "consultant": "Danışman", "certification_body": "Belgelendirme kuruluşu", "auditor": "Bağımsız denetçi",
+                 "regulator": "Düzenleyici / denetleyici kurum", "group_company": "Grup şirketi", "other": "Diğer"},
+    "firm_relations.status": {"prospect": "Aday", "active": "Sürüyor", "suspended": "Askıda", "ended": "Sona erdi"},
+})

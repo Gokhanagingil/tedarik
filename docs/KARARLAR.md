@@ -229,3 +229,40 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
    - Katalogdaki tablo, görünüm ve rapor "veri kümesi" diye anılır (katalog, veri kümesi ekranı, Sahiplik Matrisi).
    - Sahiplik Matrisi'nin üstündeki **Veri kümesi nedir, kim neden sorumludur?** bölümü üç rolü anlatır: veri sahibi (A), veri yöneticisi (R), teknik sorumlu (R). Her rol için kimin üstlendiği, görevleri ve devralma sırası yazar. Henüz atama yoksa bölüm açık gelir. Veri kümesi ekranındaki Sorumluluk paneli bu açıklamaya bağlanır.
 **Sonuç.** İlişkinin neden kurulduğu ve neyi etkilediği madde ekranında, bir standardın kontrol–hedef–risk kapsamı ve boşlukları tek ekranda ve tek dosyada görünür. Veri yönetişimindeki terim ve sorumluluklar ekranda tanımlıdır. Yeni tablo veya bağımlılık yok.
+
+## K-044 Firma modeli: bir tüzel kişi, birden çok ilişki türü
+**Bağlam.** GRC geri bildiriminin 4. bölümü ("Tedarikçi yerine firma; aynı firmayla birden çok ilişki türü"). Tedarikçiler ve Şirketler ayrı kayıtlardı. Hem tedarikçi hem müşteri olan kurum iki kez giriliyordu. İş ortağı, bayi, danışman, belgelendirme kuruluşu gibi ilişkiler kaydedilemiyordu. Tedarikçi kaydına bağlı 22 tablo vardı (angajman, sözleşme, risk, BİA, KVKK işleyen, CMDB, anket…); şirket kaydı da K-018 gereği risk, BİA ve CMDB kapsamıydı.
+**Karar.**
+1. **Firma ana kaydı.**
+   - `tdr_suppliers` firma ana kaydıdır; ekranda "Firmalar", ayrıntıda "Firma 360".
+   - Tablo ve `/suppliers` uç noktası adını korur. Böylece 22 tablonun bağı, MCP sözleşmesi, içe aktarım ve dış entegrasyonlar değişmez; fiziksel ad değişikliği riskine değmez.
+   - Yeni firmalar `FRM-` koduyla açılır. Geçişten önceki `TED-` kodları dış sistemlerde ve belgelerde kullanılıyor olabileceği için değişmez (K-017: kod değişmez).
+2. **İlişki kaydı.**
+   - `tdr_firm_relations` alanları: firma, tür, durum, sahip, başlangıç/bitiş, açıklama. Bir firmada her türden bir satır olur.
+   - Türler: tedarikçi, müşteri, iş ortağı, bayi/distribütör, danışman, belgelendirme kuruluşu, bağımsız denetçi, düzenleyici/denetleyici kurum, grup şirketi, diğer.
+   - "Diğer" türünde açıklama zorunludur.
+   - Satır silinmez, sona erdirilir; bitiş tarihi boşsa bugün yazılır. Firma ve tür sonradan değiştirilemez.
+   - `suppliers.relation_kinds` sona ermemiş türlerin sunucuda tutulan özetidir (liste rozetleri ve `?relation=` süzgeci); API ile yazılamaz.
+3. **Tedarikçi ilişkisi.**
+   - Tedarikçi durumu, kritiklik ve segment tedarikçi ilişkisinin özelliğidir ve firma kaydında kalır. Böylece yaşam döngüsü iş akışı ve 30'dan fazla sorgu değişmez.
+   - İlişki satırının durumu yaşam döngüsünden türetilir: aday, aktif, askıda ve çıkış sürecinde → sürüyor; sonlandırıldı → sona erdi. Elle değiştirilemez.
+   - Tedarikçiye özgü sayımlar yalnızca tedarikçi ilişkisi olan firmaları kapsar (`firms.supplier_only`): pano, değerlendirme takvimi, otomatik kontroller, "tüm kritik tedarikçiler" anket hedefi.
+   - Angajman yalnızca tedarikçi ilişkisi olan firmaya açılır (sunucu kuralı).
+   - Arayüzde angajman, performans, anket hedefi, BİA bağımlılığı ve kaynak bulma seçicileri yalnızca tedarikçileri listeler. Sözleşme, risk, denetim ve KVKK işleyen her firmaya bağlanabilir.
+4. **Aynı kurum iki kez girilmez.**
+   - Vergi numarası tekildir.
+   - Vergi numarası boş olan kayıtta aynı ad (Türkçe harf katlamalı) başka firmada olamaz; ileti var olan firmanın kodunu verir.
+   - Farklı vergi numaralı aynı adlı iki kurum ayrı kaydedilebilir.
+5. **Şirket bağı (K-018 korunur).**
+   - Şirket, risk, BİA ve CMDB kapsamıdır; `companies.firm_id` ile firmaya bağlanır.
+   - Müşteri şirketi firma seçilmeden açılırsa önce aynı vergi numaralı firma aranır, sonra aynı adlı tek firma. Bulunamazsa firma açılır ve müşteri ilişkisi eklenir.
+   - Firmaya bağlanan kendi grup şirketimiz "grup şirketi" ilişkisini alır.
+   - Bir firma tek şirkete bağlanır.
+6. **Kanca.** `Resource.after_insert` her ekleme yolunda (API, içe aktarım, demo, göç) aynı işlem içinde çalışır. Firmanın ilk ilişkileri buradan açılır. `relation_kinds` verilmeyen eski istemci tedarikçi açar.
+7. **Göç 6.**
+   - İlişkisi olmayan her firmaya yaşam döngüsünden tedarikçi ilişkisi eklenir; başlangıç tarihi kayıt tarihidir, sonlandırılmışta bitiş tarihi göç günüdür.
+   - Her bağsız müşteri şirketi firmaya bağlanır (vergi numarası veya ad eşleşmesiyle; yoksa yeni firma).
+   - Kendi şirketimiz yalnızca vergi numarası eşleşirse bağlanır.
+   - Veri silinmez; ikinci çalıştırma bir şey değiştirmez.
+**Sonuç.** Bir kurumla tüm ilişkiler, riskler, sözleşmeler ve geçmiş tek kayıtta görünür. Belgelendirme kuruluşu, bağımsız denetçi, düzenleyici, iş ortağı ve bayi kaydedilebilir. Tedarikçi süreçleri (değerlendirme, anket, SLA, otomatik kontroller) yalnızca tedarikçileri kapsamaya devam eder. Yeni bağımlılık yok.
+**Açık nokta.** Sertifika ve denetim kayıtlarındaki belgelendirme kuruluşu ve dış denetçi şimdilik metin alanıdır. Firma kaydına bağlanması, ilgili ekranların kullanım geri bildiriminden sonra değerlendirilecektir.

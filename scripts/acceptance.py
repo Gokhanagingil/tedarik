@@ -242,12 +242,12 @@ def main():
         expect(page.locator("[data-row]").first).to_be_visible(timeout=20000)
 
     def ui_journeys():
-        open_list("r/suppliers", "Tedarikçiler")
-        critical = admin.ok("GET", "suppliers?tier=critical&status=active&limit=1")[0]   # kodlar sürüme göre değişir; adla ara
+        open_list("r/suppliers", "Firmalar")
+        critical = admin.ok("GET", "suppliers?relation=supplier&tier=critical&status=active&limit=1")[0]   # kodlar sürüme göre değişir; adla ara
         page.locator("#tableSearch").fill(critical["name"])
         expect(page.locator("[data-row]")).to_have_count(1, timeout=15000)
         page.locator("[data-row]").first.click()
-        expect(page.locator("#detailKicker")).to_contain_text("Tedarikçi 360")
+        expect(page.locator("#detailKicker")).to_contain_text("Firma 360")
         for tab in ("Angajmanlar", "Riskler", "Anketler", "Sözleşmeler", "Özet"):
             page.locator("#detail .tab", has_text=tab).click()
         page.screenshot(path=str(out / "02-tedarikci-360.png"), full_page=True)
@@ -300,7 +300,7 @@ def main():
         expect(page.locator(".pal-list li[role=option]").first).to_be_visible()
         page.keyboard.press("Escape")
         assert not console, "; ".join(console[:3])
-        return "tedarikçi 360, uyum panosu, denetim, kontrol sonucu, anket sonucu, risk panosu, BİA, CMDB, süreç haritası, takvim, arşiv, palet"
+        return "firma 360, uyum panosu, denetim, kontrol sonucu, anket sonucu, risk panosu, BİA, CMDB, süreç haritası, takvim, arşiv, palet"
     check("Ana ekran akışları (tarayıcı)", ui_journeys)
 
     # ------------------------------------------------------------ hesaplar
@@ -497,6 +497,28 @@ def main():
         return "HTML olarak yorumlanmadı, betik çalışmadı"
     check("XSS: kullanıcı verisi metin olarak gösterilir (tarayıcı)", xss)
 
+    def firms():
+        """K-044: bir tüzel kişi bir kez; tedarikçi ve müşteri ilişkisi aynı kayıtta, müşteri şirketi firmaya bağlı."""
+        both = [f for f in admin.ok("GET", "suppliers?relation=customer&limit=1000")
+                if "supplier" in (f["relation_kinds"] or "").split(",")]
+        assert both, "hem tedarikçi hem müşteri olan firma yok"
+        kinds = {k for f in admin.ok("GET", "suppliers?limit=1000") for k in (f["relation_kinds"] or "").split(",") if k}
+        assert {"supplier", "customer", "partner", "certification_body"} <= kinds, kinds
+        firm = both[0]
+        context = admin.ok("GET", f"suppliers/{firm['id']}/context")
+        assert {"supplier", "customer"} <= {r["relation"] for r in context["relations"]}, context["relations"]
+        expect_status(admin, "POST", "suppliers", 400, {"name": firm["name"].upper(), "relation_kinds": "customer"})
+        expect_status(admin, "POST", "engagements", 400, {"supplier_id": admin.ok(
+            "GET", "suppliers?relation=certification_body&limit=1")[0]["id"], "catalog_item_id": 1, "org_unit_id": 1})
+        page.goto(BASE + f"/#/r/suppliers/{firm['id']}")
+        expect(page.locator("#detailKicker")).to_contain_text("Firma 360", timeout=20000)
+        expect(page.locator("#detail .rel-row")).to_have_count(len(context["relations"]), timeout=20000)
+        page.locator("#detail").screenshot(path=str(out / "10-firma-360.png"))
+        page.keyboard.press("Escape")
+        return (f"{len(both)} firma hem tedarikçi hem müşteri; {len(kinds)} ilişki türü kullanımda; "
+                "mükerrer firma ve tedarikçi olmayana angajman reddedildi")
+    check("Firma: tek kayıt, birden çok ilişki türü (K-044)", firms)
+
     # ------------------------------------------------------------ istek güvenliği
     def request_security():
         expect_status(admin, "POST", "org_units", 403, {"name": "KABUL"}, origin="https://kotu.example")
@@ -581,7 +603,7 @@ def main():
         page.wait_for_timeout(800)
         width = page.evaluate("document.documentElement.scrollWidth")
         page.screenshot(path=str(out / "07-mobil-uyum.png"), full_page=True)
-        open_list("r/suppliers", "Tedarikçiler")
+        open_list("r/suppliers", "Firmalar")
         page.locator("[data-row]").first.click()
         page.wait_for_timeout(500)
         page.screenshot(path=str(out / "08-mobil-tedarikci.png"), full_page=True)

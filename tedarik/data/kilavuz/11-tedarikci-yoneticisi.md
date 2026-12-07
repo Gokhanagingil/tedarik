@@ -14,7 +14,7 @@ Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, 
 
 | Adım | Ekran | Not |
 |---|---|---|
-| Kayıt | Tedarikçi yönetimi → Tedarikçiler → **+ Yeni Tedarikçi** | Vergi numarası tekildir. **Kritiklik** (kritik, önemli, standart) değerlendirme, anket ve risk gözden geçirme sıklığını belirler. |
+| Kayıt | Firmalar ve tedarikçiler → Firmalar → **+ Yeni Firma** (ilişki türü: Tedarikçi) | Firma bir kez kaydedilir; aynı firma müşteri veya iş ortağıysa ilişki olarak eklenir. Vergi numarası tekildir. **Kritiklik** (kritik, önemli, standart) değerlendirme, anket ve risk gözden geçirme sıklığını belirler. |
 | Kullanım | Angajmanlar | Hangi birim, hangi ürün/hizmeti, kimin için (iç birim veya müşteri) ve kimin sahipliğinde alıyor. |
 | Sözleşme | Sözleşme Referansları | Asıl sözleşme kaynak sistemdedir; burada referans, bitiş tarihi ve sorumlu tutulur. |
 | Hizmet seviyesi | SLA Tanımları, SLA Ölçümleri | Hedef ve dönem (aylık/çeyreklik/yıllık); ölçüm girildiğinde "karşılandı" sistemce hesaplanır. |
@@ -22,7 +22,7 @@ Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, 
 | Memnuniyet | Anket Şablonları, Anket Kampanyaları | Ayrıntı "Tedarikçi yönetimi" kılavuzunda. |
 | Çıkış | Tedarikçi durumu: askıda, çıkış sürecinde, sonlandırıldı | Kayıt silinmez; geçmiş korunur. |
 
-Tedarikçiye tıkladığınızda **Tedarikçi 360** açılır: özet, angajmanlar, riskler, anketler, sözleşmeler, kişiler, kişisel veri (veri işleyen olduğu işleme faaliyetleri ve DPA durumu) ve yapay zekâ (sağladığı yapay zekâ sistemleri) sekmeleri.
+Firmaya tıkladığınızda **Firma 360** açılır: özet ve ilişkiler, angajmanlar, riskler, anketler, sözleşmeler, kişiler, kişisel veri (veri işleyen olduğu işleme faaliyetleri ve DPA durumu) ve yapay zekâ (sağladığı yapay zekâ sistemleri) sekmeleri.
 
 ## Riskler
 

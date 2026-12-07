@@ -11,11 +11,30 @@ class Demo(Base):
         passwords = demo.seed(self.app)
         self.assertEqual({p[0] for p in passwords}, {u[0] for u in demo.USERS})
         self.assertIsNone(demo.seed(self.app))                      # ikinci kez yüklenmez
-        suppliers = self.ok("GET", "/suppliers?limit=1000")
-        self.assertEqual(len(suppliers), 45)
-        self.assertTrue(all(s["code"].startswith("TED-") for s in suppliers))      # kodları sunucu üretir (K-017)
+        firms = self.ok("GET", "/suppliers?limit=1000")
+        self.assertTrue(all(s["code"].startswith("FRM-") for s in firms))          # kodları sunucu üretir (K-017)
         with self.db() as db:
             from tedarik.db import rows
+            # K-044: 45 tedarikçi + tedarikçimiz de olan müşteri; tedarikçi dışı ilişkiler ayrı firmalarda değil aynı kayıtta
+            suppliers = rows(db, "SELECT supplier_id FROM tdr_firm_relations WHERE relation='supplier'")
+            self.assertEqual(len(suppliers), 46)
+            kinds = {r["relation"] for r in rows(db, "SELECT relation FROM tdr_firm_relations")}
+            self.assertEqual(kinds, {"supplier", "customer", "partner", "dealer", "consultant", "certification_body",
+                                     "auditor", "regulator", "other"})
+            multi = rows(db, "SELECT supplier_id FROM tdr_firm_relations WHERE status<>'ended' GROUP BY supplier_id "
+                             "HAVING COUNT(*) > 1")
+            self.assertGreaterEqual(len(multi), 4)
+            self.assertFalse(rows(db, "SELECT id FROM tdr_suppliers s WHERE NOT EXISTS (SELECT 1 FROM tdr_firm_relations r "
+                                      "WHERE r.supplier_id=s.id)"))                  # ilişkisiz firma yok
+            for c in rows(db, "SELECT c.name, s.name AS firm FROM tdr_companies c LEFT JOIN tdr_suppliers s ON s.id=c.firm_id "
+                              "WHERE c.kind='customer'"):
+                self.assertEqual(c["firm"], c["name"])                           # müşteri şirketi kendi firmasına bağlı
+            for f in firms:                                                      # özet satırlarla tutarlı
+                self.assertEqual(f["relation_kinds"] or None, ",".join(
+                    k for k in ("supplier", "customer", "partner", "dealer", "consultant", "certification_body", "auditor",
+                                "regulator", "group_company", "other")
+                    if rows(db, "SELECT 1 FROM tdr_firm_relations WHERE supplier_id=? AND relation=? AND status<>'ended'",
+                            (f["id"], k))) or None)
             # artık risk = olasılık × etki × (1 − azaltım) ve kabul kararları iştah içinde
             for a in rows(db, "SELECT * FROM tdr_risk_assessments"):
                 self.assertAlmostEqual(float(a["residual"]), a["inherent"] * (1 - float(a["mitigation_pct"]) / 100), 4)

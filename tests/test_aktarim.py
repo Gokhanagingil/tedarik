@@ -115,7 +115,7 @@ class Excel(Base):
         first = self.upload("suppliers", {"LFA1": data}, source_system="sap")[1]
         self.assertEqual(first["create"], 1)
         supplier = self.ok("GET", "/suppliers")[0]
-        self.assertEqual((supplier["tier"], supplier["code"]), ("critical", "TED-0001"))
+        self.assertEqual((supplier["tier"], supplier["code"]), ("critical", "FRM-0001"))
         renamed = [data[0], ["100", "Örnek Bilişim (yeni ad)", "", "Standart"]]
         second = self.upload("suppliers", {"LFA1": renamed}, source_system="sap")[1]
         self.assertEqual((second["create"], second["skip"]), (0, 1))
@@ -125,7 +125,7 @@ class Excel(Base):
         self.ok("POST", "/suppliers", {"name": "=HYPERLINK(\"x\")", "tier": "critical"})
         status, reply = self.call("GET", "/export/suppliers?format=xlsx")
         self.assertEqual(status, 200)
-        sheet = self.xlsx.read_xlsx(reply.content)["Tedarikçiler"]
+        sheet = self.xlsx.read_xlsx(reply.content)["Firmalar"]
         self.assertEqual(sheet[0][:3], ["Kayıt No", "Kod", "Ad"])
         self.assertEqual(sheet[1][2], "'=HYPERLINK(\"x\")")
         self.assertIn("Kritik", sheet[1])

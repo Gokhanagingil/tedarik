@@ -6,7 +6,7 @@ Yönetici her modülde okur ve yazar. Bu kılavuz yalnızca Yöneticiye özgü i
 
 ## İlk kurulum sırası
 
-1. **Şirketler** (Yönetim → Şirketler): kendi grup şirketlerinizi ve risklerini izlediğiniz müşterileri ekleyin. Her risk, BİA, plan ve CMDB öğesi bir şirkete bağlanır.
+1. **Şirketler** (Yönetim → Şirketler): kendi grup şirketlerinizi ve risklerini izlediğiniz müşterileri ekleyin. Her risk, BİA, plan ve CMDB öğesi bir şirkete bağlanır. Müşteri şirketi **firma kaydına** bağlanır (Firmalar ve tedarikçiler → Firmalar): firma seçmezseniz aynı vergi numaralı veya aynı adlı firma bulunup bağlanır, yoksa açılır; böylece aynı kurum hem tedarikçi hem müşteri olsa da bir kez kaydedilir.
 2. **Birimler** (Yönetim → Birimler): iş birimlerini ekleyin. Birim Kullanıcıları yalnızca atandıkları birimin kayıtlarına yazar.
 3. **Süreçler** (Mimari → Süreçler): yönetim, ana ve destek süreçleri, kategorileri ve aralarındaki girdi/çıktılar (aşağıda: Süreç kataloğu). Risk, kontrol, BİA ve dokümanlar sürece bağlanır; Süreç Haritası buradan çizilir.
 4. **Kullanıcılar** (Yönetim → Kullanıcılar): hesapları açın, rol ve birim atayın (aşağıda).

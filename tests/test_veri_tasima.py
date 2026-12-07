@@ -77,7 +77,7 @@ class VeriTasima(Base):
         made = self.ok("POST", "/suppliers", {"name": "Taşıma Sonrası Yeni A.Ş."}, app=target)
         self.assertGreater(made["id"], last)
         record = self.ok("GET", f"/suppliers/{made['id']}", app=target)
-        self.assertEqual(record["code"], f"TED-{source['suppliers'] + 1:04d}")
+        self.assertEqual(record["code"], f"FRM-{source['suppliers'] + 1:04d}")
         self.assertIsNone(demo.seed(target))                                           # demo zaten yüklü sayılır
         return doc
 

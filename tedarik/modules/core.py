@@ -1,6 +1,7 @@
-"""Çekirdek: birimler, tedarikçi tipleri, ürün/hizmet kataloğu, tedarikçiler, angajmanlar, sahiplikler.
+"""Çekirdek: birimler, tedarikçi tipleri, ürün/hizmet kataloğu, firmalar, angajmanlar, sahiplikler.
 
-Temel ayrım: Tedarikçi tekil tüzel kişidir (VKN ile). "Hangi birim, hangi ürün/hizmeti, kimin için,
+Temel ayrım: Firma tekil tüzel kişidir (VKN ile); tedarikçi, müşteri, iş ortağı... firmanın ilişkileridir (K-044,
+firms.py). "Hangi birim, hangi ürün/hizmeti, kimin için,
 kimin sahipliğinde alıyor" bilgisi Angajman kaydında durur. Performans, anket ve risk angajmana bağlanır.
 """
 import json
@@ -10,7 +11,7 @@ from .. import audit, auth as authz, crud
 from ..db import fold, one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
-from . import integrations, platform_access   # kaynak tanımları göç (sync) öncesi yüklenmeli
+from . import firms, integrations, platform_access   # kaynak tanımları göç (sync) öncesi yüklenmeli
 
 M = "core"
 ACTIVE = "INTEGER NOT NULL DEFAULT 1"
@@ -47,9 +48,10 @@ COMPANIES = Resource("companies", "Şirketler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "kind": "TEXT NOT NULL DEFAULT 'own'",
     "parent_id": fk("companies", False), "tax_id": "TEXT", "sector": "TEXT", "country": "TEXT",
     "servicenow_ref": "TEXT", "description": "TEXT", "active": ACTIVE,
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP", "firm_id": fk("suppliers", False)},
     module=M, write="admin", machine="r", code_prefix="SRK", search=("code", "name", "servicenow_ref"),
     enums={"kind": ("own", "customer")})     # K-018: riskler şirkete bağlıdır (kendi şirketimiz / müşterimiz)
+# K-044: müşteri şirketi (ve tedarikçimiz de olan grup şirketi) firma ana kaydına bağlanır (firm_id).
 
 Resource("org_units", "Birimler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "parent_id": fk("org_units", False),
@@ -192,16 +194,20 @@ Resource("catalog_items", "Ürün ve Hizmetler", {
     "category": "TEXT", "description": "TEXT", "active": ACTIVE},
     module=M, enums={"kind": ("product", "service")}, machine="r", code_prefix="URN")
 
-SUPPLIERS = Resource("suppliers", "Tedarikçiler", {
+# K-044: firma ana kaydı. Tablo ve uç nokta adı (suppliers) tarihsel olarak korunur; kayıt bir firmadır ve firmayla
+# birden çok ilişki kurulur (firms.py). Durum, kritiklik ve segment firmanın tedarikçi ilişkisini anlatır. Yeni
+# firmalar FRM- koduyla açılır; geçişten önce açılmış TED- kodları dış sistemlerde kullanıldığı için değişmez.
+SUPPLIERS = Resource("suppliers", "Firmalar", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "tax_id": "TEXT UNIQUE", "country": "TEXT",
     "city": "TEXT", "website": "TEXT", "status": "TEXT NOT NULL DEFAULT 'active'",
     "tier": "TEXT NOT NULL DEFAULT 'standard'", "segment": "TEXT", "owner": "TEXT", "description": "TEXT",
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
-    module=M, search=("code", "name", "tax_id"), machine="r", code_prefix="TED",
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP", "relation_kinds": "TEXT"},
+    module=M, search=("code", "name", "tax_id"), machine="r", code_prefix="FRM",
     enums={"status": ("prospect", "active", "suspended", "offboarding", "terminated"),
            "tier": ("critical", "important", "standard"),
            "segment": ("strategic", "leverage", "bottleneck", "routine")},
-    filters={"type_id": "id IN (SELECT supplier_id FROM tdr_supplier_type_map WHERE type_id=?)"})
+    filters={"type_id": "id IN (SELECT supplier_id FROM tdr_supplier_type_map WHERE type_id=?)",
+             "relation": "id IN (SELECT supplier_id FROM tdr_firm_relations WHERE relation=? AND status<>'ended')"})
 
 Resource("supplier_type_map", "Tedarikçi-Tip Eşlemesi", {
     "supplier_id": fk("suppliers", cascade=True), "type_id": fk("supplier_types", cascade=True)},
@@ -292,6 +298,7 @@ def via(resource_name, key):
 
 
 ENGAGEMENTS.scope = lambda db, record: {record.get("org_unit_id")}
+firms.attach()
 RESOURCES["responsibilities"].before_save = _responsibility_rules
 RESOURCES["responsibilities"].scope = engagement_or_supplier
 
@@ -304,7 +311,8 @@ def _ids(body, key):
 
 
 def supplier_context(c):
-    """Tedarikçi 360: tek istekte tipler, angajmanlar, kişiler, kaynak sistem kimlikleri, sorumluluklar."""
+    """Firma 360: tek istekte ilişkiler, bağlı şirketler, tipler, angajmanlar, kişiler, kaynak sistem kimlikleri,
+    sorumluluklar ve sözleşmeler."""
     authz.check(c.principal, SUPPLIERS, "read")
     sid = c.params["id"]
     result = crud.get(c.db, SUPPLIERS, sid)
@@ -318,6 +326,7 @@ def supplier_context(c):
     result["responsibilities"] = rows(c.db, """SELECT * FROM tdr_responsibilities WHERE supplier_id=?
         OR engagement_id IN (SELECT id FROM tdr_engagements WHERE supplier_id=?)""", (sid, sid))
     result["contracts"] = rows(c.db, "SELECT * FROM tdr_contracts WHERE supplier_id=? ORDER BY end_date", (sid,))
+    result["relations"], result["companies"] = firms.firm_context(c.db, sid)
     return result
 
 
