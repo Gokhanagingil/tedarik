@@ -130,11 +130,13 @@ class AktarimKimlikEslemesi(Base):
 
     def test_sablon_aciklamasi_bicimi_soyler(self):
         status, reply = self.call("GET", "/import/templates/engagements")
-        self.assertEqual(status, 200)
         try:
             from tedarik.vendor import xlsx_io
-        except ImportError:                                   # defusedxml yoksa şablon içeriği okunmaz
+        except ImportError:                                   # paketsiz kurulum: XLSX yerine anlaşılır 400
+            self.assertEqual(status, 400)
+            self.assertIn("defusedxml", reply["error"])
             return
+        self.assertEqual(status, 200)
         notes = {r[0]: r for r in xlsx_io.read_xlsx(reply.content)["Açıklama"][1:] if r}
         self.assertIn("#12 biçimi", notes["Tedarikçi (kod veya ad)"][2])
 
