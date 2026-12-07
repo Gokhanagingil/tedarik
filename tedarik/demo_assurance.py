@@ -260,7 +260,10 @@ class AssuranceSections:
                 ("Eski muhasebe sunucusunda MFA uygulanamaması", "Muhasebe eski sunucusu (2027 Q1 geçiş)", "approved", -170, 10, "high", "selin.aydin"),
                 ("Tedarikçi VPN hesabında ortak kullanıcı", "Karadeniz Veri Merkezi bakım ekibi", "requested", 0, 60, "medium", None),
                 ("Yedekleme ajanı için yerel yönetici hakkı", "Yedekleme sunucuları", "expired", -400, -35, "medium", "selin.aydin")):
-            eid = crud.insert(db, C.EXCEPTIONS, {"title": title, "document_id": policy_doc, "control_id": mfa, "scope": scope,
+            # K-042: istisna tek gereksinimden sapmadır (burada kontrol); yüksek düzeyde onayda risk kaydı açılır
+            eid = crud.insert(db, C.EXCEPTIONS, {"title": title, "subject_type": "control" if mfa else "document",
+                                                 "control_id": mfa, "document_id": None if mfa else policy_doc, "scope": scope,
+                                                 "risk_link": "new" if risk in ("high", "critical") else "none",
                                                  "justification": "Üretici desteği ve geçiş planı nedeniyle geçici. " + TAG,
                                                  "compensating_controls": "Ağ yalıtımı, oturum kaydı ve haftalık erişim gözden geçirmesi",
                                                  "risk_level": risk, "owner": "okan.yildiz", "org_unit_id": unit,
@@ -624,6 +627,211 @@ class AssuranceSections:
                  trigger_note="MI-2026-031 kapandı (kimlik doğrulama servisi, 48 dakika).", due=started + timedelta(days=5))
         # diğer manuel kontrollerde görev üretimi kapalı kalır: Yönetici 'Görev üretimini aç' ile seçer
 
+    # -------------------------------------------------------------- istisna yaşam döngüsü ve platform erişimi (K-042)
+    def exception_lifecycle(self):
+        """K-042: istisna tek gereksinimden sapmadır (kontrol, yükümlülük, politika); risk bağı tanımlıdır. Mevcut yüksek
+        düzeyli demo istisnası onayda açılmış risk kaydına bağlanır; yükümlülük ve politika konulu, yakında biten,
+        telafi edici kontrolü başarısız, kapatılmış ve yenilenen istisnalar eklenir. Sentetik veri."""
+        from . import crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import compliance as C
+        db = self.db
+        admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
+        okan = Principal("okan.yildiz", "SUPPLIER_MANAGER", "system", "Okan Yıldız")
+        control = lambda name: (one(db, "SELECT id FROM tdr_controls WHERE name LIKE ? ORDER BY id LIMIT 1", (f"%{name}%",)) or {}).get("id")
+        unit = (one(db, "SELECT id FROM tdr_org_units WHERE name=?", ("BT Altyapı ve Operasyon",)) or {}).get("id")
+
+        def approve(eid, ago, note, new_risk=False):
+            ex = one(db, "SELECT * FROM tdr_policy_exceptions WHERE id=?", (eid,))
+            risk_id = C._open_risk(db, ex, admin) if new_risk and self.enabled("risks") else ex["risk_id"]
+            if new_risk and risk_id:
+                db.execute("UPDATE tdr_supplier_risks SET created_at=? WHERE id=?", (stamp(ago), risk_id))
+            db.execute("UPDATE tdr_policy_exceptions SET status='approved', approver=?, decided_at=?, decision_note=?, risk_id=? "
+                       "WHERE id=?", (admin.username, stamp(ago), note, risk_id, eid))
+
+        def add(data, created_ago, by=okan):
+            eid = crud.insert(db, C.EXCEPTIONS, {**data, "justification": data["justification"] + " " + TAG}, by)
+            db.execute("UPDATE tdr_policy_exceptions SET created_at=? WHERE id=?", (stamp(created_ago), eid))
+            return eid
+
+        # eski demo: yüksek düzeyli onaylı istisna risk kaydıyla izlenir (onayda açılmış gibi)
+        legacy = one(db, "SELECT * FROM tdr_policy_exceptions WHERE title=? AND status='approved'",
+                     ("Eski muhasebe sunucusunda MFA uygulanamaması",))
+        if legacy and not legacy["risk_id"] and self.enabled("risks"):
+            risk_id = C._open_risk(db, legacy, admin)
+            db.execute("UPDATE tdr_policy_exceptions SET risk_link='new', risk_id=?, compensating_control_id=? WHERE id=?",
+                       (risk_id, control("Merkezi log saklama"), legacy["id"]))
+        risk_pick = lambda words: (one(db, "SELECT id FROM tdr_supplier_risks WHERE title LIKE ? AND status<>'closed' ORDER BY id LIMIT 1",
+                                       (f"%{words}%",)) or one(db, "SELECT id FROM tdr_supplier_risks WHERE status<>'closed' ORDER BY id LIMIT 1") or {}).get("id")
+        sla = one(db, "SELECT id FROM tdr_obligations WHERE title=?", ("Aylık hizmet seviyesi raporu",))
+        if sla:
+            existing = risk_pick("SLA")
+            eid = add({"title": "Aylık SLA raporunun 10. iş gününde paylaşılması", "subject_type": "obligation", "obligation_id": sla["id"],
+                       "scope": "Demo Banka A.Ş. aylık hizmet seviyesi raporu (ERP geçişi süresince)",
+                       "justification": "Yeni ERP raporlama katmanı devreye alınana kadar veri birleştirme elle yapılıyor.",
+                       "compensating_controls": "5. iş günü ön özet e-postası; 10. iş günü tam rapor; müşteriyle mutabık kalındı.",
+                       "risk_level": "medium", "risk_link": "existing" if existing else "none", "risk_id": existing,
+                       "owner": "ayse.yilmaz", "org_unit_id": unit, "start_date": day(-40), "end_date": day(50)}, 42)
+            approve(eid, 40, "Müşteri yazılı onay verdi; ön özet telafi edici kontrol olarak yeterli.")
+        doc = one(db, "SELECT id FROM tdr_documents WHERE title=?", ("Tedarikçi Bilgi Güvenliği Gereksinimleri Prosedürü",))
+        if doc:
+            eid = add({"title": "Saha teknisyenlerinde ekran kilidi süresinin 15 dakika olması", "subject_type": "document",
+                       "document_id": doc["id"], "scope": "Saha bakım tabletleri (Karadeniz Veri Merkezi)",
+                       "justification": "Eldivenle çalışılan alanda 5 dakikalık kilit iş akışını kesiyor; cihaz değişimi planlandı.",
+                       "compensating_controls": "Tabletler kilitli dolapta; yalnızca bakım uygulaması açık (kiosk modu).",
+                       "risk_level": "low", "risk_link": "none", "owner": "kerem.aksoy", "org_unit_id": unit,
+                       "start_date": day(-81), "end_date": day(9)}, 83)
+            approve(eid, 81, "Düşük risk; kiosk modu yeterli. Cihaz değişimiyle kapanacak.")
+        patch = control("Kritik güvenlik yamalarının süresinde")
+        if patch:
+            eid = add({"title": "Ödeme ağ geçidi sunucularında yama süresinin aşılması", "subject_type": "control", "control_id": patch,
+                       "scope": "Ödeme ağ geçidi küme düğümleri (3 sunucu)",
+                       "justification": "Üretici sertifikalı yama paketi bir sonraki bakım penceresinde yayımlanacak.",
+                       "compensating_controls": "WAF kuralı ile ilgili uç nokta kapatıldı; zafiyet taraması haftalık.",
+                       "compensating_control_id": control("İnternete açık varlıklarda zafiyet"),
+                       "risk_level": "high", "risk_link": "new", "owner": "okan.yildiz", "org_unit_id": unit,
+                       "start_date": day(-20), "end_date": day(40)}, 21)
+            approve(eid, 20, "Bakım penceresine kadar; WAF kuralı ve haftalık tarama şartıyla.", new_risk=True)
+        restore, backups = control("Kritik hizmetler için geri yükleme testi"), control("Yedekleme başarısız işlerin kaydı")
+        if restore and backups:    # telafi edici kontrolün son sonucu başarısız: istisna izleme listesinde uyarı verir
+            eid = add({"title": "Arşiv sisteminde çeyreklik geri yükleme testinin ertelenmesi", "subject_type": "control",
+                       "control_id": restore, "scope": "Doküman arşivi depolama kümesi (taşıma süresince)",
+                       "justification": "Depolama kümesi yeni veri merkezine taşınıyor; test ortamı taşıma bitince kurulacak.",
+                       "compensating_controls": "Başarısız yedekleme işleri günlük izlenir ve aynı gün kapatılır.",
+                       "compensating_control_id": backups, "risk_level": "medium", "risk_link": "new",
+                       "owner": "kerem.aksoy", "org_unit_id": unit, "start_date": day(-15), "end_date": day(75)}, 16)
+            approve(eid, 15, "Taşıma süresince; günlük yedekleme izlemesi şartıyla.", new_risk=True)
+        logs = control("Merkezi log saklama")
+        if logs:
+            eid = add({"title": "SIEM geçişinde iki kaynağın log gönderememesi", "subject_type": "control", "control_id": logs,
+                       "scope": "Eski VPN yoğunlaştırıcı ve yedek DNS sunucusu",
+                       "justification": "Yeni SIEM toplayıcısı eski syslog biçimini desteklemiyordu; ayrıştırıcı geliştirildi.",
+                       "compensating_controls": "Kaynaklarda yerel log 90 gün tutuldu; haftalık elle inceleme.",
+                       "risk_level": "medium", "risk_link": "none", "owner": "okan.yildiz", "org_unit_id": unit,
+                       "start_date": day(-120), "end_date": day(30)}, 122)
+            approve(eid, 120, "Geçiş süresince; haftalık inceleme kanıtı istenecek.")
+            db.execute("UPDATE tdr_policy_exceptions SET status='closed', closed_at=?, decision_note=decision_note || ? WHERE id=?",
+                       (stamp(30), "\nKapatıldı (uyum sağlandı): Ayrıştırıcı devreye alındı; iki kaynak SIEM'de görünüyor.", eid))
+        expired = one(db, "SELECT * FROM tdr_policy_exceptions WHERE title=? AND status='expired'",
+                      ("Yedekleme ajanı için yerel yönetici hakkı",))
+        if expired and not one(db, "SELECT id FROM tdr_policy_exceptions WHERE renewal_of=?", (expired["id"],)):
+            add({"title": expired["title"] + " (yenileme)", "subject_type": expired["subject_type"] or "control",
+                 "control_id": expired["control_id"], "obligation_id": expired["obligation_id"], "document_id": expired["document_id"],
+                 "scope": expired["scope"], "justification": "Üretici yeni ajan sürümünü 2027 Q1'e erteledi; geçici hak sürmeli.",
+                 "compensating_controls": expired["compensating_controls"], "risk_level": "medium", "risk_link": "none",
+                 "owner": expired["owner"], "org_unit_id": expired["org_unit_id"], "start_date": day(0), "end_date": day(120),
+                 "renewal_of": expired["id"]}, 1)
+
+    def platform_access(self):
+        """K-042: platform erişim gözden geçirmesi. Parolasız sentetik hesaplar (oturum açamaz): ayrılan personel, birimsiz
+        stajyer, süreli dış denetçi, uzun süredir girişsiz yönetici. 150 gün önce tamamlanmış tüm hesaplar gözden geçirmesi
+        (kanıtlı) ve sürmekte olan ayrıcalıklı hesap gözden geçirmesi. Var olan hesapların giriş ve parola bilgisine dokunulmaz."""
+        import json as _json
+        from . import crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import platform_access as P
+        db = self.db
+        admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
+        units = {r["name"]: r["id"] for r in rows(db, "SELECT id, name FROM tdr_org_units")}
+
+        def account(username, name, role, created_ago, login_ago, unit_names=(), expires=None, external=0):
+            row = one(db, "SELECT id FROM users WHERE username=?", (username,))
+            if row:
+                return row["id"]
+            uid = db.execute("INSERT INTO users (username, display_name, is_active, created_at, must_change_password, "
+                             "last_login_at) VALUES (?,?,1,?,0,?)", (username, f"{name} (sentetik)", stamp(created_ago),
+                                                                    stamp(login_ago) if login_ago is not None else None)).lastrowid
+            db.execute("INSERT INTO tdr_user_roles (user_id, role, assigned_by, assigned_at) VALUES (?,?,?,?)",
+                       (uid, role, admin.username, stamp(created_ago)))
+            for u in unit_names:
+                if units.get(u):
+                    db.execute("INSERT INTO tdr_user_units (user_id, org_unit_id, assigned_by, assigned_at) VALUES (?,?,?,?)",
+                               (uid, units[u], admin.username, stamp(created_ago)))
+            if expires or external:
+                db.execute("INSERT INTO tdr_user_access (user_id, expires_on, external, note, updated_by, updated_at) "
+                           "VALUES (?,?,?,?,?,?)", (uid, expires, external, TAG, admin.username, stamp(created_ago)))
+            return uid
+
+        leaver = account("eski.personel", "Ayrılan Personel", "VIEWER", 420, 160)
+        account("eski.yonetici", "Eski Sistem Yöneticisi", "ADMIN", 400, 130)
+        account("stajyer.demo", "Yaz Stajyeri", "UNIT_USER", 40, None)
+        account("bagimsiz.denetci", "Bağımsız Denetçi", "AUDITOR", 60, 5, expires=day(12), external=1)
+        if one(db, "SELECT id FROM tdr_platform_access_reviews LIMIT 1"):
+            return
+        ctl = None
+        if self.enabled("grc"):
+            ctl = (one(db, "SELECT id FROM tdr_controls WHERE name LIKE '%Yönetici hesaplarına erişim%' LIMIT 1") or {}).get("id")
+
+        def snapshot(review_id, users, created):
+            ids = {}
+            for i, u in enumerate(users):
+                ids[u["username"]] = db.execute(
+                    """INSERT INTO tdr_platform_access_items (review_id, user_id, username, display_name, account_kind, role, units,
+                    external, expires_on, last_login_at, flags, decision, applied, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (review_id, u["user_id"], u["username"], u["display_name"], u["account_kind"], u["role"],
+                     ", ".join(u["units"]) or None, int(u["external"]), u["expires_on"], u.get("snap_login", u["last_login_at"]),
+                     ",".join(u["flags"]) or None, "pending", 0, created)).lastrowid
+            return ids
+
+        def decide(item_id, decision, by, ago, comment=None):
+            db.execute("UPDATE tdr_platform_access_items SET decision=?, comment=?, decided_by=?, decided_at=? WHERE id=?",
+                       (decision, comment, by, stamp(ago), item_id))
+
+        def applied(item_id, ago, note):
+            db.execute("UPDATE tdr_platform_access_items SET applied=1, applied_by=?, applied_at=?, apply_note=? WHERE id=?",
+                       (admin.username, stamp(ago), note, item_id))
+
+        # 1) tüm hesaplar — 150 gün önce tamamlandı (o günkü hesaplar: bugün açılmış sentetik hesaplar hariç)
+        then = [dict(u, snap_login=stamp(153 + i % 25), flags=[f for f in u["flags"] if f in ("privileged", "external")])
+                for i, u in enumerate(P.platform_users(db, None)) if u["username"] not in ("stajyer.demo", "bagimsiz.denetci")]
+        first = crud.insert(db, P.REVIEWS, {"title": "Platform erişimleri — dönemsel gözden geçirme", "scope": "all",
+                                            "reviewer": "can.ozturk", "due_date": day(-148), "control_id": ctl,
+                                            "instructions": "İK çıkış listesiyle karşılaştırın; ayrıcalıklı rolleri gerekçelendirin. " + TAG}, admin)
+        items = snapshot(first, then, stamp(158))
+        for username, item_id in items.items():
+            decide(item_id, "keep", "can.ozturk", 152)
+        if "eski.personel" in items:
+            decide(items["eski.personel"], "disable", "can.ozturk", 152, "İşten ayrıldı (İK çıkış listesi, sentetik).")
+            applied(items["eski.personel"], 151, "Hesap devre dışı bırakıldı")
+            db.execute("UPDATE users SET is_active=0 WHERE id=?", (leaver,))
+        if "ayse.yilmaz" in items:
+            decide(items["ayse.yilmaz"], "modify", "can.ozturk", 152,
+                   "Tedarikçi Yöneticisi rolü kalsın; Satın Alma dışındaki birim atamaları kaldırılsın.")
+            applied(items["ayse.yilmaz"], 150, "Birim ataması Satın Alma ile sınırlandı")
+        all_items = rows(db, "SELECT * FROM tdr_platform_access_items WHERE review_id=? ORDER BY username", (first,))
+        summary = {k: sum(1 for i in all_items if i["decision"] == k) for k in P.DECISIONS}
+        summary["total"] = len(all_items)
+        evidence_id = None
+        if self.enabled("grc"):
+            from .modules.grc import store_file
+            from .schema import RESOURCES
+            evidence_id = crud.insert(db, RESOURCES["evidence"], {
+                "title": "Platform erişim gözden geçirmesi — dönemsel", "source": "system", "confidentiality": "confidential",
+                "description": f"{summary['total']} hesap gözden geçirildi: {summary['keep']} uygun, {summary['modify']} değişiklik, "
+                               f"{summary['disable']} devre dışı. {TAG}", "period_end": day(-150)}, admin)
+            review = one(db, "SELECT * FROM tdr_platform_access_reviews WHERE id=?", (first,))
+            store_file(db, evidence_id, f"platform-erisim-{review['code']}.csv", P._csv(review, all_items), "can.ozturk",
+                       uploaded_at=stamp(150))
+            db.execute("UPDATE tdr_evidence SET created_at=?, created_by=? WHERE id=?", (stamp(150), "can.ozturk", evidence_id))
+            if ctl:
+                db.execute("INSERT INTO tdr_evidence_controls (evidence_id, control_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (evidence_id, ctl))
+        db.execute("""UPDATE tdr_platform_access_reviews SET status='completed', launched_at=?, completed_at=?, evidence_id=?,
+            summary=?, created_at=? WHERE id=?""", (stamp(158), stamp(150), evidence_id, _json.dumps(summary), stamp(160), first))
+        # 2) ayrıcalıklı hesaplar — sürüyor (son tarih 10 gün sonra; iki karar verildi)
+        second = crud.insert(db, P.REVIEWS, {"title": "Ayrıcalıklı hesaplar — üç aylık gözden geçirme", "scope": "privileged",
+                                             "reviewer": "can.ozturk", "due_date": day(10), "control_id": ctl,
+                                             "instructions": "Yönetici ve Tedarikçi Yöneticisi rollerinin hâlâ gerekli olduğunu doğrulayın. " + TAG},
+                              admin)
+        privileged = [u for u in P.platform_users(db, None) if P._in_scope(u, "privileged")]
+        items = snapshot(second, privileged, stamp(4))
+        for username in ("selin.aydin", "ayse.yilmaz"):
+            if username in items:
+                decide(items[username], "keep", "can.ozturk", 2)
+        db.execute("UPDATE tdr_platform_access_reviews SET status='open', launched_at=?, created_at=? WHERE id=?",
+                   (stamp(4), stamp(5), second))
+
+
 
 def RESOURCES_EVIDENCE():
     from .schema import RESOURCES
@@ -636,4 +844,5 @@ def RESOURCES_EXERCISES():
 
 
 ASSURANCE_SECTIONS = (("standards", "grc"), ("assurance", "grc"), ("compliance", "grc"), ("incidents", "risks"),
-                      ("access_and_crisis", "core"), ("control_tasks", "grc"))
+                      ("access_and_crisis", "core"), ("control_tasks", "grc"), ("exception_lifecycle", "grc"),
+                      ("platform_access", "core"))

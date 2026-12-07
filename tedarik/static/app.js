@@ -303,10 +303,10 @@ function gauge(value, label, {suffix = '', good = 75, mid = 50, sub = '', text =
     s('text', {x: 21, y: 24.5, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 800, fill: '#1d2026'}, text ?? (has ? fmt.num(value, 0) + suffix : '—')));
   return h('div', {class: 'gauge'}, svg, h('div', {}, h('div', {class: 'metric-label', text: label}), sub ? h('div', {class: 'metric-foot', text: sub}) : null));
 }
-function progressBar(value) {
+function progressBar(value, color = '#d50c2d') {
   const v = Math.max(0, Math.min(100, value || 0));
   return s('svg', {class: 'chart', viewBox: '0 0 100 4', preserveAspectRatio: 'none', role: 'img', 'aria-label': '%' + Math.round(v)},
-    s('rect', {x: 0, y: 0, width: 100, height: 4, rx: 2, fill: '#eceef1'}), s('rect', {x: 0, y: 0, width: v, height: 4, rx: 2, fill: '#d50c2d'}));
+    s('rect', {x: 0, y: 0, width: 100, height: 4, rx: 2, fill: '#eceef1'}), s('rect', {x: 0, y: 0, width: v, height: 4, rx: 2, fill: color}));
 }
 function metric(label, value, foot = '', cls = '', onclick = null) {
   const el = h(onclick ? 'button' : 'div', {class: 'metric ' + cls, type: onclick ? 'button' : null},
@@ -470,7 +470,7 @@ const MENU = [
   ['Tedarikçi yönetimi', [['r/suppliers', 'building'], ['r/engagements', 'link'], ['r/contracts', 'file'], ['r/catalog_items', 'grid'], ['schedule', 'clock', 'Değerlendirme takvimi'], ['r/sla_definitions', 'clock'], ['r/sla_measurements', 'check'], ['r/performance_events', 'flag'], ['r/performance_reviews', 'star'], ['r/survey_templates', 'list'], ['r/survey_campaigns', 'mail']]],
   ['Mimari', [['process-map', 'flow', 'Süreç Haritası'], ['map', 'share', 'İlişki Haritası'], ['r/processes', 'flow'], ['r/process_categories', 'layers'], ['r/audit_universe', 'grid']]],
   ['Kaynak bulma', [['r/needs', 'search'], ['r/quotes', 'coin']]],
-  ['Yönetim', [['roadmap', 'route', 'Yol Haritası'], ['integrations', 'plug', 'Entegrasyonlar', 'admin'], ['notifications', 'bell', 'Bildirimler', 'admin'], ['users', 'users', 'Kullanıcılar', 'admin'], ['roles', 'key', 'Rol ve Yetki Matrisi'], ['r/companies', 'building'], ['r/org_units', 'home'], ['r/policies', 'sliders'], ['transfer', 'swap', 'Aktarım', 'manage'], ['r/import_batches', 'list'], ['r/cmdb_sync_runs', 'repeat'], ['r/personal_data_categories', 'list'], ['r/data_subject_groups', 'users'], ['r/supplier_types', 'grid'], ['r/review_criteria', 'star'], ['r/audit_log', 'list']]],
+  ['Yönetim', [['roadmap', 'route', 'Yol Haritası'], ['integrations', 'plug', 'Entegrasyonlar', 'admin'], ['notifications', 'bell', 'Bildirimler', 'admin'], ['users', 'users', 'Kullanıcılar', 'admin'], ['roles', 'key', 'Rol ve Yetki Matrisi'], ['platform-access', 'shield', 'Platform Erişim Gözden Geçirmesi'], ['r/companies', 'building'], ['r/org_units', 'home'], ['r/policies', 'sliders'], ['transfer', 'swap', 'Aktarım', 'manage'], ['r/import_batches', 'list'], ['r/cmdb_sync_runs', 'repeat'], ['r/personal_data_categories', 'list'], ['r/data_subject_groups', 'users'], ['r/supplier_types', 'grid'], ['r/review_criteria', 'star'], ['r/audit_log', 'list']]],
 ];
 const ICONS = {
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
@@ -541,11 +541,11 @@ const COLUMNS = {
   evidence_requests: ['code', 'title', 'audit_id', 'assignee', 'due_date', 'status'], workpapers: ['code', 'title', 'audit_id', 'preparer', 'result', 'status'],
   audit_universe: ['code', 'name', 'entity_type', 'inherent_rating', 'frequency_months', 'owner'], audit_plans: ['code', 'year', 'title', 'status', 'approved_by'],
   certifications: ['code', 'title', 'certification_body', 'expires_on', 'next_surveillance', 'status'],
-  obligations: ['code', 'title', 'source', 'article', 'regulator', 'applicability'], policy_exceptions: ['code', 'title', 'owner', 'end_date', 'risk_level', 'status'],
+  obligations: ['code', 'title', 'source', 'article', 'regulator', 'applicability'], policy_exceptions: ['code', 'title', 'subject_type', 'owner', 'end_date', 'risk_level', 'status'],
   attestation_campaigns: ['code', 'title', 'document_id', 'due_date', 'status'], attestations: ['campaign_id', 'display_name', 'status', 'acknowledged_at'],
   notifications: ['created_at', 'channel', 'recipient', 'subject', 'status'],
   loss_events: ['code', 'title', 'event_type', 'occurred_on', 'net_loss', 'status'], privacy_breaches: ['code', 'title', 'detected_at', 'notify_decision', 'status', 'owner'],
-  rcsa_campaigns: ['code', 'title', 'period', 'due_date', 'status'], access_reviews: ['code', 'title', 'system', 'reviewer', 'due_date', 'status'],
+  rcsa_campaigns: ['code', 'title', 'period', 'due_date', 'status'], access_reviews: ['code', 'title', 'system', 'reviewer', 'due_date', 'status'], platform_access_reviews: ['code', 'title', 'scope', 'reviewer', 'due_date', 'status'],
   bc_incidents: ['code', 'title', 'severity', 'declared_at', 'status'],
   processes: ['code', 'name', 'process_type', 'category_id', 'parent_id', 'owner', 'active'],
   process_categories: ['clause', 'name', 'parent_id', 'standard', 'active'], process_flows: ['code', 'name', 'kind', 'source_id', 'source_party', 'target_id', 'target_party'], objectives: ['code', 'name', 'process_id', 'owner'],
@@ -586,7 +586,7 @@ const FILTERS = {
   survey_templates: ['purpose', 'status'], import_batches: ['kind'],
   clauses: ['standard_id', 'applicable'], clause_links: ['relation', 'source', 'active'], evidence_requests: ['status', 'audit_id'], workpapers: ['status', 'audit_id'],
   audit_universe: ['entity_type', 'active'], certifications: ['status', 'standard_id'], obligations: ['regulator', 'source_type', 'applicability'],
-  policy_exceptions: ['status', 'risk_level'], attestation_campaigns: ['status'], notifications: ['channel', 'status'],
+  policy_exceptions: ['status', 'risk_level', 'subject_type', 'risk_link'], platform_access_reviews: ['status', 'scope'], attestation_campaigns: ['status'], notifications: ['channel', 'status'],
   loss_events: ['event_type', 'status', 'company_id'], privacy_breaches: ['status', 'notify_decision'], rcsa_campaigns: ['status'], access_reviews: ['status'], controls: ['execution_mode', 'frequency', 'criticality', 'active'], audits: ['kind', 'status'],
   findings: ['source', 'severity', 'status'], grc_actions: ['status', 'priority'], evidence: ['status', 'confidentiality', 'source'],
   documents: ['category', 'status', 'process_id', 'folder_id', 'confidentiality'], document_folders: ['parent_id', 'active'], document_events: ['event'], executions: ['status', 'source'], risk_catalog: ['category'],
@@ -624,13 +624,14 @@ const DESCRIPTIONS = {
   audit_plans: 'Risk bazlı yıllık iç denetim planları ve onayları. Plan ekranı: Denetim → Denetim Planı.',
   certifications: 'Belgelendirmeler (ör. ISO/IEC 27001): kuruluş, kapsam, geçerlilik ve gözetim denetimi takvimi.',
   obligations: 'Mevzuat ve sözleşme yükümlülükleri; kontrol ve standart maddeleriyle eşlenir. Özet: Uyum → Yükümlülükler.',
-  policy_exceptions: 'Politika istisnaları: gerekçe, telafi edici kontrol ve süre. Talep eden onaylayamaz; süresi dolan istisna kendiliğinden kapanır.',
+  policy_exceptions: 'Bir gereksinimden (kontrol, yükümlülük veya politika) süreli ve onaylı sapma: gerekçe, telafi edici kontrol, risk kaydı ve bitiş. Talep eden onaylayamaz; süre dolunca kendiliğinden kapanır.',
+  platform_access_reviews: 'Bu platformun kullanıcılarının rol, birim ve süre yetkilerinin dönemsel gözden geçirilmesi. Ekran: Yönetim → Platform Erişim Gözden Geçirmesi.',
   attestation_campaigns: 'Politika okundu beyanı kampanyaları; kapanınca sonuç kanıt olarak kaydedilir.',
   notifications: 'E-posta ve Teams bildirim kutusu.',
   loss_events: 'Operasyonel olay ve gerçekleşen kayıplar (brüt, geri kazanım, net); risklere bağlanır ve nicel analizi gerçek veriyle besler.',
   privacy_breaches: 'Kişisel veri ihlalleri (KVKK md. 12/5): tespitten itibaren 72 saat içinde Kurula bildirim, karar ve gerekçe.',
   rcsa_campaigns: 'Risk ve kontrol öz değerlendirmesi: süreç sahipleri risklerini ve kontrollerinin işleyişini dönemsel olarak değerlendirir.',
-  access_reviews: 'Erişim gözden geçirme kampanyaları: her hesap–yetki için kalsın/kaldırılsın kararı; sonuç kanıt olarak kontrole bağlanır.',
+  access_reviews: 'Diğer sistemlerin (ERP, AD, veritabanı…) hesap–yetki listeleri için kalsın/kaldırılsın kararı; sonuç kanıt olarak kontrole bağlanır. Bu platformun kendi kullanıcıları: Yönetim → Platform Erişim Gözden Geçirmesi.',
   bc_incidents: 'Kriz kayıtları. Etkin krizi yönetmek için: İş sürekliliği → Kriz Yönetimi.',
   processes: 'Süreç haritası (ISO 9001 4.4): yönetim, ana ve destek süreçleri; riskler, kontroller, BİA ve dokümanlar sürece bağlanır.',
   process_categories: 'Süreç kataloğunun kategorileri. Kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir (madde no + kısa başlık); kurumunuza göre ekleyin, adlandırın veya pasifleştirin.',
@@ -675,6 +676,7 @@ const RELATED = {
   risk_appetites: [], risk_criteria: [], cmdb_sync_runs: [], ci_exposures: [],
 };
 const EXTRA_ACTIONS = {}; // genel detay paneline kaynağa özgü düğmeler
+const LIST_TOP = {}; // liste ekranının üstüne kaynağa özgü özet: (kutu, ön filtre) => doldurur
 const DETAILS = {}; // özel detay ekranları aşağıda tanımlanır
 const SUPPLIER_TABS = []; // diğer dosyaların Tedarikçi 360'a eklediği sekmeler: {key, label, render(id), visible()}
 
@@ -682,7 +684,7 @@ DETAILS.bc_incidents = id => Router.go('crisis/' + id);
 const EXTERNAL_NAV = new Set(['r/audits', 'r/findings', 'r/evidence', 'r/evidence_requests', 'r/certifications', 'help']);   // dış denetçi
 function navVisible([key, , , need]) {
   if (need && !META.can(need)) return false;
-  if (key === 'roles') return !!S.me && ['ADMIN', 'AUDITOR'].includes(S.me.role) && !S.me.external;
+  if (key === 'roles' || key === 'platform-access') return !!S.me && ['ADMIN', 'AUDITOR'].includes(S.me.role) && !S.me.external;
   if (key.startsWith('r/')) return !!META.def(key.slice(2));
   if (S.me && S.me.external && !EXTERNAL_NAV.has(key)) return false;
   const modules = {'my-surveys': 'surveys', compliance: 'grc', archive: 'grc', library: 'grc', obligations: 'grc', 'audit-plan': 'grc', crisis: 'continuity', risk: 'risks', bcm: 'continuity', cmdb: 'cmdb', schedule: 'dashboard',
@@ -765,7 +767,9 @@ async function listView(res, {params} = {}) {
     const control = filterControl(res, name, state.values[name] || '', v => { state.values[name] = v; state.page = 0; load(); });
     if (control) filters.append(control);
   }
-  content(h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, h('div', {class: 'filters'}, search, filters), h('div', {class: 'filters'}, presetChips, count)), tableHost));
+  const top = LIST_TOP[res] ? h('div', {class: 'list-top'}) : null;
+  content(top, h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, h('div', {class: 'filters'}, search, filters), h('div', {class: 'filters'}, presetChips, count)), tableHost));
+  if (top) LIST_TOP[res](top, preset).catch(() => top.remove());
   let records = [];
   const load = async () => {
     const q = new URLSearchParams({limit: '1000', ...preset});
@@ -1528,7 +1532,7 @@ async function usersPage() {
       h('td', {text: fmt.datetime(u.last_login_at)}));
     tr.addEventListener('keydown', e => { if (e.key === 'Enter') userForm(u); }); return tr; })))) : empty('Kullanıcı yok', '')));
 }
-function userForm(user) {
+function userForm(user, done = usersPage) {
   const local = S.meta.auth_mode !== 'entra'; const isNew = !user;
   const username = h('input', {id: 'uName', value: user?.username || '', disabled: !isNew, autocomplete: 'off'});
   const display = h('input', {id: 'uDisplay', value: user?.display_name || ''});
@@ -1545,10 +1549,10 @@ function userForm(user) {
     h('div', {class: 'field wide'}, 'Birimler', h('span', {class: 'hint', text: 'Birim Kullanıcısı yalnızca bu birimlerin kayıtlarına yazar.'}), h('div', {class: 'control'}, unitBox)),
     isNew ? null : h('label', {class: 'toggle', for: 'uActive'}, active, 'Hesap aktif (devre dışı bırakmak açık oturumu hemen kapatır)'));
   const showSecret = (r, title, text) => Modal.open(title, h('div', {}, h('p', {class: 'intro', text}), h('div', {class: 'secret', text: r.temporary_password})),
-    [btn('Kopyala', async () => { await navigator.clipboard.writeText(r.temporary_password); toast('Kopyalandı'); }, 'secondary'), btn('Tamam', () => { Modal.close(); usersPage(); })]);
+    [btn('Kopyala', async () => { await navigator.clipboard.writeText(r.temporary_password); toast('Kopyalandı'); }, 'secondary'), btn('Tamam', () => { Modal.close(); done(); })]);
   const canReset = !isNew && local && user.kind !== 'entra' && user.username !== S.me.username;
   Modal.open(isNew ? 'Yeni kullanıcı' : user.display_name, body, [btn('Vazgeç', () => Modal.close(), 'secondary'),
-    !isNew && typeof accessForm === 'function' ? btn('Erişim süresi / dış denetçi', () => accessForm(user, usersPage), 'ghost') : null,
+    !isNew && typeof accessForm === 'function' ? btn('Erişim süresi / dış denetçi', () => accessForm(user, done), 'ghost') : null,
     canReset ? btn('Geçici parola ver', async () => {
       if (!await confirmDialog('Geçici parola ver: ' + user.username, 'Kullanıcının mevcut parolası geçersiz olur ve açık oturumları kapanır. Yeni geçici parola bir kez gösterilir; ilk girişte değiştirilir.', 'Geçici parola ver')) return;
       const r = await api(`users/${user.id}/reset-password`, {method: 'POST', body: {}});
@@ -1565,7 +1569,7 @@ function userForm(user) {
     }
     const body2 = {display_name: display.value.trim() || null, email: email.value.trim() || null, org_unit_ids: ids, is_active: active.checked ? 1 : 0};
     if (local && user.kind !== 'entra') body2.role = role.value;
-    await api('users/' + user.id, {method: 'PATCH', body: body2}); Modal.close(); toast('Kaydedildi'); usersPage();
+    await api('users/' + user.id, {method: 'PATCH', body: body2}); Modal.close(); toast('Kaydedildi'); done();
   })]);
 }
 

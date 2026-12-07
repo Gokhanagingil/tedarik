@@ -196,7 +196,7 @@ EVENT_TYPES = {
     "supplier_review": ("Tedarikçi değerlendirmesi", "performance"),
     "evidence_request": ("Kanıt talebi", "grc"), "certification": ("Sertifika / gözetim denetimi", "grc"),
     "exception_end": ("İstisna bitişi", "grc"), "attestation": ("Okundu beyanı", "grc"),
-    "access_review": ("Erişim gözden geçirme", "grc"), "obligation_review": ("Yükümlülük gözden geçirme", "grc"),
+    "access_review": ("Erişim gözden geçirme", "grc"), "platform_access": ("Platform erişim gözden geçirme", "core"), "obligation_review": ("Yükümlülük gözden geçirme", "grc"),
     "rcsa": ("Öz değerlendirme", "risks"), "breach_deadline": ("KVKK bildirim süresi", "risks"),
     "glossary_review": ("Sözlük terimi gözden geçirme", "datagov"), "disposal": ("Periyodik imha", "datagov"),
     "control_task": ("Kontrol görevi (icra)", "grc"), "subject_request": ("İlgili kişi başvurusu (30 gün)", "datagov"), "activity_review": ("İşleme faaliyeti gözden geçirme", "datagov"),
@@ -307,6 +307,9 @@ def calendar(c):
                                                  "WHERE status='open' AND due_date BETWEEN ? AND ?"),
         ("access_review", "access_reviews", "SELECT id, code, title, status, due_date AS d FROM tdr_access_reviews "
                                             "WHERE status IN ('draft','open') AND due_date BETWEEN ? AND ?"),
+        ("platform_access", "platform_access_reviews", "SELECT id, code, title, status, due_date AS d FROM "
+                                                       "tdr_platform_access_reviews WHERE status IN ('draft','open') "
+                                                       "AND due_date BETWEEN ? AND ?"),
         ("obligation_review", "obligations", "SELECT id, code, title, status, review_date AS d FROM tdr_obligations "
                                              "WHERE status='active' AND review_date BETWEEN ? AND ?"),
         ("rcsa", "rcsa_campaigns", "SELECT id, code, title, status, due_date AS d FROM tdr_rcsa_campaigns "
@@ -405,6 +408,9 @@ def my_work(c):
         AND i.status='pending' AND k.status='open' ORDER BY k.due_date""", names)
     take("access_reviews", "access_reviews", f"""SELECT id, code, title, due_date, system FROM tdr_access_reviews
         WHERE reviewer IN ({marks}) AND status='open' ORDER BY due_date""", names)
+    take("platform_access", "platform_access_reviews", f"""SELECT r.id, r.code, r.title, r.due_date, (SELECT COUNT(*)
+        FROM tdr_platform_access_items i WHERE i.review_id=r.id AND i.decision='pending') AS pending
+        FROM tdr_platform_access_reviews r WHERE r.reviewer IN ({marks}) AND r.status='open' ORDER BY r.due_date""", names)
     take("breaches", "privacy_breaches", f"""SELECT id, code, title, detected_at FROM tdr_privacy_breaches
         WHERE owner IN ({marks}) AND status<>'closed' ORDER BY detected_at""", names)
     take("crisis_tasks", "bc_incident_tasks", f"""SELECT t.id, k.code, t.action AS title, t.phase, t.incident_id

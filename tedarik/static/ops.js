@@ -173,10 +173,10 @@ DETAILS.access_reviews = async function accessReviewDetail(id) {
       note => api(`access_review_items/${item.id}/decide`, {method: 'POST', body: {decision, comment: note}}).then(reload));
   const load = () => {
     const file = h('input', {type: 'file', id: 'arFile', accept: '.csv,.xlsx'});
-    Modal.open('Hesap–yetki listesi', h('div', {}, h('p', {class: 'intro', text: 'Sütunlar: Hesap, Kişi, Yetki (rol), Son giriş. Sistemden alınan dışa aktarımı yükleyin veya bu portalın kendi kullanıcılarını gözden geçirin.'}),
+    Modal.open('Hesap–yetki listesi', h('div', {}, h('p', {class: 'intro', text: 'Sütunlar: Hesap, Kişi, Yetki (rol), Son giriş. Sistemden (ERP, AD, veritabanı…) alınan dışa aktarımı yükleyin.'}),
+      h('p', {class: 'small muted', text: 'Bu platformun kendi kullanıcıları burada değil, Yönetim → Platform Erişim Gözden Geçirmesi ekranında gözden geçirilir.'}),
       h('label', {class: 'field', for: 'arFile'}, 'Dosya', h('div', {class: 'control'}, file))), [
       btn('Vazgeç', () => Modal.close(), 'secondary'),
-      btn('Portal kullanıcılarını yükle', async () => { await api(`access_reviews/${id}/items`, {method: 'POST', body: {source: 'portal_users'}}); Modal.close(); reload(); }, 'secondary'),
       btn('Dosyayı yükle', async () => { if (!file.files[0]) throw new Error('Dosya seçin');
         await api(`access_reviews/${id}/items`, {method: 'POST', body: {filename: file.files[0].name, content_base64: await fileToBase64(file.files[0])}}); Modal.close(); reload(); })], true);
   };

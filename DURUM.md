@@ -401,6 +401,29 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   Yönetici, SSS. Bu adımda bulunan hata: yeni betikteki `levelPill` risk ekranlarındaki aynı adlı işlevi ezecekti; test
   yakaladı, ad `critPill` oldu. Testler: 221 (SQLite ve PostgreSQL 16); tarayıcı duman testine "veri_tanimlari" adımı eklendi, geçti.
 
+- **GRC geri bildirimi — Adım 5: Politika istisnası tasarımı ve platform erişim gözden geçirmesi (2026-12-07, K-042).**
+  İstisna artık **tek bir gereksinimden** (kontrol, yükümlülük veya politika/prosedür) sapmadır; risk bağı tanımlıdır (mevcut
+  riske bağla / onayda risk kaydı açılsın / gerekmez; yüksek ve kritikte risk zorunlu). Onayda açılan risk "İstisna: …",
+  kaynak `exception`, kabul yanıtlı, gözden geçirme tarihi = bitiş. Telafi edici kontrol kütüphaneden seçilebilir (son sonucu
+  başarısızsa uyarı). Yaşam döngüsü: talep → onay/ret → geçerli → süresi doldu / uyum sağlandı (kapat) / geri alındı; yenileme
+  zinciri (`renewal_of`, en çok `exceptions.max_renewals` = 2). Yeni form dört adımlı (Neden sapılıyor? · Kapsam ve gerekçe ·
+  Risk ve telafi · Süre; canlı gün sayısı); istisna kartında yaşam döngüsü adımları, sapılan gereksinim ve bağlı kayıtları,
+  risk ve telafi, yenileme zinciri; liste üstünde izleme şeridi ve "İzlenecek istisnalar"; risk kartında "İstisnalar" sekmesi.
+  Göç 5: var olan istisnalara konu türü ve risk bağı (veri silinmez). **Yönetim → Platform Erişim Gözden Geçirmesi**
+  (`platform_access_reviews` PEG-, `platform_access_items`): güncel erişim listesi ve risk işaretleri (süresi geçmiş ama aktif,
+  rol yok, uzun süredir giriş yok, hiç giriş yok, geçici parola, birimsiz Birim Kullanıcısı, süresi yaklaşan, ayrıcalıklı, dış
+  denetçi), CSV; sıklık kartları (tüm hesaplar 6 ay, ayrıcalıklı 3 ay; politika); başlat → karar (uygun / değiştir / devre dışı;
+  kendi hesabına karar yok; işaretsizleri toplu uygun say) → Yönetici uygular (devre dışı hesap ve oturumları kapanır; değişiklik
+  kullanıcı formunda) → tamamla ve kanıt (CSV, kontrole bağlı); hatırlatmalar, İşlerim ve takvim. Genel Erişim Gözden
+  Geçirmeleri diğer sistemler için kaldı ("Portal kullanıcılarını yükle" kaldırıldı). Platform erişim kayıtları veri taşıma
+  dökümüne girmez. Demo bölümleri `exception_lifecycle` (yükümlülük, politika ve kontrol konulu, yakında biten, telafi
+  kontrolü başarısız, kapatılmış ve yenilenen istisnalar; onayda açılmış riskler) ve `platform_access` (parolasız sentetik
+  hesaplar: ayrılan personel, birimsiz stajyer, süreli dış denetçi, uzun süredir girişsiz yönetici; kanıtlı tamamlanmış ve
+  sürmekte olan iki gözden geçirme). Demo kullanıcıları artık bölümlerden önce açılır. Bu adımda bulunan hatalar: yeni
+  çekirdek kaynakları geç içe aktarıldığı için taze kurulumda tabloları oluşmuyordu (modül yüklenirken içe aktarılıyor);
+  demo risk kaynağını yeniden hesaplarken `exception` kaynağını eziyordu. Kılavuzlar: Uyum ve denetim, Yönetici, Denetçi, SSS.
+  Testler: 230 (SQLite ve PostgreSQL 16); tarayıcı duman testine "politika_istisnasi" ve "platform_erisim" adımları eklendi.
+
 ## Bilinen eksikler
 
 - **SAP ve Dynamics başlıkları hâlâ tahmin** (`transfer.py` `ALIASES`); gerçek dışa aktarım bekleniyor. Portalın kendi şablonu bu tahmine bağlı değildir.
@@ -460,8 +483,10 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      süreçler arası girdi/çıktı bağları ile diyagram~~ (K-039) · ~~3. Doküman klasörleri, tür/süreç bazlı kodlama, gözden geçiren adımı, arşiv,
      doküman hiyerarşisi~~ (K-040) · ~~4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
      bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı~~ (K-041) ·
-     5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi · 6. Görünürlük: ilişki
+     ~~5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi~~ (K-042) · 6. Görünürlük: ilişki
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları · 7. Firma modeli (çoklu ilişki türü).
+     Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz
+     niteliğinde bir doküman istendi (her süreç için süreç akışı, kabuller, varsayımlar ve analizde olması gereken bölümler).
 12. **Kaynak bulma.** Süreç tasarımı onaylanınca `workflow,sourcing` modüllerini aç, ekranlarını yap.
 
 ## Gökhan Bey'den beklenenler

@@ -97,12 +97,25 @@ def _document_archive(db):
                    (when, "system", "Geçersiz kılınmıştı (arşive geçişte aktarıldı)", until, doc["id"]))
 
 
+def _exception_subjects(db):
+    """K-042: istisna tek gereksinimden sapmadır; eski kayıtlarda konu türü dolu hedeften çıkarılır (kontrol, yükümlülük,
+    doküman sırasıyla) ve risk bağı mevcut risk alanından belirlenir. Veri silinmez."""
+    if "subject_type" not in db.columns("tdr_policy_exceptions"):
+        return
+    db.execute("""UPDATE tdr_policy_exceptions SET subject_type=CASE WHEN control_id IS NOT NULL THEN 'control'
+        WHEN obligation_id IS NOT NULL THEN 'obligation' WHEN document_id IS NOT NULL THEN 'document' END
+        WHERE subject_type IS NULL""")
+    db.execute("""UPDATE tdr_policy_exceptions SET risk_link=CASE WHEN risk_id IS NOT NULL THEN 'existing' ELSE 'none' END
+        WHERE risk_link IS NULL""")
+
+
 # (sıra, açıklama, işlev(db)). Tablo yapısı bildirimsel eşitlemeden gelir; burada yalnızca dönüşümler.
 MIGRATIONS = [
     (1, "Tek risk kaydı: supplier_risks.supplier_id isteğe bağlı (K-015)", _risk_supplier_optional),
     (2, "Kurumsal risk: şirket bağı ve özet puanlar (K-018)", _risk_company_and_scores),
     (3, "Doküman yaşam döngüsü ve ilk revizyonlar (K-020)", _document_lifecycle),
     (4, "Geçersiz dokümanlar arşive (K-040)", _document_archive),
+    (5, "Politika istisnası konu türü ve risk bağı (K-042)", _exception_subjects),
 ]
 
 

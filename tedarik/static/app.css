@@ -359,7 +359,7 @@ svg .grid-line{stroke:var(--stroke);stroke-width:1}svg .axis{font-size:10px;fill
 td.row-actions{white-space:nowrap}td.row-actions .btn{margin-right:2px}
 .ev.t-evidence_request,.dot.t-evidence_request,.ev.t-attestation,.dot.t-attestation{border-color:#2b5fd9}
 .ev.t-certification,.dot.t-certification,.ev.t-obligation_review,.dot.t-obligation_review{border-color:#6d4bd1}
-.ev.t-exception_end,.dot.t-exception_end,.ev.t-access_review,.dot.t-access_review{border-color:#e0a020}
+.ev.t-exception_end,.dot.t-exception_end,.ev.t-access_review,.dot.t-access_review,.ev.t-platform_access,.dot.t-platform_access{border-color:#e0a020}
 .ev.t-rcsa,.dot.t-rcsa{border-color:#0f8a5f}.ev.t-breach_deadline,.dot.t-breach_deadline{border-color:#d50c2d;background:#fdecee}
 /* veri yönetişimi (K-028) */
 .ev.t-glossary_review,.dot.t-glossary_review{border-color:#0e7c86}
@@ -642,3 +642,25 @@ ul.mini li strong,ul.mini li a{overflow-wrap:anywhere}
 @media (max-width:720px){.cond-row{grid-template-columns:1fr}.def-grid{grid-template-columns:1fr}}
 .gauges.five{grid-template-columns:repeat(5,minmax(0,1fr))}@media(max-width:1300px){.gauges.five{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.gauges.five{grid-template-columns:1fr}}
 .kv + .section{margin-top:14px}
+
+/* K-042: politika istisnası formu, yaşam döngüsü ve izleme; platform erişim gözden geçirmesi */
+.ex-head{margin:14px 0 2px;border-top:1px solid #eef0f2;padding-top:12px}.ex-form>.ex-head:nth-child(2){border-top:0;margin-top:0;padding-top:0}
+.ex-head h4{margin:0;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.choices.ex-cards{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px}.choices.ex-cards label{align-items:flex-start;font-weight:600}
+.choices.ex-cards input{margin-top:3px}.ex-subject .field{margin-bottom:0}.ex-days.late{color:var(--bad);font-weight:600}
+.ex-steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:2px 0 14px;padding:0;counter-reset:st}
+.ex-steps li{position:relative;padding:22px 6px 0;text-align:center;font-size:12px;color:var(--muted);font-weight:600}
+.ex-steps li:before{content:"";position:absolute;top:6px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;border:2px solid var(--stroke2);z-index:1}
+.ex-steps li:after{content:"";position:absolute;top:12px;left:-50%;width:100%;height:2px;background:var(--stroke)}.ex-steps li:first-child:after{display:none}
+.ex-steps li.done{color:var(--text)}.ex-steps li.done:before{background:var(--good);border-color:var(--good)}.ex-steps li.done:after{background:var(--good)}
+.ex-steps li.now{color:var(--accent-dark)}.ex-steps li.now:before{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.ex-steps li.end{color:var(--text2)}.ex-steps li.end:before{background:var(--stroke2);border-color:var(--stroke2)}
+.ex-steps li.bad{color:var(--bad)}.ex-steps li.bad:before{background:var(--bad);border-color:var(--bad)}
+.ex-steps small{display:block;font-weight:400;color:var(--muted);margin-top:2px}
+.ex-warn{display:grid;gap:8px;margin:0 0 14px}.ex-subject-card{display:grid;gap:3px;padding:10px 12px;border:1px solid var(--stroke);border-radius:8px;margin-bottom:10px;background:#fafbfc}
+.mini li.ex-current{border-color:var(--accent);background:var(--accent-soft)}
+.list-top .stat-strip{margin-bottom:12px}.list-top .ex-watch{margin-bottom:14px}
+.pa-cadence .kv{grid-template-columns:minmax(100px,.8fr) 2fr}.pa-cadence.overdue{border-color:#f6c3cb}.pa-cadence.due{border-color:#f1d79a}.pa-cta{margin-top:12px}
+tr.pa-risky td:first-child{box-shadow:inset 3px 0 0 #e0a020}.pa-actions{display:flex;gap:4px;flex-wrap:wrap}.pa-progress{min-width:120px}
+.pa-table td{vertical-align:top}.pa-table .chips{gap:4px}.pa-table .pill{white-space:nowrap}
+@media(max-width:900px){.choices.ex-cards{grid-template-columns:1fr}.ex-steps li{font-size:11px}}

@@ -156,14 +156,15 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `audit_universe`, `audit_plans`, `audit_plan_items` | Risk bazlı yıllık plan | Hazırlayan onaylayamaz; plan kaleminden denetim açılır |
 | `certifications` | Belgelendirme ve gözetim denetimleri | Bitişten 90 gün önce hatırlatma |
 | `obligations`, `obligation_controls`, `obligation_clauses` | Mevzuat ve sözleşme yükümlülükleri | Durum kontrollerin son sonucundan türetilir |
-| `policy_exceptions` | Politika istisnaları | Süreli (≤ 365 gün), dört göz, süresi dolan kapanır |
+| `policy_exceptions` | Politika istisnaları | Tek gereksinim (`subject_type`: kontrol/yükümlülük/doküman); risk bağı (`risk_link`), yüksek/kritikte zorunlu; telafi edici kontrol; süreli (`exceptions.max_days`), dört göz, kapanış (`closed_at`), yenileme zinciri (`renewal_of`, en çok `exceptions.max_renewals`) (K-042) |
 | `attestation_campaigns`, `attestation_units`, `attestations` | Okundu beyanı | Beyanı kişi verir, değişmez; kapanışta kanıt üretilir |
 | `user_access`, `user_audits` | Süreli hesap ve dış denetçi kapsamı | Süresi dolan oturum açamaz |
 | `loss_events` | Kayıp olayları | Net kayıp sunucuda hesaplanır |
 | `privacy_breaches` | Kişisel veri ihlalleri | 72 saat; karar gerekçeli; gecikmede gerekçe zorunlu |
 | `rcsa_campaigns`, `rcsa_items` | Risk ve kontrol öz değerlendirmesi | Yanıtı atanan kişi verir |
 | `risk_quant_runs` | Nicel risk analizleri (Monte Carlo) | Değiştirilemez |
-| `access_reviews`, `access_review_items` | Erişim gözden geçirme | Kişi kendi erişimine karar veremez |
+| `access_reviews`, `access_review_items` | Erişim gözden geçirme (diğer sistemler) | Kişi kendi erişimine karar veremez |
+| `platform_access_reviews` (PEG-), `platform_access_items` | Platform erişim gözden geçirmesi (çekirdek, Yönetim) | Kapsamdaki hesapların erişimi başlatınca donar; kişi kendi hesabına karar veremez; Yönetici uygular (devre dışı, değişiklik); tamamlanınca kanıt (K-042) |
 | `bc_incidents`, `bc_incident_plans`, `bc_incident_tasks`, `bc_incident_log` | Kriz yönetimi | Günlük değiştirilemez; kapanışta gerçek olay tatbikatı |
 | `integrations`, `notifications` | Entegrasyon tanımları ve bildirim kutusu | Sırlar Fernet ile şifreli, API'den dönmez |
 

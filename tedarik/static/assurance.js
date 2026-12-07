@@ -278,33 +278,183 @@ DETAILS.obligations = async function obligationDetail(id) {
     btn('Düzenle', () => recordForm('obligations', o, {onsaved: reload}), 'secondary')] : [], 'Yükümlülük');
 };
 
-// ------------------------------------------------------------------ politika istisnaları
-CREATE.policy_exceptions = defaults => recordForm('policy_exceptions', null, {skip: ['code'], defaults: {start_date: ymd(), end_date: ymd(90), owner: S.me.username, risk_level: 'medium', ...defaults},
-  extra: h('div', {class: 'notice wide', text: 'İstisna süreli ve gerekçelidir; yüksek/kritik istisnada telafi edici kontrol zorunludur. Talep eden onaylayamaz.'}),
-  onsaved: r => { refreshList('policy_exceptions'); openRecord('policy_exceptions', r.id); }});
+// ------------------------------------------------------------------ politika istisnaları (K-042)
+// İstisna: tek bir gereksinimden (kontrol, yükümlülük veya politika/prosedür) süreli, gerekçeli ve onaylı sapma.
+// Risk bağı tanımlıdır: mevcut riske bağlanır, onayda risk açılır ya da (yalnızca düşük/orta) gerekmez.
+const EX_SUBJECTS = [['control', 'Kontrol', 'Tanımlı bir kontrol uygulanamıyor (ör. MFA, yedekleme, log izleme).'],
+  ['obligation', 'Yükümlülük', 'Mevzuat veya sözleşme maddesi bu süre boyunca karşılanamıyor.'],
+  ['document', 'Politika / prosedür', 'Kontrole bağlanmamış bir doküman hükmü uygulanamıyor.']];
+const EX_RISK = [['existing', 'Mevcut riske bağla', 'Sapma risk kaydındaki bir riski artırıyor; onayda risk sahibine bildirilir.'],
+  ['new', 'Onayda risk kaydı aç', 'Onayla birlikte "İstisna: …" riski açılır; risk sahibi değerlendirir.'],
+  ['none', 'Risk kaydı gerekmez', 'Yalnızca düşük ve orta düzeyde; sapma bu kayıtta izlenir.']];
+const EX_FIELD = {control: 'control_id', obligation: 'obligation_id', document: 'document_id'};
+const EX_STEPS = [['requested', 'Talep'], ['approved', 'Onay'], ['active', 'Geçerli'], ['ended', 'Sona erdi']];
+function exChoice(name, items, value, onchange, label) {
+  const box = h('div', {class: 'choices ex-cards', role: 'radiogroup', 'aria-label': label});
+  for (const [v, title, help] of items) {
+    const radio = h('input', {type: 'radio', name, value: v, checked: v === value});
+    const el = h('label', {class: v === value ? 'on' : ''}, radio, h('span', {}, h('strong', {text: title}), h('span', {class: 'cell-sub', text: help})));
+    radio.addEventListener('change', () => { box.querySelectorAll('label').forEach(l => l.classList.toggle('on', l === el)); onchange(v); });
+    box.append(el);
+  }
+  return box;
+}
+async function exceptionForm(record = null, defaults = {}) {
+  const res = 'policy_exceptions';
+  const all = editableFields(res, {skip: ['code']}); const by = Object.fromEntries(all.map(f => [f.name, f]));
+  const [settings] = await Promise.all([api('policy_exceptions/settings').catch(() => ({max_days: 365, warning_days: 14, max_renewals: 2, risks_enabled: true})),
+    loadRefs(res, all.map(f => f.name)), ensurePeople()]);
+  const base = {start_date: ymd(), end_date: ymd(90), owner: S.me.username, risk_level: 'medium', subject_type: 'control', ...defaults, ...(record || {})};
+  if (!base.risk_link) base.risk_link = base.risk_id ? 'existing' : (['high', 'critical'].includes(base.risk_level) ? 'new' : 'none');
+  let subject = base.subject_type || 'control'; let link = base.risk_link;
+  const input = name => by[name] ? inputFor(res, by[name], base[name]) : null;
+  const form = h('form', {class: 'formgrid ex-form', novalidate: true}, h('div', {class: 'notice bad wide form-error hidden', role: 'alert'}));
+  if (base.renewal_of) form.append(h('div', {class: 'notice wide', text: `Yenileme talebi: ${defaults.renewal_code || 'önceki istisna'} için yeni süre. Onaylanana kadar önceki istisna kendi bitişine göre işler; en çok ${settings.max_renewals} yenileme yapılır.`}));
+  const subjectFields = Object.fromEntries(Object.entries(EX_FIELD).map(([k, f]) => [k, input(f)]));
+  const subjectHint = h('span', {class: 'hint'});
+  const subjectBox = h('div', {class: 'wide ex-subject'}, Object.values(subjectFields));
+  const showSubject = () => { for (const [k, el] of Object.entries(subjectFields)) el?.classList.toggle('hidden', k !== subject); subjectHint.textContent = subject === 'document' ? 'Doküman bir kontrole bağlıysa istisnayı kontrol için açın; kontrolün bağlı olduğu politika ve yükümlülükler kendiliğinden görünür.' : ''; };
+  const riskInput = input('risk_id'); const levelInput = input('risk_level');
+  const riskCards = h('div', {class: 'wide'});
+  const drawRisk = () => {
+    const high = ['high', 'critical'].includes(form.querySelector('[name=risk_level]')?.value);
+    if (high && link === 'none') link = 'new';
+    const items = EX_RISK.filter(([v]) => (v !== 'none' || !high) && (v !== 'new' || settings.risks_enabled));
+    riskCards.replaceChildren(exChoice('exRisk', items, link, v => { link = v; riskInput?.classList.toggle('hidden', link !== 'existing'); validate(false); }, 'Risk kaydı'),
+      high ? h('span', {class: 'hint', text: 'Yüksek ve kritik istisna risk kaydıyla izlenir; telafi edici kontrol zorunludur.'}) : null);
+    riskInput?.classList.toggle('hidden', link !== 'existing');
+  };
+  const days = h('span', {class: 'hint ex-days'});
+  const head = text => h('div', {class: 'wide ex-head'}, h('h4', {text}));
+  append(form, [
+    head('1. Neden sapılıyor?'),
+    h('div', {class: 'field wide'}, exChoice('exSubject', EX_SUBJECTS, subject, v => { subject = v; showSubject(); validate(false); }, 'İstisna konusu')),
+    subjectBox, h('div', {class: 'wide'}, subjectHint),
+    head('2. Kapsam ve gerekçe'), input('title'), input('owner'), input('scope'), input('org_unit_id'), input('justification'),
+    head('3. Risk ve telafi'), levelInput, input('compensating_control_id'), input('compensating_controls'), riskCards, riskInput,
+    head('4. Süre'), input('start_date'), input('end_date'), h('div', {class: 'wide'}, days)]);
+  const read = () => {
+    const fields = all.filter(f => form.querySelector(`[name="${f.name}"]`));
+    const {data, errors} = readForm(form, res, fields);
+    for (const [k, f] of Object.entries(EX_FIELD)) if (k !== subject) data[f] = null;
+    data.subject_type = subject; data.risk_link = link; if (link !== 'existing') data.risk_id = null;
+    if (!data[EX_FIELD[subject]]) errors[EX_FIELD[subject]] = 'İstisnanın konusu olan kaydı seçin';
+    if (['high', 'critical'].includes(data.risk_level) && !data.compensating_controls) errors.compensating_controls = 'Yüksek ve kritik istisnada zorunlu';
+    if (link === 'existing' && !data.risk_id) errors.risk_id = 'Bağlanacak riski seçin';
+    if (data.compensating_control_id && data.compensating_control_id === data.control_id) errors.compensating_control_id = 'İstisna konusu kontrolden farklı olmalı';
+    if (data.start_date && data.end_date) {
+      const n = Math.round((parseDay(data.end_date) - parseDay(data.start_date)) / 86400000);
+      days.textContent = n >= 0 ? `Süre ${n} gün · en çok ${settings.max_days} gün · bitişten ${settings.warning_days} gün önce hatırlatılır` : '';
+      days.classList.toggle('late', n > settings.max_days);
+      if (n < 0) errors.end_date = 'Bitiş başlangıçtan önce olamaz';
+      else if (n > settings.max_days) errors.end_date = `En çok ${settings.max_days} gün; daha uzun ihtiyaç yenileme talebiyle onaylanır`;
+    }
+    if (base.renewal_of) data.renewal_of = base.renewal_of;
+    return {data, errors};
+  };
+  let touched = false;
+  const validate = (show = true) => { const r = read(); if (show || touched) showErrors(form, r.errors, Object.keys(r.errors).length && show ? 'Eksik veya hatalı alanları düzeltin' : ''); return r; };
+  form.addEventListener('change', e => { if (e.target.name === 'risk_level') drawRisk(); touched = true; validate(false); });
+  showSubject(); drawRisk(); read();
+  const save = async () => {
+    const {data, errors} = validate(true); if (Object.keys(errors).length) return;
+    let payload = data;
+    if (record) { payload = {}; for (const [k, v] of Object.entries(data)) if ((record[k] ?? null) !== v) payload[k] = v; if (!Object.keys(payload).length) { toast('Değişiklik yok'); return; } }
+    else for (const k of Object.keys(payload)) if (payload[k] === null) delete payload[k];
+    try {
+      const out = record ? await api(`${res}/${record.id}`, {method: 'PATCH', body: payload}) : await api(res, {method: 'POST', body: payload});
+      invalidate(res); toast(record ? 'Kaydedildi' : 'İstisna talebi açıldı; Yönetici onayına gönderildi');
+      refreshList(res); DETAILS.policy_exceptions(record ? record.id : out.id);
+    } catch (e) { showErrors(form, {}, e.message); throw e; }
+  };
+  form.addEventListener('submit', e => { e.preventDefault(); save(); });
+  Drawer.open(record ? 'Düzenle: ' + record.code : (base.renewal_of ? 'Yenileme talebi' : 'Yeni politika istisnası'), form,
+    [btn('Vazgeç', () => (record ? DETAILS.policy_exceptions(record.id) : Drawer.close()), 'secondary'), btn(record ? 'Kaydet' : 'Onaya gönder', save)], 'Politika istisnası');
+}
+CREATE.policy_exceptions = defaults => exceptionForm(null, defaults);
+function exStage(x) {
+  const s = x.effective_status;
+  const at = s === 'requested' ? 1 : s === 'approved' ? 2 : 3;      // talep verildi, karar bekleniyor
+  const end = {rejected: 'Reddedildi', expired: 'Süresi doldu', revoked: 'Geri alındı', closed: 'Uyum sağlandı'}[s];
+  return h('ol', {class: 'ex-steps'}, EX_STEPS.map(([k, label], i) => {
+    const text = i === 3 && end ? end : i === 1 && s === 'rejected' ? 'Reddedildi' : label;
+    const cls = s === 'rejected' ? (i <= 1 ? (i === 1 ? 'bad' : 'done') : 'off') : i < at ? 'done' : i === at ? (i === 3 ? (s === 'closed' ? 'done' : 'end') : 'now') : 'off';
+    return h('li', {class: cls}, h('span', {text}), i === 0 ? h('small', {text: fmt.date(x.created_at)}) : i === 1 && x.decided_at ? h('small', {text: fmt.date(x.decided_at)}) :
+      i === 2 && s === 'approved' ? h('small', {text: `${x.days_left} gün kaldı`}) : i === 3 && x.closed_at ? h('small', {text: fmt.date(x.closed_at)}) : null);
+  }));
+}
 DETAILS.policy_exceptions = async function exceptionDetail(id) {
   await loadRefs('policy_exceptions');
-  let x; try { x = await api('policy_exceptions/' + id); } catch (e) { toast(e.message, false); return; }
+  let x; try { x = await api(`policy_exceptions/${id}/context`); } catch (e) { toast(e.message, false); return; }
   const reload = () => { refreshList('policy_exceptions'); DETAILS.policy_exceptions(id); };
-  const days = Math.round((parseDay(x.end_date) - parseDay(ymd())) / 86400000);
-  const body = h('div', {}, h('div', {class: 'chips'}, display('policy_exceptions', 'status', x.status), display('policy_exceptions', 'risk_level', x.risk_level),
-    x.status === 'approved' ? pill(days >= 0 ? `${days} gün kaldı` : 'Süresi doldu', days <= 14 ? 'warn' : 'neutral') : null), h('br'),
-    section('İstisna', kv([['Kapsam', x.scope], ['Gerekçe', x.justification], ['Telafi edici kontroller', x.compensating_controls],
-      ['Politika', display('policy_exceptions', 'document_id', x.document_id)], ['Kontrol', display('policy_exceptions', 'control_id', x.control_id)],
-      ['Yükümlülük', display('policy_exceptions', 'obligation_id', x.obligation_id)], ['İlgili risk', display('policy_exceptions', 'risk_id', x.risk_id)],
-      ['Sahip', x.owner], ['Süre', `${fmt.date(x.start_date)} – ${fmt.date(x.end_date)}`]])),
-    section('Karar', kv([['Talep eden', x.requested_by], ['Onaylayan', x.approver], ['Karar zamanı', fmt.datetime(x.decided_at)], ['Gerekçe', x.decision_note]])));
+  const subj = x.subject.record; const subjLink = {control: 'controls', obligation: 'obligations', document: 'documents'}[x.subject_type];
+  const rel = {document: 'Politika', obligation: 'Yükümlülük', control: 'Kontrol'};
+  const relRes = {document: 'documents', obligation: 'obligations', control: 'controls'};
+  const lastPill = st => st ? resultPill(st) : pill('Test edilmedi', 'neutral');
+  const r = x.risk; const kc = x.compensating_control;
+  const warnings = [
+    x.effective_status === 'approved' && x.days_left <= x.warning_days ? h('div', {class: 'notice warn', text: `İstisna ${x.days_left} gün içinde sona eriyor. Uyum sağlandıysa kapatın; sürmesi gerekiyorsa yenileme talebi açın.`}) : null,
+    kc && kc.last_status === 'fail' ? h('div', {class: 'notice bad', text: 'Telafi edici kontrolün son testi başarısız: istisnanın dayanağı zayıfladı. Yöneticiye bildirin veya istisnayı geri aldırın.'}) : null,
+    r && r.over_appetite ? h('div', {class: 'notice warn', text: `Bağlı riskin puanı (${fmt.num(r.score)}) risk iştahının (${r.appetite}) üzerinde; kabul risk sürecinde ayrıca gerekçelendirilmelidir.`}) : null];
+  const body = h('div', {},
+    h('div', {class: 'chips'}, display('policy_exceptions', 'status', x.status), display('policy_exceptions', 'risk_level', x.risk_level),
+      x.renewal_count ? pill(`${x.renewal_count}. yenileme`, 'purple') : null), h('br'),
+    exStage(x), warnings.filter(Boolean).length ? h('div', {class: 'ex-warn'}, warnings) : null,
+    section('Neden sapılıyor?', h('div', {},
+      h('div', {class: 'ex-subject-card'}, h('span', {class: 'cell-sub', text: META.option('policy_exceptions', 'subject_type', x.subject_type) || '—'}),
+        subj ? h('a', {href: `#/r/${subjLink}/${subj.id}`, class: 'cell-primary', text: `${subj.code} · ${subj.name}`}) : h('span', {class: 'muted', text: 'Konu seçilmemiş (eski kayıt)'}),
+        x.subject_type === 'control' && subj ? h('span', {class: 'cell-sub'}, 'Son test: ', lastPill(subj.last_status)) : null),
+      x.subject.related.length ? h('div', {class: 'small muted', text: x.subject_type === 'control' ? 'Bu kontrol aşağıdaki gereksinimleri karşılıyor; istisna süresince bunlar da etkilenir:' : 'Bu gereksinimi karşılayan kontroller:'}) : null,
+      x.subject.related.length ? h('ul', {class: 'mini'}, x.subject.related.map(o => h('li', {class: 'link', onclick: () => Router.go(`r/${relRes[o.kind]}/${o.id}`)},
+        h('span', {class: 'chip', text: rel[o.kind]}), ' ', h('strong', {text: o.code}), ' ', o.name))) : null)),
+    section('Kapsam ve gerekçe', kv([['Kapsam', x.scope], ['Gerekçe', x.justification], ['Sahip', x.owner], ['Birim', display('policy_exceptions', 'org_unit_id', x.org_unit_id)],
+      ['Süre', `${fmt.date(x.start_date)} – ${fmt.date(x.end_date)} (${x.duration_days} gün)`]])),
+    section('Risk ve telafi', kv([
+      ['Risk kaydı', r ? h('span', {}, h('a', {href: '#/r/supplier_risks/' + r.id, text: `${r.code} · ${r.title}`}),
+        h('span', {class: 'cell-sub', text: [r.created_by_exception ? 'onayla açıldı' : 'mevcut risk', r.risk_level ? 'seviye ' + META.option('supplier_risks', 'risk_level', r.risk_level) : '', `iştah ${r.appetite}`].filter(Boolean).join(' · ')})) :
+        h('span', {class: 'muted', text: {new: 'Onayda açılacak', none: 'Risk kaydı gerekmez (düşük/orta)', existing: '—'}[x.risk_link] || '—'})],
+      ['Telafi edici kontroller', x.compensating_controls],
+      ['Telafi edici kontrol kaydı', kc ? h('span', {}, h('a', {href: '#/r/controls/' + kc.id, text: `${kc.code} · ${kc.name}`}), ' ', lastPill(kc.last_status)) : null]])),
+    x.renewals.length || x.renewed_by.length ? section('Yenileme zinciri', h('ul', {class: 'mini'},
+      x.renewals.slice().reverse().map(o => h('li', {class: 'link', onclick: () => DETAILS.policy_exceptions(o.id)}, h('strong', {text: o.code}), ` ${fmt.date(o.start_date)} – ${fmt.date(o.end_date)} · `, display('policy_exceptions', 'status', o.status))),
+      h('li', {class: 'ex-current'}, h('strong', {text: x.code}), ` ${fmt.date(x.start_date)} – ${fmt.date(x.end_date)} · bu kayıt`),
+      x.renewed_by.map(o => h('li', {class: 'link', onclick: () => DETAILS.policy_exceptions(o.id)}, h('strong', {text: o.code}), ` ${fmt.date(o.start_date)} – ${fmt.date(o.end_date)} · `, display('policy_exceptions', 'status', o.status))))) : null,
+    section('Karar', kv([['Talep eden', x.requested_by], ['Onaylayan', x.approver], ['Karar zamanı', fmt.datetime(x.decided_at)], ['Notlar', x.decision_note]])));
   const admin = S.me.role === 'ADMIN'; const self = [x.requested_by, x.owner].includes(S.me.username);
+  const active = x.effective_status === 'approved'; const openRenewal = x.renewed_by.some(o => ['requested', 'approved'].includes(o.status));
+  const canRenew = canWrite('policy_exceptions') && ['approved', 'expired'].includes(x.effective_status) && !openRenewal && x.renewal_count < x.max_renewals;
   const buttons = [
-    x.status === 'requested' && canWrite('policy_exceptions') ? btn('Düzenle', () => recordForm('policy_exceptions', x, {skip: ['code'], onsaved: reload}), 'secondary') : null,
-    x.status === 'requested' && admin && !self ? btn('Onayla', () => transition('İstisnayı onayla: ' + x.code, 'Onay gerekçesi değiştirilemez denetim izine yazılır.', 'Gerekçe', 'Onayla',
+    x.status === 'requested' && canWrite('policy_exceptions') ? btn('Düzenle', () => exceptionForm(x), 'secondary') : null,
+    x.status === 'requested' && admin && !self ? btn('Onayla', () => transition('İstisnayı onayla: ' + x.code,
+      x.risk_link === 'new' ? 'Onayla birlikte risk kaydında "İstisna" riski açılır. Gerekçe değiştirilemez denetim izine yazılır.' : 'Onay gerekçesi değiştirilemez denetim izine yazılır.', 'Gerekçe', 'Onayla',
       note => api(`policy_exceptions/${id}/decide`, {method: 'POST', body: {decision: 'approve', note}}).then(reload))) : null,
     x.status === 'requested' && admin && !self ? btn('Reddet', () => transition('İstisnayı reddet: ' + x.code, '', 'Gerekçe', 'Reddet',
       note => api(`policy_exceptions/${id}/decide`, {method: 'POST', body: {decision: 'reject', note}}).then(reload)), 'secondary') : null,
     x.status === 'requested' && admin && self ? h('span', {class: 'muted small', text: 'Kendi talebinizi onaylayamazsınız'}) : null,
-    x.status === 'approved' && admin ? btn('Geri al', () => transition('İstisnayı geri al: ' + x.code, 'İstisna hemen sona erer.', 'Gerekçe', 'Geri al',
+    active && (admin || S.me.username === x.owner) ? btn('Uyum sağlandı, kapat', () => transition('İstisnayı kapat: ' + x.code, 'Sapma giderildi ve gereksinim yeniden uygulanıyor. Bağlı riskin sahibine yeniden değerlendirme bildirilir.', 'Ne yapıldı?', 'Kapat',
+      note => api(`policy_exceptions/${id}/close`, {method: 'POST', body: {note}}).then(reload)), 'secondary') : null,
+    canRenew ? btn('Yenileme talebi', () => exceptionForm(null, {...Object.fromEntries(['title', 'subject_type', 'control_id', 'obligation_id', 'document_id', 'scope', 'justification', 'risk_level', 'risk_link', 'risk_id', 'compensating_controls', 'compensating_control_id', 'owner', 'org_unit_id'].map(k => [k, x[k]])),
+      risk_link: x.risk_id ? 'existing' : x.risk_link, renewal_of: x.id, renewal_code: x.code, start_date: x.end_date >= ymd() ? x.end_date : ymd(), end_date: ymd(Math.max(30, x.days_left + 90))}), 'secondary') : null,
+    active && admin ? btn('Geri al', () => transition('İstisnayı geri al: ' + x.code, 'İstisna hemen sona erer; bağlı riskin sahibine bildirilir.', 'Gerekçe', 'Geri al',
       note => api(`policy_exceptions/${id}/revoke`, {method: 'POST', body: {note}}).then(reload)), 'ghost') : null];
   Drawer.open(x.code + ' · ' + x.title, body, buttons, 'Politika istisnası');
+};
+LIST_TOP.policy_exceptions = async function exceptionMonitor(box) {
+  const s = await api('policy_exceptions/summary');
+  const filter = values => { S.filters.policy_exceptions = {q: '', values, sort: null, page: 0}; Router.go('r/policy_exceptions'); };
+  const item = (label, value, cls, onclick, hint) => h(onclick ? 'button' : 'div', {class: 'stat ' + (value ? cls : ''), type: onclick ? 'button' : null, title: hint || null, onclick},
+    h('span', {class: 'stat-value', text: fmt.num(value)}), h('span', {class: 'stat-label', text: label}));
+  const watch = [...s.failing_compensating.map(e => [e, 'Telafi edici kontrol başarısız', 'bad']), ...s.over_appetite.map(e => [e, 'Bağlı risk iştah üstünde', 'warn']),
+    ...s.expiring.map(e => [e, `Bitiş ${fmt.date(e.end_date)}`, 'warn'])];
+  const grouped = new Map();      // aynı istisna tek satırda, nedenleri yan yana
+  for (const [e, why, tone] of watch) { const g = grouped.get(e.id) || {e, reasons: []}; if (!g.reasons.some(([w]) => w === why)) g.reasons.push([why, tone]); grouped.set(e.id, g); }
+  box.replaceChildren(...[h('div', {class: 'stat-strip'},
+    item('Onay bekliyor', s.requested, 'warn', () => filter({status: 'requested'})), item('Geçerli', s.active, '', () => filter({status: 'approved'})),
+    item('Yakında bitiyor', s.expiring.length, 'warn', null, 'Hatırlatma süresi içinde bitecek geçerli istisnalar'),
+    item('Yüksek / kritik', s.high, 'bad'), item('Risk kaydı yok', s.no_risk, ''), item('Telafi kontrolü başarısız', s.failing_compensating.length, 'bad'),
+    item('Yenilenmiş', s.renewed, '')),
+  grouped.size ? h('div', {class: 'panel ex-watch'}, h('div', {class: 'panel-title'}, h('h3', {text: 'İzlenecek istisnalar'})), h('ul', {class: 'mini'}, [...grouped.values()]
+    .map(({e, reasons}) => h('li', {class: 'link', onclick: () => openRecord('policy_exceptions', e.id)}, h('strong', {text: e.code}), ' ', e.title, ' ', ...reasons.map(([why, tone]) => pill(why, tone)))))) : null].filter(Boolean));
 };
 
 // ------------------------------------------------------------------ okundu beyanı

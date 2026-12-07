@@ -246,3 +246,164 @@ PAGES.roles = async function rolesPage(parts, params) {
     {key: 'special', label: 'Özel kimlikler', count: d.special.length, render: () => h('div', {class: 'grid three'}, d.special.map(s => panel(s.identity, h('p', {class: 'small', text: s.text}))))},
     {key: 'users', label: 'Rollere göre kullanıcılar', count: d.users.length, render: usersTab}]));
 };
+
+// ------------------------------------------------------------------ platform erişim gözden geçirmesi (K-042)
+// Bu platformun kendi kullanıcıları: rol, birim, dış denetçi süresi, son giriş. Diğer sistemler Uyum → Erişim Gözden Geçirmeleri'nde.
+const PA_DECISION = {pending: ['Karar bekliyor', 'neutral'], keep: ['Uygun', 'good'], modify: ['Değiştirilsin', 'warn'], disable: ['Devre dışı bırakılsın', 'bad']};
+const PA_STATE = {ok: ['Güncel', 'good'], due: ['Zamanı geldi', 'warn'], overdue: ['Gecikti', 'bad'], pending: ['Sürüyor', 'neutral']};
+const PA_FLAG_TONE = {expired_active: 'bad', no_role: 'bad', dormant: 'warn', never_logged_in: 'warn', temp_password: 'warn', unit_user_no_unit: 'warn', expiring: 'warn', privileged: 'purple', external: 'purple'};
+const paFlags = (flags, labels) => flags.length ? h('div', {class: 'chips'}, flags.map(f => pill(labels[f] || f, PA_FLAG_TONE[f] || 'neutral'))) : h('span', {class: 'muted small', text: '—'});
+const paLogin = v => v ? fmt.date(v) : h('span', {class: 'muted', text: 'Hiç'});
+DETAILS.platform_access_reviews = id => Router.go('platform-access/' + id);
+PAGES['platform-access'] = async function platformAccessPage(parts) {
+  if (parts[1]) return platformReviewPage(Number(parts[1]));
+  const d = await api('platform-access');
+  const admin = S.me.role === 'ADMIN'; const labels = Object.fromEntries(d.flags.map(f => [f.code, f.label]));
+  setPage('Platform Erişim Gözden Geçirmesi', 'Bu platformun kullanıcılarının rol, birim ve süre yetkilerinin dönemsel gözden geçirilmesi. Diğer sistemlerin (ERP, AD…) erişimleri Uyum → Erişim Gözden Geçirmeleri ekranındadır.', [
+    admin ? btn('+ Gözden geçirme başlat', () => platformReviewForm(d)) : null,
+    btn('Güncel erişim listesi (CSV)', () => download('platform-access?format=csv', 'platform-erisimleri.csv'), 'secondary'),
+    admin ? btn('Kullanıcılar', () => Router.go('users'), 'ghost') : null]);
+  const cadenceCard = key => {
+    const c = d.cadence[key]; const [text, tone] = PA_STATE[c.state];
+    return h('div', {class: 'panel pa-cadence ' + c.state}, h('div', {class: 'panel-title'}, h('h3', {}, c.label), pill(text, tone)),
+      kv([['Sıklık', `${c.months} ayda bir`], ['Son tamamlanan', c.last ? h('a', {href: '#/platform-access/' + c.last.id, text: `${c.last.code} · ${fmt.date(c.last.completed_on)}`}) : h('span', {class: 'muted', text: 'Henüz yok'})],
+        ['Sonraki', c.pending ? h('a', {href: '#/platform-access/' + c.pending.id, text: `${c.pending.code} sürüyor · son tarih ${fmt.date(c.pending.due_date)}`}) : fmt.date(c.next_due)]]),
+      admin && ['due', 'overdue'].includes(c.state) ? h('div', {class: 'pa-cta'}, btn('Şimdi başlat', () => platformReviewForm(d, key), 'secondary small')) : null);
+  };
+  const state = {flag: '', q: ''};
+  const tableBox = h('div');
+  const search = h('input', {type: 'search', class: 'searchbar', placeholder: 'Kullanıcı ara', 'aria-label': 'Kullanıcı ara'});
+  search.addEventListener('input', () => { state.q = search.value.trim().toLocaleLowerCase(TR); draw(); });
+  const strip = h('div', {class: 'stat-strip'});
+  const draw = () => {
+    const stat = (code, label, value, cls) => h('button', {type: 'button', class: 'stat ' + (value ? cls : '') + (state.flag === code ? ' on' : ''), 'aria-pressed': String(state.flag === code),
+      onclick: () => { state.flag = state.flag === code ? '' : code; draw(); }}, h('span', {class: 'stat-value', text: fmt.num(value)}), h('span', {class: 'stat-label', text: label}));
+    fillEl(strip, stat('', 'Etkin hesap', d.users.length, ''), d.flags.filter(f => d.counts[f.code] || ['dormant', 'expired_active', 'privileged'].includes(f.code))
+      .map(f => stat(f.code, f.label, d.counts[f.code], ['expired_active', 'no_role'].includes(f.code) ? 'bad' : ['privileged', 'external'].includes(f.code) ? '' : 'warn')));
+    const shown = d.users.filter(u => (!state.flag || u.flags.includes(state.flag)) && (!state.q || (u.display_name + ' ' + u.username).toLocaleLowerCase(TR).includes(state.q)));
+    fillEl(tableBox, shown.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kullanıcı', 'Rol', 'Birimler', 'Erişim sonu', 'Son giriş', 'İşaretler'].map(t => h('th', {text: t})))),
+      h('tbody', {}, shown.map(u => h('tr', {class: u.risk >= 4 ? 'pa-risky' : ''},
+        h('td', {class: 'cell-primary'}, u.display_name, h('span', {class: 'cell-sub', text: (u.account_kind === 'entra' ? 'Kurumsal · ' : '') + u.username})),
+        h('td', {}, u.role_label || h('span', {class: 'muted', text: 'Rol yok'})), h('td', {class: 'small', text: u.units.join(', ') || '—'}),
+        h('td', {}, u.expires_on ? h('span', {class: u.flags.includes('expired_active') ? 'late' : '', text: fmt.date(u.expires_on)}) : h('span', {class: 'muted', text: 'Süresiz'})),
+        h('td', {class: u.flags.includes('dormant') ? 'late' : ''}, paLogin(u.last_login_at)), h('td', {}, paFlags(u.flags, labels))))))) : empty('Eşleşen hesap yok', 'Filtreyi değiştirin.'));
+  };
+  draw();
+  const reviewsTab = () => d.reviews.length ? h('div', {class: 'panel'}, h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Başlık', 'Kapsam', 'Gözden geçiren', 'Son tarih', 'İlerleme', 'Durum'].map(t => h('th', {text: t})))),
+    h('tbody', {}, d.reviews.map(r => { const done = r.total ? Math.round((r.total - r.pending) / r.total * 100) : 0;
+      return h('tr', {class: 'clickable', tabindex: '0', onclick: () => Router.go('platform-access/' + r.id)},
+        h('td', {class: 'cell-primary', text: r.code}), h('td', {text: r.title}), h('td', {class: 'small', text: META.option('platform_access_reviews', 'scope', r.scope)}),
+        h('td', {text: r.reviewer}), h('td', {class: r.status === 'open' && r.due_date < ymd() ? 'late' : '', text: fmt.date(r.due_date)}),
+        h('td', {}, r.total ? h('div', {class: 'pa-progress'}, progressBar(done, done >= 100 ? '#0f8a5f' : '#64748b'), h('span', {class: 'cell-sub', text: `${r.total - r.pending}/${r.total} karar` + (r.unapplied ? ` · ${r.unapplied} uygulanacak` : '')})) : h('span', {class: 'muted small', text: 'Başlatılmadı'})),
+        h('td', {}, display('platform_access_reviews', 'status', r.status))); }))))) :
+    empty('Henüz gözden geçirme yok', 'İlk gözden geçirmeyi başlatın; o anki erişimler kaydedilir ve gözden geçirene atanır.', admin ? btn('+ Gözden geçirme başlat', () => platformReviewForm(d)) : null);
+  const howTab = () => h('div', {class: 'grid three'},
+    panel('1. Başlat', h('p', {class: 'small', text: 'Yönetici kapsamı (tüm hesaplar, ayrıcalıklı hesaplar veya dış denetçi ve süreli hesaplar), gözden geçireni ve son tarihi seçer. Başlatınca o anki rol, birim, süre ve son giriş bilgileri kaydedilir.'})),
+    panel('2. Karar ver', h('p', {class: 'small', text: 'Gözden geçiren (Yönetici veya Denetçi) her hesap için "uygun", "değiştirilsin" veya "devre dışı bırakılsın" der. Kendi hesabına karar veremez; risk işaretli hesaplar tek tek karar ister.'})),
+    panel('3. Uygula ve kanıtla', h('p', {class: 'small', text: 'Yönetici kararları uygular: devre dışı hesap hemen kapanır, değişiklik Kullanıcılar ekranında yapılır. Tamamlanınca sonuç dosyası kanıt olarak seçilen kontrole bağlanır.'})));
+  content(h('div', {class: 'grid two'}, cadenceCard('all'), cadenceCard('privileged')), strip,
+    tabs([{key: 'users', label: 'Güncel erişimler', count: d.users.length, render: () => h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, search,
+      h('span', {class: 'muted small', text: `"Uzun süredir giriş yok": ${d.dormant_days} gün (Politika Parametreleri → platform_access.dormant_days)`})), tableBox)},
+    {key: 'reviews', label: 'Gözden geçirmeler', count: d.reviews.length, render: reviewsTab},
+    {key: 'how', label: 'Nasıl çalışır', render: howTab}], d.reviews.some(r => r.status === 'open') ? 'reviews' : 'users'));
+};
+async function platformReviewForm(d, scope = 'all') {
+  await Promise.all([ensurePeople(), S.meta.modules.includes('grc') ? list('controls').catch(() => []) : null]);
+  const period = (() => { const t = new Date(); return `${t.getFullYear()} ${t.getMonth() < 6 ? '1' : '2'}. yarı`; })();
+  const title = h('input', {id: 'paTitle', value: `Platform erişimleri — ${period}`});
+  const scopeSel = h('select', {id: 'paScope'}, Object.entries(d.scopes).map(([k, v]) => h('option', {value: k, text: v, selected: k === scope})));
+  const reviewer = h('input', {id: 'paReviewer', list: 'peopleList', autocomplete: 'off', placeholder: 'kullanıcı adı'});
+  const due = h('input', {id: 'paDue', type: 'date', value: ymd(14)});
+  const control = h('select', {id: 'paControl'}, h('option', {value: '', text: '— Yok —'}), (S.cache.controls || []).map(k => h('option', {value: k.id, text: titleOf(k), selected: /erişim|yetki/i.test(k.name) && /platform|uygulama|gözden/i.test(k.name)})));
+  const notes = h('textarea', {id: 'paNotes', placeholder: 'Gözden geçirene yönerge (ör. ayrılan personel listesiyle karşılaştırın)'});
+  const count = h('div', {class: 'notice wide'});
+  const preview = () => { const n = d.users.filter(u => scopeSel.value === 'privileged' ? ['ADMIN', 'SUPPLIER_MANAGER'].includes(u.role) : scopeSel.value === 'external' ? (u.external || u.expires_on) : true).length;
+    count.textContent = `Bu kapsamda ${n} etkin hesap var. Başlatınca o anki erişimleri kaydedilir; gözden geçirene bildirim gider.`; };
+  scopeSel.addEventListener('change', preview); preview();
+  const form = h('div', {class: 'formgrid'},
+    h('label', {class: 'field wide', for: 'paTitle'}, 'Başlık', h('div', {class: 'control'}, title)),
+    h('label', {class: 'field', for: 'paScope'}, 'Kapsam', h('div', {class: 'control'}, scopeSel)),
+    h('label', {class: 'field', for: 'paReviewer'}, h('span', {}, 'Gözden geçiren', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reviewer), h('span', {class: 'hint', text: 'Yönetici veya Denetçi rolünde bir iç kullanıcı; kendi hesabına karar veremez.'})),
+    h('label', {class: 'field', for: 'paDue'}, 'Son tarih', h('div', {class: 'control'}, due)),
+    S.meta.modules.includes('grc') ? h('label', {class: 'field', for: 'paControl'}, 'Kanıtın bağlanacağı kontrol', h('div', {class: 'control'}, control)) : null,
+    h('label', {class: 'field wide', for: 'paNotes'}, 'Yönerge', h('div', {class: 'control'}, notes)), count);
+  Modal.open('Platform erişim gözden geçirmesi', form, [btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Taslak oluştur', () => create(false), 'secondary'), btn('Oluştur ve başlat', () => create(true))]);
+  async function create(start) {
+    const body = {title: title.value.trim(), scope: scopeSel.value, reviewer: reviewer.value.trim(), due_date: due.value, instructions: notes.value.trim() || null};
+    if (control.value) body.control_id = Number(control.value);
+    const r = await api('platform_access_reviews', {method: 'POST', body});
+    if (start) await api(`platform_access_reviews/${r.id}/launch`, {method: 'POST', body: {}});
+    Modal.close(); toast(start ? 'Gözden geçirme başladı; gözden geçirene bildirildi' : 'Taslak oluşturuldu'); Router.go('platform-access/' + r.id);
+  }
+}
+async function platformReviewPage(id, keepFilter = null) {
+  const k = await api(`platform_access_reviews/${id}/context`);
+  const admin = S.me.role === 'ADMIN'; const me = S.me.username; const decider = k.status === 'open' && (k.reviewer === me || admin);
+  const reload = () => platformReviewPage(id, current);      // seçili süzgeç yenilemede korunur
+  const post = (path, body) => api(path, {method: 'POST', body}).then(out => { if (out && out.bulk) toast(`${out.bulk.kept} hesap uygun olarak işaretlendi` + (out.bulk.skipped ? `; ${out.bulk.skipped} işaretli hesap tek tek karar bekliyor` : '')); reload(); });
+  const total = k.items.length; const decided = total - (k.counts.pending || 0);
+  const cleanPending = k.items.filter(i => i.decision === 'pending' && i.username !== me && !i.flags.some(f => !['privileged', 'external'].includes(f)));
+  setPage(`${k.code} · ${k.title}`, `${k.scope_label} · gözden geçiren ${k.reviewer} · son tarih ${fmt.date(k.due_date)}`, [
+    k.status === 'draft' && admin ? btn(`Başlat (${k.preview} hesap)`, () => post(`platform_access_reviews/${id}/launch`, {})) : null,
+    decider && cleanPending.length ? btn(`İşaretsiz ${cleanPending.length} hesabı uygun say`, async () => {
+      if (await confirmDialog('Toplu karar', `${cleanPending.length} hesap risk işareti taşımıyor. Listeyi gördünüz mü? Hepsi "uygun" olarak işaretlenecek; işaretli hesaplar tek tek karar bekler.`, 'Uygun say')) post(`platform_access_reviews/${id}/keep`, {item_ids: cleanPending.map(i => i.id)});
+    }, 'secondary') : null,
+    decider && total && !k.counts.pending ? btn('Tamamla ve kanıt üret', () => post(`platform_access_reviews/${id}/complete`, {})) : null,
+    k.status !== 'draft' ? btn('CSV', () => download(`platform_access_reviews/${id}/export`, k.code + '.csv'), 'ghost') : null],
+  [['Platform Erişim Gözden Geçirmesi', 'platform-access']]);
+  if (k.status === 'draft') {
+    content(h('div', {class: 'panel'}, h('div', {class: 'notice', text: `Taslak. Başlatıldığında kapsamdaki ${k.preview} etkin hesabın o anki rol, birim, süre ve son giriş bilgileri kaydedilir ve ${k.reviewer} kullanıcısına bildirim gider.`}),
+      h('br'), kv([['Kapsam', k.scope_label], ['Gözden geçiren', k.reviewer], ['Son tarih', fmt.date(k.due_date)], ['Kontrol', k.control ? `${k.control.code} · ${k.control.name}` : null], ['Yönerge', k.instructions]])));
+    return;
+  }
+  const filters = {pending: 'Karar bekleyen', flagged: 'İşaretli', apply: 'Uygulanacak', all: 'Tümü'};
+  const tableBox = h('div'); const chipBox = h('div', {class: 'chips'});
+  const decide = (item, decision) => {
+    if (decision === 'keep') return post(`platform_access_items/${item.id}/decide`, {decision});
+    transition(`${PA_DECISION[decision][0]}: ${item.display_name}`, decision === 'disable' ? 'Hesap Yönetici uygulayınca kapanır ve açık oturumları düşer.' : 'Ne değişmeli? (ör. rol Görüntüleyici olsun, Satın Alma birimi kaldırılsın)',
+      'Açıklama', PA_DECISION[decision][0], comment => post(`platform_access_items/${item.id}/decide`, {decision, comment}));
+  };
+  const applyItem = async item => {
+    if (item.decision === 'disable') {
+      if (await confirmDialog('Hesabı devre dışı bırak: ' + item.username, 'Hesap hemen kapanır ve açık oturumları sonlanır. Bu işlem denetim izine yazılır.', 'Devre dışı bırak', 'danger')) post(`platform_access_items/${item.id}/apply`, {});
+      return;
+    }
+    const users = await api('users'); await list('org_units'); const user = users.find(u => u.id === item.user_id);
+    if (user && typeof userForm === 'function') userForm(user, () => transition('Değişikliği uygulandı olarak işaretle', `Karar: ${item.comment}`, 'Yapılan değişiklik', 'İşaretle',
+      note => post(`platform_access_items/${item.id}/apply`, {note})));
+  };
+  const row = i => {
+    const own = i.username === me; const [dlabel, dtone] = PA_DECISION[i.decision];
+    const actions = decider && !i.applied && !own ? h('div', {class: 'pa-actions'},
+      ['keep', 'modify', 'disable'].map(dc => btn(dc === 'keep' ? 'Uygun' : dc === 'modify' ? 'Değiştir' : 'Devre dışı', () => decide(i, dc), i.decision === dc ? '' : 'ghost small'))) :
+      own && decider ? h('span', {class: 'muted small', text: 'Kendi hesabınız: başka bir Yönetici karar verir'}) : null;
+    const applied = i.applied ? h('span', {class: 'cell-sub', text: `Uygulandı: ${i.apply_note || ''} (${i.applied_by}, ${fmt.date(i.applied_at)})`}) :
+      ['modify', 'disable'].includes(i.decision) ? (admin && i.username !== me ? btn(i.decision === 'disable' ? 'Devre dışı bırak' : 'Değişikliği yap', () => applyItem(i), 'secondary small') : h('span', {class: 'cell-sub late', text: 'Uygulanmayı bekliyor'})) : null;
+    return h('tr', {class: i.decision === 'pending' && i.flags.some(f => !['privileged', 'external'].includes(f)) ? 'pa-risky' : ''},
+      h('td', {class: 'cell-primary'}, i.display_name || i.username, h('span', {class: 'cell-sub', text: i.username}), !i.now_active ? pill('Hesap kapalı', 'neutral') : null, i.changed ? pill('Sonradan değişti', 'purple') : null),
+      h('td', {}, roleLabel(i.role) || h('span', {class: 'muted', text: 'Rol yok'}), h('span', {class: 'cell-sub', text: i.units || ''})),
+      h('td', {}, paLogin(i.last_login_at), i.expires_on ? h('span', {class: 'cell-sub', text: 'Erişim sonu ' + fmt.date(i.expires_on)}) : null),
+      h('td', {}, paFlags(i.flags, k.flag_labels)),
+      h('td', {}, pill(dlabel, dtone), i.comment ? h('span', {class: 'cell-sub', text: i.comment}) : null, i.decided_by ? h('span', {class: 'cell-sub', text: `${i.decided_by} · ${fmt.date(i.decided_at)}`}) : null, applied),
+      h('td', {}, actions));
+  };
+  const match = {pending: i => i.decision === 'pending', flagged: i => i.flags.some(f => !['privileged', 'external'].includes(f)),
+    apply: i => ['modify', 'disable'].includes(i.decision) && !i.applied, all: () => true};
+  let current = keepFilter ? (k.items.some(match[keepFilter]) ? keepFilter : 'all') : k.counts.pending ? 'pending' : k.unapplied ? 'apply' : 'all';
+  const draw = () => {
+    fillEl(chipBox, Object.entries(filters).map(([key, label]) => h('button', {type: 'button', class: 'chip' + (current === key ? ' on' : ''), onclick: () => { current = key; draw(); }, text: `${label} (${k.items.filter(match[key]).length})`})));
+    const shown = k.items.filter(match[current]);
+    fillEl(tableBox, shown.length ? h('div', {class: 'tablewrap'}, h('table', {class: 'pa-table'}, h('thead', {}, h('tr', {}, ['Hesap', 'Rol ve birim', 'Son giriş', 'İşaretler', 'Karar', ''].map(t => h('th', {text: t})))),
+      h('tbody', {}, shown.map(row)))) : empty(current === 'pending' ? 'Karar bekleyen hesap yok' : 'Bu filtrede hesap yok', current === 'pending' && k.status === 'open' ? 'Gözden geçirmeyi tamamlayabilirsiniz.' : ''));
+  };
+  draw();
+  content(statStrip([['Hesap', fmt.num(total)], ['Karar verildi', `${decided}/${total}`, decided === total ? 'good' : ''], ['Uygun', fmt.num(k.counts.keep || 0)],
+      ['Değiştirilsin', fmt.num(k.counts.modify || 0), k.counts.modify ? 'warn' : ''], ['Devre dışı', fmt.num(k.counts.disable || 0), k.counts.disable ? 'bad' : ''],
+      ['Uygulanacak', fmt.num(k.unapplied), k.unapplied ? 'warn' : 'good']]),
+    k.status === 'completed' ? h('div', {class: 'notice ' + (k.unapplied ? 'warn' : 'success')}, `Tamamlandı (${fmt.date(k.completed_at)}). `,
+      k.evidence_id ? h('a', {href: '#/r/evidence/' + k.evidence_id, text: 'Sonuç dosyası kanıt olarak kaydedildi'}) : 'Sonuç dosyasını CSV olarak indirebilirsiniz', k.control ? ` · ${k.control.code} kontrolüne bağlı` : '',
+      k.unapplied ? ` · ${k.unapplied} karar henüz uygulanmadı.` : '') : null,
+    k.instructions ? h('div', {class: 'notice'}, h('strong', {text: 'Yönerge: '}), k.instructions) : null,
+    h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, chipBox, h('span', {class: 'muted small', text: 'İşaretli hesaplar toplu "uygun" ile geçilemez; kendi hesabınıza karar veremezsiniz.'})), tableBox));
+}

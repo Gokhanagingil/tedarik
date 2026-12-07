@@ -20,7 +20,7 @@ from ..db import one, rows, utcnow
 from ..http import API, Raw
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
-from .core import policy
+from .core import POLICY_RULES, policy
 from .grc import ASSURANCE, CONTRIBUTORS, _date, _ids, store_file
 
 M = "grc"
@@ -44,17 +44,21 @@ for _name, (_table, _col, _target) in OBLIGATION_LINKS.items():
              module=M, unique=(("obligation_id", _col),), api=(), search=())
 
 EXCEPTIONS = Resource("policy_exceptions", "Politika İstisnaları", {
-    "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "document_id": fk("documents", False),
-    "control_id": fk("controls", False), "obligation_id": fk("obligations", False), "risk_id": fk("supplier_risks", False),
-    "scope": "TEXT NOT NULL", "justification": "TEXT NOT NULL", "compensating_controls": "TEXT",
-    "risk_level": "TEXT NOT NULL DEFAULT 'medium'", "owner": "TEXT NOT NULL", "org_unit_id": fk("org_units", False),
-    "start_date": "DATE NOT NULL", "end_date": "DATE NOT NULL", "status": "TEXT NOT NULL DEFAULT 'requested'",
-    "requested_by": "TEXT", "approver": "TEXT", "decided_at": "TIMESTAMP", "decision_note": "TEXT",
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "subject_type": "TEXT", "document_id": fk("documents", False),
+    "control_id": fk("controls", False), "obligation_id": fk("obligations", False),
+    "scope": "TEXT NOT NULL", "justification": "TEXT NOT NULL", "risk_level": "TEXT NOT NULL DEFAULT 'medium'",
+    "risk_link": "TEXT", "risk_id": fk("supplier_risks", False), "compensating_controls": "TEXT",
+    "compensating_control_id": fk("controls", False), "owner": "TEXT NOT NULL", "org_unit_id": fk("org_units", False),
+    "start_date": "DATE NOT NULL", "end_date": "DATE NOT NULL", "renewal_of": fk("policy_exceptions", False),
+    "status": "TEXT NOT NULL DEFAULT 'requested'", "requested_by": "TEXT", "approver": "TEXT", "decided_at": "TIMESTAMP",
+    "decision_note": "TEXT", "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="IST", code_yearly=True, search=("code", "title", "scope"), write_roles=CONTRIBUTORS,
-    readonly=("status", "requested_by", "approver", "decided_at", "decision_note"),
-    enums={"risk_level": ("low", "medium", "high", "critical"),
-           "status": ("requested", "approved", "rejected", "expired", "revoked")})
+    readonly=("status", "requested_by", "approver", "decided_at", "decision_note", "closed_at"),
+    enums={"subject_type": ("control", "obligation", "document"), "risk_link": ("existing", "new", "none"),
+           "risk_level": ("low", "medium", "high", "critical"),
+           "status": ("requested", "approved", "rejected", "expired", "revoked", "closed")})
+SUBJECTS = {"control": "control_id", "obligation": "obligation_id", "document": "document_id"}
+SUBJECT_LABELS = {"control": "kontrol", "obligation": "yükümlülük", "document": "politika / prosedür"}
 
 CAMPAIGNS = Resource("attestation_campaigns", "Okundu Beyanı Kampanyaları", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "document_id": fk("documents"), "revision": "INTEGER",
@@ -80,7 +84,22 @@ ATTESTATIONS.row_filter = lambda p: ("1=1", ()) if p is None or p.role in ASSURA
 DEFAULT_POLICIES = {
     "exceptions.max_days": (365, "Politika istisnasının en uzun süresi (gün); daha uzun süre yeniden onay ister."),
     "exceptions.warning_days": (14, "İstisna bitişinden bu kadar gün önce sahibine ve onaylayana hatırlatılır."),
+    "exceptions.max_renewals": (2, "Bir istisnanın en çok kaç kez yenilenebileceği; sonrası kalıcı çözüm veya politika "
+                                   "değişikliği ister."),
 }
+RISK_SCORES = {"low": (2, 2), "medium": (3, 3), "high": (3, 5), "critical": (5, 5)}   # onayda açılan riskin ilk puanı
+
+
+def _int_between(low, high, label):
+    def check(value):
+        if type(value) is not int or not low <= value <= high:
+            raise crud.Invalid(f"{label} {low}–{high} arasında tamsayı olmalı")
+    return check
+
+
+POLICY_RULES.update({"exceptions.max_days": _int_between(1, 1095, "En uzun süre (gün)"),
+                     "exceptions.warning_days": _int_between(1, 180, "Hatırlatma (gün)"),
+                     "exceptions.max_renewals": _int_between(0, 10, "En çok yenileme")})
 
 
 def _today():
@@ -205,7 +224,24 @@ def _effective_status(row):
 
 
 def _exception_rules(db, data, current, principal):
+    """K-042: istisna tek bir gereksinimden (kontrol, yükümlülük veya politika/prosedür) sapmanın süreli kabulüdür.
+    Risk bağı tanımlıdır: mevcut riske bağlanır, onayda risk kaydı açılır veya (yalnızca düşük/orta) gerekmez."""
+    if current is not None and current["status"] != "requested":
+        raise crud.Conflict("Karar verilmiş istisna değiştirilemez; yeni talep veya yenileme açın")
     merged = {**(current or {}), **data}
+    subject = merged.get("subject_type")
+    if not subject:            # eski istemci: tek hedef verildiyse türü ondan çıkar
+        given = [k for k, col in SUBJECTS.items() if merged.get(col)]
+        if len(given) > 1:
+            raise crud.Invalid("İstisna tek bir gereksinim için açılır: kontrol, yükümlülük veya politika/prosedür seçin")
+        subject = data["subject_type"] = merged["subject_type"] = given[0] if given else None
+    if subject not in SUBJECTS:
+        raise crud.Invalid("İstisnanın neden sapma olduğunu seçin: kontrol, yükümlülük veya politika/prosedür")
+    if not merged.get(SUBJECTS[subject]):
+        raise crud.Invalid(f"İstisna konusu {SUBJECT_LABELS[subject]} seçilmedi")
+    for kind, col in SUBJECTS.items():
+        if kind != subject and merged.get(col):
+            data[col] = merged[col] = None
     _date(merged.get("start_date"), "Başlangıç")
     _date(merged.get("end_date"), "Bitiş")
     if str(merged["end_date"]) < str(merged["start_date"]):
@@ -213,16 +249,58 @@ def _exception_rules(db, data, current, principal):
     days = (date.fromisoformat(str(merged["end_date"])[:10]) - date.fromisoformat(str(merged["start_date"])[:10])).days
     limit = int(policy(db, "exceptions.max_days", 365))
     if days > limit:
-        raise crud.Invalid(f"İstisna en çok {limit} gün olabilir; daha uzun ihtiyaç yeniden onay ister")
-    if not any(merged.get(k) for k in ("document_id", "control_id", "obligation_id")):
-        raise crud.Invalid("İstisnanın hangi politika, kontrol veya yükümlülük için istendiğini seçin")
-    if merged.get("risk_level") in ("high", "critical") and not (merged.get("compensating_controls") or "").strip():
+        raise crud.Invalid(f"İstisna en çok {limit} gün olabilir; daha uzun ihtiyaç yenileme talebiyle yeniden onaylanır")
+    high = merged.get("risk_level") in ("high", "critical")
+    if high and not (merged.get("compensating_controls") or "").strip():
         raise crud.Invalid("Yüksek ve kritik istisnada telafi edici kontrol zorunlu")
+    if merged.get("compensating_control_id") and merged.get("compensating_control_id") == merged.get("control_id"):
+        raise crud.Invalid("Telafi edici kontrol, istisna konusu kontrolden farklı olmalı")
+    link = merged.get("risk_link") or ("existing" if merged.get("risk_id") else "none")
+    data["risk_link"] = merged["risk_link"] = link
+    if link == "existing" and not merged.get("risk_id"):
+        raise crud.Invalid("Bağlanacak risk kaydını seçin")
+    if link != "existing" and merged.get("risk_id"):
+        data["risk_id"] = merged["risk_id"] = None
+    if high and link == "none":
+        raise crud.Invalid("Yüksek ve kritik istisna risk kaydıyla izlenir: mevcut riske bağlayın veya onayda risk açılsın")
     if current is None:
+        if merged.get("renewal_of"):
+            _renewal_rules(db, merged)
         data["requested_by"] = principal.username if principal else "system"
         data["status"] = "requested"
-    elif current["status"] != "requested":
-        raise crud.Conflict("Karar verilmiş istisna değiştirilemez; yeni talep açın")
+    elif "renewal_of" in data and data["renewal_of"] != current.get("renewal_of"):
+        raise crud.Invalid("Yenilenen istisna sonradan değiştirilemez")
+
+
+def _renewal_chain(db, exception_id):
+    """İstisnanın önceki halkaları (yeniden eskiye)."""
+    chain, seen = [], set()
+    row = one(db, "SELECT id, code, renewal_of, status, start_date, end_date FROM tdr_policy_exceptions WHERE id=?",
+              (exception_id,))
+    while row and row["id"] not in seen:
+        seen.add(row["id"])
+        chain.append(row)
+        row = one(db, "SELECT id, code, renewal_of, status, start_date, end_date FROM tdr_policy_exceptions WHERE id=?",
+                  (row["renewal_of"],)) if row["renewal_of"] else None
+    return chain
+
+
+def _renewal_rules(db, merged):
+    previous = one(db, "SELECT * FROM tdr_policy_exceptions WHERE id=?", (merged["renewal_of"],))
+    if previous is None:
+        raise crud.Invalid("Yenilenen istisna bulunamadı")
+    if _effective_status(previous) not in ("approved", "expired"):
+        raise crud.Invalid("Yalnızca onaylanmış veya süresi dolmuş istisna yenilenir")
+    if one(db, "SELECT id FROM tdr_policy_exceptions WHERE renewal_of=? AND status IN ('requested','approved')",
+           (previous["id"],)):
+        raise crud.Conflict("Bu istisna için açık bir yenileme talebi zaten var")
+    if previous["subject_type"] and (previous["subject_type"] != merged.get("subject_type") or
+                                     previous[SUBJECTS[previous["subject_type"]]] != merged.get(SUBJECTS[previous["subject_type"]])):
+        raise crud.Invalid("Yenileme aynı gereksinim için açılır; farklı gereksinim için yeni istisna talebi açın")
+    renewals = len(_renewal_chain(db, previous["id"]))       # önceki halka sayısı = bu talep kaçıncı yenileme
+    limit = int(policy(db, "exceptions.max_renewals", 2))
+    if renewals > limit:
+        raise crud.Invalid(f"İstisna en çok {limit} kez yenilenebilir; kalıcı çözüm veya politika değişikliği gerekir")
 
 
 EXCEPTIONS.before_save = _exception_rules
@@ -233,6 +311,64 @@ def _exception_scope(db, record):
 
 
 EXCEPTIONS.scope = _exception_scope
+
+
+def _admin_usernames(db):
+    from .platform_access import role_holders
+    return role_holders(db, ("ADMIN",))
+
+
+def _exception_created(db, record_id, principal):
+    ex = one(db, "SELECT * FROM tdr_policy_exceptions WHERE id=?", (record_id,))
+    requester = principal.username if principal else None
+    approvers = [u for u in _admin_usernames(db) if u not in (requester, ex["owner"])]
+    _notify(db, "exception.requested", f"İstisna onay bekliyor: {ex['code']} {ex['title']}",
+            f"Talep eden: {requester}. Risk düzeyi: {ex['risk_level']}. Süre: {ex['start_date']} – {ex['end_date']}.",
+            users=approvers, link=f"#/r/policy_exceptions/{ex['id']}", object_type="policy_exceptions", object_id=ex["id"])
+
+
+EXCEPTIONS.after_create = _exception_created
+
+
+def _risk_owner_note(db, ex, subject, body):
+    """Bağlı riskin sahibine istisna olayını bildirir (risk sahibi kullanıcı adıysa e-posta gider)."""
+    if not ex.get("risk_id"):
+        return
+    risk = one(db, "SELECT id, code, title, owner FROM tdr_supplier_risks WHERE id=?", (ex["risk_id"],))
+    if risk:
+        _notify(db, "exception.expiring", f"{subject}: {risk['code']} {risk['title']}", body, users=[risk["owner"]],
+                link=f"#/r/supplier_risks/{risk['id']}", object_type="supplier_risks", object_id=risk["id"])
+
+
+def _subject_text(db, ex):
+    col = SUBJECTS.get(ex.get("subject_type") or "")
+    if not col or not ex.get(col):
+        return "-"
+    table, name = {"control_id": ("tdr_controls", "name"), "obligation_id": ("tdr_obligations", "title"),
+                   "document_id": ("tdr_documents", "title")}[col]
+    row = one(db, f"SELECT code, {name} AS name FROM {table} WHERE id=?", (ex[col],))
+    return f"{row['code']} {row['name']}" if row else "-"
+
+
+def _open_risk(db, ex, principal):
+    """Onayda risk kaydı açılır (K-042): sapma risk kaydında görünür, risk sahibi değerlendirir."""
+    from .risks import RISKS
+    likelihood, impact = RISK_SCORES[ex["risk_level"]]
+    subject = _subject_text(db, ex)
+    risk_id = crud.insert(db, RISKS, {
+        "title": f"İstisna: {ex['title']}"[:300], "category": "compliance", "owner": ex["owner"],
+        "likelihood": likelihood, "impact": impact, "org_unit_id": ex["org_unit_id"],
+        "cause": ex["justification"][:4000],
+        "risk_event": f"{subject} gereksinimi {ex['start_date']} – {ex['end_date']} arasında uygulanmıyor "
+                      f"(kapsam: {ex['scope']})"[:4000],
+        "consequence": "Gereksinimin karşıladığı risk bu süre boyunca telafi edici kontrollerle sınırlı ölçüde azaltılır.",
+        "entity_name": ex["scope"][:300], "response_strategy": "accept",
+        "treatment": (ex["compensating_controls"] or "Telafi edici kontrol tanımlanmadı")[:4000],
+        "review_date": str(ex["end_date"])[:10], "origin_ref": f"exception:{ex['id']}", "impact_area": "legal",
+        "description": f"{ex['code']} politika istisnasının onayıyla açıldı. Puan istisna risk düzeyinden gelir; "
+                       "risk sahibi değerlendirir."}, principal)
+    audit.log(db, principal, "CREATE", RISKS.name, risk_id, {"origin_ref": f"exception:{ex['id']}"})
+    return risk_id
 
 
 def decide_exception(c):
@@ -250,35 +386,61 @@ def decide_exception(c):
     if not note:
         raise crud.Invalid("Karar gerekçesi gerekli")
     status = "approved" if decision == "approve" else "rejected"
-    c.db.execute("UPDATE tdr_policy_exceptions SET status=?, approver=?, decided_at=?, decision_note=?, updated_at=? "
-                 "WHERE id=?", (status, c.principal.username, utcnow(), note, utcnow(), ex["id"]))
-    audit.log(c.db, c.principal, "DECIDE", "policy_exceptions", ex["id"], {"decision": decision, "note": note})
+    if status == "approved" and str(ex["end_date"]) < _today():
+        raise crud.Conflict("Bitiş tarihi geçmiş istisna onaylanamaz; tarihleri düzeltin")
+    risk_id = ex["risk_id"]
+    if status == "approved" and ex["risk_link"] == "new" and not risk_id:
+        if not c.app.enabled("risks"):
+            raise crud.Conflict("Risk modülü kapalı; istisnayı mevcut riske bağlayın veya risk kaydı gerekmez seçin")
+        risk_id = _open_risk(c.db, ex, c.principal)
+    c.db.execute("UPDATE tdr_policy_exceptions SET status=?, approver=?, decided_at=?, decision_note=?, risk_id=?, "
+                 "updated_at=? WHERE id=?", (status, c.principal.username, utcnow(), note, risk_id, utcnow(), ex["id"]))
+    audit.log(c.db, c.principal, "DECIDE", "policy_exceptions", ex["id"], {"decision": decision, "note": note,
+                                                                          "risk_id": risk_id})
     _notify(c.db, "exception.requested", f"İstisna {'onaylandı' if status == 'approved' else 'reddedildi'}: {ex['title']}",
             note, users=[ex["owner"], ex["requested_by"]], link=f"#/r/policy_exceptions/{ex['id']}",
             object_type="policy_exceptions", object_id=ex["id"])
-    return crud.get(c.db, EXCEPTIONS, ex["id"])
+    if status == "approved" and ex["risk_link"] == "existing":
+        _risk_owner_note(c.db, {**ex, "risk_id": risk_id}, "Riskiniz için istisna onaylandı",
+                         f"{ex['code']} {ex['title']} {ex['end_date']} tarihine kadar geçerli. Bu süre boyunca risk "
+                         "telafi edici kontrollerle kabul edilmiştir; değerlendirmenizi gözden geçirin.")
+    return exception_context_data(c.db, ex["id"])
+
+
+def _end_exception(c, status, note_prefix, allow_owner):
+    authz.require_human(c.principal)
+    ex = crud.get(c.db, EXCEPTIONS, c.params["id"])
+    if c.principal.role != "ADMIN" and not (allow_owner and c.principal.username == ex["owner"]):
+        raise crud.Forbidden("İstisnayı Yönetici" + (" veya istisna sahibi kapatır" if allow_owner else " geri alır"))
+    if _effective_status(ex) != "approved":
+        raise crud.Conflict("Yalnızca geçerli istisna " + ("kapatılır" if status == "closed" else "geri alınır"))
+    note = (c.body.get("note") or "").strip()
+    if not note:
+        raise crud.Invalid(("Kapatma" if status == "closed" else "Geri alma") + " gerekçesi gerekli")
+    c.db.execute("UPDATE tdr_policy_exceptions SET status=?, decision_note=?, closed_at=?, updated_at=? WHERE id=?",
+                 (status, ((ex["decision_note"] or "") + f"\n{note_prefix}: {note}").strip(), utcnow(), utcnow(), ex["id"]))
+    audit.log(c.db, c.principal, "CLOSE" if status == "closed" else "REVOKE", "policy_exceptions", ex["id"], {"note": note})
+    _risk_owner_note(c.db, ex, "İstisna sona erdi", f"{ex['code']} {ex['title']}: {note_prefix.lower()} ({note}). "
+                     "Riski yeniden değerlendirin; gereksinim artık uygulanıyor olmalı.")
+    return exception_context_data(c.db, ex["id"])
 
 
 def revoke_exception(c):
-    authz.require_human(c.principal)
-    ex = crud.get(c.db, EXCEPTIONS, c.params["id"])
-    if c.principal.role != "ADMIN":
-        raise crud.Forbidden("İstisnayı Yönetici geri alır")
-    if _effective_status(ex) != "approved":
-        raise crud.Conflict("Yalnızca geçerli istisna geri alınır")
-    note = (c.body.get("note") or "").strip()
-    if not note:
-        raise crud.Invalid("Geri alma gerekçesi gerekli")
-    c.db.execute("UPDATE tdr_policy_exceptions SET status='revoked', decision_note=?, updated_at=? WHERE id=?",
-                 ((ex["decision_note"] or "") + f"\nGeri alındı: {note}", utcnow(), ex["id"]))
-    audit.log(c.db, c.principal, "REVOKE", "policy_exceptions", ex["id"], {"note": note})
-    return crud.get(c.db, EXCEPTIONS, ex["id"])
+    return _end_exception(c, "revoked", "Geri alındı", allow_owner=False)
+
+
+def close_exception(c):
+    """Uyum sağlandı: sapma giderildi, istisna süresinden önce kapanır (sahip veya Yönetici)."""
+    return _end_exception(c, "closed", "Kapatıldı (uyum sağlandı)", allow_owner=True)
 
 
 def expire_exceptions(db):
-    expired = rows(db, "SELECT id FROM tdr_policy_exceptions WHERE status='approved' AND end_date < ?", (_today(),))
+    expired = rows(db, "SELECT * FROM tdr_policy_exceptions WHERE status='approved' AND end_date < ?", (_today(),))
     for r in expired:
-        db.execute("UPDATE tdr_policy_exceptions SET status='expired', updated_at=? WHERE id=?", (utcnow(), r["id"]))
+        db.execute("UPDATE tdr_policy_exceptions SET status='expired', closed_at=?, updated_at=? WHERE id=?",
+                   (utcnow(), utcnow(), r["id"]))
+        _risk_owner_note(db, r, "İstisna süresi doldu", f"{r['code']} {r['title']} {r['end_date']} itibarıyla sona erdi. "
+                         "Gereksinim uygulanıyor değilse yenileme talebi açılmalı veya risk yeniden değerlendirilmeli.")
     return len(expired)
 
 
@@ -296,7 +458,7 @@ def exception_reminders(db, app):
     for r in rows(db, "SELECT id, code, title, owner, approver, end_date FROM tdr_policy_exceptions WHERE status='approved' "
                       "AND end_date <= ?", ((date.today() + timedelta(days=days)).isoformat(),)):
         n += _notify(db, "exception.expiring", f"İstisna sona eriyor: {r['code']} {r['title']}",
-                     f"Bitiş: {r['end_date']}. Gerekirse yenileme talebi açın veya telafi edici kontrolü kalıcılaştırın.",
+                     f"Bitiş: {r['end_date']}. Uyum sağlandıysa istisnayı kapatın; sürmesi gerekiyorsa yenileme talebi açın.",
                      users=[r["owner"], r["approver"]], link=f"#/r/policy_exceptions/{r['id']}",
                      object_type="policy_exceptions", object_id=r["id"], dedupe=f"ist:{r['id']}:{r['end_date']}")
     return n
@@ -310,6 +472,102 @@ def active_exceptions(db, control_ids=None, document_ids=None):
         sql += f" AND control_id IN ({','.join('?' * len(ids))})"
         args += ids
     return rows(db, sql, args)
+
+
+def _last_result(db, control_id):
+    return one(db, """SELECT k.id, k.code, k.name, (SELECT x.status FROM tdr_executions x WHERE x.control_id=k.id
+        ORDER BY x.executed_at DESC, x.id DESC LIMIT 1) AS last_status, (SELECT x.executed_at FROM tdr_executions x
+        WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC LIMIT 1) AS last_executed_at
+        FROM tdr_controls k WHERE k.id=?""", (control_id,))
+
+
+def exception_context_data(db, exception_id):
+    """İstisna ve bağlamı: konu ve dayanağı, risk kaydı (iştah karşılaştırması), telafi edici kontrolün son sonucu,
+    yenileme zinciri ve yaşam döngüsü."""
+    ex = crud.get(db, EXCEPTIONS, exception_id)
+    ex["effective_status"] = _effective_status(ex)
+    ex["days_left"] = (date.fromisoformat(str(ex["end_date"])[:10]) - date.today()).days
+    ex["duration_days"] = (date.fromisoformat(str(ex["end_date"])[:10]) - date.fromisoformat(str(ex["start_date"])[:10])).days
+    subject = {"type": ex["subject_type"], "related": []}
+    if ex["subject_type"] == "control" and ex["control_id"]:
+        subject["record"] = _last_result(db, ex["control_id"])
+        subject["related"] = [{"kind": "document", **r} for r in rows(db, """SELECT d.id, d.code, d.title AS name FROM
+            tdr_documents d JOIN tdr_control_documents m ON m.document_id=d.id WHERE m.control_id=? ORDER BY d.code""",
+                                                                         (ex["control_id"],))]
+        subject["related"] += [{"kind": "obligation", **r} for r in rows(db, """SELECT o.id, o.code, o.title AS name FROM
+            tdr_obligations o JOIN tdr_obligation_controls m ON m.obligation_id=o.id WHERE m.control_id=? ORDER BY o.code""",
+                                                                            (ex["control_id"],))]
+    elif ex["subject_type"] == "obligation" and ex["obligation_id"]:
+        subject["record"] = one(db, "SELECT id, code, title AS name, source, article FROM tdr_obligations WHERE id=?",
+                                (ex["obligation_id"],))
+        subject["related"] = [{"kind": "control", **r} for r in rows(db, """SELECT k.id, k.code, k.name FROM tdr_controls k
+            JOIN tdr_obligation_controls m ON m.control_id=k.id WHERE m.obligation_id=? ORDER BY k.code""", (ex["obligation_id"],))]
+    elif ex["subject_type"] == "document" and ex["document_id"]:
+        subject["record"] = one(db, "SELECT id, code, title AS name, status FROM tdr_documents WHERE id=?", (ex["document_id"],))
+        subject["related"] = [{"kind": "control", **r} for r in rows(db, """SELECT k.id, k.code, k.name FROM tdr_controls k
+            JOIN tdr_control_documents m ON m.control_id=k.id WHERE m.document_id=? ORDER BY k.code""", (ex["document_id"],))]
+    ex["subject"] = subject
+    ex["risk"] = None
+    if ex["risk_id"]:
+        ex["risk"] = one(db, """SELECT id, code, title, owner, status, risk_level, inherent_score, residual_score, appetite,
+            origin_ref FROM tdr_supplier_risks WHERE id=?""", (ex["risk_id"],))
+        if ex["risk"]:
+            score = ex["risk"]["residual_score"] if ex["risk"]["residual_score"] is not None else ex["risk"]["inherent_score"]
+            ex["risk"]["score"] = score
+            ex["risk"]["over_appetite"] = bool(score is not None and score > ex["risk"]["appetite"])
+            ex["risk"]["created_by_exception"] = ex["risk"]["origin_ref"] == f"exception:{ex['id']}"
+    ex["compensating_control"] = _last_result(db, ex["compensating_control_id"]) if ex["compensating_control_id"] else None
+    chain = _renewal_chain(db, ex["id"])
+    ex["renewals"] = [r for r in chain[1:]]
+    ex["renewed_by"] = rows(db, "SELECT id, code, status, start_date, end_date FROM tdr_policy_exceptions WHERE renewal_of=? "
+                                "ORDER BY id", (ex["id"],))
+    ex["renewal_count"] = len(chain) - 1
+    ex["max_renewals"] = int(policy(db, "exceptions.max_renewals", 2))
+    ex["max_days"] = int(policy(db, "exceptions.max_days", 365))
+    ex["warning_days"] = int(policy(db, "exceptions.warning_days", 14))
+    return ex
+
+
+def exception_context(c):
+    authz.check(c.principal, EXCEPTIONS, "read")
+    return exception_context_data(c.db, c.params["id"])
+
+
+def exception_settings(c):
+    authz.check(c.principal, EXCEPTIONS, "read")
+    return {"max_days": int(policy(c.db, "exceptions.max_days", 365)),
+            "warning_days": int(policy(c.db, "exceptions.warning_days", 14)),
+            "max_renewals": int(policy(c.db, "exceptions.max_renewals", 2)),
+            "risks_enabled": c.app.enabled("risks")}
+
+
+def exceptions_summary(c):
+    """İzleme özeti: onay bekleyen, geçerli, yakında biten, yüksek/kritik, telafi edici kontrolü başarısız, iştah üstü."""
+    authz.check(c.principal, EXCEPTIONS, "read")
+    today = _today()
+    warn = (date.today() + timedelta(days=int(policy(c.db, "exceptions.warning_days", 14)))).isoformat()
+    active = rows(c.db, "SELECT * FROM tdr_policy_exceptions WHERE status='approved' AND end_date >= ? ORDER BY end_date",
+                  (today,))
+    failing, over = [], []
+    for e in active:
+        if e["compensating_control_id"]:
+            last = _last_result(c.db, e["compensating_control_id"])
+            if last and last["last_status"] == "fail":
+                failing.append(e)
+        if e["risk_id"]:
+            r = one(c.db, "SELECT COALESCE(residual_score, inherent_score) AS s, appetite FROM tdr_supplier_risks WHERE id=?",
+                    (e["risk_id"],))
+            if r and r["s"] is not None and r["s"] > r["appetite"]:
+                over.append(e)
+    pick = lambda items: [{k: e[k] for k in ("id", "code", "title", "end_date", "risk_level", "owner")} for e in items]
+    return {"requested": one(c.db, "SELECT COUNT(*) AS n FROM tdr_policy_exceptions WHERE status='requested'")["n"],
+            "active": len(active),
+            "expiring": pick([e for e in active if str(e["end_date"]) <= warn]),
+            "high": sum(1 for e in active if e["risk_level"] in ("high", "critical")),
+            "no_risk": sum(1 for e in active if not e["risk_id"]),
+            "failing_compensating": pick(failing), "over_appetite": pick(over),
+            "renewed": sum(1 for e in active if e["renewal_of"]),
+            "by_subject": {k: sum(1 for e in active if e["subject_type"] == k) for k in SUBJECTS}}
 
 
 # ------------------------------------------------------------------ okundu beyanı
@@ -538,6 +796,10 @@ def register(app):
     app.route("POST", API + "/obligations/{id}/change-review", change_review)
     app.route("POST", API + "/policy_exceptions/{id}/decide", decide_exception)
     app.route("POST", API + "/policy_exceptions/{id}/revoke", revoke_exception)
+    app.route("POST", API + "/policy_exceptions/{id}/close", close_exception)
+    app.route("GET", API + "/policy_exceptions/{id}/context", exception_context)
+    app.route("GET", API + "/policy_exceptions/settings", exception_settings)
+    app.route("GET", API + "/policy_exceptions/summary", exceptions_summary)
     app.route("POST", API + "/attestation_campaigns/{id}/units", campaign_units)
     app.route("POST", API + "/attestation_campaigns/{id}/launch", launch)
     app.route("POST", API + "/attestation_campaigns/{id}/close", close_campaign)

@@ -70,7 +70,7 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     enums={"category": CATEGORIES, "status": ("open", "in_treatment", "accepted", "closed"),
            "response_strategy": ("mitigate", "avoid", "transfer", "accept", "exploit"),
            "risk_type": ("threat", "opportunity"), "impact_area": IMPACT_AREAS,
-           "source": ("manual", "supplier", "survey", "cmdb_rule", "audit", "bia"),
+           "source": ("manual", "supplier", "survey", "cmdb_rule", "audit", "bia", "exception"),
            "risk_level": tuple(LEVELS)})
 
 ASSESSMENTS = Resource("risk_assessments", "Risk Değerlendirmeleri", {
@@ -179,6 +179,7 @@ def _risk_fields(db, data, current, principal):
     if current is None:
         data["source"] = ("survey" if merged.get("origin_ref", "") and str(merged["origin_ref"]).startswith("survey")
                           else "cmdb_rule" if str(merged.get("origin_ref") or "").startswith("cmdb:")
+                          else "exception" if str(merged.get("origin_ref") or "").startswith("exception:")
                           else "supplier" if merged.get("supplier_id") else "manual")
     if type(merged.get("appetite")) is not int or not 1 <= merged["appetite"] <= 25:
         raise crud.Invalid("Risk iştahı eşiği 1–25 aralığında tamsayı olmalı")
@@ -456,13 +457,17 @@ def risk_context(c):
     if c.app.enabled("cmdb"):        # etkilenen CI'lar (elle veya CMDB kuralıyla bağlı)
         from .cmdb import risk_cis
         risk["cis"] = risk_cis(c.db, risk["id"])
-    risk["controls"] = []
+    risk["controls"], risk["exceptions"] = [], []
     if c.app.enabled("grc"):        # bağlı kontroller ve son test sonuçları (kontrol etkinliği kanıtı)
         risk["controls"] = rows(c.db, """SELECT k.id, k.code, k.name, k.active, (SELECT x.status FROM tdr_executions x
             WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC LIMIT 1) AS last_status,
             (SELECT x.executed_at FROM tdr_executions x WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC
             LIMIT 1) AS last_executed_at FROM tdr_controls k JOIN tdr_control_risks m ON m.control_id=k.id
             WHERE m.risk_id=? ORDER BY k.code""", (risk["id"],))
+        # K-042: bu riski süreli olarak kabul eden politika istisnaları (sapma risk kaydında görünür)
+        risk["exceptions"] = rows(c.db, """SELECT id, code, title, status, risk_level, start_date, end_date, owner
+            FROM tdr_policy_exceptions WHERE risk_id=? ORDER BY CASE WHEN status='approved' THEN 0 ELSE 1 END, end_date DESC""",
+                                  (risk["id"],))
     return risk
 
 

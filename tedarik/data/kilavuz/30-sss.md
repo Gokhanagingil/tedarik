@@ -30,7 +30,23 @@ Birim Kullanıcısı yalnızca atandığı birimin kaydına yazar. Kayıttaki bi
 **Kendi kaydımı onaylayamıyorum.**
 Dört göz ilkesi: hazırlayan veya öneren onaylayamaz. Başka bir yetkiliye yönlendirin.
 
+**Platform kullanıcılarını Erişim Gözden Geçirmeleri ekranına yükleyemiyorum.**
+Bu platformun kullanıcıları Yönetim → Platform Erişim Gözden Geçirmesi ekranında gözden geçirilir; Erişim Gözden Geçirmeleri diğer sistemler içindir.
+
+**Platform erişim gözden geçirmesinde kendi hesabıma karar veremiyorum.**
+Dört göz ilkesi: kendi erişiminizi başka bir Yönetici veya Denetçi gözden geçirir.
+
 ## Kayıtlar
+
+**İstisnada hem kontrolü hem politikayı seçemiyorum.**
+İstisna tek bir gereksinimden sapmadır. Birden çok gereksinimden sapılıyorsa her biri için ayrı istisna açın; kontrolün bağlı olduğu politika ve yükümlülükler istisna kaydında kendiliğinden görünür.
+
+**Yüksek riskli istisnada "Risk kaydı gerekmez" seçeneği yok.**
+Yüksek ve kritik istisna risk kaydıyla izlenir: mevcut riske bağlayın veya onayda risk kaydı açılsın.
+
+**İstisnanın süresi yetmiyor.**
+İstisna kaydında **Yenileme talebi** açın; yeniden onaylanır. Yenileme sayısı sınırlıdır (`exceptions.max_renewals`); sürekli ihtiyaç gereksinimin değiştirilmesini gerektirir.
+
 
 **Kaydı nasıl silerim?**
 Silme yoktur. Durumu "iptal", "kullanım dışı", "kapatıldı" veya "geçersiz" yapın; geçmiş ve denetim izi korunur.

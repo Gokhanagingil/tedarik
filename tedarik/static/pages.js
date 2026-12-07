@@ -193,6 +193,7 @@ const WORK_GROUPS = [
   ['breaches', 'Sorumlusu olduğum kişisel veri ihlalleri', 'privacy_breaches', () => [pill('72 saat', 'bad')], null],
   ['rcsa', 'Öz değerlendirme yanıtlarım', 'rcsa_items', r => [pill(META.option('rcsa_items', 'item_type', r.item_type), 'neutral')], 'due_date'],
   ['access_reviews', 'Erişim gözden geçirmelerim', 'access_reviews', r => [h('span', {class: 'chip', text: r.system})], 'due_date'],
+  ['platform_access', 'Platform erişim gözden geçirmelerim', 'platform_access_reviews', r => [pill(`${r.pending} hesap karar bekliyor`, r.pending ? 'warn' : 'good')], 'due_date'],
   ['attestations', 'Okundu beyanı bekleyen politikalar', 'attestations', () => [pill('Beyan bekleniyor', 'warn')], 'due_date'],
   ['evidence_to_review', 'İncelememi bekleyen kanıtlar', 'evidence_requests', r => [h('span', {class: 'chip', text: 'Teslim eden: ' + r.assignee})], 'due_date'],
   ['workpapers_to_review', 'Gözden geçirmemi bekleyen çalışma kâğıtları', 'workpapers', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.preparer || '—')})], null],
@@ -447,6 +448,10 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
     {key: 'actions', label: 'İşleme', count: r.actions.length, render: actions}];
   if (META.def('kris')) items.push({key: 'kris', label: 'KRİ', count: r.kris.length, render: kris});
   if (hasModule('grc')) items.push({key: 'controls', label: 'Kontroller', count: r.controls.length, render: controls});
+  if (hasModule('grc') && r.exceptions.length) items.push({key: 'exceptions', label: 'İstisnalar', count: r.exceptions.filter(e => e.status === 'approved').length, render: () => h('div', {},
+    h('p', {class: 'small muted', text: 'Bu riski süreli olarak kabul eden politika istisnaları. Geçerli istisna sona erince (süre, kapatma veya geri alma) riski yeniden değerlendirin.'}),
+    recordList('policy_exceptions', r.exceptions, {sub: e => `${e.owner} · ${fmt.date(e.start_date)} – ${fmt.date(e.end_date)}`,
+      chips: e => [display('policy_exceptions', 'status', e.status), display('policy_exceptions', 'risk_level', e.risk_level)]}))});
   if (hasModule('cmdb')) items.push({key: 'cis', label: 'Varlıklar', count: r.cis.length, render: cis});
   for (const t of (typeof RISK_TABS === 'undefined' ? [] : RISK_TABS)) items.push({key: t.key, label: t.label, render: () => t.render(r, reload)});
   const body = h('div', {}, h('div', {class: 'chips'}, levelPill(r.risk_level), display('supplier_risks', 'status', r.status), display('supplier_risks', 'category', r.category),

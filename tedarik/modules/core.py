@@ -10,7 +10,7 @@ from .. import audit, auth as authz, crud
 from ..db import fold, one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
-from . import integrations
+from . import integrations, platform_access   # kaynak tanımları göç (sync) öncesi yüklenmeli
 
 M = "core"
 ACTIVE = "INTEGER NOT NULL DEFAULT 1"
@@ -434,6 +434,7 @@ def register(app):
         c, ENGAGEMENTS, "tdr_engagement_users", "engagement_id", "org_unit_id", "org_unit_ids"))
     app.route("GET", API + "/reports/usage", usage_report)
     integrations.register(app)
+    platform_access.register(app)
 
 
 STARTER_TYPES = ("Donanım", "Yazılım ve Lisans", "Bulut Hizmeti", "Danışmanlık", "Dış Kaynak Personel",
@@ -448,7 +449,23 @@ DEFAULT_POLICIES = (
     ("schedule.warning_days", 30, "Yaklaşan iş olarak gösterilecek gün sayısı"),
     ("core.default_company", "SRK-0001", "Şirket seçilmeden açılan kayıtların (ör. anket sinyalinden veya içe aktarımdan "
      "doğan riskler) bağlanacağı kendi şirketimizin kodu"),
+    ("platform_access.review_months", 6, "Platform kullanıcılarının tümünün erişim gözden geçirme sıklığı (ay)"),
+    ("platform_access.privileged_review_months", 3, "Yönetici ve Tedarikçi Yöneticisi hesaplarının erişim gözden "
+     "geçirme sıklığı (ay)"),
+    ("platform_access.dormant_days", 90, "Bu kadar gündür giriş yapmayan hesap \"uzun süredir giriş yok\" işaretini alır"),
 )
+
+
+def _positive_int(limit, label):
+    def check(value):
+        if type(value) is not int or not 1 <= value <= limit:
+            raise crud.Invalid(f"{label} 1–{limit} arasında tamsayı olmalı")
+    return check
+
+
+POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklık (ay)"),
+                     "platform_access.privileged_review_months": _positive_int(24, "Sıklık (ay)"),
+                     "platform_access.dormant_days": _positive_int(730, "Gün sayısı")})
 
 
 def default_company(db):

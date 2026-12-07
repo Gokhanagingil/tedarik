@@ -63,7 +63,9 @@ Sahip faaliyeti "doğrulama"ya gönderdiğinde İşlerim'e düşer. Etkinliği i
 - **Uyum Panosu:** kontrol testlerine dayalı kapsama, test tamamlanma ve başarı oranı. Sertifikasyon kararı değil, ön göstergedir.
 - **Uygulanabilirlik Bildirimi (SoA):** standart ekranından; CSV ve yazdırma.
 - **Sertifikalar:** belge, kapsam, geçerlilik ve gözetim denetimi tarihleri.
-- **Erişim gözden geçirmeleri:** kampanya açın, listeyi dosyadan veya portal kullanıcılarından yükleyin; kararlar tamamlanınca sonuç dosyası kanıt olarak kontrole bağlanır.
+- **Erişim gözden geçirmeleri:** diğer sistemler için kampanya açın, listeyi dosyadan yükleyin; kararlar tamamlanınca sonuç dosyası kanıt olarak kontrole bağlanır.
+- **Platform erişim gözden geçirmesi** (Yönetim menüsü): bu platformun kullanıcılarını Yönetici atarsa siz gözden geçirirsiniz. Her hesap için **Uygun / Değiştir / Devre dışı** deyin; kendi hesabınıza karar veremezsiniz. Kararları Yönetici uygular; tamamlanınca sonuç dosyası kanıt olarak kontrole bağlanır. Dönemsel denetimde tamamlanmış gözden geçirmeleri, uygulanmamış karar kalıp kalmadığını ve sıklığa uyulup uyulmadığını (üstteki kartlar) kontrol edin.
+- **Politika istisnaları:** her istisna tek bir gereksinimden sapmadır; yüksek ve kritik olanlar risk kaydıyla izlenir. Liste üstündeki şerit süresi yaklaşan, telafi edici kontrolü başarısız ve risk kaydı olmayan istisnaları gösterir; yenileme zinciri istisna kaydındadır.
 - **KVKK / GDPR Boşluk Analizi:** maddelerin durumunu okursunuz ve açık maddeden **Bulgu aç** dersiniz (değerlendirmeyi uyum sorumlusu girer).
 
 ## Erişim tasarımını denetlemek

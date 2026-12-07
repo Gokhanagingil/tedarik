@@ -1099,7 +1099,8 @@ class PlatformSections:
             db.execute("UPDATE tdr_supplier_risks SET inherent_score=?, residual_score=?, last_assessed_at=?, risk_level=? WHERE id=?",
                        (risk["likelihood"] * risk["impact"], residual, risk["assessed"], R.level_of(db, score), risk["id"]))
         db.execute("""UPDATE tdr_supplier_risks SET source=CASE WHEN origin_ref LIKE 'survey:%' THEN 'survey'
-            WHEN origin_ref LIKE 'cmdb:%' THEN 'cmdb_rule' WHEN supplier_id IS NOT NULL THEN 'supplier' ELSE 'manual' END""")
+            WHEN origin_ref LIKE 'cmdb:%' THEN 'cmdb_rule' WHEN origin_ref LIKE 'exception:%' THEN 'exception'
+            WHEN supplier_id IS NOT NULL THEN 'supplier' ELSE 'manual' END""")
 
     # -------------------------------------------------------------- süreç kategorileri ve girdi/çıktılar (K-039)
     def process_flows(self):

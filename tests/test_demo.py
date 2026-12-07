@@ -75,6 +75,35 @@ class Demo(Base):
         kpis = {k["key"]: k for k in self.ok("GET", "/datagov/overview")["kpis"]["items"]}
         self.assertGreaterEqual(len(kpis["linked_tables"]["history"]), 13)
         self.assertIsNotNone(kpis["linked_tables"]["delta_30"])
+        # politika istisnası (K-042): tek gereksinim; yüksek düzey risk kaydıyla izlenir; uyarılar ve yenileme görünür
+        summary = self.ok("GET", "/policy_exceptions/summary")
+        self.assertTrue(all(summary["by_subject"][k] for k in ("control", "obligation", "document")))
+        self.assertTrue(summary["expiring"] and summary["failing_compensating"])
+        with self.db() as db:
+            from tedarik.db import rows
+            exceptions = rows(db, "SELECT * FROM tdr_policy_exceptions")
+            for e in exceptions:
+                targets = [e[c] for c in ("control_id", "obligation_id", "document_id") if e[c]]
+                self.assertEqual(len(targets), 1, e["title"])
+                if e["risk_level"] in ("high", "critical") and e["status"] == "approved":
+                    self.assertTrue(e["risk_id"], e["title"])
+            self.assertTrue(any(e["renewal_of"] and e["status"] == "requested" for e in exceptions))
+            self.assertTrue(any(e["status"] == "closed" and e["closed_at"] for e in exceptions))
+            self.assertTrue(rows(db, "SELECT id FROM tdr_supplier_risks WHERE source='exception'"))
+            # demo platform hesapları parolasızdır (oturum açamaz)
+            for name in ("eski.personel", "eski.yonetici", "stajyer.demo", "bagimsiz.denetci"):
+                self.assertIsNone(rows(db, "SELECT password_hash FROM users WHERE username=?", (name,))[0]["password_hash"])
+        # platform erişim gözden geçirmesi: işaretler, tamamlanmış (kanıtlı) ve sürmekte olan gözden geçirme
+        access = self.ok("GET", "/platform-access")
+        for flag in ("dormant", "never_logged_in", "unit_user_no_unit", "expiring", "external"):
+            self.assertGreater(access["counts"][flag], 0, flag)
+        self.assertNotIn("eski.personel", {u["username"] for u in access["users"]})      # devre dışı bırakıldı
+        reviews = {r["scope"]: r for r in self.ok("GET", "/platform_access_reviews")}
+        self.assertEqual(reviews["all"]["status"], "completed")
+        self.assertTrue(reviews["all"]["evidence_id"])
+        self.assertEqual(reviews["privileged"]["status"], "open")
+        ctx = self.ok("GET", f"/platform_access_reviews/{reviews['all']['id']}/context")
+        self.assertEqual(ctx["unapplied"], 0)
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock

@@ -166,6 +166,8 @@ class Uyum(GuvenceBase):
                 "start_date": day(0), "end_date": day(90), "risk_level": "high"}
         self.assertEqual(self.call("POST", "/policy_exceptions", base, app=self.owner)[0], 400)   # telafi edici zorunlu
         base["compensating_controls"] = "Ağ yalıtımı ve haftalık oturum gözden geçirme"
+        self.assertEqual(self.call("POST", "/policy_exceptions", base, app=self.owner)[0], 400)   # risk bağı zorunlu (K-042)
+        base["risk_link"] = "new"
         self.assertEqual(self.call("POST", "/policy_exceptions", {**base, "end_date": day(500)}, app=self.owner)[0], 400)
         self.assertEqual(self.call("POST", "/policy_exceptions", base, app=self.owner)[0], 403)   # birim seçilmedi
         unit = self.ok("POST", "/org_units", {"name": "Muhasebe"})["id"]
@@ -176,6 +178,8 @@ class Uyum(GuvenceBase):
         self.assertEqual(self.call("POST", f"/policy_exceptions/{ex['id']}/decide", {"decision": "approve", "note": "ok"},
                                    app=self.auditor)[0], 403)
         self.ok("POST", f"/policy_exceptions/{ex['id']}/decide", {"decision": "approve", "note": "Geçici; Q1 takipte"})
+        risk = self.ok("GET", "/supplier_risks/" + str(self.ok("GET", f"/policy_exceptions/{ex['id']}")["risk_id"]))
+        self.assertEqual((risk["source"], risk["response_strategy"], risk["review_date"]), ("exception", "accept", day(90)))
         self.assertEqual(self.call("PATCH", f"/policy_exceptions/{ex['id']}", {"scope": "x"}, app=owner)[0], 409)
         soa = self.ok("GET", f"/standards/{self.std}/soa")
         self.assertEqual(soa["rows"][0]["exceptions"], [ex["code"]])

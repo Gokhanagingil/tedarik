@@ -879,8 +879,8 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections):
         self._mark("companies")
         self.surveys()
         self.grc()
+        passwords = self.users()      # erişim gözden geçirmesi gibi bölümler kullanıcıları görür
         self.sections()
-        passwords = self.users()
         audit.log(self.db, SYSTEM, "SEED", "demo", None,
                   {"suppliers": len(self.suppliers), "engagements": len(self.engagements)}, description=TAG)
         return passwords

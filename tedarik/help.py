@@ -89,6 +89,8 @@ CONTEXT = {
     "r/survey_templates": ("tedarikci-yonetimi", "anketler"), "r/survey_campaigns": ("tedarikci-yonetimi", "anketler"),
     "templates": ("tedarikci-yonetimi", "anketler"), "surveys": ("tedarikci-yonetimi", "anketler"),
     "users": ("yonetici", "kullanici-yonetimi"), "roles": ("yonetici", "rol-ve-yetki-matrisi"),
+    "platform-access": ("yonetici", "platform-erisim-gozden-gecirmesi"),
+    "r/platform_access_reviews": ("yonetici", "platform-erisim-gozden-gecirmesi"),
     "integrations": ("yonetici", "entegrasyonlar"), "notifications": ("yonetici", "bildirimler"),
     "transfer": ("yonetici", "toplu-aktarim"), "r/policies": ("yonetici", "politika-parametreleri"),
     "roadmap": ("yonetici", "yol-haritasi"), "r/audit_log": ("yonetici", "denetim-izi"),

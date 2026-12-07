@@ -112,7 +112,31 @@ Standartlar arası madde ilişkileri (eşdeğer, alt küme, üst küme, kesişir
 
 ## Politika istisnaları
 
-Bir politikaya geçici olarak uyulamıyorsa **Politika İstisnaları → + Yeni**: gerekçe, kapsam, risk düzeyi, bitiş tarihi (en çok 365 gün). Yüksek ve kritik istisnada **telafi edici kontrol** zorunludur. **Talep eden veya istisnanın sahibi onaylayamaz.** Süresi dolan istisna kendiliğinden kapanır.
+**Amaç.** İstisna, **tek bir gereksinime** (bir kontrol, bir yükümlülük veya bir politika/prosedür) belirli bir kapsamda ve belirli bir süre uyulamayacağının **bilinçli ve onaylı kabulüdür**. Sapma kayda geçer, telafi edici önlem tanımlanır, risk sahibi bilgilendirilir ve süre sonunda ya uyum sağlanır ya da istisna yeniden onaylanır. Kalıcı ihtiyaç istisnayla değil, politikanın veya kontrolün değiştirilmesiyle karşılanır.
+
+**Talep açmak:** [Politika İstisnaları](#/r/policy_exceptions) → **+ Yeni**. Form dört adımdır:
+
+1. **Neden sapılıyor?** Sapılan gereksinimin türünü seçin (**Kontrol**, **Yükümlülük**, **Politika / prosedür**) ve tek kaydı seçin. İstisna yalnızca bir gereksinim için açılır; birden çok gereksinimden sapılıyorsa her biri için ayrı istisna açın.
+2. **Kapsam ve gerekçe:** hangi sistem, birim veya süreçte sapıldığı ve nedeni; istisnanın sahibi ve birimi.
+3. **Risk ve telafi:** risk düzeyi ve telafi edici önlemler. Önlemi bir kontrol karşılıyorsa **telafi edici kontrol** olarak seçin; son sonucu başarısız olursa istisna izleme listesinde uyarı verir. Risk bağı üç seçenektir:
+   - **Mevcut riske bağla:** sapmanın etkilediği risk zaten kayıtlıysa onu seçin; onayda risk sahibine bildirim gider.
+   - **Onayda risk kaydı açılsın:** onay anında "İstisna: …" başlıklı, kabul (accept) yanıtlı, gözden geçirme tarihi istisnanın bitişi olan bir risk açılır. Olasılık ve etki risk düzeyinden gelir; risk sahibi değerlendirir.
+   - **Risk kaydı gerekmez:** yalnızca düşük ve orta istisnada seçilebilir. **Yüksek ve kritik istisna her zaman risk kaydıyla izlenir** ve telafi edici önlem zorunludur.
+4. **Süre:** başlangıç ve bitiş (en çok `exceptions.max_days`, varsayılan 365 gün). Form gün sayısını gösterir.
+
+**Onaya gönder** ile talep Yöneticiye düşer (bildirim gider).
+
+| Durum | Kim | Ne yapar |
+|---|---|---|
+| Talep edildi | Talep eden / sahip | Karar verilene kadar **Düzenle** |
+| Talep edildi | Yönetici (talep eden ve sahip dışında) | **Onayla** veya **Reddet** (gerekçeyle). Bitişi geçmiş istisna onaylanmaz |
+| Geçerli | Sahip veya Yönetici | Gereksinim karşılanınca **Uyum sağlandı, kapat** |
+| Geçerli | Yönetici | Gerekirse **Geri al** (gerekçeyle) |
+| Süresi doldu | Sistem | Bitiş tarihi geçince kendiliğinden; sahip ve risk sahibi bilgilendirilir |
+
+**Yenileme.** Süre yetmiyorsa geçerli veya süresi dolmuş istisnada **Yenileme talebi**: aynı gereksinim için yeni bir talep açılır, öncekiyle zincirlenir ve yeniden onaylanır. Bir istisna en çok `exceptions.max_renewals` (varsayılan 2) kez yenilenir; daha uzun ihtiyaç gereksinimin değiştirilmesini gerektirir.
+
+**İzleme.** Liste ekranının üstündeki şerit onay bekleyen, geçerli, yakında biten (`exceptions.warning_days`, varsayılan 14 gün), yüksek/kritik, risk kaydı olmayan, telafi edici kontrolü başarısız ve yenilenmiş istisnaları sayar; **İzlenecek istisnalar** paneli dikkat isteyenleri listeler. İstisna kaydı sapılan gereksinimi ve ona bağlı kayıtları (kontrolün dokümanları ve yükümlülükleri ya da yükümlülüğün/dokümanın kontrolleri), riski, telafi edici kontrolün son sonucunu ve yenileme zincirini gösterir. Risk kaydında da **İstisnalar** sekmesi bulunur.
 
 ## Okundu beyanı
 
@@ -141,10 +165,12 @@ Yüksek ve kritik bulguda hedef tarih boş bırakılamaz. Kapalı bulgu yeniden 
 
 ## Erişim gözden geçirmeleri
 
+Bu ekran **kurumun diğer sistemlerindeki** (ERP, CRM, ağ ekipmanı, tedarikçi portalları vb.) kullanıcı erişimlerinin dönemsel gözden geçirilmesi içindir. **Bu platformun kendi kullanıcıları** burada değil, Yönetim → [Platform Erişim Gözden Geçirmesi](#/platform-access) ekranında gözden geçirilir (Yönetici kılavuzu).
+
 1. Denetçi/Yönetici kampanya açar: sistem, kontrol, gözden geçirenler.
-2. Liste dosyadan veya **Portal kullanıcılarını yükle** ile gelir.
+2. Erişim listesi kaynak sistemden alınan dosyayla yüklenir.
 3. Gözden geçirenler her satır için karar verir; kendi erişimine karar veremez, kaldırma gerekçe ister.
-4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası kontrole kanıt olarak bağlanır. Kaldırma kararlarının uygulanması ayrı işaretlenir (**Uygulandı**).
+4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası kontrole kanıt olarak bağlanır. Kaldırma kararlarının kaynak sistemde uygulanması ayrı işaretlenir (**Uygulandı**).
 
 ## Denetim
 

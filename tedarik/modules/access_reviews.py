@@ -1,7 +1,7 @@
 """Erişim gözden geçirme kampanyaları ve ServiceNow görev eşlemesi — grc modülünün parçası (K-027).
 
-Erişim gözden geçirme: bir sistemin hesap–yetki listesi (dosyadan, MCP'den veya portalın kendi kullanıcılarından)
-gözden geçirene atanır; her satır için "kalsın / kaldırılsın / değiştirilsin" kararı verilir (kaldırma gerekçe ister);
+Erişim gözden geçirme: bir sistemin hesap–yetki listesi (dosyadan veya MCP'den) gözden geçirene atanır. Bu platformun
+kendi kullanıcıları ayrı bir işle, Yönetim → Platform Erişim Gözden Geçirmesi'nde gözden geçirilir (K-042); her satır için "kalsın / kaldırılsın / değiştirilsin" kararı verilir (kaldırma gerekçe ister);
 kaldırılan erişimin uygulandığı işaretlenir. Tüm kararlar verilince kampanya tamamlanır ve sonuç dosyası kanıt olarak
 ilgili kontrole bağlanır (ör. "Yönetici hesaplarına erişim periyodik onayı"). Veri yönetişimi modülüyle genişletilecek.
 
@@ -55,20 +55,16 @@ REVIEWS.before_save = _review_rules
 
 
 def load_items(c):
-    """{rows: [{account, person?, entitlement, last_login?}]} veya {filename, content_base64} (CSV/XLSX) veya
-    {source: "portal_users"}: portalın kendi kullanıcıları ve rolleri."""
+    """{rows: [{account, person?, entitlement, last_login?}]} veya {filename, content_base64} (CSV/XLSX).
+    Platformun kendi kullanıcıları burada değil, Platform Erişim Gözden Geçirmesi'nde gözden geçirilir (K-042)."""
     authz.require_human(c.principal)
     review = crud.get(c.db, REVIEWS, c.params["id"])
     authz.check(c.principal, REVIEWS, "write")
     if review["status"] != "draft":
         raise crud.Conflict("Kalemler yalnızca taslakta yüklenir")
     if c.body.get("source") == "portal_users":
-        items = [{"account": r["username"], "person": r["display_name"], "entitlement": r["role"] or "rol yok",
-                  "last_login": str(r["last_login_at"] or "")[:10]}
-                 for r in rows(c.db, """SELECT u.username, u.display_name, u.last_login_at, r.role FROM users u
-                     LEFT JOIN tdr_user_roles r ON r.user_id=u.id WHERE u.is_active=1 ORDER BY u.username""")]
-        c.db.execute("UPDATE tdr_access_reviews SET source='portal_users' WHERE id=?", (review["id"],))
-    elif c.body.get("filename"):
+        raise crud.Invalid("Platform kullanıcıları Yönetim → Platform Erişim Gözden Geçirmesi ekranında gözden geçirilir")
+    if c.body.get("filename"):
         from .transfer import _decode, read_table
         filename, raw = _decode(c)
         headers, records = read_table(filename, raw)

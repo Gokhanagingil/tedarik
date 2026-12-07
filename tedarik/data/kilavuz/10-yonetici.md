@@ -58,6 +58,36 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 - **Özel kimlikler:** dış denetçi, MCP anahtarı, veri toplayıcı anahtarı.
 - **Rollere göre kullanıcılar** ve **CSV indir**: erişim gözden geçirmelerinde ve denetimde kanıt olarak kullanın.
 
+## Platform erişim gözden geçirmesi
+
+**Yönetim → [Platform Erişim Gözden Geçirmesi](#/platform-access)** bu platformun kullanıcılarının rol, birim ve erişim süresi yetkilerinin dönemsel gözden geçirilmesidir (ISO/IEC 27001 A.5.18). Diğer sistemlerin erişim gözden geçirmesi Uyum altındaki **Erişim Gözden Geçirmeleri** ekranında kalır. Ekranı Yönetici ve iç Denetçi görür; kararları uygulayan Yöneticidir.
+
+**Güncel erişimler** sekmesi etkin hesapları en riskliden başlayarak listeler. İşaretler:
+
+| İşaret | Anlamı |
+|---|---|
+| Süresi geçmiş ama aktif | Erişim bitiş tarihi geçmiş hesap |
+| Rol atanmamış | Yerel hesapta rol yok |
+| Uzun süredir giriş yok | `platform_access.dormant_days` (varsayılan 90) gündür giriş yok |
+| Hiç giriş yapmadı | 14 günden eski hesap hiç giriş yapmamış |
+| Geçici parola değiştirilmedi | 7 günden eski hesap ilk parolasını değiştirmemiş |
+| Birim Kullanıcısı, birim yok | Birim Kullanıcısına birim atanmamış |
+| Erişim süresi yaklaşıyor | Bitiş tarihi 30 gün içinde |
+| Ayrıcalıklı hesap / Dış denetçi | Bilgi amaçlı: daha sık gözden geçirilir |
+
+Şeritteki bir işarete tıklamak listeyi süzer; **Güncel erişim listesi (CSV)** anlık listeyi indirir.
+
+**Sıklık.** Tüm hesaplar `platform_access.review_months` (varsayılan 6), ayrıcalıklı hesaplar (Yönetici, Tedarikçi Yöneticisi) `platform_access.privileged_review_months` (varsayılan 3) ayda bir gözden geçirilir. Tüm hesapları kapsayan gözden geçirme ayrıcalıklı hesapları da karşılar. Üstteki kartlar son tamamlananı ve sıradaki tarihi gösterir; vadesi gelince Yöneticilere bildirim gider.
+
+**Akış:**
+
+1. **+ Gözden geçirme başlat**: başlık, kapsam (tüm hesaplar, ayrıcalıklı hesaplar, dış denetçi ve süreli hesaplar), gözden geçiren (etkin Yönetici veya iç Denetçi), son tarih ve kanıtın bağlanacağı kontrol. **Taslak oluştur** veya **Oluştur ve başlat**. Başlatınca kapsamdaki hesapların o anki rol, birim ve giriş bilgisi donar; gözden geçirene bildirim gider.
+2. Gözden geçiren her hesap için **Uygun**, **Değiştir** veya **Devre dışı** der. Değiştir ve devre dışı gerekçe ister. **Kendi hesabınıza karar veremezsiniz.** İşaretsiz hesaplar **İşaretsiz N hesabı uygun say** ile toplu onaylanabilir; işaretli hesaplar tek tek incelenir.
+3. Yönetici kararları uygular: **Devre dışı bırak** hesabı hemen kapatır ve açık oturumları sonlandırır; **Değişikliği yap** kullanıcı formunu açar, kaydedince ne yapıldığı not edilir. Uygulanan karar değişmez.
+4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası (CSV) kanıt olarak kaydedilir ve seçilen kontrole bağlanır. Uygulanmamış karar kalırsa ekranda uyarı görünür.
+
+Son tarihi geçen gözden geçirme için gözden geçirene hatırlatma gider; açık gözden geçirmeler İşlerim'de ve GRC Takvimi'nde görünür.
+
 ## Entegrasyonlar
 
 **Yönetim → Entegrasyonlar** ekranında her bağlantı ayrı karttır. Bilgileri girin, **Sına** ile uçtan uca deneyin, sonra etkinleştirin.
@@ -126,5 +156,5 @@ Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer
 - [GRC Sağlık Kontrolü](#/health) ekranındaki yüksek önemli maddeleri gözden geçirin.
 - [Kontrol Görevleri](#/control-tasks) → **Geciken** sekmesinde süresi geçmiş icraları kontrol sahipleriyle konuşun.
 - Bildirimler kutusunda hata alan ileti var mı bakın.
-- Rol ve yetki matrisinden rollere göre kullanıcıları indirip ayrılan çalışanları devre dışı bırakın.
+- [Platform Erişim Gözden Geçirmesi](#/platform-access) → Güncel erişimler: işaretli hesapları (uzun süredir giriş yok, süresi geçmiş, birimsiz) inceleyin; ayrılan çalışanları devre dışı bırakın.
 - Süresi dolacak dış denetçi hesaplarını kontrol edin.
