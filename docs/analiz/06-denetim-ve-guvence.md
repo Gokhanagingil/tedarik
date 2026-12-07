@@ -313,7 +313,7 @@ stateDiagram-v2
 
 ### Açık noktalar ve öneriler
 
-- `DNT-AN-08` **[Risk]** Sonuçlandırılmış denetimde yalnızca durum ve kapsam korunur; denetim sonucu, genel görüş, yönetici özeti, ad ve tarihler sonradan değiştirilebilir (doğrulandı). Öneri: Tamamlandı'dan sonra bu alanları kilitleyin; düzeltme gerekçeli ve izli ayrı işlem olsun.
+- `DNT-AN-08` **[Risk]** Sonuçlandırılmış denetimde yalnızca durum ve kapsam korunur; denetim sonucu, genel görüş, yönetici özeti, ad ve tarihler sonradan değiştirilebilir (doğrulandı). Öneri: Tamamlandı'dan sonra bu alanları kilitleyin; düzeltme gerekçeli ve izli ayrı işlem olsun. **Giderildi (2026-12-07):** Sonuçlandırılmış denetimde içerik alanları genel düzenlemeyle değişmez (409). Hata **Düzeltme kaydet** ile, sabit alan listesinde ve en az 20 karakterlik gerekçeyle düzeltilir; önceki ve yeni değer değiştirilemez `audit_corrections` kaydına yazılır, kartta **Düzeltmeler** sekmesinde görünür (K-048).
 - `DNT-AN-09` **[Eksik]** Denetçi tarafsızlığı denetlenmez: ekip serbest metin, denetlenen süreç veya birimle çakışma aranmaz (ISO 9001 md. 9.2.2). Öneri: ekibi kullanıcıya bağlayın, süreç sahibi/birim çakışmasında uyarı.
 - `DNT-AN-10` **[Risk]** Test edilmemiş planlı kontrol varken denetim tamamlanabilir; yalnızca uyarı gösterilir. Öneri: politika parametresi ("test edilmemiş kontrol için gerekçe zorunlu").
 - `DNT-AN-11` **[Çelişki]** Test planı sekmesi dondurulmuş planı değil güncel eşlemeyi (pasif kontroller dahil) gösterir; dondurulmuş plan yalnızca etkin kontrolleri içerir. Tamamlanmış denetimde iki görünüm ayrışabilir. Öneri: sonuçlanmış denetimde test planını dondurulmuş plandan üretin.
@@ -610,7 +610,7 @@ stateDiagram-v2
 ### Açık noktalar ve öneriler
 
 - `DNT-AN-23` **[Çelişki]** Kılavuzlar "Yüksek ve kritik bulguda hedef tarih boş bırakılamaz / zorunludur" der; kod yalnızca güncellemede tarih açıkça boşaltılırsa engeller. Tarihsiz yüksek bulgu açılabilir, orta bulgu tarihsizken kritiğe yükseltilebilir (doğrulandı). Öneri: kuralı birleşik kayıt üzerinde her kayıtta uygulayın.
-- `DNT-AN-24` **[Risk]** Bulgu hiç DÖF olmadan kapatılabilir (doğrulandı); arayüz metni "Kapanış, düzeltici faaliyetlerin etkinliğinin doğrulandığını gösterir" der. Öneri: yüksek/kritik bulguda en az bir tamamlanmış DÖF veya gerekçe zorunluluğu (politika).
+- `DNT-AN-24` **[Risk]** Bulgu hiç DÖF olmadan kapatılabilir (doğrulandı); arayüz metni "Kapanış, düzeltici faaliyetlerin etkinliğinin doğrulandığını gösterir" der. Öneri: yüksek/kritik bulguda en az bir tamamlanmış DÖF veya gerekçe zorunluluğu (politika). **Giderildi (2026-12-07):** `finding.closure_requires_action` politikasındaki önemde (varsayılan yüksek ve kritik) bulgu tamamlanmış DÖF olmadan ancak **DÖF'süz kapanış gerekçesi** (en az 20 karakter) ile kapanır; gerekçe ayrı alanda saklanır, yeniden açılışta silinir (K-048).
 - `DNT-AN-25` **[Eksik]** Kök neden kapanış için zorunlu değildir (ISO 9001 md. 10.2.1). Öneri: kapanışta kök neden zorunlu.
 - `DNT-AN-26` **[Eksik]** Bulgu açıldığında veya sahibi değiştiğinde bildirim gitmez; `finding.assigned` olayı yalnızca yönetim yanıtı verildiğinde, bulguyu açana kullanılır. Öneri: atamada sahibe bildirim; yanıt için ayrı olay adı.
 - `DNT-AN-27` **[Eksik]** Yanıt süresi (14 gün) ve otomatik bulgu hedef süreleri kodda sabittir; yanıt gecikmesine hatırlatma yoktur; "Katılmıyor" yanıtı için yükseltme akışı yoktur. Öneri: politika parametreleri, gecikme hatırlatması, katılmama halinde Yönetici kararı.
@@ -846,7 +846,7 @@ flowchart TD
 
 ### Açık noktalar ve öneriler
 
-- `DNT-AN-35` **[Risk]** Rapor anlık hesaplanır, yayımlanmış sürüm saklanmaz; dipnot "değiştirilemez kayıtlardan üretilmiştir" der, ama bulgu, yanıt, DÖF, özet ve (DNT-AN-08) sonuç değişebilir. Öneri: tamamlamada rapor anlık görüntüsü ve SHA-256 ile değişmez kayıt.
+- `DNT-AN-35` **[Risk]** Rapor anlık hesaplanır, yayımlanmış sürüm saklanmaz; dipnot "değiştirilemez kayıtlardan üretilmiştir" der, ama bulgu, yanıt, DÖF, özet ve (DNT-AN-08) sonuç değişebilir. Öneri: tamamlamada rapor anlık görüntüsü ve SHA-256 ile değişmez kayıt. **Giderildi (2026-12-07):** Rapor, denetim ilk sonuçlandığında ve her düzeltmede yeni sürüm olarak `audit_report_versions` kaydına saklanır ve SHA-256 özetiyle mühürlenir. Rapor ekranı saklanan sürümü verir, mührün tuttuğunu gösterir, eski sürümler seçilerek açılır. Açık denetimin raporu "canlı taslak" dipnotuyla gösterilir (K-048).
 - `DNT-AN-36` **[Eksik]** Rapor onayı, dağıtım listesi ve dağıtım kaydı yoktur (ISO 19011 md. 6.5.2). Öneri: "Raporu yayımla" adımı ve alıcı kaydı.
 - `DNT-AN-37` **[Eksik]** Test sonuçları tablosu plan dışı test edilen kontrolleri, örnek/istisna sayılarını ve kanıt sürümlerini içermez. Öneri: ek bölüm.
 

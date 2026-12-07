@@ -29,6 +29,8 @@ Kurumun tüm riskleri — operasyonel, bilgi güvenliği, tedarikçi, uyum, CMDB
 
 **Değerlendirme gir**: olasılık ve etkiyi (1–5) işaretleyin. Sistem içsel riski, bağlı kontrollerin katkısını ve artık riski hesaplar; artık riski kategorinin iştahıyla karşılaştırır. Her değerlendirme **değiştirilemez** bir kayıttır ve o anki iştahı da saklar; risk değiştikçe yeniden değerlendirilir.
 
+Değerlendirilmiş bir riskte olasılık veya etki sonradan değiştirilirse risk **Yeniden değerlendirilmeli** olarak işaretlenir: seviye hâlâ eski artık puana dayanır. Risk kartında uyarı, İşlerim'de "Yeniden değerlendirilmeli" etiketi ve GRC Sağlık Kontrolü'nde ayrı satır görünür. Yeni **Değerlendirme gir** işareti kaldırır.
+
 **İştah eşiği** riskin kategorisine ait iştah beyanından gelir (beyan yoksa kurum politikasındaki varsayılan). Eşiği yalnızca **Yönetici** değiştirebilir; diğer roller risk formunda bu alanı görmez. Böylece kişi kendi riskini iştah içine çekemez.
 
 Ölçeklerin kurumunuzdaki anlamı **Risk Kriterleri** ekranındadır (ör. etki 4 için "bir günü aşan kesinti" gibi bir tanım). Değerlendirmeyi kişisel yoruma değil bu tanımlara göre yapın; böylece farklı kişilerin puanları karşılaştırılabilir olur.
@@ -69,4 +71,5 @@ Kurumun tüm riskleri — operasyonel, bilgi güvenliği, tedarikçi, uyum, CMDB
 
 - **CMDB:** destek dışı yazılım, eksik kritik yama ve uzun süre yeniden başlatılmayan sunucular şirket bazında risk açar; etkilenen CI'lar riske bağlanır.
 - **Anketler:** risk amaçlı anketlerin düşük puanları riske aktarılabilir.
+- **Kapatılmış risk yeniden kullanılmaz.** CMDB kuralı, risk kapatıldıktan sonra yeniden tetiklenirse (giderilen sorun tekrar oluşursa) yeni risk açılır ve CI'lar ona bağlanır. Kapanış sırasında süren ve hâlâ devam eden maruziyet yeni risk açmaz; kapalı riskin CI listesi olduğu gibi kalır. Anket sinyalinin riski kapatılmışsa sinyal yeniden seçilebilir ve yeni risk açılır. Her iki durumda eski riskin sahibine bildirim gider ve eski riskin geçmişine işlenir.
 - **Veri yönetişimi:** veri varlığının risk puanı **Risk kaydına aktar** ile riske dönüşür.

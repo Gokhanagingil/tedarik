@@ -38,9 +38,9 @@ LEVELS = ("public", "internal", "confidential", "restricted")
 REASONS = ("periodic_review", "process_change", "regulation_change", "audit_finding", "risk_or_incident",
            "organization_change", "improvement", "correction", "other")
 EVENTS = ("created", "submitted", "checked", "returned", "approved", "revision_started", "review_confirmed", "archived")
+# SDV-AN-14: referans bağlantısı yürürlükteki içeriğin parçasıdır; yayımlanmış dokümanda yalnızca yeni revizyonla değişir
 EDITABLE_WHEN_PUBLISHED = {"owner", "approver", "reviewer", "process_id", "org_unit_id", "confidentiality",
-                           "review_period_months", "retention_years", "reference_url", "folder_id", "parent_id",
-                           "description"}
+                           "review_period_months", "retention_years", "folder_id", "parent_id", "description"}
 
 FOLDERS = Resource("document_folders", "Doküman Klasörleri", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "parent_id": fk("document_folders", False),
@@ -72,7 +72,7 @@ REVISIONS = Resource("document_revisions", "Doküman Revizyonları", {
     "document_id": fk("documents"), "revision": "INTEGER NOT NULL", "change_summary": "TEXT NOT NULL",
     "prepared_by": "TEXT NOT NULL", "approved_by": "TEXT NOT NULL", "approved_at": "TIMESTAMP NOT NULL",
     "effective_date": "DATE NOT NULL", "file_id": "INTEGER", "file_name": "TEXT", "sha256": "TEXT",
-    "checked_by": "TEXT", "checked_at": "TIMESTAMP", "reason": "TEXT"},
+    "reference_url": "TEXT", "checked_by": "TEXT", "checked_at": "TIMESTAMP", "reason": "TEXT"},
     module=M, unique=(("document_id", "revision"),), api=("list", "get"), search=("change_summary",), immutable=True)
 
 HISTORY = Resource("document_events", "Doküman Geçmişi", {
@@ -543,12 +543,12 @@ def transition(c):
             if document["draft_file_id"] else None
         reason = document["revision_reason"] or ("new" if revision == 1 else "other")
         db.execute("INSERT INTO tdr_document_revisions (document_id, revision, change_summary, prepared_by, approved_by, "
-                   "approved_at, effective_date, file_id, file_name, sha256, checked_by, checked_at, reason) "
-                   "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   "approved_at, effective_date, file_id, file_name, sha256, reference_url, checked_by, checked_at, reason) "
+                   "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (document["id"], revision, document["pending_change"] or "İlk yayın", document["prepared_by"]
                     or document["owner"] or "bilinmiyor", c.principal.username, now, today.isoformat(),
                     file["id"] if file else None, file["file_name"] if file else None, file["sha256"] if file else None,
-                    document["checked_by"], document["checked_at"], reason))
+                    document["reference_url"], document["checked_by"], document["checked_at"], reason))
         months = document["review_period_months"] or 12
         updates = {"status": "published", "current_revision": revision, "version": f"Rev. {revision}",
                    "effective_date": today.isoformat(), "approved_by": c.principal.username,
@@ -626,7 +626,12 @@ def context_data(db, app, document_id, principal=None):
                                  (document_id,))
     document["files"] = rows(db, "SELECT * FROM tdr_document_files WHERE document_id=? ORDER BY id DESC",
                              (document_id,)) if allowed else []
-    document["current_file"] = next((r for r in document["revisions"] if r["file_id"]), None) if allowed else None
+    # SDV-AN-15: yürürlükteki içerik yalnızca son revizyondur; son revizyon yalnızca bağlantıyla yayımlandıysa
+    # önceki revizyonun dosyası "yürürlükte" gösterilmez
+    latest = document["revisions"][0] if document["revisions"] else None
+    document["current_file"] = latest if allowed and latest and latest["file_id"] else None
+    document["current_link"] = (latest["reference_url"] or (document["reference_url"] if document["status"] in
+                                ("published", "active") else None)) if allowed and latest else None
     document["events"] = rows(db, "SELECT * FROM tdr_document_events WHERE document_id=? ORDER BY occurred_at DESC, id DESC",
                               (document_id,))
     document["process"] = one(db, "SELECT id, code, name, owner, abbreviation FROM tdr_processes WHERE id=?",

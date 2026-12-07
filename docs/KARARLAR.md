@@ -187,7 +187,7 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 
 ## K-038 Kontrol görevleri: birinci hattın dönemsel icrası, denetçinin testinden ayrı
 **Bağlam.** Gökhan Bey GRC geri bildiriminde (1.4) kontrolün kime, ne zaman görev olarak düşeceğinin ve başlatma koşulunun tanımlanmasını istedi; netleştirmesi: "Kontrol sahibi kontrolü icra edecek ve sonuçlarını kontrol edecek. Periyodik olarak da iç denetçi bunları denetleyecek." Önceki modelde tek kayıt türü (değiştirilemez `executions`) hem icrayı hem testi taşıyordu ve yalnızca Denetçi/Yönetici yazabiliyordu.
-**Karar.** (1) **İki ayrı kayıt:** `control_tasks` (KGR-) birinci hattın icrasıdır; `executions` denetçinin bağımsız testi olarak kalır (arayüzde "Test sonuçları"). (2) **Görev üretimi kontrolde tanımlanır:** `task_trigger` = görev açılmaz (varsayılan) / sıklığa göre dönemsel / olaya bağlı; `performer` (uygulayıcı; boşsa sahip), `task_start`, `task_due_days` (dönem sonundan sonra ek süre, 0–90), `task_condition` (olay tanımı). Otomatik kontrol görev üretmez; dönemsel görev günlük–yıllık sıklık ister; sahip veya uygulayıcı zorunludur. (3) **Dönemler takvimdir** (gün, ISO hafta, ay, çeyrek, yarıyıl, yıl); son tarih = dönem sonu + ek süre; `(control_id, period_key)` tekildir, aynı dönem iki kez açılmaz. Geçmiş dönemler için görev açılmaz. Üretim kilit altında ve tembeldir (ekran, İşlerim, kontrol açılınca) ve günlük hatırlatma işinde de çalışır; şirket sunucusunda zamanlayıcı kurulmamış olsa da görev açılır. Olaya bağlı görevi sahip, uygulayıcı veya Yönetici olayı yazarak başlatır; son tarih politika `control_task.event_due_days` (5 gün). (4) **Akış:** atanan kişi icra eder (sonuç: istisna yok / istisna bulundu / yapılamadı / dönemde işlem yok; incelenen ve istisna sayısı, not, kanıt seçimi veya yeni dosya). İcrayı sahip yaptıysa görev tamamlanır; uygulayıcı yaptıysa sahibin onayına gider (onay / gerekçeli iade); kişi kendi icrasını onaylayamaz. Devret ve gerekçeli iptal sahip ve Yöneticidedir. Gecikme icra edenin işidir: yalnızca açık veya iade edilmiş görevin son tarihi geçince "geciken" sayılır; zamanında gönderilip onay bekleyen icra gecikmiş sayılmaz, zamanında icra oranı gönderim tarihine göre hesaplanır; onay `control_task.review_days` (5 gün) aşılınca sahibe günlük hatırlatma gider ve sağlık kontrolünde görünür. "Yapılamadı" ve istenen durumlarda tamamlanınca `control_task` kaynaklı bulgu açılır (hedef tarih önem derecesine göre). (5) **Yetki kişi bazlıdır** ve birim kapsamından dardır: yalnızca atanan, sahip (ve Yönetici) yazar; diğer okuyabilen roller izler. Kayıt API'den doğrudan yazılmaz (`api=("list","get")`); tüm yazmalar iş akışı uç noktalarındadır ve denetim izine girer. (6) **Denetçi örneklemesi:** test sonucu kaydedilirken seçilen icra kayıtları (`task_ids`) değiştirilemez sonucun `provenance.sampled_tasks` alanına dondurulur. (7) Göstergeler: son 12 ay zamanında icra oranı ve istisnalı/yapılamayan sayısı (Uyum Panosu, ekran), geciken görevler (sağlık kontrolü, günlük hatırlatma), takvim, İşlerim (görevlerim, onayımı bekleyen).
+**Karar.** (1) **İki ayrı kayıt:** `control_tasks` (KGR-) birinci hattın icrasıdır; `executions` denetçinin bağımsız testi olarak kalır (arayüzde "Test sonuçları"). (2) **Görev üretimi kontrolde tanımlanır:** `task_trigger` = görev açılmaz (varsayılan) / sıklığa göre dönemsel / olaya bağlı; `performer` (uygulayıcı; boşsa sahip), `task_start`, `task_due_days` (dönem sonundan sonra ek süre, 0–90), `task_condition` (olay tanımı). Otomatik kontrol görev üretmez; dönemsel görev günlük–yıllık sıklık ister; sahip veya uygulayıcı zorunludur. (3) **Dönemler takvimdir** (gün, ISO hafta, ay, çeyrek, yarıyıl, yıl); son tarih = dönem sonu + ek süre; `(control_id, period_key)` tekildir, aynı dönem iki kez açılmaz. Geçmiş dönemler için görev açılmaz. Üretim kilit altında ve tembeldir (ekran, İşlerim, kontrol açılınca) ve günlük hatırlatma işinde de çalışır; şirket sunucusunda zamanlayıcı kurulmamış olsa da görev açılır. Olaya bağlı görevi sahip, uygulayıcı veya Yönetici olayı yazarak başlatır; son tarih politika `control_task.event_due_days` (5 gün). (4) **Akış:** atanan kişi icra eder (sonuç: istisna yok / istisna bulundu / yapılamadı / dönemde işlem yok; incelenen ve istisna sayısı, not, kanıt seçimi veya yeni dosya). İcrayı sahip yaptıysa görev tamamlanır; uygulayıcı yaptıysa sahibin onayına gider (onay / gerekçeli iade); kişi kendi icrasını onaylayamaz. Devret ve gerekçeli iptal sahip ve Yöneticidedir. Gecikme icra edenin işidir: yalnızca açık veya iade edilmiş görevin son tarihi geçince "geciken" sayılır; zamanında gönderilip onay bekleyen icra gecikmiş sayılmaz, zamanında icra oranı gönderim tarihine göre hesaplanır (K-048: gönderim, sunucunun kayıt zamanıdır; son tarihten sonra iptal edilen görev paydada kalır); onay `control_task.review_days` (5 gün) aşılınca sahibe günlük hatırlatma gider ve sağlık kontrolünde görünür. "Yapılamadı" ve istenen durumlarda tamamlanınca `control_task` kaynaklı bulgu açılır (hedef tarih önem derecesine göre). (5) **Yetki kişi bazlıdır** ve birim kapsamından dardır: yalnızca atanan, sahip (ve Yönetici) yazar; diğer okuyabilen roller izler. Kayıt API'den doğrudan yazılmaz (`api=("list","get")`); tüm yazmalar iş akışı uç noktalarındadır ve denetim izine girer. (6) **Denetçi örneklemesi:** test sonucu kaydedilirken seçilen icra kayıtları (`task_ids`) değiştirilemez sonucun `provenance.sampled_tasks` alanına dondurulur. (7) Göstergeler: son 12 ay zamanında icra oranı ve istisnalı/yapılamayan sayısı (Uyum Panosu, ekran), geciken görevler (sağlık kontrolü, günlük hatırlatma), takvim, İşlerim (görevlerim, onayımı bekleyen).
 **Sonuç.** Kontrolün "yapıldı mı" (1. hat) ve "etkin mi" (3. hat) soruları ayrı, birbirine bağlı kayıtlarla yanıtlanır; denetçi icra kayıtlarını test popülasyonu olarak kullanır. Yeni bağımlılık yok.
 
 ## K-039 Süreç kategorileri (ISO/IEC 20000-1) ve süreçler arası girdi/çıktı
@@ -307,3 +307,54 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Küçük ekiplerde bu kurallar daha çok Yönetici onayı demektir.
 - Dört gözün kapsamı, test bağımsızlığı ve yapay zekâ onay kapsamı politikadan düzenlenir. Gevşetme, bilinçli bir kurum kararıyla yapılmalıdır.
 - Mevcut kayıtlar değişmez; kurallar yeni işlemlere uygulanır.
+
+## K-048 Kayıt bütünlüğü: sonuçlanan kayıt değişmez, düzeltme izli, gösterge kurala göre (analiz Ö3)
+**Bağlam.** Analizin Ö3 grubu, sonuçlanmış kaydın sessizce değişebildiği, izin eksik kaldığı veya bir göstergenin kurala aykırı biçimde iyileşebildiği 16 noktayı listeledi. Örnekler: sonuçlandırılmış denetimin sonucu ve görüşü değişebiliyordu; rapor her açılışta canlı hesaplanıyordu; yüksek önemdeki bulgu DÖF'süz kapanabiliyordu; görev iptali zamanında icra oranını iyileştiriyordu; kapanmış KVKK başvurusu ve ihlal kaydı değişebiliyordu; kapatılmış risk yeni sinyalde yeniden kullanılıyordu; giriş ve çıkış izde yoktu (PLT-AN-01/17, DNT-AN-08/24/35, KNT-AN-11/12, BCM-AN-20, KVY-AN-12/20/25, PRF-AN-11, SDV-AN-14, RSK-AN-13/19, SDV-AN-38).
+**Karar.**
+1. **Denetim izi.** Başarılı ve başarısız giriş (bilinmeyen kullanıcı adı dahil) ve çıkış izde tutulur. Genel güncellemede ve kullanıcı değişikliğinde değişen alanların önceki değerleri de yazılır (`önceki` / `yeni`).
+2. **Sonuçlanmış kaydın veritabanı kilidi.** `Resource.locked_when` koşulu sağlanan satırı güncelleme ve silmeye karşı tetikleyiciyle kilitler. Kilit kullanıcı yolunu, sistem yolunu ve doğrudan veritabanı erişimini kapsar. Kapsam:
+   - tamamlanmış veya iptal edilmiş imha çalıştırması ve kalemleri;
+   - yanıtlanmış veya reddedilmiş ilgili kişi başvurusu;
+   - kapatılmış kişisel veri ihlali;
+   - tamamlanmış performans değerlendirmesi ve puanları.
+   Yeni bilgi yeni kayıtla girilir.
+3. **Denetim.**
+   - Sonuçlandırılmış denetimde (tamamlandı / kapandı) içerik alanları genel düzenlemeyle değişmez.
+   - Hata, **Düzeltme kaydet** ile düzeltilir. Düzeltilebilecek alanlar sabittir: ad, amaç, gerçekleşen tarihler, kişiler, sonuç, görüş, yönetici özeti. Gerekçe en az 20 karakterdir. Önceki ve yeni değerler değişmez `audit_corrections` kaydına yazılır.
+   - Rapor, denetim ilk kez sonuçlandığında ve her düzeltmede yeni sürüm olarak saklanır (`audit_report_versions`). Her sürümün içeriği SHA-256 özetiyle mühürlenir. Ekran özetin tutup tutmadığını gösterir. Eski sürümler seçilerek görülür.
+   - Açık denetimin raporu canlı taslaktır ve bunu dipnotta söyler.
+4. **DÖF'süz bulgu kapanışı.** `finding.closure_requires_action` politikasındaki önemde (varsayılan yüksek ve kritik) bulgu tamamlanmış bir DÖF olmadan ancak gerekçeyle kapanır. Gerekçe en az 20 karakterdir ve bulguda ayrı alanda saklanır. Bulgu yeniden açılınca gerekçe silinir.
+5. **Kontrol görevi göstergeleri.** K-038'i netleştirir:
+   - Zamanında icra, sunucunun kayıt zamanına (`submitted_at`) göre ölçülür. Kişinin beyan ettiği icra tarihi ayrı gösterilir.
+   - Son tarihten sonra iptal edilen görev paydada "zamanında yapılmadı" sayılır. Son tarihten önce iptal edilen görev paydaya girmez.
+   - İptal sayısı ve oranı ayrıca gösterilir.
+6. **KVKK.**
+   - Yasal süreyi belirleyen başvuru tarihi gerekçeyle (en az 10 karakter) değişir.
+   - İhlalin tespit zamanını yalnızca Yönetici değiştirir; gerekçe en az 20 karakterdir.
+   - Verilmiş bildirim kararı ancak yeni kararı açıklayan yeni gerekçeyle değişir.
+   - Gerekçeler kayıtta saklanır.
+7. **Risk.**
+   - Değerlendirilmiş riskte olasılık veya etki değişirse risk "yeniden değerlendirilmeli" işaretlenir. İşaret yeni değerlendirmeyle kalkar. İşaretli risk İşlerim'de ve sağlık kontrolünde görünür.
+   - Riskin kapanış zamanı (`closed_at`) tutulur.
+   - Kapatılmış risk yeni sinyalde yeniden kullanılmaz:
+     - Anket sinyali seçilirse yeni risk açılır.
+     - CMDB kuralı kapanıştan sonra yeniden tetiklenirse yeni risk açılır ve CI'lar ona bağlanır. Kapanıştan önce tespit edilip süren maruziyet yeni risk açmaz; kapalı riskin CI bağları olduğu gibi kalır.
+     - Yeni riskin köken başvurusu `köken#n` biçimindedir.
+     - Eski riskin izine `RECUR` yazılır ve sahibine bildirim gider (`risk.signal_recurred`).
+8. **İş sürekliliği.**
+   - Tatbikatın hedef kurtarma süresi BİA'dan türetildiğinde "hedef aşıldıysa Başarılı olamaz" kuralı türetilen değerle denetlenir.
+   - Gerçek olaydan oluşan tatbikat kaydı görevler bitse de hedef aşıldıysa "Kısmen başarılı" olur.
+9. **Performans değerlendirmesi.**
+   - Değerlendirme taslak açılır. Taslağı yalnızca değerlendiren (veya Yönetici) puanlar ve **Tamamla** ile kapatır; en az bir puan gerekir.
+   - Tamamlanan değerlendirme ve puanları değişmez.
+   - Düzeltme, aynı tedarikçinin tamamlanmış değerlendirmesinin yerine geçen yeni değerlendirmedir (`supersedes_id`). Gerekçe en az 20 karakterdir. Bir değerlendirmenin tek düzeltmesi olur.
+   - Karne, değerlendirme takvimi ve kural kontrolü yalnızca tamamlanmış ve yerine yenisi geçmemiş değerlendirmeleri sayar.
+   - Sütun eklenmeden önceki kayıtlar tamamlanmış sayılır.
+10. **Doküman bağlantısı.**
+    - Referans bağlantısı yürürlükteki içeriğin parçasıdır. Yayımlanmış dokümanda yalnızca yeni revizyonla değişir.
+    - Revizyon kaydı bağlantıyı saklar.
+    - Yürürlükteki dosya yalnızca son revizyondan alınır. Son revizyon yalnızca bağlantıyla yayımlandıysa kart bu bağlantıyı gösterir (SDV-AN-15).
+**Sonuç.**
+- Raporlar ve göstergeler, sonuçlandığı andaki kayda ve kurala dayanır. Sonradan yapılan her değişiklik gerekçeli, izli ve görünürdür.
+- Mevcut kayıtlar değişmez. Kurallar yeni işlemlere uygulanır.
+- Kilit tetikleyicileri `migrate.sync` ile kurulur. Yeni bağımlılık yok.

@@ -674,7 +674,7 @@ Durum alanı formda düzenlenebilir bir alandır (sunucu salt okunur yapmaz); ku
 - `BCM-AN-20` **[Risk]** Hedef kurtarma süresi otomatik türetildiğinde "hedef aşıldıysa Başarılı olamaz" kuralı aynı
   kayıtta denetlenmez: kural türetmeden önce birleştirilmiş veriye bakar. Sonuç: doğrudan tamamlanmış açılan kayıtta
   ve kriz kapanışının açtığı gerçek olay tatbikatında hedefi aşmış "Başarılı" kayıt oluşabilir; aynı kayıt panoda RTO
-  açığı olarak da görünür. Öneri: türetilen hedefi kural denetiminden önce birleştirin; test ekleyin.
+  açığı olarak da görünür. Öneri: türetilen hedefi kural denetiminden önce birleştirin; test ekleyin. **Giderildi (2026-12-07):** Türetilen hedef kurtarma süresi kural denetiminden önce birleştirilmiş veriye yazılır; hedef aşıldıysa "Başarılı" seçilemez. Gerçek olaydan oluşan tatbikat kaydı görevler bitse de hedef aşıldıysa "Kısmen başarılı" olur (K-048).
 - `BCM-AN-21` **[Eksik]** Tatbikat bulgusunu yalnızca Yönetici açabilir: tatbikatı yöneten Tedarikçi Yöneticisinin bulgu
   yazma yetkisi, Denetçinin tatbikat yazma yetkisi yoktur. Kılavuz "Bulgular DÖF'e dönüşür" der ve sürecin kendiliğinden
   işlediği izlenimini verir. Öneri: tatbikat bulgusu uç noktasında Denetçiye izin (yalnızca bulgu yazma yetkisi) veya

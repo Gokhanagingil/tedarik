@@ -316,6 +316,8 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
                 for code, cid in criteria.items():
                     self.add("review_scores", {"review_id": review, "criterion_id": cid,
                                                "score": max(1, min(5, round(r.gauss(3.8, 0.8))))})
+                self.db.execute("UPDATE tdr_performance_reviews SET status='completed', completed_at=? WHERE id=?",
+                                (stamp(max(back - 6, 1), 16), review))     # PRF-AN-11: puanlar girildikten sonra tamamlanır
 
     # -------------------------------------------------------------- risk
     def risks(self):

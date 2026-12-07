@@ -1691,6 +1691,102 @@ class VolumeSections:
         db.execute("UPDATE tdr_dpias SET submitted_by=prepared_by WHERE submitted_by IS NULL "
                    "AND status IN ('in_review','approved','rejected')")
 
+    # -------------------------------------------------------------- kayıt bütünlüğü örnekleri (K-048)
+    def volume_integrity(self):
+        """Sonuçlandırılmış denetimlerin mühürlü rapor sürümleri ve bir gerekçeli düzeltme; DÖF'süz kapanış
+        gerekçesi; geç kaydedilen kontrol icraları; yeniden değerlendirilmesi gereken riskler; taslak ve düzeltme
+        performans değerlendirmeleri; gerekçeli tarih düzeltmeleri (KVKK başvurusu, ihlal tespit zamanı)."""
+        import json
+        from types import SimpleNamespace
+        from .demo_platform import TAG, day, stamp
+        from .modules import assurance as AS
+        db = self.db
+        auditor = SimpleNamespace(username="selin.aydin", role="AUDITOR", auth_type="system", external=False)
+
+        # 1) denetim: sonuçlandırılmış denetimlerin raporu sürüm 1 olarak mühürlenir; birinde gerekçeli düzeltme
+        done = rows(db, "SELECT id, conclusion, actual_end FROM tdr_audits a WHERE status IN ('completed','closed') "
+                        "AND NOT EXISTS (SELECT 1 FROM tdr_audit_report_versions v WHERE v.audit_id=a.id) ORDER BY id")
+        for item in done:
+            AS.seal_report(db, item["id"], auditor, "Denetim sonuçlandırıldı (demo: sürüm saklama öncesi kayıt)")
+        target = next((a for a in reversed(done) if a["conclusion"]), None)
+        if target:
+            old = target["conclusion"]
+            new = old.rstrip(". ") + ". Not: Örneklem 25 iş günü; iki istisna yönetim yanıtıyla kapatıldı."
+            reason = "Sonuç metninde örneklem büyüklüğü ve istisnaların kapanışı eksik yazılmıştı."
+            db.execute("UPDATE tdr_audits SET conclusion=?, revision=revision+1 WHERE id=?", (new, target["id"]))
+            db.execute("INSERT INTO tdr_audit_corrections (audit_id, corrected_at, corrected_by, reason, changes_json) "
+                       "VALUES (?,?,?,?,?)", (target["id"], stamp(3, 14), "selin.aydin", reason,
+                                              json.dumps({"önceki": {"conclusion": old}, "yeni": {"conclusion": new}},
+                                                         ensure_ascii=False)))
+            AS.seal_report(db, target["id"], auditor, "Düzeltme: " + reason)
+            db.execute("INSERT INTO tdr_audit_log (occurred_at, actor, auth_type, method, object_type, object_id, description, "
+                       "changes_json) VALUES (?,?,?,?,?,?,?,?)",
+                       (stamp(3, 14), "selin.aydin", "system", "CORRECT", "audits", str(target["id"]), TAG,
+                        json.dumps({"önceki": {"conclusion": old}, "yeni": {"conclusion": new}, "reason": reason},
+                                   ensure_ascii=False)))
+
+        # 2) bulgu: tamamlanmış DÖF'ü olmadan kapanmış yüksek/kritik bulgulara kapanış gerekçesi
+        for f in rows(db, """SELECT id FROM tdr_findings f WHERE status='closed' AND severity IN ('high','critical')
+                AND no_action_reason IS NULL AND NOT EXISTS (SELECT 1 FROM tdr_grc_actions a WHERE a.finding_id=f.id
+                AND a.status='completed') ORDER BY id"""):
+            db.execute("UPDATE tdr_findings SET no_action_reason=? WHERE id=?",
+                       ("Eksiklik denetim sırasında giderildi; düzeltme kanıtı çalışma kâğıdına eklendi, ayrı DÖF gerekmedi.",
+                        f["id"]))
+
+        # 3) kontrol görevleri: sisteme kayıt zamanı (eski kayıtlarda beyan tarihi); birkaçı son tarihten sonra kaydedilmiş
+        db.execute("UPDATE tdr_control_tasks SET submitted_at=performed_at WHERE submitted_at IS NULL "
+                   "AND performed_at IS NOT NULL AND status IN ('submitted','completed')")
+        db.execute("UPDATE tdr_control_tasks SET cancelled_at=updated_at WHERE status='cancelled' AND cancelled_at IS NULL")
+        late = rows(db, "SELECT id, due_date FROM tdr_control_tasks WHERE status='completed' AND due_date < ? "
+                        "ORDER BY id DESC LIMIT 3", (day(-30),))
+        for t in late:                   # son tarihten 2 gün sonra sisteme kaydedilmiş (KNT-AN-11: geç icra)
+            db.execute("UPDATE tdr_control_tasks SET submitted_at=? WHERE id=?",
+                       (stamp((date.today() - date.fromisoformat(str(t["due_date"])[:10])).days - 2, 10), t["id"]))
+
+        # 4) risk: değerlendirmeden sonra olasılığı artan iki risk yeniden değerlendirme bekler
+        for r in rows(db, """SELECT id, likelihood, impact FROM tdr_supplier_risks WHERE status IN ('open','in_treatment')
+                AND residual_score IS NOT NULL AND likelihood < 5 AND needs_reassessment=0 ORDER BY id LIMIT 2"""):
+            db.execute("UPDATE tdr_supplier_risks SET likelihood=?, inherent_score=?, needs_reassessment=1 WHERE id=?",
+                       (r["likelihood"] + 1, (r["likelihood"] + 1) * r["impact"], r["id"]))
+
+        # 5) performans: taslak değerlendirme (puanların bir kısmı girilmiş) ve önceki değerlendirmenin yerine geçen düzeltme
+        if self.enabled("performance"):
+            criteria = [c["id"] for c in rows(db, "SELECT id FROM tdr_review_criteria ORDER BY id")]
+            picks = rows(db, """SELECT r.id, r.supplier_id, r.period_start, r.period_end FROM tdr_performance_reviews r
+                JOIN tdr_suppliers s ON s.id=r.supplier_id WHERE r.status='completed' AND s.status='active'
+                AND NOT EXISTS (SELECT 1 FROM tdr_performance_reviews n WHERE n.supersedes_id=r.id) ORDER BY r.period_end DESC LIMIT 2""")
+            if len(picks) == 2 and criteria:
+                draft = self.add("performance_reviews", {"supplier_id": picks[0]["supplier_id"], "period_start": day(-90),
+                                                         "period_end": day(-1), "comment": f"Çeyrek değerlendirmesi; puanlama sürüyor. {TAG}"}, 2)
+                db.execute("UPDATE tdr_performance_reviews SET reviewer='ayse.yilmaz' WHERE id=?", (draft,))
+                for cid in criteria[:2]:
+                    self.add("review_scores", {"review_id": draft, "criterion_id": cid, "score": 4})
+                old = picks[1]
+                fix = self.add("performance_reviews", {
+                    "supplier_id": old["supplier_id"], "period_start": str(old["period_start"])[:10],
+                    "period_end": str(old["period_end"])[:10], "supersedes_id": old["id"],
+                    "comment": f"Teslimat raporu düzeltildikten sonra yeniden puanlandı. {TAG}",
+                    "correction_reason": "Zamanında teslim puanı, sonradan düzeltilen teslimat raporuna göre girilmişti."}, 6)
+                db.execute("UPDATE tdr_performance_reviews SET reviewer='mehmet.kaya' WHERE id=?", (fix,))
+                for cid in criteria:
+                    self.add("review_scores", {"review_id": fix, "criterion_id": cid, "score": 4 if cid == criteria[1] else 3})
+                db.execute("UPDATE tdr_performance_reviews SET status='completed', completed_at=? WHERE id=?",
+                           (stamp(5, 16), fix))
+
+        # 6) KVKK: gerekçeli başvuru tarihi ve tespit zamanı düzeltmesi (açık kayıtlarda)
+        req = one(db, "SELECT id FROM tdr_subject_requests WHERE status NOT IN ('answered','rejected') "
+                      "AND date_change_reason IS NULL ORDER BY id LIMIT 1")
+        if req:
+            db.execute("UPDATE tdr_subject_requests SET date_change_reason=? WHERE id=?",
+                       ("Başvuru KEP ile alındı; tarih KEP alındı bildirimine göre düzeltildi.", req["id"]))
+        breach = one(db, "SELECT id FROM tdr_privacy_breaches WHERE status <> 'closed' "
+                         "AND detected_at_change_reason IS NULL ORDER BY id LIMIT 1")
+        if breach:
+            db.execute("UPDATE tdr_privacy_breaches SET detected_at_change_reason=? WHERE id=?",
+                       ("SOC kaydı incelendi: ilk alarm 40 dakika önce düşmüş, tespit zamanı alarm saatine çekildi.",
+                        breach["id"]))
+
+
 VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
                    ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
-                   ("volume_firms", "core"), ("volume_segregation", "grc"))
+                   ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"))

@@ -61,6 +61,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - Görev ayrılığı: onaylayan; hazırlayan, son düzenleyen, gönderen ve teslim edenden farklıdır. Kritik/yüksek kontrolde dört
   göz, Yöneticinin vekâleten onayı gerekçeli. Test bağımsızlığı, iştah eşiği yalnızca Yönetici, son Yönetici korunur;
   kapsamlar politikadan düzenlenir (K-047).
+- Kayıt bütünlüğü: sonuçlanmış kayıt veritabanında kilitli (`Resource.locked_when`); sonuçlanmış denetim gerekçeli
+  düzeltmeyle değişir ve rapor mühürlü sürüm olarak saklanır; göstergeler sunucu kayıt zamanına ve tamamlanmış kayda
+  dayanır; kapatılmış risk yeniden kullanılmaz; giriş/çıkış ve önceki değerler izde (K-048).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -559,6 +562,28 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     `kabul.*` hesapları gerekçeyle yeniden etkinleştirilir.
   - Demo: `volume_segregation` bölümü dört göz ve vekâleten onay örneklerini, yapay zekâ onay örneklerini ve geçmiş kanıt
     talepleri ile VKED'ler için hazırlayan/gönderen alanlarını ekler.
+- **Ö3 — kayıt bütünlüğü ve göstergelerin güvenilirliği (2026-12-07, K-048).** 16 kalemin tamamı ve ek olarak SDV-AN-15
+  giderildi:
+  - *Denetim izi* (PLT-AN-01/17): giriş, başarısız giriş ve çıkış izde; güncellemelerde önceki değerler de yazılır.
+  - *Veritabanı kilidi* (KVY-AN-12): `Resource.locked_when` koşullu tetikleyici kurar (`migrate._locked_ddl`, SQLite ve
+    PostgreSQL). İmha çalıştırması/kalemi, kapanan başvuru, kapanan ihlal, tamamlanan performans değerlendirmesi ve puanları.
+  - *Denetim* (DNT-AN-08/35): sonuçlandırılmış denetim kilitli; **Düzeltme kaydet** (`POST /audits/{id}/correct`,
+    `audit_corrections`); rapor sürümleri (`audit_report_versions`, SHA-256 mühür, `?version=N`), açık denetimde canlı taslak.
+  - *Bulgu* (DNT-AN-24): `finding.closure_requires_action` önemlerinde DÖF'süz kapanış gerekçesi (`no_action_reason`).
+  - *Kontrol görevleri* (KNT-AN-11/12): oran `submitted_at`'e göre; geç iptal paydada; iptal sayısı ve oranı.
+  - *İş sürekliliği* (BCM-AN-20): türetilen hedefle başarı kuralı; gerçek olay kaydı hedef aşıldıysa "kısmen başarılı".
+  - *KVKK* (KVY-AN-20/25): başvuru tarihi gerekçesi, tespit zamanı yalnız Yönetici + gerekçe, karar değişikliği yeni gerekçe.
+  - *Performans* (PRF-AN-11): taslak → **Tamamla** (`POST /performance_reviews/{id}/complete`), kilit, yerine geçen
+    düzeltme (`supersedes_id`, `correction_reason`); karne, takvim ve kural kontrolü yalnız tamamlanmışı sayar.
+  - *Doküman* (SDV-AN-14/15): bağlantı revizyonla değişir ve revizyonda saklanır; yürürlükteki içerik son revizyondur.
+  - *Risk* (RSK-AN-13/19, SDV-AN-38): "yeniden değerlendirilmeli" işareti; `closed_at`; kapatılmış risk yeniden
+    kullanılmaz (`köken#n`, `RECUR` izi, `risk.signal_recurred` bildirimi).
+  - Veri taşıma yüklemesi kendine başvuran alanı, başvurulan kayıt yüklendiyse doğrudan yazar (kilitli kayda sonradan
+    UPDATE yapmaz).
+  - Kılavuzlar 10, 13, 20, 21, 22, 23, 24 ve 26 güncellendi. Analiz notları eklendi; Bölüm 11'de giderilen sayısı 57.
+  - Demo: `volume_integrity` bölümü sonuçlanan denetimleri mühürler, bir gerekçeli düzeltme ve 2. rapor sürümü, DÖF'süz
+    kapanış gerekçeleri, geç kaydedilen icralar, yeniden değerlendirilecek iki risk, taslak ve düzeltme değerlendirmesi,
+    gerekçeli tarih düzeltmeleri ekler. Testler: `tests/test_kayit_butunlugu.py` ve ilgili modül testleri.
 
 ## Bilinen eksikler
 
@@ -623,7 +648,7 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · ~~7. Firma modeli (çoklu ilişki türü)~~ (K-044).
      ~~Süreç analiz dokümanı~~ (2026-12-07, `docs/analiz/`, aşağıda).
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
-     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → **Ö3 (kayıt bütünlüğü ve göstergeler)** → Ö4 → Ö5. Her grup
+     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → **Ö4 (işletim ve süreklilik)** → Ö5. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

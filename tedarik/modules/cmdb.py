@@ -507,6 +507,7 @@ def _hits(ci, rules, today):
 
 def evaluate_rules(db, principal):
     """Tüm CI'ları kurallara göre değerlendirir; maruziyetleri ve şirket bazındaki kurumsal riskleri günceller."""
+    from .risks import base_ref, origin_risk, recurrence_ref, signal_recurred
     rules = {**DEFAULT_RULES, **policy(db, "cmdb.rules", {})}
     today, now = date.today(), utcnow()
     risks_res = RESOURCES["supplier_risks"]
@@ -538,7 +539,18 @@ def evaluate_rules(db, principal):
         if company_id is None:
             continue                                   # şirketi eşlenmemiş CI risk açmaz; sağlık kontrolünde görünür
         ref = f"cmdb:{rule}:{company_id}"
-        risk = one(db, "SELECT * FROM tdr_supplier_risks WHERE origin_ref=?", (ref,))
+        risk = origin_risk(db, ref)
+        ids = {ci["id"] for ci in cis}
+        closed = None
+        if risk is not None and risk["status"] == "closed":
+            # RSK-AN-13: kapatılmış risk yeniden kullanılmaz. Kapanıştan sonra yeniden tespit edilen CI varsa yeni
+            # risk açılır ve eski riskin sahibine bildirilir; yoksa kapalı riskin CI bağları olduğu gibi kalır.
+            since = risk["closed_at"] or risk["updated_at"] or risk["created_at"]
+            fresh = one(db, f"SELECT COUNT(*) AS n FROM tdr_ci_exposures WHERE rule=? AND status='open' AND "
+                            f"detected_at > ? AND ci_id IN ({','.join('?' * len(ids))})", (rule, since, *ids))["n"]
+            if not fresh:
+                continue
+            closed, risk = risk, None
         if risk is None:
             title, category, cause, event, consequence = RULE_TEXT[rule]
             company = one(db, "SELECT name FROM tdr_companies WHERE id=?", (company_id,))
@@ -547,15 +559,17 @@ def evaluate_rules(db, principal):
                 "title": f"{title} — {company['name']}"[:300], "category": category, "company_id": company_id,
                 "owner": rules.get("risk_owner", "Bilgi Güvenliği"), "likelihood": int(rules.get(rule, {}).get(
                     "likelihood", 3)), "impact": impact, "cause": cause, "risk_event": event,
-                "consequence": consequence, "origin_ref": ref, "impact_area": "operational",
+                "consequence": consequence, "origin_ref": recurrence_ref(db, ref), "impact_area": "operational",
                 "entity_name": "CMDB konfigürasyon öğeleri (etkilenen CI listesi riske bağlı)",
                 "review_date": (today + timedelta(days=30)).isoformat(),
                 "description": "CMDB kuralıyla açıldı; etkilenen CI listesi CMDB senkronuyla güncellenir. Puanı risk "
-                               "sahibi değerlendirir."})
+                               "sahibi değerlendirir." + (f" Kural, kapatılmış {closed['code']} riskinden sonra "
+                                                         "yeniden tetiklendi." if closed else "")})
             audit.log(db, principal, "CREATE", risks_res.name, risk_id, {"origin_ref": ref})
+            if closed:
+                signal_recurred(db, closed, risk_id, principal, "CMDB kuralı kapanıştan sonra yeniden tetiklendi.")
             risk = {"id": risk_id}
             created += 1
-        ids = {ci["id"] for ci in cis}
         linked = {r["ci_id"] for r in rows(db, "SELECT ci_id FROM tdr_risk_cis WHERE risk_id=? AND link_source='rule'",
                                            (risk["id"],))}
         for ci_id in ids - linked:
@@ -565,8 +579,9 @@ def evaluate_rules(db, principal):
             db.execute("DELETE FROM tdr_risk_cis WHERE risk_id=? AND ci_id=? AND link_source='rule'", (risk["id"], ci_id))
         db.execute(f"UPDATE tdr_ci_exposures SET risk_id=? WHERE rule=? AND status='open' AND ci_id IN "
                    f"({','.join('?' * len(ids))})", (risk["id"], rule, *ids))
-    for risk in rows(db, "SELECT id, origin_ref FROM tdr_supplier_risks WHERE origin_ref LIKE 'cmdb:%'"):
-        _, rule, company = risk["origin_ref"].split(":")
+    for risk in rows(db, "SELECT id, origin_ref FROM tdr_supplier_risks WHERE origin_ref LIKE 'cmdb:%' "
+                         "AND status <> 'closed'"):
+        _, rule, company = base_ref(risk["origin_ref"]).split(":")
         if (rule, int(company)) not in open_by_key:
             db.execute("DELETE FROM tdr_risk_cis WHERE risk_id=? AND link_source='rule'", (risk["id"],))
     return {"opened": opened, "resolved": resolved, "risks_created": created,

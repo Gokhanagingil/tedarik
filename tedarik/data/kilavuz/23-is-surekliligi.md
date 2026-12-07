@@ -27,9 +27,9 @@ Süreç → İş etki analizi (BİA) → Süreklilik planı → Tatbikat → Bul
 
 ## Tatbikatlar
 
-1. **+ Tatbikat planla**: plan, tür (masa başı, adım adım gözden geçirme, simülasyon, işlevsel test, tam ölçekli DR testi, çağrı ağacı), senaryo, tarih, hedef kurtarma süresi.
+1. **+ Tatbikat planla**: plan, tür (masa başı, adım adım gözden geçirme, simülasyon, işlevsel test, tam ölçekli DR testi, çağrı ağacı), senaryo, tarih, hedef kurtarma süresi. Hedef boş bırakılırsa planın kapsadığı BİA'ların en kısa hedef kurtarma süresi (RTO) yazılır.
 2. Tatbikat günü gerçekleşen süreleri ve gözlemleri girin.
-3. **Tatbikatı tamamla**: sonuç (başarılı, kısmen başarılı, başarısız), alınan dersler. Bulgular DÖF'e dönüşür.
+3. **Tatbikatı tamamla**: sonuç (başarılı, kısmen başarılı, başarısız), alınan dersler. Gerçekleşen süre hedefi aştıysa sonuç "Başarılı" seçilemez. Bulgular DÖF'e dönüşür.
 
 ## Kriz yönetimi
 
@@ -38,7 +38,7 @@ Gerçek bir kesinti veya kriz olduğunda **İş sürekliliği → [Kriz Yönetim
 1. **Kriz ilan et** (Yönetici ve Tedarikçi Yöneticisi): başlık, etkilenen süreçler, lider. Seçilen planların adımları görev listesine dönüşür.
 2. Görev sorumluları kendi görevlerini **Başladım** ve **Tamamlandı** ile ilerletir; geçen süre ekranda görünür.
 3. Kararlar ve iletişim **değiştirilemez kriz günlüğüne** yazılır (günlüğe kriz ekibi yazar).
-4. **Normale dönüşe geç**, ardından **Krizi kapat**. Kapanışta dersler ve bulgular kaydedilir.
+4. **Normale dönüşe geç**, ardından **Krizi kapat**. Kapanışta dersler ve bulgular kaydedilir. Kriz, planın tatbikat geçmişine "gerçek olay" kaydı olarak girer: tüm görevler tamamlandıysa ve geçen süre planın BİA hedef kurtarma süresini aşmadıysa "Başarılı", aksi hâlde "Kısmen başarılı" sayılır.
 
 Etkin kriz varken her ekranın üstünde **KRİZ MODU** bandı görünür; banda tıklayarak kriz ekranına dönersiniz.
 

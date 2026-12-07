@@ -46,19 +46,21 @@ Faaliyet ekranında:
 ## 5. İlgili kişi başvuruları (md. 11)
 
 1. **İlgili Kişi Başvuruları → + Yeni**: başvuru tarihi, kanal, tür (bilgi, erişim, düzeltme, silme, itiraz…), **ad yerine iç referans** (ör. CRM-48213), sorumlu.
-2. Son tarih başvuru tarihinden itibaren **30 gün** olarak sistemce atanır. Kalan süre listede ve İşlerim'de görünür.
+2. Son tarih başvuru tarihinden itibaren **30 gün** olarak sistemce atanır. Kalan süre listede ve İşlerim'de görünür. Başvuru tarihi son günü belirlediği için sonradan **Düzenle** ile değiştirilirse **Tarih değişikliği gerekçesi** (en az 10 karakter) zorunludur; gerekçe kayıtta saklanır.
 3. Başvuruda incelenen veri varlıklarını bağlayın; platform kişinin verisinin hangi tablolarda olabileceğini önerir.
 4. Yanıtlarken **kimlik doğrulandı** işareti, yanıt tarihi ve yanıt özeti zorunludur.
+5. Yanıtlanan veya reddedilen başvuru **değiştirilemez** (veritabanı kilidi). Kişi yeni bir talepte bulunursa yeni başvuru açın.
 
 Bu kayıtları yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçi görür.
 
 ## 6. Kişisel veri ihlalleri (md. 12/5)
 
 1. **Kişisel Veri İhlalleri → + Yeni**: tespit zamanı, açıklama, kategoriler, etkilenen kişi sayısı, sorumlu. Kayıt açılınca sorumluya ve yöneticilere bildirim gider; tüm kullanıcıların ekranında **KVKK İHLALİ** bandı süreyi gösterir.
-2. **Bildirim kararı** (72 saat içinde): Kurula bildirilecek mi? Karar **gerekçesiz verilemez ve geri alınamaz**. Süre aşıldıysa gecikme gerekçesi zorunludur.
+2. **Bildirim kararı** (72 saat içinde): Kurula bildirilecek mi? Karar **gerekçesiz verilemez ve geri alınamaz**. Süre aşıldıysa gecikme gerekçesi zorunludur. Kurula bildirim yapılmadan önce karar **Kararı değiştir** ile değişebilir; bunun için yeni kararı açıklayan **yeni gerekçe** yazılır, önceki karar ve gerekçe denetim izinde kalır.
+   - **Tespit zamanı** 72 saatlik sürenin başlangıcıdır; **Düzenle** formunda yer almaz. Yanlış girildiyse yalnızca Yönetici **Tespit zamanını düzelt** ile, en az 20 karakterlik gerekçeyle düzeltir; gerekçe kartta görünür.
 3. **Kurula bildirildi** (tarih ve referans), gerekirse **İlgililere bildirildi**.
 4. Etkilenen veri varlıklarını bağlayın; kategoriler ve özel nitelik bilgisi önerilir.
-5. Karar ve önlemler girilmeden ihlal kapanmaz.
+5. Karar ve önlemler girilmeden ihlal kapanmaz. Kapatılan ihlal kaydı **değiştirilemez**; sonradan gelen bilgi için yeni ihlal kaydı açın.
 
 ## 7. KVKK / GDPR boşluk analizi
 

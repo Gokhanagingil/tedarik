@@ -143,7 +143,9 @@ Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer
 
 ## Denetim izi
 
-**Yönetim → Denetim İzi** her yazma işlemini kim, ne zaman, hangi kayıtta, neyi değiştirdi bilgisiyle gösterir. Kayıtlar değiştirilemez; gizli alanlar maskelenir. Denetçi ve Tedarikçi Yöneticisi de okuyabilir.
+**Yönetim → Denetim İzi** her yazma işlemini kim, ne zaman, hangi kayıtta, neyi değiştirdi bilgisiyle gösterir. Güncellemelerde değişen alanların **önceki** ve **yeni** değeri birlikte yazılır. Başarılı giriş (`LOGIN`), başarısız giriş (`LOGIN_FAILED`, var olmayan kullanıcı adı denemesi dahil) ve çıkış (`LOGOUT`) da izdedir; giriş yöntemi ve istemci adresi açıklamada görünür. Kayıtlar değiştirilemez; gizli alanlar maskelenir. Denetçi ve Tedarikçi Yöneticisi de okuyabilir.
+
+Sonuçlanmış kayıtlar veritabanında kilitlidir: tamamlanan imha çalıştırması ve kalemleri, yanıtlanan veya reddedilen ilgili kişi başvurusu, kapatılan kişisel veri ihlali, tamamlanan performans değerlendirmesi ve puanları güncellenemez ve silinemez. Bu kilit veritabanına doğrudan erişimde de geçerlidir.
 
 ## Yol haritası
 

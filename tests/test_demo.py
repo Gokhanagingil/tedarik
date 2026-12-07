@@ -151,6 +151,17 @@ class Demo(Base):
             for table in ("subject_requests", "privacy_breaches", "dpias", "access_reviews", "attestation_campaigns",
                           "rcsa_campaigns", "loss_events", "evidence_requests"):
                 self.assertGreater(len(rows(db, f"SELECT DISTINCT status FROM tdr_{table}")), 2, table)
+            # K-048: sonuçlanan her denetimin mühürlü raporu var, bir denetimde gerekçeli düzeltme ve 2. sürüm;
+            # değerlendirmeler tamamlanmış (bir taslak ve bir düzeltme hariç); yeniden değerlendirilecek riskler
+            self.assertFalse(rows(db, "SELECT id FROM tdr_audits a WHERE status IN ('completed','closed') AND NOT EXISTS "
+                                      "(SELECT 1 FROM tdr_audit_report_versions v WHERE v.audit_id=a.id)"))
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_audit_corrections")), 1)
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_audit_report_versions WHERE version=2")), 1)
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_performance_reviews WHERE status='draft'")), 1)
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_performance_reviews WHERE supersedes_id IS NOT NULL "
+                                          "AND status='completed'")), 1)
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_supplier_risks WHERE needs_reassessment=1")), 2)
+            self.assertFalse(rows(db, "SELECT id FROM tdr_control_tasks WHERE status='completed' AND submitted_at IS NULL"))
         self.assertTrue(self.ok("GET", "/rcsa_campaigns"))
         self.assertTrue(self.ok("GET", "/audits"))
 

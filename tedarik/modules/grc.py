@@ -728,7 +728,7 @@ def _rule_reviews(db, app):
     months = int(policy(db, "review.cadence_months", {}).get("critical", 6))
     limit = (date.today() - timedelta(days=round(months * 30.44))).isoformat()
     items = rows(db, f"""SELECT s.code, s.name, MAX(r.period_end) AS last_review FROM tdr_suppliers s
-        LEFT JOIN tdr_performance_reviews r ON r.supplier_id=s.id
+        LEFT JOIN tdr_performance_reviews r ON r.supplier_id=s.id AND r.status='completed'
         WHERE s.status='active' AND s.tier='critical' AND {supplier_only("s")} GROUP BY s.id, s.code, s.name
         HAVING MAX(r.period_end) IS NULL OR MAX(r.period_end) < ? ORDER BY s.code""", (limit,))
     checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND tier='critical' "

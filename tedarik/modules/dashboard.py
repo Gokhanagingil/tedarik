@@ -82,7 +82,7 @@ def schedule(c):
     kinds = []
     if c.app.enabled("performance"):
         kinds.append(("review", policy(db, "review.cadence_months", {}),
-                      "SELECT MAX(period_end) AS last FROM tdr_performance_reviews WHERE supplier_id=?"))
+                      "SELECT MAX(period_end) AS last FROM tdr_performance_reviews WHERE supplier_id=? AND status='completed'"))
     if c.app.enabled("surveys"):
         kinds.append(("survey", policy(db, "survey.cadence_months", {}),
                       "SELECT MAX(r.submitted_at) AS last FROM tdr_survey_responses r JOIN tdr_survey_targets t "

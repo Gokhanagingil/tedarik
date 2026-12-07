@@ -8,7 +8,7 @@ const DOC = {
   views: [['folders', 'Klasörler'], ['process', 'Süreçlere göre'], ['flow', 'Onay akışı'], ['archive', 'Arşiv'], ['rules', 'Kodlama ve hiyerarşi']],
   form: ['title', 'category', 'process_id', 'parent_id', 'folder_id', 'owner', 'reviewer', 'approver', 'org_unit_id', 'confidentiality',
     'review_period_months', 'retention_years', 'reference_url', 'description'],
-  published: ['owner', 'reviewer', 'approver', 'process_id', 'parent_id', 'folder_id', 'org_unit_id', 'confidentiality', 'review_period_months', 'retention_years', 'reference_url', 'description'],
+  published: ['owner', 'reviewer', 'approver', 'process_id', 'parent_id', 'folder_id', 'org_unit_id', 'confidentiality', 'review_period_months', 'retention_years', 'description'],
   ended: new Set(['archived', 'obsolete', 'retired']),
   people: {},
 };
@@ -354,13 +354,14 @@ DETAILS.documents = async function documentDetail(id, tab) {
     statStrip([['Revizyon', d.current_revision ? 'Rev. ' + d.current_revision : '—'], ['Yürürlük', fmt.date(d.effective_date)],
       ['Gözden geçirme', fmt.date(d.review_date), d.review_overdue ? 'bad' : ''], ['Gizlilik', META.option('documents', 'confidentiality', d.confidentiality), d.access.protected ? 'warn' : '']]),
     d.current_file ? section('Yürürlükteki dosya', h('ul', {class: 'mini'}, fileRow({...d.current_file, id: d.current_file.file_id}))) : null,
+    !d.current_file && d.current_link ? section('Yürürlükteki içerik', h('div', {}, extLink(d.current_link), h('div', {class: 'muted small', text: `Rev. ${d.current_revision} bu bağlantıyla yayımlandı.`}))) : null,
     section('Doküman', kv([['Tür', display('documents', 'category', d.category)],
       ['Süreç', d.process ? h('a', {href: '#/r/processes/' + d.process.id, text: d.process.name + (d.process.abbreviation ? ` (${d.process.abbreviation})` : '')}) : null],
       ['Klasör', d.folder ? h('a', {href: '#/document-library?v=folders&f=' + d.folder.id, text: d.folder.path.map(p => p.name).join(' / ')}) : null],
       ['Üst doküman', d.ancestors.length ? docLink(d.ancestors[d.ancestors.length - 1]) : null],
       ['Birim', display('documents', 'org_unit_id', d.org_unit_id)], ['Sahip', docWho(d.owner)], ['Kontrol eden (atanan)', docWho(d.reviewer)], ['Onaylayan (atanan)', docWho(d.approver)],
       ['Gözden geçirme sıklığı', d.review_period_months ? d.review_period_months + ' ay' : null], ['Saklama süresi', d.retention_years ? d.retention_years + ' yıl' : null],
-      ['Referans bağlantı', extLink(d.reference_url)], ['Açıklama', d.description]])));
+      [status === 'published' ? 'Referans bağlantı' : 'Referans bağlantı (hazırlanan sürüm)', extLink(d.reference_url)], ['Açıklama', d.description]])));
   const hierarchy = () => {
     const ids = new Set([d.id, ...d.descendants.map(x => x.id)]);
     const rowsOut = d.ancestors.map((a, i) => docTreeRow({...a, locked: false}, i));
@@ -379,6 +380,7 @@ DETAILS.documents = async function documentDetail(id, tab) {
     h('strong', {text: `Rev. ${r.revision} · ${fmt.date(r.effective_date)}`}), ' ', r.reason ? pill(META.option('documents', 'revision_reason', r.reason), 'neutral') : null,
     h('div', {text: r.change_summary}),
     h('div', {class: 'muted small', text: `Hazırlayan ${docWho(r.prepared_by)}${r.checked_by ? ' · kontrol eden ' + docWho(r.checked_by) : ''} · onaylayan ${docWho(r.approved_by)} · ${fmt.datetime(r.approved_at)}`}),
+    r.reference_url && open ? h('div', {class: 'small'}, 'Bağlantı: ', extLink(r.reference_url)) : null,
     r.file_id && open ? btn('Dosya: ' + r.file_name, () => download(`documents/${id}/files/${r.file_id}`, r.file_name), 'ghost small') : null)))
     : empty('Revizyon yok', 'İlk onayla Rev. 1 oluşur. Revizyon kayıtları değiştirilemez.');
   const history = () => d.events.length ? h('ul', {class: 'timeline'}, d.events.map(e => h('li', {},
@@ -422,7 +424,7 @@ DETAILS.documents = async function documentDetail(id, tab) {
     btn('Onayla ve yayımla', () => confirmDialog('Doküman yayımlansın mı?', 'Yeni revizyon bugünden itibaren yürürlüğe girer; önceki revizyon geçmişte kalır.', 'Yayımla').then(ok => ok && act({action: 'approve'}))));
   if (can && status === 'published') {
     buttons.push(btn('Düzenle', () => recordForm('documents', d, {only: DOC.published, title: 'Üst veriyi düzenle: ' + d.code,
-      extra: h('div', {class: 'notice wide', text: 'Yayımlanmış dokümanın içeriği ve türü değişmez; içerik için yeni revizyon başlatın. Kod sabittir.'}), onsaved: () => reload()}), 'secondary'),
+      extra: h('div', {class: 'notice wide', text: 'Yayımlanmış dokümanın içeriği, türü ve referans bağlantısı değişmez; bunlar için yeni revizyon başlatın. Kod sabittir.'}), onsaved: () => reload()}), 'secondary'),
     btn('Yeni revizyon başlat', () => reviseDialog(d, act)));
     if (docMe(d.owner) || META.can('manage')) buttons.push(btn('Gözden geçirildi', () => transition('Gözden geçirildi: ' + d.code,
       `Doküman değişiklik gerektirmeden gözden geçirildiyse kaydedin; sonraki gözden geçirme tarihi ${d.review_period_months || 12} ay ileri alınır. Değişiklik gerekiyorsa yeni revizyon başlatın.`,

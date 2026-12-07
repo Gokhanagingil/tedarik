@@ -529,7 +529,7 @@ const COLUMNS = {
   sla_definitions: ['code', 'name', 'engagement_id', 'target_value', 'unit', 'direction', 'period', 'active'],
   sla_measurements: ['sla_id', 'period_start', 'actual_value', 'met', 'source', 'recorded_by'],
   performance_events: ['occurred_at', 'supplier_id', 'event_type', 'severity', 'description', 'source'],
-  performance_reviews: ['supplier_id', 'engagement_id', 'period_start', 'period_end', 'reviewer'],
+  performance_reviews: ['supplier_id', 'engagement_id', 'period_start', 'period_end', 'reviewer', 'status'],
   review_scores: ['review_id', 'criterion_id', 'score', 'note'],
   supplier_risks: ['code', 'title', 'company_id', 'category', 'risk_level', 'residual_score', 'owner', 'status', 'review_date'],
   companies: ['code', 'name', 'kind', 'parent_id', 'sector', 'active'],
@@ -694,6 +694,8 @@ const RELATED = {
   risk_appetites: [], risk_criteria: [], cmdb_sync_runs: [], ci_exposures: [],
 };
 const EXTRA_ACTIONS = {}; // genel detay paneline kaynağa özgü düğmeler
+const LOCKED = {};        // kaynak → kayıt kilitli mi (Düzenle ve alt kayıt ekleme gizlenir); sunucu yine reddeder
+const FORM_SKIP = {};     // genel formda gösterilmeyen alanlar (özel akışla doldurulur)
 const LIST_TOP = {}; // liste ekranının üstüne kaynağa özgü özet: (kutu, ön filtre) => doldurur
 const DETAILS = {}; // özel detay ekranları aşağıda tanımlanır
 const SUPPLIER_TABS = []; // diğer dosyaların Tedarikçi 360'a eklediği sekmeler: {key, label, render(id), visible()}
@@ -865,7 +867,7 @@ function sortKey(res, c, v) {
 async function createRecord(res, defaults = {}) {
   const clean = {}; for (const [k, v] of Object.entries(defaults)) if (!k.includes('__')) { const f = META.field(res, k); clean[k] = f && (f.ref || f.kind === 'INTEGER') && /^\d+$/.test(v) ? Number(v) : v; }
   if (CREATE[res]) return CREATE[res](clean);
-  return recordForm(res, null, {defaults: clean, onsaved: r => { refreshList(res); openRecord(res, r.id); }});
+  return recordForm(res, null, {defaults: clean, skip: FORM_SKIP[res], onsaved: r => { refreshList(res); openRecord(res, r.id); }});
 }
 const CREATE = {};
 const SUPPLIER_ONLY = ['status', 'tier', 'segment'];     // firmanın tedarikçi ilişkisine ait alanlar
@@ -877,7 +879,9 @@ async function openRecord(res, id) {
   const def = META.def(res); await loadRefs(res);
   let record; try { record = await api(`${res}/${id}`); await ensureRefs(res, [record]); } catch (e) { toast(e.message, false); return; }
   const fields = def.fields.filter(f => (!f.name.endsWith('_json') || res === 'policies') && f.name !== 'body_hash');
-  const body = h('div', {}, section('Bilgiler', kv(fields.map(f => [f.label, display(res, f.name, record[f.name])]))));
+  const locked = LOCKED[res] ? await LOCKED[res](record) : null;
+  const body = h('div', {}, locked ? h('div', {class: 'notice', text: locked}) : null,
+    section('Bilgiler', kv(fields.map(f => [f.label, display(res, f.name, record[f.name])]))));
   for (const [child, key] of RELATED[res] || []) {
     if (!META.def(child)) continue;
     const items = await api(`${child}?${key}=${id}&limit=200`).catch(() => []);
@@ -886,15 +890,15 @@ async function openRecord(res, id) {
     body.append(section(`${META.def(child).label} (${items.length})`,
       items.length ? h('ul', {class: 'mini'}, items.map(it => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord(child, it.id)},
         h('strong', {text: titleOf(it) || '#' + it.id}), ' ', cols.map(c => [' · ', display(child, c, it[c])])))) : h('div', {class: 'muted small', text: 'Kayıt yok'}),
-      META.def(child).can_write && META.def(child).api.includes('create') ? btn('+ Ekle', () => createRecord(child, {[key]: id}), 'ghost small') : null));
+      !locked && META.def(child).can_write && META.def(child).api.includes('create') ? btn('+ Ekle', () => createRecord(child, {[key]: id}), 'ghost small') : null));
   }
   if (res === 'engagements' && def.can_write) body.append(section('Kullanan diğer birimler', h('div', {class: 'muted small', text: 'Angajmandan yararlanan diğer birimler raporlarda görünür.'}),
     btn('Düzenle', () => editEngagementUsers(record), 'ghost small')));
   if (res === 'audit_log' && record.changes_json) body.append(section('Değişiklik', h('pre', {class: 'small', text: JSON.stringify(JSON.parse(record.changes_json), null, 2)})));
   if (res === 'import_batches' && record.summary_json) body.append(section('Özet', importSummary(JSON.parse(record.summary_json))));
-  const canEdit = def.can_write && def.api.includes('update');
+  const canEdit = !locked && def.can_write && def.api.includes('update');
   Drawer.open(titleOf(record) || def.label + ' #' + id, body, [...(EXTRA_ACTIONS[res] ? EXTRA_ACTIONS[res](record) : []),
-    canEdit ? btn('Düzenle', () => recordForm(res, record, {onsaved: () => { refreshList(res); openRecord(res, id); }})) : null], def.label);
+    canEdit ? btn('Düzenle', () => recordForm(res, record, {skip: FORM_SKIP[res], onsaved: () => { refreshList(res); openRecord(res, id); }})) : null], def.label);
 }
 async function editEngagementUsers(engagement) {
   const units = await list('org_units');
@@ -1469,13 +1473,15 @@ async function campaignResults(k) {
   masked ? h('p', {class: 'muted small', text: `${masked} tedarikçinin puanı gizli: anonimliği korumak için her tedarikçide en az ${k.min_responses} yanıt gerekir.`}) : null)));
   if (r.risk_signals.length) {
     const canRisk = META.def('supplier_risks')?.can_write;
-    const rows = r.risk_signals.map(sig => h('tr', {}, h('td', {}, sig.risk ? '' : h('input', {type: 'checkbox', value: sig.origin_ref, 'aria-label': 'Risk aç'})),
+    const reopenable = sig => !sig.risk || sig.risk.status === 'closed';      // kapatılmış riskin sinyali için yeni risk açılabilir
+    const rows = r.risk_signals.map(sig => h('tr', {}, h('td', {}, reopenable(sig) ? h('input', {type: 'checkbox', value: sig.origin_ref, 'aria-label': sig.risk ? 'Yeni risk aç' : 'Risk aç'}) : ''),
       h('td', {class: 'cell-primary', text: sig.supplier_name}), h('td', {text: sig.question}), h('td', {}, display('supplier_risks', 'category', sig.category)),
       h('td', {class: 'num', text: `${fmt.num(sig.average_score)} < ${sig.threshold}`}),
-      h('td', {}, sig.risk ? h('a', {href: '#/r/supplier_risks', text: sig.risk.code, onclick: e => { e.preventDefault(); openRecord('supplier_risks', sig.risk.id); }}) : pill('Risk kaydı yok', 'warn'))));
+      h('td', {}, sig.risk ? [h('a', {href: '#/r/supplier_risks', text: sig.risk.code, onclick: e => { e.preventDefault(); openRecord('supplier_risks', sig.risk.id); }}),
+        sig.risk.status === 'closed' ? [' ', pill('Kapatıldı', 'neutral')] : null] : pill('Risk kaydı yok', 'warn'))));
     const table = h('table', {}, h('thead', {}, h('tr', {}, ['', 'Tedarikçi', 'Soru', 'Kategori', 'Puan / eşik', 'Risk'].map(t => h('th', {text: t})))), h('tbody', {}, rows));
-    parts.push(section(`Risk sinyalleri (${r.risk_signals.length})`, h('div', {}, h('p', {class: 'intro', text: 'Risk kategorili sorularda ortalaması eşiğin altında kalan tedarikçiler. Seçip tek adımda risk kaydı açabilirsiniz; aynı sinyal ikinci kez risk açmaz.'}),
-      h('div', {class: 'tablewrap'}, table)), canRisk && r.risk_signals.some(x => !x.risk) ? btn('Seçilenler için risk aç', async () => {
+    parts.push(section(`Risk sinyalleri (${r.risk_signals.length})`, h('div', {}, h('p', {class: 'intro', text: 'Risk kategorili sorularda ortalaması eşiğin altında kalan tedarikçiler. Seçip tek adımda risk kaydı açabilirsiniz; açık riski olan sinyal ikinci kez risk açmaz. Riski kapatılmış sinyal seçilirse yeni risk açılır ve eski riskin sahibine bildirilir.'}),
+      h('div', {class: 'tablewrap'}, table)), canRisk && r.risk_signals.some(reopenable) ? btn('Seçilenler için risk aç', async () => {
       const refs = [...table.querySelectorAll('input:checked')].map(i => i.value); if (!refs.length) throw new Error('En az bir sinyal seçin');
       const out = await api(`survey_campaigns/${k.id}/risk-signals`, {method: 'POST', body: {origin_refs: refs}}); toast(`${out.created.length} risk kaydı açıldı`); campaignPage(k.id, 'results');
     }, 'small') : null));
@@ -1846,6 +1852,29 @@ DETAILS.controls = async function controlDetail(id) {
     canExecute() && c.active && !c.automation ? btn('Test sonucu kaydet', () => recordResult(c, {done: reload})) : null], 'Kontrol');
 };
 EXTRA_ACTIONS.executions = x => [btn('Ayrıntı', () => showExecution(x.id), 'secondary')];
+
+// PRF-AN-11: değerlendirme taslakta puanlanır, "Tamamla" ile kapanır; düzeltme yerine geçen yeni değerlendirmedir
+FORM_SKIP.performance_reviews = ['supersedes_id', 'correction_reason'];
+LOCKED.performance_reviews = r => r.status === 'completed'
+  ? 'Tamamlanmış değerlendirme ve puanları değiştirilemez. Hata varsa "Düzeltme değerlendirmesi" ile gerekçeli yeni değerlendirme açın; tamamlandığında karnede eskisinin yerine geçer.'
+  : (r.reviewer !== S.me.username && S.me.role !== 'ADMIN' ? 'Taslağı yalnızca değerlendiren kişi (' + r.reviewer + ') puanlayıp tamamlayabilir.' : null);
+LOCKED.review_scores = async s => { const r = await api('performance_reviews/' + s.review_id).catch(() => null); return r ? LOCKED.performance_reviews(r) : null; };
+EXTRA_ACTIONS.performance_reviews = r => {
+  if (!META.def('performance_reviews')?.can_write) return [];
+  if (r.status === 'draft') return r.reviewer === S.me.username || S.me.role === 'ADMIN' ? [btn('Tamamla', () => completeReview(r))] : [];
+  return [btn('Düzeltme değerlendirmesi', () => recordForm('performance_reviews', null, {title: 'Düzeltme değerlendirmesi', skip: ['supersedes_id'],
+    defaults: {supplier_id: r.supplier_id, engagement_id: r.engagement_id, period_start: r.period_start, period_end: r.period_end, comment: r.comment, supersedes_id: r.id},
+    extra: h('div', {class: 'notice wide', text: 'Yeni değerlendirme taslak açılır; puanları girip tamamladığınızda karnede ' + (r.code || '#' + r.id) + ' yerine bu sayılır. Eski kayıt ve puanları iz için saklanır.'}),
+    onsaved: x => { refreshList('performance_reviews'); openRecord('performance_reviews', x.id); }}), 'secondary')];
+};
+function completeReview(r) {
+  Modal.open('Değerlendirmeyi tamamla', h('p', {class: 'intro', text: 'Tamamlanan değerlendirme ve puanları bir daha değiştirilemez; karnede ve değerlendirme takviminde sayılır. Devam edilsin mi?'}), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Tamamla', async () => {
+      try { await api(`performance_reviews/${r.id}/complete`, {method: 'POST', body: {}}); } catch (e) { toast(e.message, false); return; }
+      Modal.close(); invalidate('performance_reviews'); toast('Değerlendirme tamamlandı'); refreshList('performance_reviews'); openRecord('performance_reviews', r.id);
+    })]);
+}
 DETAILS.executions = id => showExecution(id);
 
 // kanıt

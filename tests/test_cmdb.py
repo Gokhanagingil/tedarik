@@ -156,6 +156,41 @@ class Cmdb(Base):
         self.assertEqual(self.call("PATCH", f"/cmdb_cis/{app01['id']}", {"os": "Linux"})[0], 409)
         self.ok("PATCH", f"/cmdb_cis/{app01['id']}", {"description": "DR kopyası var"})
 
+    def test_kapatilmis_kural_riski_yeniden_kullanilmaz(self):
+        """RSK-AN-13 / SDV-AN-38: kapatılmış CMDB riski yeniden kullanılmaz. Kapanıştan önce tespit edilen CI
+        yeni risk açmaz; kapanıştan sonra yeniden tetiklenen kural yeni risk açar ve CI'ları ona bağlar."""
+        self.ok("POST", "/cmdb/sync", {})
+        ref = f"cmdb:patch:{self.company}"
+        old = next(r for r in self.ok("GET", "/supplier_risks") if r["origin_ref"] == ref)
+        hour_ago = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
+        closed_at = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat(timespec="seconds")
+        with self.db() as db:
+            db.execute("UPDATE tdr_ci_exposures SET detected_at=?", (hour_ago,))
+            db.execute("UPDATE tdr_supplier_risks SET status='closed', closed_at=? WHERE id=?", (closed_at, old["id"]))
+        self.assertEqual(self.ok("POST", "/cmdb/evaluate", {})["risks_created"], 0)     # kapanış bilinçli: yeni risk yok
+        self.assertEqual(len([r for r in self.ok("GET", "/supplier_risks") if r["origin_ref"].startswith(ref)]), 1)
+        # yama eksiği giderildi, sonra yeniden oluştu
+        self.sn.tables["cmdb_ci_server"][1] = server("s2", "app02", "RHEL", "9", "2032-05-31", "2026-11-05 10:00:00")
+        self.ok("POST", "/cmdb/sync", {})
+        app02 = next(c for c in self.ok("GET", "/cmdb_cis") if c["name"] == "app02")
+        patch = next(e for e in self.ok("GET", f"/ci_exposures?ci_id={app02['id']}") if e["rule"] == "patch")
+        self.assertEqual(patch["status"], "resolved")
+        self.assertEqual([c["name"] for c in self.ok("GET", f"/supplier_risks/{old['id']}/context")["cis"]], ["app02"])
+        self.sn.tables["cmdb_ci_server"][1] = server("s2", "app02", "RHEL", "9", "2032-05-31", "2026-11-06 10:00:00",
+                                                     missing="4")
+        self.assertEqual(self.ok("POST", "/cmdb/sync", {})["rules"]["risks_created"], 1)
+        risks = [r for r in self.ok("GET", "/supplier_risks") if r["origin_ref"].startswith(ref)]
+        new = next(r for r in risks if r["id"] != old["id"])
+        self.assertEqual((new["origin_ref"], new["status"], new["source"]), (ref + "#2", "open", "cmdb_rule"))
+        self.assertIn(old["code"], new["description"])
+        self.assertEqual([c["name"] for c in self.ok("GET", f"/supplier_risks/{new['id']}/context")["cis"]], ["app02"])
+        patch = next(e for e in self.ok("GET", f"/ci_exposures?ci_id={app02['id']}") if e["rule"] == "patch")
+        self.assertEqual((patch["status"], patch["risk_id"]), ("open", new["id"]))
+        self.assertEqual(self.ok("GET", f"/supplier_risks/{old['id']}")["status"], "closed")
+        recur = self.ok("GET", f"/audit_log?object_type=supplier_risks&object_id={old['id']}")
+        self.assertIn("RECUR", [e["method"] for e in recur])
+        self.assertEqual(self.ok("POST", "/cmdb/evaluate", {})["risks_created"], 0)     # açık yeni risk yeniden kullanılır
+
     def test_yonlendirme_izlenmez(self):
         """Yönlendirme izlenmez: kimlik bilgisi (Authorization) başka sunucuya taşınamaz."""
         from http.server import BaseHTTPRequestHandler as H

@@ -54,6 +54,7 @@ Başarısız sonuçtan veya **+ Bulgu** ile bulgu açın: başlık, önem, madde
 - **Yanıt iste:** bulgu sahibinden yönetim yanıtı istenir (katılıyorum / kısmen / katılmıyorum ve gerekçe).
 - **Bulgu etkisi:** bulgunun maddesi ve kontrolünün eşlendiği maddeler doğrudan; eşdeğer ve kapsayan maddeler kesin; kesişen ve ilgili maddeler olası etkilenir. Bulgu ekranında hangi standartların hangi maddelerinin etkilendiğini görürsünüz.
 - Bulgu, açık düzeltici faaliyeti varken kapanmaz; kapatmak için kapanış notu gerekir. Bulgu riskinin kabulü yalnızca Yöneticidedir.
+- Yüksek ve kritik bulgu, tamamlanmış (etkinliği doğrulanmış) bir DÖF olmadan ancak **DÖF'süz kapanış gerekçesi** (en az 20 karakter) yazılarak kapanır. Gerekçe bulguda ayrı alanda saklanır ve raporda görünür. Hangi önemlerin gerekçe isteyeceği `finding.closure_requires_action` parametresindedir.
 
 ### 7. Düzeltici faaliyetin (DÖF) etkinliğini doğrulamak
 
@@ -61,7 +62,11 @@ Sahip faaliyeti "doğrulama"ya gönderdiğinde İşlerim'e düşer. Etkinliği i
 
 ### 8. Rapor ve tamamlama
 
-**Rapor** düğmesi denetim raporunu değiştirilemez kayıtlardan üretir: kapsam, sonuçlar, bulgular, görüş. Yönetici özetini düzenleyin (yapay zekâ açıksa **Özet taslağı oluştur**), **Yazdır / PDF** ile çıktı alın. **Tamamla** denetimin planını dondurur.
+**Rapor** düğmesi denetim raporunu gösterir: kapsam, sonuçlar, bulgular, görüş. Denetim açıkken rapor **canlı taslaktır**; kayıtlar değiştikçe değişir ve dipnotta bunu söyler. Yönetici özetini bu aşamada düzenleyin (yapay zekâ açıksa **Özet taslağı oluştur**), **Yazdır / PDF** ile çıktı alın.
+
+**Tamamla** denetimin planını dondurur ve raporu **1. sürüm** olarak saklar. Sürümün içeriği SHA-256 özetiyle mühürlenir; rapor ekranı özetin tuttuğunu ("Mühür doğrulandı") gösterir ve sonraki açılışlarda canlı veri yerine bu sürümü verir.
+
+Sonuçlandırılmış (tamamlanmış veya kapanmış) denetimde ad, amaç, tarihler, kişiler, sonuç, görüş ve yönetici özeti **Düzenle** ile değişmez. Bir hata fark ederseniz denetim kartında **Düzeltme kaydet** düğmesini kullanın: alanı seçin, yeni değeri ve en az 20 karakterlik gerekçeyi yazın. Önceki ve yeni değer değiştirilemez düzeltme kaydına yazılır (**Düzeltmeler** sekmesi) ve rapor yeni sürüm olarak saklanır. Rapor ekranındaki sürüm düğmeleriyle eski sürümleri görebilirsiniz.
 
 ## Denetim arşivi
 

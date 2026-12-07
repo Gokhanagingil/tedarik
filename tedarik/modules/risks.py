@@ -64,10 +64,10 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     "target_likelihood": "INTEGER", "target_impact": "INTEGER", "consulted": "TEXT",
     "inherent_score": "INTEGER", "residual_score": "REAL", "risk_level": "TEXT", "last_assessed_at": "TIMESTAMP",
     "needs_reassessment": "INTEGER NOT NULL DEFAULT 0", "ale": "DECIMAL", "quantified_at": "TIMESTAMP",
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, write="write", api=("list", "get", "create"), search=("code", "title"), machine="r", code_prefix="RSK",
     readonly=("origin_ref", "source", "inherent_score", "residual_score", "risk_level", "last_assessed_at",
-              "needs_reassessment", "ale", "quantified_at"),
+              "needs_reassessment", "ale", "quantified_at", "closed_at"),
     indexes=(("company_id", "status"),),
     enums={"category": CATEGORIES, "status": ("open", "in_treatment", "accepted", "closed"),
            "response_strategy": ("mitigate", "avoid", "transfer", "accept", "exploit"),
@@ -228,6 +228,38 @@ def _risk_scores(db, data, current, principal):
     if current is not None and residual is not None and \
             any(k in data and int(data[k]) != int(current[k]) for k in ("likelihood", "impact")):
         data["needs_reassessment"] = 1
+    if current is not None and "status" in data and data["status"] != current["status"]:
+        data["closed_at"] = utcnow() if data["status"] == "closed" else None
+
+
+def origin_risk(db, ref):
+    """Köken başvurusunun (anket sinyali, CMDB kuralı) en güncel riski. Kapatılmış riskin sinyali yeniden oluşunca
+    açılan risk `ref#2`, `ref#3` ... başvurusunu taşır (RSK-AN-13)."""
+    return one(db, "SELECT * FROM tdr_supplier_risks WHERE origin_ref=? OR substr(origin_ref, 1, ?)=? "
+                   "ORDER BY id DESC LIMIT 1", (ref, len(ref) + 1, ref + "#"))
+
+
+def recurrence_ref(db, ref):
+    """Aynı köken için açılacak yeni riskin başvurusu: ilk risk `ref`, sonrakiler `ref#n`."""
+    count = one(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE origin_ref=? OR substr(origin_ref, 1, ?)=?",
+                (ref, len(ref) + 1, ref + "#"))["n"]
+    return f"{ref}#{count + 1}" if count else ref
+
+
+def base_ref(ref):
+    return str(ref or "").split("#", 1)[0]
+
+
+def signal_recurred(db, closed, new_id, principal, why):
+    """Kapatılmış riskin sinyali yeniden oluştu ve yeni risk açıldı: iz ve eski riskin sahibine bildirim."""
+    from .. import notify
+    new = one(db, "SELECT id, code, title FROM tdr_supplier_risks WHERE id=?", (new_id,))
+    audit.log(db, principal, "RECUR", RISKS.name, closed["id"], {"yeni_risk": new["code"], "neden": why})
+    notify.enqueue(db, "risk.signal_recurred", f"Kapatılmış riskin sinyali yeniden oluştu: {closed['code']}",
+                   f"{closed['code']} ({closed['title']}) kapatılmıştı. {why}\n\nYeni risk açıldı: {new['code']} "
+                   f"({new['title']}). Yeni riski değerlendirin; kapanış kararınızı gözden geçirin.",
+                   users=[closed["owner"]], link=f"#/r/supplier_risks/{new_id}", object_type="supplier_risks",
+                   object_id=new_id, dedupe=f"risk.signal_recurred:{new_id}")
 
 
 RISKS.before_save = _risk_scores

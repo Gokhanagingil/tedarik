@@ -80,7 +80,7 @@ Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İli�
 ## Performans
 
 - **Performans Olayları:** SLA ihlali, kesinti, gecikme, eskalasyon ve takdir kayıtları.
-- **Performans Değerlendirmeleri:** dönem başı ve sonu, kriter bazında puan (kriterler ve ağırlıkları Yönetim → Değerlendirme Kriterleri'nde) ve yorum.
+- **Performans Değerlendirmeleri:** dönem başı ve sonu, kriter bazında puan (kriterler ve ağırlıkları Yönetim → Değerlendirme Kriterleri'nde) ve yorum. Değerlendirme **Taslak** açılır; değerlendiren kişi kartta **Değerlendirme Puanları → + Ekle** ile puanları girer ve **Tamamla** ile kapatır (en az bir puan gerekir). Taslağı yalnızca değerlendiren (veya Yönetici) değiştirir. Tamamlanan değerlendirme ve puanları **değişmez**. Hata varsa kartta **Düzeltme değerlendirmesi** ile aynı dönem için gerekçeli (en az 20 karakter) yeni değerlendirme açın; tamamlandığında karnede eskisinin yerine sayılır, eski kayıt iz için durur. Karne, değerlendirme takvimi ve otomatik kontrol yalnızca tamamlanmış değerlendirmeleri sayar.
 - **[Değerlendirme takvimi](#/schedule):** kritiklik seviyesine göre zamanı gelen ve geciken değerlendirme ve anketler.
 
 ## Anketler
@@ -88,7 +88,7 @@ Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İli�
 1. **Anket Şablonları → + Yeni**: amaç (memnuniyet, risk değerlendirme veya genel) ve sorular. **+ Soru ekle**: 1–5 ölçek, tavsiye (0–10), evet/hayır, tek seçim, çoklu seçim, metin, sayı, tarih. Seçeneklere puan verilebilir; "olumsuz soru" işaretli sorularda "Evet" düşük puan alır. **Önizle** ile katılımcının göreceği formu görün.
 2. **Kampanya başlat**: değerlendirilen tedarikçiler, davetliler veya herkese açık katılım, açılış ve kapanış tarihleri.
 3. Davetliler **Anketlerim** ekranında yanıtlar; yanıt taslak olarak kaydedilir, gönderildikten sonra değişmez.
-4. Kampanya ekranında yanıt oranı ve tedarikçi bazında sonuçlar görünür. Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir.
+4. Kampanya ekranında yanıt oranı ve tedarikçi bazında sonuçlar görünür. Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir: **Risk sinyalleri** tablosunda seçip **Seçilenler için risk aç**. Açık riski olan sinyal ikinci kez risk açmaz. Sinyalin riski **Kapatıldı** ise seçilebilir; kapatılmış risk yeniden kullanılmaz, yeni risk açılır ve eski riskin sahibine bildirim gider.
 
 Şablon yayımlandıktan sonra değiştirilmez; değişiklik için **Yeni sürüm oluştur**.
 

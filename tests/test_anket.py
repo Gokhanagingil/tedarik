@@ -160,6 +160,24 @@ class Kampanya(AnketTabani):
         self.assertEqual(again["created"], [])
         self.assertEqual(self.ok("GET", f"/survey_campaigns/{campaign}/results")["risk_signals"][1]["risk"]["id"],
                          created[0])
+        # RSK-AN-13: sinyalin riski kapatıldıysa seçildiğinde yeni risk açılır, eski riskin izine işlenir
+        with self.db() as db:
+            db.execute("UPDATE tdr_supplier_risks SET status='closed', closed_at=? WHERE id=?",
+                       ("2026-01-01T00:00:00+00:00", created[0]))
+        self.assertEqual(self.ok("GET", f"/survey_campaigns/{campaign}/results")["risk_signals"][1]["risk"]["status"],
+                         "closed")
+        renewed = self.ok("POST", f"/survey_campaigns/{campaign}/risk-signals",
+                          {"origin_refs": [signals[1]["origin_ref"]]})["created"]
+        self.assertEqual(len(renewed), 1)
+        fresh = self.ok("GET", f"/supplier_risks/{renewed[0]}")
+        self.assertEqual((fresh["origin_ref"], fresh["status"], fresh["source"]),
+                         (signals[1]["origin_ref"] + "#2", "open", "survey"))
+        self.assertIn(risk["code"], fresh["description"])
+        self.assertEqual(self.ok("GET", f"/survey_campaigns/{campaign}/results")["risk_signals"][1]["risk"]["id"],
+                         renewed[0])
+        self.assertEqual(self.ok("POST", f"/survey_campaigns/{campaign}/risk-signals",
+                                 {"origin_refs": [signals[1]["origin_ref"]]})["created"], [])
+        self.assertIn("RECUR", [e["method"] for e in self.ok("GET", f"/audit_log?object_type=supplier_risks&object_id={created[0]}")])
         history = self.ok("GET", f"/suppliers/{self.supplier}/surveys")
         self.assertEqual((history[0]["responses"], history[0]["score"]), (2, round((20.0 + 75.0) / 2, 1)))
         self.ok("POST", f"/survey_campaigns/{campaign}/close", {})

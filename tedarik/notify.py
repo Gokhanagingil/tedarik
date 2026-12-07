@@ -55,6 +55,7 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "dq.anomaly": ("Veri hacmi anomalisi", True, False),
     "user.privileged_role": ("Ayrıcalıklı rol verildi (diğer Yöneticilere)", True, True),
     "ai.classification_review": ("Yapay zekâ sınıflandırması onay bekliyor / onaylandı / iade edildi", True, False),
+    "risk.signal_recurred": ("Kapatılmış riskin sinyali yeniden oluştu, yeni risk açıldı (eski riskin sahibine)", True, False),
 }
 
 

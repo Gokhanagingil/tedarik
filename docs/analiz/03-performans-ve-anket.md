@@ -485,7 +485,7 @@ flowchart TD
 - `PRF-AN-11` **[Çelişki]** Proje kuralı (CLAUDE.md) değerlendirme kayıtlarının `immutable=True` ile değişmez
   tanımlanmasını ister; Performans Değerlendirmeleri ve Değerlendirme Puanları değiştirilebilir ve kapsamdaki her yazma
   yetkilisi (değerlendirenden başkası da) puanı sonradan değiştirebilir. Öneri: "tamamlandı" adımı ekleyip tamamlanan
-  değerlendirmeyi ve puanlarını değişmez yapın; düzeltme gerekçeli yeni değerlendirmeyle yapılsın.
+  değerlendirmeyi ve puanlarını değişmez yapın; düzeltme gerekçeli yeni değerlendirmeyle yapılsın. **Giderildi (2026-12-07):** Değerlendirme taslak açılır, değerlendiren (veya Yönetici) puanlar ve **Tamamla** ile kapatır; tamamlanan değerlendirme ve puanları veritabanında kilitlidir. Düzeltme, gerekçeli ve yerine geçen yeni değerlendirmedir (`supersedes_id`). Karne, takvim ve kural kontrolü yalnızca tamamlanmış ve yerine yenisi geçmemiş değerlendirmeleri sayar (K-048).
 - `PRF-AN-12` **[Eksik]** Tamamlanma denetimi yok: puansız değerlendirme takvimdeki vadeyi sıfırlar; etkin kriterlerin
   tümünün puanlanması zorunlu değildir; dönem bitişinin başlangıçtan sonra olması ve gelecekte olmaması denetlenmez
   (ileri tarihli dönem bitişi vadeyi öteler). Öneri: takvim ve kontrol yalnızca tüm etkin kriterleri puanlanmış

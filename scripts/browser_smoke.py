@@ -176,6 +176,23 @@ def exercise(page, out, base, errors):
     page.screenshot(path=str(out / "03-risk.png"), full_page=True)
     page.keyboard.press("Escape")
     checks.append("risk_degerlendirme")
+    # performans değerlendirmesi: taslak puanlanır, "Tamamla" ile kilitlenir, düzeltme yeni değerlendirmedir (K-048)
+    supplier = next(s for s in call(base, "GET", "suppliers?limit=100") if s["name"] == "Örnek Bilişim A.Ş.")
+    review = call(base, "POST", "performance_reviews", {"supplier_id": supplier["id"], "period_start": date.today().replace(day=1).isoformat(),
+                                                         "period_end": date.today().isoformat(), "comment": "Arayüz denemesi"})["id"]
+    criterion = call(base, "GET", "review_criteria?limit=1")[0]["id"]
+    call(base, "POST", "review_scores", {"review_id": review, "criterion_id": criterion, "score": 4})
+    page.goto(base + f"/#/r/performance_reviews/{review}")
+    expect(page.locator("#detail")).to_contain_text("Taslak")
+    page.locator("#detailFooter button", has_text="Tamamla").click()
+    page.locator("#modalFooter button", has_text="Tamamla").click()
+    expect(page.locator("#toast")).to_contain_text("Değerlendirme tamamlandı")
+    expect(page.locator("#detail .notice")).to_contain_text("Tamamlanmış değerlendirme ve puanları değiştirilemez")
+    expect(page.locator("#detailFooter button", has_text="Düzenle")).to_have_count(0)
+    expect(page.locator("#detailFooter button", has_text="Düzeltme değerlendirmesi")).to_be_visible()
+    page.screenshot(path=str(out / "03b-degerlendirme-kilidi.png"), full_page=True)
+    page.keyboard.press("Escape")
+    checks.append("degerlendirme_tamamla_kilit")
     # uyum (GRC): manuel kontrol, eşleme, test sonucu -> bulgu -> DÖF -> doğrulama; otomatik kontrol; denetim; pano
     go(page, "r/controls", "Kontroller")
     page.locator("#topActions button", has_text="Yeni").click()

@@ -124,16 +124,20 @@ def load(app, doc):
             self_ref = [c for c in columns if c in res.columns and res.columns[c].ref == res.table]
             index = {c: i for i, c in enumerate(data["columns"])}
             sql = f"INSERT INTO {res.table} ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})"
-            later = []
+            later, seen = [], set()
             for row in data["rows"]:
                 values = []
                 for c in columns:
                     value = _decode(row[index[c]])
-                    if c in self_ref and value is not None:
+                    # kendine başvuru: başvurulan kayıt yüklendiyse değer doğrudan yazılır (sonuçlanmış kayıt kilidi,
+                    # K-048, sonradan güncellemeye izin vermez); yüklenmediyse sonra bağlanır
+                    if c in self_ref and value is not None and not (keep_id and value in seen):
                         later.append((c, value, row[index["id"]]))
                         value = None
                     values.append(value)
                 db.execute(sql, values)
+                if keep_id and "id" in index:
+                    seen.add(row[index["id"]])
             for column, value, record_id in later:
                 db.execute(f"UPDATE {res.table} SET {column}=? WHERE id=?", (value, record_id))
             db.reset_identity(res.table)

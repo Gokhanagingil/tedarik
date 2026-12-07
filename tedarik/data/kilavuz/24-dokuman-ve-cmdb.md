@@ -80,7 +80,9 @@ Taslak → Kontrolde → Onayda → Yürürlükte → (yeni revizyon) → … �
 3. **Kontrole gönder**: değişiklik özetini yazın. Doküman kontrol edenin İşlerim listesine düşer.
 4. Kontrol eden içeriği doğrular: **Kontrol edildi, onaya gönder** ya da gerekçeyle **İade et** (doküman taslağa döner).
 5. Onaylayan **Onayla ve yayımla** der ya da gerekçeyle iade eder. Dokümanı kontrol eden kişi onaylayamaz.
-6. Yayımlanınca yürürlük tarihi ve sonraki gözden geçirme tarihi atanır. Revizyonda hazırlayan, kontrol eden, onaylayan ve revizyon nedeni kalıcı olarak saklanır.
+6. Yayımlanınca yürürlük tarihi ve sonraki gözden geçirme tarihi atanır. Revizyonda hazırlayan, kontrol eden, onaylayan, revizyon nedeni, dosya ve **referans bağlantısı** kalıcı olarak saklanır.
+
+Yayımlanmış dokümanda **Düzenle** yalnızca künye alanlarını (sahip, kişiler, süreç, birim, klasör, üst doküman, gizlilik, sıklıklar, açıklama) değiştirir. İçerik, tür ve **referans bağlantısı** yürürlükteki revizyonun parçasıdır; bunlar için yeni revizyon başlatın. Kartta **Yürürlükteki dosya** yalnızca son revizyonun dosyasıdır; son revizyon dosyasız, yalnızca bağlantıyla yayımlandıysa kart **Yürürlükteki içerik** olarak o bağlantıyı gösterir.
 
 Kontrol adımı Yönetici tarafından kurallarda kapatılabilir; kapalıyken doküman doğrudan onaya gider.
 
@@ -130,7 +132,7 @@ CMDB uygulama ve altyapı öğelerini (CI) tutar. Kayıtlar ServiceNow CMDB'den 
 | Eksik kritik yama | Kritik yama süresi aşılmış sunucular |
 | Uzun süre yeniden başlatılmama | Eşikten uzun süredir açık kalan sunucular |
 
-Eşikler Yönetim → Politika Parametreleri'ndedir. Kurallar her senkronun ardından ve Yönetici **Kuralları değerlendir** dediğinde çalışır; kural CI düzeyinde **maruziyet** kaydı açar ve şirket bazında bir kurumsal riskte toplar; etkilenen CI'lar riske bağlanır. Sorun giderilince maruziyet kendiliğinden kapanır.
+Eşikler Yönetim → Politika Parametreleri'ndedir. Kurallar her senkronun ardından ve Yönetici **Kuralları değerlendir** dediğinde çalışır; kural CI düzeyinde **maruziyet** kaydı açar ve şirket bazında bir kurumsal riskte toplar; etkilenen CI'lar riske bağlanır. Sorun giderilince maruziyet kendiliğinden kapanır. Kural riski kapatıldıktan sonra sorun yeniden oluşursa kapalı risk yeniden kullanılmaz: yeni risk açılır, CI'lar ona bağlanır ve eski riskin sahibine bildirim gider. Kapanış sırasında süren maruziyet yeni risk açmaz.
 
 ### CI'lar nerede kullanılır
 

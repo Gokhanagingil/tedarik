@@ -238,6 +238,32 @@ class OnayAkisi(DokumanTemel):
         self.assertEqual(lib["rules"]["archive_retention_years"], 10)
         self.assertIn("documents.types", lib["rules"]["policies"])
 
+    def test_baglanti_revizyonla_degisir_ve_yururlukteki_icerik_son_revizyondur(self):
+        """SDV-AN-14/15: yayımlanmış dokümanın bağlantısı revizyon açmadan değişmez; revizyon kaydı bağlantıyı
+        saklar; son revizyon yalnızca bağlantıyla yayımlandıysa önceki dosya yürürlükte gösterilmez."""
+        self.ok("PATCH", f"/documents/{self.d}", {"reviewer": "deniz", "approver": "selin"}, app=self.ayse)
+        self.submit("İlk yayın")
+        self.act(self.d, self.deniz, action="check")
+        first = self.act(self.d, self.selin, action="approve")[1]
+        self.assertEqual(first["current_file"]["revision"], 1)
+        self.assertEqual(self.call("PATCH", f"/documents/{self.d}", {"reference_url": "https://ornek.test/v2"},
+                                   app=self.ayse)[0], 409)
+        self.ok("PATCH", f"/documents/{self.d}", {"description": "Künye değişebilir"}, app=self.ayse)
+        # ikinci revizyon dosyasız, yalnızca bağlantıyla
+        self.act(self.d, self.ayse, action="revise", reason="improvement")
+        with self.db() as db:
+            db.execute("UPDATE tdr_documents SET draft_file_id=NULL WHERE id=?", (self.d,))
+        self.ok("PATCH", f"/documents/{self.d}", {"reference_url": "https://ornek.test/v2"}, app=self.ayse)
+        self.submit("Bağlantıya taşındı")
+        self.act(self.d, self.deniz, action="check")
+        second = self.act(self.d, self.selin, action="approve")[1]
+        self.assertEqual(second["revisions"][0]["reference_url"], "https://ornek.test/v2")
+        self.assertIsNone(second["revisions"][1]["reference_url"])
+        self.assertIsNone(second["current_file"])                     # Rev. 1 dosyası yürürlükte sayılmaz
+        self.assertEqual(second["current_link"], "https://ornek.test/v2")
+        self.assertEqual(self.call("PATCH", f"/documents/{self.d}", {"reference_url": "https://ornek.test/v3"},
+                                   app=self.ayse)[0], 409)
+
     def test_eski_gecersiz_kayit_arsive_goc(self):
         from tedarik.migrate import _document_archive
         with self.db() as db:

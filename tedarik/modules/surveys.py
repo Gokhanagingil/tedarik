@@ -794,8 +794,11 @@ def results(c):
                       and a["score"] is not None]
             if points and sum(points) / len(points) < q["risk_threshold"]:
                 ref = f"survey:{campaign['code']}:{q['code']}:{target['supplier_id']}"
-                existing = one(c.db, "SELECT id, code FROM tdr_supplier_risks WHERE origin_ref=?", (ref,)) \
-                    if c.app.enabled("risks") else None
+                existing = None
+                if c.app.enabled("risks"):
+                    from .risks import origin_risk
+                    found = origin_risk(c.db, ref)
+                    existing = {k: found[k] for k in ("id", "code", "status", "owner", "title")} if found else None
                 signals.append({"target_id": target["id"], "supplier_id": target["supplier_id"],
                                 "supplier_name": target["supplier_name"], "question_id": q["id"],
                                 "question": q["text"], "category": q["risk_category"],
@@ -809,7 +812,9 @@ def results(c):
 
 
 def apply_signals(c):
-    """Risk sinyallerinden tedarikçi riski açar. Aynı sinyal ikinci kez risk açmaz (`origin_ref`)."""
+    """Risk sinyallerinden tedarikçi riski açar. Aynı sinyal ikinci kez risk açmaz (`origin_ref`); sinyalin riski
+    kapatılmışsa yeni risk açılır ve eski riskin sahibine bildirilir (RSK-AN-13)."""
+    from .risks import recurrence_ref, signal_recurred
     if not c.app.enabled("risks"):
         raise crud.NotFound("Risk modülü kapalı")
     risks = RESOURCES["supplier_risks"]
@@ -826,18 +831,22 @@ def apply_signals(c):
         signal = available.get(ref)
         if signal is None:
             raise crud.Invalid("Sinyal bulunamadı veya artık eşiğin altında değil")
-        if signal["risk"]:
+        closed = signal["risk"] if signal["risk"] and signal["risk"]["status"] == "closed" else None
+        if signal["risk"] and not closed:
             continue
         risk_id = crud.insert(c.db, risks, {
             "title": f"Anket sinyali: {signal['question']}"[:300],
             "supplier_id": signal["supplier_id"], "category": signal["category"], "owner": c.principal.username,
-            "appetite": int(c.body.get("appetite", 9)), "origin_ref": ref,
+            "appetite": int(c.body.get("appetite", 9)), "origin_ref": recurrence_ref(c.db, ref),
             "description": (f"'{campaign['name']}' anketinde ortalama puan {signal['average_score']}, "
-                            f"eşik {signal['threshold']}."),
+                            f"eşik {signal['threshold']}." + (f" Bu sinyal için açılan {closed['code']} riski "
+                                                              "kapatılmıştı." if closed else "")),
             "cause": "Anket yanıtlarında tedarikçi bu konuda eşiğin altında değerlendirildi",
             "risk_event": signal["question"], "consequence": "Değerlendirilmeli: hizmet, uyum veya süreklilik etkisi"},
             c.principal)
         audit.log(c.db, c.principal, "CREATE", risks.name, risk_id, {"origin_ref": ref})
+        if closed:
+            signal_recurred(c.db, closed, risk_id, c.principal, "Anket sinyali için yeniden risk açıldı.")
         created.append(risk_id)
     return {"created": created}
 

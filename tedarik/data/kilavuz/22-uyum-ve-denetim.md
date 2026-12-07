@@ -84,7 +84,7 @@ Uygulayıcının kaydettiği icra **Onayımı bekleyen** sekmesine ve sahibin İ
 - **Onayla:** görev tamamlanır; bulgu istenmişse bu anda açılır.
 - **İade et:** gerekçe zorunludur; görev "İade edildi" olarak uygulayıcıya döner, uygulayıcı **Yeniden icra et** ile düzeltir.
 
-Zamanında gönderilen icra onay beklerken **gecikmiş sayılmaz**; zamanında icra oranı gönderim tarihine göre hesaplanır. Onay 5 gün içinde verilmezse (politika `control_task.review_days`) sahibe her gün hatırlatma gider ve GRC Sağlık Kontrolü'nde "onayı uzun süredir bekleyen icralar" olarak görünür. Kişi kendi icrasını onaylayamaz. Sahip izindeyse görevi **Devret** ile başka birine aktarır; görev gerekmiyorsa (ör. kontrol bu dönem kapsam dışı) **İptal et** gerekçeyle kapatır. Devret ve İptal kontrol sahibi ile Yöneticiye açıktır.
+Zamanında gönderilen icra onay beklerken **gecikmiş sayılmaz**. Zamanında icra oranı, icranın **sisteme kaydedildiği zamana** göre hesaplanır; formda yazdığınız icra tarihi beyandır ve görev kartında ayrıca **İcra tarihi (beyan)** olarak görünür. Son tarihten sonra sisteme kaydedilen icra "geç icra" sayılır. Onay 5 gün içinde verilmezse (politika `control_task.review_days`) sahibe her gün hatırlatma gider ve GRC Sağlık Kontrolü'nde "onayı uzun süredir bekleyen icralar" olarak görünür. Kişi kendi icrasını onaylayamaz. Sahip izindeyse görevi **Devret** ile başka birine aktarır; görev gerekmiyorsa (ör. kontrol bu dönem kapsam dışı) **İptal et** gerekçeyle kapatır. Devret ve İptal kontrol sahibi ile Yöneticiye açıktır. Son tarihi geçtikten sonra iptal edilen görev zamanında icra oranında "yapılmadı" sayılır; iptal oranı iyileştirmez. Son tarihten önce iptal edilen görev orana girmez.
 
 **Kim onaylar (dört göz).** Onaylayıcı, görevin onaylayıcısı, yoksa kontrol sahibidir; icrayı yapan kişi olamaz. Kritik veya yüksek kontrolde ikinci kişi tanımlı değilse (uygulayıcı yok ya da sahiple aynı kişi) icra **Yöneticinin** onayına düşer ve Yöneticilerin İşlerim'ine gelir. Görev ekranındaki **Onaylayacak** satırı kimin onaylayacağını gösterir.
 
@@ -94,7 +94,7 @@ Zamanında gönderilen icra onay beklerken **gecikmiş sayılmaz**; zamanında i
 
 ### Ekran ve göstergeler
 
-Sekmeler: **Bana atanan**, **Onayımı bekleyen**, **Açık**, **Geciken**, **Sonuçlanan**, **Tümü**. Üst şerit açık, geciken ve onay bekleyen görevleri, son 12 ayın **zamanında icra** oranını ve **istisnalı / yapılamayan** icraları gösterir. Aynı oran Uyum Panosu'nda **Zamanında kontrol icrası (12 ay)** kartında, gecikenler GRC Sağlık Kontrolü'nde ve son tarihler GRC Takvimi'nde görünür. Geciken görevler için sorumluya günlük hatırlatma gider.
+Sekmeler: **Bana atanan**, **Onayımı bekleyen**, **Açık**, **Geciken**, **Sonuçlanan**, **Tümü**. Üst şerit açık, geciken ve onay bekleyen görevleri, son 12 ayın **zamanında icra** oranını, **istisnalı / yapılamayan** icraları ve **İptal edilen (12 ay)** görevleri gösterir. Aynı oran Uyum Panosu'nda **Zamanında kontrol icrası (12 ay)** kartında, gecikenler GRC Sağlık Kontrolü'nde ve son tarihler GRC Takvimi'nde görünür. Geciken görevler için sorumluya günlük hatırlatma gider.
 
 Herkes yalnızca kendisine atanan veya sahibi olduğu kontrollerin görevlerini icra eder; diğer kullanıcılar görevleri okur. Görevi ve kontrolü görebilen Denetçi tüm icra geçmişini izler.
 
@@ -203,7 +203,7 @@ Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve hedef birim
 | Yönetim yanıtı | Bulgu sahibi | **Yanıtla**: katılıyorum / kısmen / katılmıyorum ve gerekçe |
 | DÖF açık | Faaliyet sahibi | **Çalışmaya başla**, çözümü yazar, **Doğrulamaya gönder** |
 | Doğrulama | Denetçi / Yönetici (sahipten farklı) | **Etkinliği doğrula** veya geri gönder |
-| Bulgu kapanışı | Denetçi / Yönetici | Açık DÖF kalmayınca kapanış notuyla kapatır |
+| Bulgu kapanışı | Denetçi / Yönetici | Açık DÖF kalmayınca kapanış notuyla kapatır; yüksek ve kritik bulgu tamamlanmış DÖF yoksa DÖF'süz kapanış gerekçesi ister |
 | Risk kabulü | Yalnızca Yönetici | Bulgu "kabul edildi" |
 
 Yüksek ve kritik bulguda hedef tarih boş bırakılamaz. Kapalı bulgu yeniden açılırken gerekçe yazılır.
