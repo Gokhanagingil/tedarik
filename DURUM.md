@@ -477,6 +477,14 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   eklemek, Firma 360), Tedarikçi Yöneticisi, Yönetici, SSS. Testler: `test_firma` (8), `test_demo` firma denetimleri; tarayıcı
   duman testine "firma_iliskileri" adımı; kabul testine "Firma: tek kayıt, birden çok ilişki türü" senaryosu (yerel prova
   26/26).
+- **Açılışta şema eşitlemesi kilit almaz (2026-12-07).** Adım 7'nin ilk dağıtımı (çalışma 47816777327) demo yüklenirken
+  PostgreSQL kilitlenmesiyle (deadlock) durdu: 10 dakikada bir çalışan bildirim işi uygulamayı açarken eşitleme her tabloda
+  `CREATE INDEX IF NOT EXISTS` / `CREATE OR REPLACE TRIGGER` çalıştırıyordu; PostgreSQL bu komutlarda nesne varken de tabloyu
+  kilitler ve kilitler işlem sonuna kadar tutulur. Artık eşitlemenin DDL'i ve göç listesinin parmak izi `tdr_schema_state`
+  tablosunda (modül kümesi başına) saklanır; parmak izi aynıysa açılış yalnızca okur. Yerel PostgreSQL provası: açık yazma
+  işlemi varken ikinci açılış 0,07 sn'de bitti (eski davranış kilidi bekliyordu). Test: `test_guncel_sema_acilista_ddl_calistirmaz`.
+  Ayrıca CI'nin paketsiz SQLite işi Adım 6'dan beri izlenebilirlik testinin Excel beklentisi yüzünden kırmızıydı; test
+  paketsiz kurulumda CSV önerisini sınayacak şekilde düzeltildi.
 
 ## Bilinen eksikler
 

@@ -8,9 +8,16 @@
    işleminde çalışır ve `tdr_schema_migrations` tablosuna yazılır. Sıra numarası değişmez; uygulanmış bir
    göç düzenlenmez, yenisi eklenir.
 
+Eşitlemenin çalıştıracağı DDL ve göç listesinin parmak izi `tdr_schema_state` tablosunda (etkin modül kümesi
+başına) saklanır. Parmak izi aynıysa açılış hiçbir DDL çalıştırmaz: PostgreSQL'de `CREATE INDEX IF NOT EXISTS`
+ve `CREATE OR REPLACE TRIGGER` dizin/tetikleyici zaten varken de tabloya kilit alır; her açılışta (zamanlanmış
+işler dahil) tüm tabloları kilitlemek, uzun bir yazma işlemiyle kilitlenmeye (deadlock) yol açar.
+
 Kimlik tabloları (K-013) KS GRC şemasıyla aynı adla ve aynı TEXT tipleriyle burada açılır; böylece KS GRC
 `identity.py` iki motorda değiştirilmeden çalışır.
 """
+import hashlib
+
 from .db import FOLD_FROM, FOLD_TO, utcnow
 from .schema import RESOURCES
 
@@ -148,14 +155,12 @@ def _identity_ddl(dialect):
     ]
 
 
-def _immutable(db, table):
-    if db.dialect == "postgres":
-        db.execute(f"""CREATE OR REPLACE TRIGGER {table}_immutable BEFORE UPDATE OR DELETE ON {table}
-            FOR EACH ROW EXECUTE FUNCTION tdr_immutable()""")
-        return
-    for op in ("UPDATE", "DELETE"):
-        db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_immutable_{op.lower()} BEFORE {op} ON {table}
-            BEGIN SELECT RAISE(ABORT, '{IMMUTABLE_MESSAGE}'); END""")
+def _immutable_ddl(dialect, table):
+    if dialect == "postgres":
+        return [f"""CREATE OR REPLACE TRIGGER {table}_immutable BEFORE UPDATE OR DELETE ON {table}
+            FOR EACH ROW EXECUTE FUNCTION tdr_immutable()"""]
+    return [f"""CREATE TRIGGER IF NOT EXISTS {table}_immutable_{op.lower()} BEFORE {op} ON {table}
+            BEGIN SELECT RAISE(ABORT, '{IMMUTABLE_MESSAGE}'); END""" for op in ("UPDATE", "DELETE")]
 
 
 def _ordered(resources):
@@ -179,23 +184,66 @@ def _ordered(resources):
     return result
 
 
+def _functions_ddl(dialect):
+    if dialect != "postgres":
+        return []
+    return [f"""CREATE OR REPLACE FUNCTION tdr_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION '{IMMUTABLE_MESSAGE}' USING ERRCODE = '23000'; END $$""",
+            # yerel ayardan bağımsız: önce harf çevirisi, sonra ASCII küçültme
+            f"""CREATE OR REPLACE FUNCTION tdr_fold(value TEXT) RETURNS TEXT LANGUAGE sql IMMUTABLE
+                PARALLEL SAFE AS $$ SELECT lower(translate(value, '{FOLD_FROM}', '{FOLD_TO}')) $$"""]
+
+
+MIGRATIONS_TABLE = ("CREATE TABLE IF NOT EXISTS tdr_schema_migrations (version INTEGER PRIMARY KEY, "
+                    "description TEXT NOT NULL, applied_at TEXT NOT NULL)")
+STATE_TABLE = ("CREATE TABLE IF NOT EXISTS tdr_schema_state (modules TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, "
+               "updated_at TEXT NOT NULL)")
+
+
+def _index_ddl(res, cols):
+    return f"CREATE INDEX IF NOT EXISTS {res.table}_{'_'.join(cols)}_idx ON {res.table} ({', '.join(cols)})"
+
+
+def fingerprint(dialect, active):
+    """Eşitlemenin çalıştıracağı tüm DDL ve göç listesinin özeti. Alan, dizin, tetikleyici veya göç değişince
+    değişir; tablo tanımı sütunları içerdiği için yeni alan da parmak izini değiştirir."""
+    parts = _functions_ddl(dialect) + _identity_ddl(dialect) + [MIGRATIONS_TABLE, STATE_TABLE]
+    for res in active:
+        parts.append(res.ddl(dialect))
+        parts += [_index_ddl(res, cols) for cols in res.index_columns()]
+        if res.immutable:
+            parts += _immutable_ddl(dialect, res.table)
+    parts += [f"{version}:{description}" for version, description, _ in MIGRATIONS]
+    digest = hashlib.sha256(dialect.encode())
+    for part in parts:
+        digest.update(b"\0" + part.encode())
+    return digest.hexdigest()
+
+
+def _stored(db, key):
+    if "fingerprint" not in db.columns("tdr_schema_state"):
+        return None
+    row = db.execute("SELECT fingerprint FROM tdr_schema_state WHERE modules=?", (key,)).fetchone()
+    return row["fingerprint"] if row else None
+
+
 def sync(database, modules):
-    """Etkin modüllerin şemasını kurar ve bekleyen göçleri uygular. Birden çok süreç aynı anda açılabilir."""
+    """Etkin modüllerin şemasını kurar ve bekleyen göçleri uygular. Birden çok süreç aynı anda açılabilir.
+
+    Şema güncelse (parmak izi aynı) yalnızca bir okuma yapılır; hiçbir tabloya kilit alınmaz."""
+    active = _ordered([r for r in RESOURCES.values() if r.module in modules])
+    key = ",".join(sorted(set(modules)))
     with database.connect() as db:
         if db.dialect == "sqlite":
             db.execute("PRAGMA journal_mode=WAL")
+        mark = fingerprint(db.dialect, active)
+        if _stored(db, key) == mark:
+            return
         db.lock("schema")
-        if db.dialect == "postgres":
-            db.execute(f"""CREATE OR REPLACE FUNCTION tdr_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN RAISE EXCEPTION '{IMMUTABLE_MESSAGE}' USING ERRCODE = '23000'; END $$""")
-        if db.dialect == "postgres":   # yerel ayardan bağımsız: önce harf çevirisi, sonra ASCII küçültme
-            db.execute(f"""CREATE OR REPLACE FUNCTION tdr_fold(value TEXT) RETURNS TEXT LANGUAGE sql IMMUTABLE
-                PARALLEL SAFE AS $$ SELECT lower(translate(value, '{FOLD_FROM}', '{FOLD_TO}')) $$""")
-        for statement in _identity_ddl(db.dialect):
+        if _stored(db, key) == mark:              # başka bir süreç kilidi beklerken eşitlemeyi bitirdi
+            return
+        for statement in _functions_ddl(db.dialect) + _identity_ddl(db.dialect) + [MIGRATIONS_TABLE, STATE_TABLE]:
             db.execute(statement)
-        db.execute("CREATE TABLE IF NOT EXISTS tdr_schema_migrations (version INTEGER PRIMARY KEY, "
-                   "description TEXT NOT NULL, applied_at TEXT NOT NULL)")
-        active = _ordered([r for r in RESOURCES.values() if r.module in modules])
         for res in active:
             db.execute(res.ddl(db.dialect))
         for res in active:
@@ -207,14 +255,17 @@ def sync(database, modules):
                     raise RuntimeError(f"{res.table}.{name} için açık göç gerekli (zorunlu veya tekil yeni alan)")
                 db.execute(f"ALTER TABLE {res.table} ADD COLUMN {name} {column.sql(db.dialect)}")
             for cols in res.index_columns():
-                db.execute(f"CREATE INDEX IF NOT EXISTS {res.table}_{'_'.join(cols)}_idx "
-                           f"ON {res.table} ({', '.join(cols)})")
+                db.execute(_index_ddl(res, cols))
             if res.immutable:
-                _immutable(db, res.table)
+                for statement in _immutable_ddl(db.dialect, res.table):
+                    db.execute(statement)
         done = {r["version"] for r in db.execute("SELECT version FROM tdr_schema_migrations").fetchall()}
         for version, description, step in MIGRATIONS:
             if version not in done:
                 step(db)
                 db.execute("INSERT INTO tdr_schema_migrations (version, description, applied_at) VALUES (?,?,?)",
                            (version, description, utcnow()))
+        db.execute("INSERT INTO tdr_schema_state (modules, fingerprint, updated_at) VALUES (?,?,?) "
+                   "ON CONFLICT (modules) DO UPDATE SET fingerprint=excluded.fingerprint, updated_at=excluded.updated_at",
+                   (key, mark, utcnow()))
     database.schema_changed()

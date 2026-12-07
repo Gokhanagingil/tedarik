@@ -236,6 +236,42 @@ class Veritabani(Base):
         with self.assertRaises(RuntimeError):
             migrate.sync(self.app.database, self.app.config.modules)
 
+    def test_guncel_sema_acilista_ddl_calistirmaz(self):
+        """Zamanlanmış işler her çalışmada uygulamayı açar. Şema güncelken eşitleme yalnızca okur; PostgreSQL'de
+        dizin/tetikleyici komutları tabloları kilitleyip uzun bir yazma işlemiyle kilitlenmeye yol açardı."""
+        from contextlib import contextmanager
+        from tedarik import migrate
+        database, modules = self.app.database, self.app.config.modules
+        real = database.connect
+
+        def run():
+            seen = []
+
+            @contextmanager
+            def spy():
+                with real() as db:
+                    original = db.execute
+                    db.execute = lambda sql, *a, **k: (seen.append(sql.split()[0].upper()), original(sql, *a, **k))[1]
+                    lock = db.lock
+                    db.lock = lambda name: (seen.append("LOCK"), lock(name))[1]
+                    yield db
+            database.connect = spy
+            try:
+                migrate.sync(database, modules)
+            finally:
+                del database.connect
+            return seen
+        self.assertFalse({"CREATE", "ALTER", "LOCK"} & set(run()))           # açılışta kurulan şema güncel
+        with self.db() as db:
+            db.execute("UPDATE tdr_schema_state SET fingerprint='eski'")      # ör. yeni sürüm: alan veya göç eklendi
+        self.assertTrue({"CREATE", "LOCK"} <= set(run()))
+        self.assertFalse({"CREATE", "ALTER", "LOCK"} & set(run()))
+        with self.db() as db:
+            stored = db.execute("SELECT modules, fingerprint FROM tdr_schema_state").fetchall()
+        self.assertEqual([(r["modules"], r["fingerprint"]) for r in stored],
+                         [(",".join(sorted(set(modules))), migrate.fingerprint(database.dialect, migrate._ordered(
+                             [r for r in migrate.RESOURCES.values() if r.module in modules])))])
+
     def test_sayisal_ozetler_iki_motorda_ayni(self):
         _, _, supplier, engagement = self.base_data()
         card = self.ok("GET", f"/suppliers/{supplier}/scorecard")
