@@ -220,7 +220,7 @@ PAGES.roles = async function rolesPage(parts, params) {
       if (r.module !== current) { current = r.module; body.append(h('tr', {class: 'rx-group'}, h('th', {colspan: String(roleCodes.length + 3), text: r.module_label}))); }
       const how = r.role_list ? 'Yalnızca listelenen roller' : (d.levels[r.level] || '');
       body.append(h('tr', {class: state.role && r.roles[state.role].write !== 'none' ? 'rx-hit' : ''},
-        h('td', {class: 'cell-primary'}, r.label, h('span', {class: 'cell-sub', text: [how, r.unit_scoped ? 'birim kapsamlı' : '', r.restricted_read ? 'kısıtlı okuma' : ''].filter(Boolean).join(' · ')})),
+        h('td', {class: 'cell-primary'}, r.label, h('span', {class: 'cell-sub', text: [how, r.unit_scoped ? 'birim kapsamlı' : '', r.restricted_read ? 'kısıtlı okuma' : '', r.policy_guarded ? 'ikinci hat: Denetçinin yazması politikaya bağlı (roles.auditor_second_line)' : ''].filter(Boolean).join(' · ')})),
         h('td', {}, pill(...RM_PATH[r.path])),
         roleCodes.map(code => h('td', {class: 'rx-td' + (state.role === code ? ' rx-col' : '')}, cell(r.roles[code]))),
         h('td', {class: 'small', text: RM_MCP[r.machine] || '—'})));
@@ -299,8 +299,8 @@ PAGES['platform-access'] = async function platformAccessPage(parts) {
     empty('Henüz gözden geçirme yok', 'İlk gözden geçirmeyi başlatın; o anki erişimler kaydedilir ve gözden geçirene atanır.', admin ? btn('+ Gözden geçirme başlat', () => platformReviewForm(d)) : null);
   const howTab = () => h('div', {class: 'grid three'},
     panel('1. Başlat', h('p', {class: 'small', text: 'Yönetici kapsamı (tüm hesaplar, ayrıcalıklı hesaplar veya dış denetçi ve süreli hesaplar), gözden geçireni ve son tarihi seçer. Başlatınca o anki rol, birim, süre ve son giriş bilgileri kaydedilir.'})),
-    panel('2. Karar ver', h('p', {class: 'small', text: 'Gözden geçiren (Yönetici veya Denetçi) her hesap için "uygun", "değiştirilsin" veya "devre dışı bırakılsın" der. Kendi hesabına karar veremez; risk işaretli hesaplar tek tek karar ister.'})),
-    panel('3. Uygula ve kanıtla', h('p', {class: 'small', text: 'Yönetici kararları uygular: devre dışı hesap hemen kapanır, değişiklik Kullanıcılar ekranında yapılır. Tamamlanınca sonuç dosyası kanıt olarak seçilen kontrole bağlanır.'})));
+    panel('2. Karar ver', h('p', {class: 'small', text: 'Gözden geçiren (Yönetici veya Denetçi; gözden geçirmeyi oluşturan ve başlatandan farklı kişi) her hesap için "uygun", "değiştirilsin" veya "devre dışı bırakılsın" der. Kendi hesabına karar veremez; risk işaretli hesaplar tek tek karar ister. Yönetici gözden geçiren yerine yalnızca gerekçeyle karar verir; karar "vekâleten" işaretlenir.'})),
+    panel('3. Uygula ve kanıtla', h('p', {class: 'small', text: 'Yönetici kararları uygular: devre dışı hesap hemen kapanır, değişiklik Kullanıcılar ekranında yapılır. "Değiştirilsin" kararını veren kişi uygulayamaz (platform_access.apply_separation). Tamamlanınca sonuç dosyası kanıt olarak seçilen kontrole bağlanır.'})));
   content(h('div', {class: 'grid two'}, cadenceCard('all'), cadenceCard('privileged')), strip,
     tabs([{key: 'users', label: 'Güncel erişimler', count: d.users.length, render: () => h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, search,
       h('span', {class: 'muted small', text: `"Uzun süredir giriş yok": ${d.dormant_days} gün (Politika Parametreleri → platform_access.dormant_days)`})), tableBox)},
@@ -323,7 +323,7 @@ async function platformReviewForm(d, scope = 'all') {
   const form = h('div', {class: 'formgrid'},
     h('label', {class: 'field wide', for: 'paTitle'}, 'Başlık', h('div', {class: 'control'}, title)),
     h('label', {class: 'field', for: 'paScope'}, 'Kapsam', h('div', {class: 'control'}, scopeSel)),
-    h('label', {class: 'field', for: 'paReviewer'}, h('span', {}, 'Gözden geçiren', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reviewer), h('span', {class: 'hint', text: 'Yönetici veya Denetçi rolünde bir iç kullanıcı; kendi hesabına karar veremez.'})),
+    h('label', {class: 'field', for: 'paReviewer'}, h('span', {}, 'Gözden geçiren', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reviewer), h('span', {class: 'hint', text: 'Yönetici veya Denetçi rolünde, sizden farklı bir iç kullanıcı; kendi hesabına karar veremez.'})),
     h('label', {class: 'field', for: 'paDue'}, 'Son tarih', h('div', {class: 'control'}, due)),
     S.meta.modules.includes('grc') ? h('label', {class: 'field', for: 'paControl'}, 'Kanıtın bağlanacağı kontrol', h('div', {class: 'control'}, control)) : null,
     h('label', {class: 'field wide', for: 'paNotes'}, 'Yönerge', h('div', {class: 'control'}, notes)), count);
@@ -340,29 +340,33 @@ async function platformReviewForm(d, scope = 'all') {
 async function platformReviewPage(id, keepFilter = null) {
   const k = await api(`platform_access_reviews/${id}/context`);
   const admin = S.me.role === 'ADMIN'; const me = S.me.username; const decider = k.status === 'open' && (k.reviewer === me || admin);
+  const behalf = decider && k.reviewer !== me;     // Yönetici atanan gözden geçiren yerine karar veriyor (gerekçe ister)
   const reload = () => platformReviewPage(id, current);      // seçili süzgeç yenilemede korunur
   const post = (path, body) => api(path, {method: 'POST', body}).then(out => { if (out && out.bulk) toast(`${out.bulk.kept} hesap uygun olarak işaretlendi` + (out.bulk.skipped ? `; ${out.bulk.skipped} işaretli hesap tek tek karar bekliyor` : '')); reload(); });
   const total = k.items.length; const decided = total - (k.counts.pending || 0);
   const cleanPending = k.items.filter(i => i.decision === 'pending' && i.username !== me && !i.flags.some(f => !['privileged', 'external'].includes(f)));
   setPage(`${k.code} · ${k.title}`, `${k.scope_label} · gözden geçiren ${k.reviewer} · son tarih ${fmt.date(k.due_date)}`, [
-    k.status === 'draft' && admin ? btn(`Başlat (${k.preview} hesap)`, () => post(`platform_access_reviews/${id}/launch`, {})) : null,
+    k.status === 'draft' && admin && k.reviewer !== me ? btn(`Başlat (${k.preview} hesap)`, () => post(`platform_access_reviews/${id}/launch`, {})) : null,
     decider && cleanPending.length ? btn(`İşaretsiz ${cleanPending.length} hesabı uygun say`, async () => {
+      if (behalf) return transition('Toplu karar (vekâleten)', `${cleanPending.length} hesap risk işareti taşımıyor. Atanan gözden geçiren ${k.reviewer}; onun yerine karar veriyorsunuz. Kararlar "vekâleten" işaretlenir.`, 'Gerekçe', 'Uygun say',
+        reason => post(`platform_access_reviews/${id}/keep`, {item_ids: cleanPending.map(i => i.id), reason}));
       if (await confirmDialog('Toplu karar', `${cleanPending.length} hesap risk işareti taşımıyor. Listeyi gördünüz mü? Hepsi "uygun" olarak işaretlenecek; işaretli hesaplar tek tek karar bekler.`, 'Uygun say')) post(`platform_access_reviews/${id}/keep`, {item_ids: cleanPending.map(i => i.id)});
     }, 'secondary') : null,
     decider && total && !k.counts.pending ? btn('Tamamla ve kanıt üret', () => post(`platform_access_reviews/${id}/complete`, {})) : null,
     k.status !== 'draft' ? btn('CSV', () => download(`platform_access_reviews/${id}/export`, k.code + '.csv'), 'ghost') : null],
   [['Platform Erişim Gözden Geçirmesi', 'platform-access']]);
   if (k.status === 'draft') {
-    content(h('div', {class: 'panel'}, h('div', {class: 'notice', text: `Taslak. Başlatıldığında kapsamdaki ${k.preview} etkin hesabın o anki rol, birim, süre ve son giriş bilgileri kaydedilir ve ${k.reviewer} kullanıcısına bildirim gider.`}),
+    content(h('div', {class: 'panel'}, h('div', {class: 'notice', text: `Taslak. Başlatıldığında kapsamdaki ${k.preview} etkin hesabın o anki rol, birim, süre ve son giriş bilgileri kaydedilir ve ${k.reviewer} kullanıcısına bildirim gider.` + (k.reviewer === me ? ' Gözden geçiren sizsiniz: başka bir Yönetici başlatır.' : '')}),
       h('br'), kv([['Kapsam', k.scope_label], ['Gözden geçiren', k.reviewer], ['Son tarih', fmt.date(k.due_date)], ['Kontrol', k.control ? `${k.control.code} · ${k.control.name}` : null], ['Yönerge', k.instructions]])));
     return;
   }
   const filters = {pending: 'Karar bekleyen', flagged: 'İşaretli', apply: 'Uygulanacak', all: 'Tümü'};
   const tableBox = h('div'); const chipBox = h('div', {class: 'chips'});
   const decide = (item, decision) => {
-    if (decision === 'keep') return post(`platform_access_items/${item.id}/decide`, {decision});
-    transition(`${PA_DECISION[decision][0]}: ${item.display_name}`, decision === 'disable' ? 'Hesap Yönetici uygulayınca kapanır ve açık oturumları düşer.' : 'Ne değişmeli? (ör. rol Görüntüleyici olsun, Satın Alma birimi kaldırılsın)',
-      'Açıklama', PA_DECISION[decision][0], comment => post(`platform_access_items/${item.id}/decide`, {decision, comment}));
+    const proxy = behalf ? ` Atanan gözden geçiren ${k.reviewer}; onun yerine karar veriyorsunuz, karar "vekâleten" işaretlenir.` : '';
+    if (decision === 'keep' && !behalf) return post(`platform_access_items/${item.id}/decide`, {decision});
+    transition(`${PA_DECISION[decision][0]}: ${item.display_name}`, (decision === 'disable' ? 'Hesap Yönetici uygulayınca kapanır ve açık oturumları düşer.' : decision === 'modify' ? 'Ne değişmeli? (ör. rol Görüntüleyici olsun, Satın Alma birimi kaldırılsın)' : 'Hesabın erişimi uygun bulunuyor.') + proxy,
+      behalf ? 'Gerekçe ve açıklama' : 'Açıklama', PA_DECISION[decision][0], comment => post(`platform_access_items/${item.id}/decide`, {decision, comment}));
   };
   const applyItem = async item => {
     if (item.decision === 'disable') {
@@ -394,13 +398,14 @@ async function platformReviewPage(id, keepFilter = null) {
       own && decider ? h('span', {class: 'muted small', text: 'Kendi hesabınız: başka bir Yönetici karar verir'}) : null;
     const applied = i.applied ? h('span', {class: 'cell-sub', text: `Uygulandı: ${i.apply_note || ''} (${i.applied_by}, ${fmt.date(i.applied_at)})` +
       (i.apply_changes ? ` · ${i.apply_changes}` : i.apply_verified === 0 ? ' · platform dışında, doğrulanmadı' : '')}) :
-      ['modify', 'disable'].includes(i.decision) ? (admin && i.username !== me ? btn(i.decision === 'disable' ? 'Devre dışı bırak' : 'Değişikliği yap', () => applyItem(i), 'secondary small') : h('span', {class: 'cell-sub late', text: 'Uygulanmayı bekliyor'})) : null;
+      ['modify', 'disable'].includes(i.decision) ? (admin && i.username !== me && !(k.apply_separation && i.decision === 'modify' && i.decided_by === me) ? btn(i.decision === 'disable' ? 'Devre dışı bırak' : 'Değişikliği yap', () => applyItem(i), 'secondary small') :
+        h('span', {class: 'cell-sub late', text: admin && i.decision === 'modify' && i.decided_by === me ? 'Kararı siz verdiniz: başka bir Yönetici uygular' : 'Uygulanmayı bekliyor'})) : null;
     return h('tr', {class: i.decision === 'pending' && i.flags.some(f => !['privileged', 'external'].includes(f)) ? 'pa-risky' : ''},
       h('td', {class: 'cell-primary'}, i.display_name || i.username, h('span', {class: 'cell-sub', text: i.username}), !i.now_active ? pill('Hesap kapalı', 'neutral') : null, i.changed ? pill('Sonradan değişti', 'purple') : null),
       h('td', {}, roleLabel(i.role) || h('span', {class: 'muted', text: 'Rol yok'}), h('span', {class: 'cell-sub', text: i.units || ''})),
       h('td', {}, paLogin(i.last_login_at), i.expires_on ? h('span', {class: 'cell-sub', text: 'Erişim sonu ' + fmt.date(i.expires_on)}) : null),
       h('td', {}, paFlags(i.flags, k.flag_labels)),
-      h('td', {}, pill(dlabel, dtone), i.comment ? h('span', {class: 'cell-sub', text: i.comment}) : null, i.decided_by ? h('span', {class: 'cell-sub', text: `${i.decided_by} · ${fmt.date(i.decided_at)}`}) : null, applied),
+      h('td', {}, pill(dlabel, dtone), i.decided_on_behalf ? pill('Vekâleten', 'purple') : null, i.comment ? h('span', {class: 'cell-sub', text: i.comment}) : null, i.decided_by ? h('span', {class: 'cell-sub', text: `${i.decided_by} · ${fmt.date(i.decided_at)}`}) : null, applied),
       h('td', {}, actions));
   };
   const match = {pending: i => i.decision === 'pending', flagged: i => i.flags.some(f => !['privileged', 'external'].includes(f)),
@@ -415,7 +420,7 @@ async function platformReviewPage(id, keepFilter = null) {
   draw();
   content(statStrip([['Hesap', fmt.num(total)], ['Karar verildi', `${decided}/${total}`, decided === total ? 'good' : ''], ['Uygun', fmt.num(k.counts.keep || 0)],
       ['Değiştirilsin', fmt.num(k.counts.modify || 0), k.counts.modify ? 'warn' : ''], ['Devre dışı', fmt.num(k.counts.disable || 0), k.counts.disable ? 'bad' : ''],
-      ['Uygulanacak', fmt.num(k.unapplied), k.unapplied ? 'warn' : 'good']]),
+      ['Uygulanacak', fmt.num(k.unapplied), k.unapplied ? 'warn' : 'good'], k.on_behalf ? ['Vekâleten karar', fmt.num(k.on_behalf), 'warn'] : null]),
     k.status === 'completed' ? h('div', {class: 'notice ' + (k.unapplied ? 'warn' : 'success')}, `Tamamlandı (${fmt.date(k.completed_at)}). `,
       k.evidence_id ? h('a', {href: '#/r/evidence/' + k.evidence_id, text: 'Sonuç dosyası kanıt olarak kaydedildi'}) : 'Sonuç dosyasını CSV olarak indirebilirsiniz', k.control ? ` · ${k.control.code} kontrolüne bağlı` : '',
       k.unapplied ? ` · ${k.unapplied} karar henüz uygulanmadı.` : '') : null,

@@ -166,7 +166,15 @@ if [ "${TEDARIK_SEED_DEMO:-0}" = 1 ] || [ "${TEDARIK_SEED_DEMO:-}" = true ]; the
   demo=$($COMPOSE exec -T app python -m tedarik.demo)
   case "$demo" in
     DEMO_ALREADY_LOADED) echo "Demo verisi zaten yüklü" ;;
-    DEMO_SECTIONS_ADDED*) echo "Yüklü demoya yeni bölümler eklendi (${demo#DEMO_SECTIONS_ADDED }); kullanıcı parolaları değişmedi" ;;
+    DEMO_SECTIONS_ADDED*)
+       first=$(printf '%s\n' "$demo" | head -n 1)
+       newusers=$(printf '%s\n' "$demo" | tail -n +2)
+       echo "Yüklü demoya yeni bölümler eklendi (${first#DEMO_SECTIONS_ADDED }); var olan kullanıcıların parolaları değişmedi"
+       if [ -n "$newusers" ]; then
+         (umask 077; printf '%s\n' "$newusers" >> "$BASE/.demo-users")
+         echo "Yeni demo kullanıcılarının geçici parolaları $BASE/.demo-users dosyasına eklendi (yalnızca root okur)"
+       fi
+       unset first newusers ;;
     *) (umask 077; printf '%s\n' "$demo" > "$BASE/.demo-users")
        echo "Demo verisi yüklendi; demo kullanıcıların geçici parolaları: $BASE/.demo-users (yalnızca root okur)" ;;
   esac

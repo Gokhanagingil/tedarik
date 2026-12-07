@@ -9,7 +9,7 @@ Matris elle tutulmaz; çalışan koddaki tanımlardan hesaplanır, bu yüzden he
 - Özel kimlikler: dış denetçi (salt okunur, yalnızca atanmış denetimler, süreli), MCP anahtarı (kaynağın `machine` izni),
   toplayıcı anahtarı (yalnızca /collector uç noktaları).
 - Görevler ayrılığı kuralları kodda zorunludur; burada dayanaklarıyla listelenir.
-Yalnızca Yönetici ve Denetçi görür (erişim tasarımının denetimi). Matris yetki vermez; asıl denetim her istekte sunucudadır.
+Yalnızca Yönetici, Denetçi ve Uyum Sorumlusu görür (erişim tasarımının denetimi). Matris yetki vermez; asıl denetim her istekte sunucudadır.
 """
 import csv
 import io
@@ -29,7 +29,10 @@ ROLE_INFO = {
     "UNIT_USER": "Tüm kayıtları okur; yazma seviyesindeki kayıtları yalnızca kendi biriminin kapsamında açar ve günceller "
                  "(birim ataması Kullanıcılar ekranında).",
     "AUDITOR": "Tüm kayıtları okur; denetim, kontrol sonucu, bulgu ve kanıt kayıtlarını yazar; düzeltici faaliyetin etkinliğini "
-               "doğrular. Diğer kayıtlarda salt okunur.",
+               "doğrular (üçüncü hat). İkinci hat kayıtlarını (yükümlülük, uygulama erişim gözden geçirmesi) yalnızca "
+               "roles.auditor_second_line politikası açıkken yazar. Diğer kayıtlarda salt okunur.",
+    "COMPLIANCE": "İkinci hat (uyum fonksiyonu): yükümlülük envanterini, eşlemelerini ve mevzuat değişikliği incelemesini, "
+                  "uygulama erişim gözden geçirmelerini yönetir. Diğer kayıtlarda Görüntüleyici gibi salt okunur (K-054).",
     "VIEWER": "Salt okunur: kısıtlı kayıtlar (ör. KVKK başvuruları ve ihlalleri) dışında her şeyi görüntüler.",
 }
 LEVEL_INFO = {"write": "Yazma (Birim Kullanıcısı ve üstü)", "manage": "Yönetim (Tedarikçi Yöneticisi ve üstü)",
@@ -54,7 +57,10 @@ SEGREGATION = [   # (modül, kural, dayanak)
             "yerine yalnızca gerekçeyle ve 'vekâleten' işaretiyle onaylar.",
      "Dört göz (politika: control_task.four_eyes_criticality)"),
     ("grc", "Kanıt talebinde teslim eden ve talep edilen kişi kanıtı inceleyemez.", "IIA 2340"),
-    ("grc", "Politika istisnasını talep eden veya istisna sahibi onaylayamaz.", "Dört göz"),
+    ("grc", "Politika istisnasını talep eden veya istisna sahibi onaylayamaz. Bağlı riskin değerlendirilmiş düzeyi beyan "
+            "edilenden yüksekse onay farkın açıkça kabul edilmesini ister.", "Dört göz, ISO 31000 6.5.3"),
+    ("grc", "Yükümlülük envanteri ve uygulama erişim gözden geçirmesi ikinci hat işidir: Uyum Sorumlusu veya Yönetici "
+            "yazar; Denetçi yalnızca politika açıkken yazar.", "Üç hat modeli, IIA 1100 (politika: roles.auditor_second_line)"),
     ("risks", "Risk iştahı istisnasını ve iştah üstündeki riskin kapanışını değerlendirmeyi yapandan farklı bir "
               "yönetici onaylar; riskin iştah eşiğini yalnızca Yönetici değiştirir.", "ISO 31000, COSO ERM"),
     ("risks", "Erişim gözden geçirmede kişi kendi erişimi hakkında karar veremez; kararı atanan gözden geçiren verir.",
@@ -79,6 +85,10 @@ SEGREGATION = [   # (modül, kural, dayanak)
     ("core", "Platform erişim gözden geçirmesinde \"değiştirilsin\" kararı, hesabın rolü, birimi, dış denetçi işareti "
              "veya erişim sonu gerçekten değişmeden uygulandı sayılmaz; platform dışında (Entra ID) yapılan değişiklik "
              "doğrulanmamış olarak işaretlenir.", "ISO/IEC 27001 A.5.18"),
+    ("core", "Platform erişim gözden geçirmesinde gözden geçiren, gözden geçirmeyi oluşturan ve başlatandan farklı kişidir. "
+             "Yönetici atanan gözden geçiren yerine yalnızca gerekçeyle karar verir ve karar \"vekâleten\" işaretlenir. "
+             "\"Değiştirilsin\" kararını veren kişi o kararı uygulayamaz.",
+     "ISO/IEC 27001 A.5.18 (politika: platform_access.apply_separation)"),
 ]
 MODULE_LABELS = {
     "core": "Çekirdek", "performance": "Tedarikçi performansı", "surveys": "Anketler", "risks": "Kurumsal risk",
@@ -91,13 +101,13 @@ HIDDEN = {"idempotency", "evidence_blobs", "sequences"}
 SYSTEM_RECORDS = {"audit_log", "cmdb_sync_runs", "import_rows", "catalog_imports", "catalog_changes", "collector_events",
                   "lineage_events", "dq_profiles", "dq_table_stats", "execution_evidence", "glossary_term_versions",
                   "document_revisions", "ai_classifications"}
-ROLE_ORDER = ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "VIEWER")
+ROLE_ORDER = ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "COMPLIANCE", "VIEWER")
 
 
 def _allowed(principal):
     authz.require_human(principal)
-    if principal.role not in ("ADMIN", "AUDITOR") or principal.external:
-        raise Forbidden("Rol ve yetki matrisini yalnızca Yönetici ve Denetçi görüntüler")
+    if principal.role not in ("ADMIN", "AUDITOR", "COMPLIANCE") or principal.external:
+        raise Forbidden("Rol ve yetki matrisini yalnızca Yönetici, Denetçi ve Uyum Sorumlusu görüntüler")
 
 
 def _write_path(res):
@@ -110,11 +120,17 @@ def _write_path(res):
     return "workflow"
 
 
-def cell(res, role):
-    """Bir rolün kaynaktaki erişimi: read (bool) ve write: full | unit | append | none."""
+def cell(res, role, db=None):
+    """Bir rolün kaynaktaki erişimi: read (bool) ve write: full | unit | append | none. Politikaya bağlı yazma
+    (`write_guard`, ör. Denetçinin ikinci hat kayıtları) veritabanındaki güncel politikayla hesaplanır."""
     probe = authz.Principal("matris", role, "session")
     read = not res.read_roles or role in res.read_roles
     write = authz.can_write(probe, res) and res.name not in SYSTEM_RECORDS
+    if write and res.write_guard and db is not None:
+        try:
+            res.write_guard(db, probe)
+        except Forbidden:
+            write = False
     if not write:
         level = "none"
     elif res.immutable:
@@ -126,7 +142,7 @@ def cell(res, role):
     return {"read": read, "write": level}
 
 
-def resources(app):
+def resources(app, db=None):
     out = []
     for res in RESOURCES.values():
         if res.name in HIDDEN or not res.api or not app.enabled(res.module):
@@ -136,7 +152,8 @@ def resources(app):
                     "level": None if res.write_roles else res.write, "role_list": sorted(res.write_roles) if res.write_roles else None,
                     "path": _write_path(res), "unit_scoped": res.scope is not None,
                     "restricted_read": bool(res.read_roles), "machine": res.machine or "",
-                    "roles": {r: cell(res, r) for r in ROLE_ORDER}})
+                    "policy_guarded": bool(res.write_guard),
+                    "roles": {r: cell(res, r, db) for r in ROLE_ORDER}})
     order = list(MODULE_LABELS)
     out.sort(key=lambda r: (order.index(r["module"]) if r["module"] in order else 99, r["label"]))
     return out
@@ -163,7 +180,7 @@ def _users(db, app):
 
 def matrix(c):
     _allowed(c.principal)
-    res = resources(c.app)
+    res = resources(c.app, c.db)
     users = _users(c.db, c.app)
     if c.query.get("format") == "csv":
         buf = io.StringIO()

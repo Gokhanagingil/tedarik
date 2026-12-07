@@ -98,6 +98,7 @@ USERS = [("ayse.yilmaz", "Ayşe Yılmaz", "SUPPLIER_MANAGER", ["SAT"]),
          ("zeynep.demir", "Zeynep Demir", "UNIT_USER", ["MHZ"]),
          ("kerem.aksoy", "Kerem Aksoy", "UNIT_USER", ["OPS"]),
          ("can.ozturk", "Can Öztürk", "AUDITOR", []),
+         ("nur.celik", "Nur Çelik", "COMPLIANCE", []),       # ikinci hat: yükümlülük envanteri, erişim gözden geçirmesi (K-054)
          ("elif.sahin", "Elif Şahin", "VIEWER", []),
          ("selin.aydin", "Selin Aydın", "ADMIN", [])]
 
@@ -863,16 +864,21 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
         return added
 
     def resume(self):
-        """Yüklü demoya yeni sürümün bölümlerini ekler; kullanıcılar ve parolaları değişmez."""
+        """Yüklü demoya yeni sürümün bölümlerini ve yeni demo kullanıcılarını ekler; var olan kullanıcılar ve parolaları
+        değişmez. (eklenen bölümler, yeni kullanıcıların geçici parolaları) döner. Demo kullanıcılarından hiçbiri yoksa
+        (ör. veri dökümünden kurulmuş, kullanıcıları kurumca açılan sistem) kullanıcı açılmaz."""
         self._context()
         added = []
+        demo_users = any(one(self.db, "SELECT id FROM users WHERE username=?", (u[0],)) for u in USERS)
+        passwords = self.users() if demo_users else []    # yeni sürümün demo kullanıcıları (ör. Uyum Sorumlusu)
         if self.enabled("grc") and not one(self.db, "SELECT id FROM tdr_controls LIMIT 1"):
             self.grc()
             added.append("grc")
         added += self.sections()
-        if added:
-            audit.log(self.db, SYSTEM, "SEED", "demo", None, {"sections": added}, description=TAG)
-        return added
+        if added or passwords:
+            audit.log(self.db, SYSTEM, "SEED", "demo", None, {"sections": added, "users": [p[0] for p in passwords]},
+                      description=TAG)
+        return added, passwords
 
     def run(self):
         self.core()
@@ -894,8 +900,8 @@ def seed(app):
     with app.database.connect() as db:
         db.lock("demo-seed")
         if one(db, "SELECT id FROM tdr_suppliers WHERE description LIKE ? LIMIT 1", (f"%{TAG}%",)):
-            added = Seeder(db, app).resume()
-            return {"added": added} if added else None
+            added, passwords = Seeder(db, app).resume()
+            return {"added": added, "users": passwords} if added or passwords else None
         if one(db, "SELECT id FROM tdr_suppliers LIMIT 1"):
             raise SystemExit("Veritabanında demo dışı tedarikçi var; demo verisi yalnızca boş veritabanına yüklenir")
         return Seeder(db, app).run()
@@ -913,6 +919,8 @@ def main():
         return
     if isinstance(passwords, dict):
         print("DEMO_SECTIONS_ADDED " + ",".join(passwords["added"]))
+        for username, name, role, password in passwords["users"]:     # yeni demo kullanıcıları (dağıtım dosyaya yazar)
+            print(f"{username}\t{name}\t{role}\t{password}")
         return
     print("Demo verisi yüklendi (sentetik). Demo kullanıcılar ilk girişte parolalarını değiştirir:")
     for username, name, role, password in passwords:

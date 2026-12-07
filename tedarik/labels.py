@@ -279,7 +279,7 @@ CHOICES = {
              "service_owner": "Hizmet sahibi", "technical_owner": "Teknik sahip", "security": "Bilgi güvenliği",
              "finance": "Finans", "legal": "Hukuk", "other": "Diğer", "ADMIN": "Yönetici",
              "SUPPLIER_MANAGER": "Tedarikçi Yöneticisi", "UNIT_USER": "Birim Kullanıcısı", "AUDITOR": "Denetçi",
-             "VIEWER": "Görüntüleyici"},
+             "COMPLIANCE": "Uyum Sorumlusu", "VIEWER": "Görüntüleyici"},
     "kind": {"product": "Ürün", "service": "Hizmet"},
     "unit": {"percent": "Yüzde", "hours": "Saat", "minutes": "Dakika", "count": "Adet"},
     "direction": {"higher_better": "Yüksek daha iyi", "lower_better": "Düşük daha iyi"},
@@ -644,7 +644,7 @@ FIELDS.update({
     "monitoring": "İzleme yöntemi", "ai_system_id": "Yapay zekâ sistemi", "usage": "Kullanım",
 })
 FIELDS.update({   # kontrol görevleri (K-038)
-    "controls.frequency": "Sıklık (icra ve test)", "performer": "Uygulayıcı (görev kime açılır)", "task_trigger": "Görev üretimi", "task_start": "Görev başlangıç tarihi",
+    "controls.frequency": "İcra sıklığı", "controls.test_frequency": "Test sıklığı (denetçi; boşsa icra sıklığı)", "test_frequency": "Test sıklığı", "performer": "Uygulayıcı (görev kime açılır)", "task_trigger": "Görev üretimi", "task_start": "Görev başlangıç tarihi",
     "task_due_days": "Ek süre (dönem sonundan sonra, gün)", "task_condition": "Başlatma koşulu / olay tanımı",
     "control_tasks.title": "Görev", "trigger": "Tetikleyici", "trigger_note": "Olay açıklaması", "period_key": "Dönem",
     "control_tasks.period_start": "Dönem başlangıcı", "control_tasks.period_end": "Dönem sonu",
@@ -713,6 +713,7 @@ FIELDS.update({
     "apply_note": "Uygulama notu", "apply_changes": "Doğrulanan değişiklik", "apply_verified": "Değişiklik doğrulandı",
     "platform_access_items.expires_on": "Erişim sonu",
     "platform_access_items.external": "Dış denetçi",
+    "decided_on_behalf": "Vekâleten karar",
     "measurement_id": "Ölçüm", "old_value": "Eski değer", "new_value": "Yeni değer", "old_met": "Eski sonuç (hedef tuttu)",
     "new_met": "Yeni sonuç (hedef tuttu)", "old_source": "Eski kaynak", "sla_measurement_corrections.reason": "Düzeltme gerekçesi",
     "sla_measurement_corrections.source": "Düzeltmenin kaynağı",
@@ -779,3 +780,6 @@ CHOICES.update({
     "ai_classifications.event": {"classified": "Sınıflandırıldı", "submitted": "Sınıflandırıldı, onaya gönderildi",
                                  "approved": "Onaylandı", "returned": "İade edildi"},
 })
+
+# K-054: ayrı test sıklığı aynı seçenekleri kullanır
+CHOICES["test_frequency"] = CHOICES["frequency"]

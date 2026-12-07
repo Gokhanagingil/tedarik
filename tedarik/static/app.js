@@ -723,7 +723,8 @@ DETAILS.bc_incidents = id => Router.go('crisis/' + id);
 const EXTERNAL_NAV = new Set(['r/audits', 'r/findings', 'r/evidence', 'r/evidence_requests', 'r/certifications', 'help']);   // dış denetçi
 function navVisible([key, , , need]) {
   if (need && !META.can(need)) return false;
-  if (key === 'roles' || key === 'platform-access') return !!S.me && ['ADMIN', 'AUDITOR'].includes(S.me.role) && !S.me.external;
+  if (key === 'roles') return !!S.me && ['ADMIN', 'AUDITOR', 'COMPLIANCE'].includes(S.me.role) && !S.me.external;
+  if (key === 'platform-access') return !!S.me && ['ADMIN', 'AUDITOR'].includes(S.me.role) && !S.me.external;
   if (key.startsWith('r/')) return !!META.def(key.slice(2));
   if (S.me && S.me.external && !EXTERNAL_NAV.has(key)) return false;
   const modules = {'my-surveys': 'surveys', compliance: 'grc', archive: 'grc', library: 'grc', trace: 'grc', obligations: 'grc', 'audit-plan': 'grc', crisis: 'continuity', risk: 'risks', bcm: 'continuity', cmdb: 'cmdb', schedule: 'dashboard',
@@ -1863,6 +1864,7 @@ async function showExecution(id) {
 
 const controlFormHint = () => h('div', {class: 'notice wide'},
   h('div', {text: 'Görev üretimi: "Sıklığa göre dönemsel" seçilirse her dönemin başında uygulayıcıya (boşsa kontrol sahibine) icra görevi açılır; son tarih dönem sonu + ek süredir. "Olaya bağlı" kontrolde görev, başlatma koşulundaki olay olduğunda başlatılır. Uygulayıcı sahipten farklıysa icrayı kontrol sahibi onaylar.'}),
+  h('div', {class: 'small muted', text: 'Test sıklığı denetçinin bağımsız testinin aralığıdır (ör. günlük icra edilen kontrol yılda bir test edilir); boş bırakılırsa icra sıklığı kullanılır ve "testi geciken" buna göre sayılır.'}),
   h('div', {class: 'small muted', text: 'İç otomatik kural yalnızca otomatik kontrollerde seçilir: kural portal verisini sorgular ve sonucu kanıtıyla kaydeder. Otomatik kontrol görev üretmez.'}));
 CREATE.controls = defaults => recordForm('controls', null, {defaults: {execution_mode: 'manual', frequency: 'quarterly', ...defaults}, extra: controlFormHint(),
   onsaved: r => { refreshList('controls'); openRecord('controls', r.id); }});
@@ -1874,14 +1876,16 @@ DETAILS.controls = async function controlDetail(id) {
   const openFindings = c.findings.filter(f => ['open', 'in_progress'].includes(f.status));
   const summary = () => h('div', {},
     h('div', {class: 'chips'}, display('controls', 'execution_mode', c.execution_mode), display('controls', 'criticality', c.criticality), display('controls', 'frequency', c.frequency),
+      c.test_frequency && c.test_frequency !== c.frequency ? pill('Test: ' + META.option('controls', 'test_frequency', c.test_frequency), 'purple') : null,
       c.active ? null : pill('Pasif', 'neutral')), h('br'),
     h('div', {class: 'grid three'},
       metric('Son sonuç', c.latest ? RESULT_LABEL[c.latest.status] : 'Test edilmedi', c.latest ? fmt.datetime(c.latest.executed_at) : '', c.latest ? {pass: 'good', fail: 'bad', inconclusive: 'warn'}[c.latest.status] || '' : 'warn'),
-      metric('Test durumu', (TEST_STATE[c.test.state] || [c.test.state])[0], c.test.due_on ? 'Sonraki: ' + fmt.date(c.test.due_on) : '', (TEST_STATE[c.test.state] || [])[1] === 'bad' ? 'bad' : ''),
+      metric('Test durumu', (TEST_STATE[c.test.state] || [c.test.state])[0], [c.test.due_on ? 'Sonraki: ' + fmt.date(c.test.due_on) : '', 'test sıklığı ' + (META.option('controls', 'test_frequency', c.test_frequency || c.frequency) || '').toLocaleLowerCase('tr')].filter(Boolean).join(' · '), (TEST_STATE[c.test.state] || [])[1] === 'bad' ? 'bad' : ''),
       metric('Açık bulgu', fmt.num(openFindings.length, 0), `${c.actions.filter(a => !['completed', 'cancelled'].includes(a.status)).length} açık DÖF`, openFindings.length ? 'warn' : 'good')),
     c.automation_info ? h('div', {class: 'notice', text: 'İç otomatik kural: ' + c.automation_info}) : null,
     section('Tanım', kv([['Açıklama', c.description], ['Kontrol / test adımları', c.method], ['Beklenen sonuç', c.expected_result], ['Yaklaşım', display('controls', 'nature', c.nature)],
-      ['Test yöntemi', display('controls', 'method_type', c.method_type)], ['Sahip', c.owner], c.performer ? ['Uygulayıcı', c.performer] : null,
+      ['Test yöntemi', display('controls', 'method_type', c.method_type)],
+      ['Test sıklığı', c.test_frequency ? display('controls', 'test_frequency', c.test_frequency) : h('span', {class: 'muted', text: 'İcra sıklığıyla aynı'})], ['Sahip', c.owner], c.performer ? ['Uygulayıcı', c.performer] : null,
       ['Görev üretimi', display('controls', 'task_trigger', c.task_trigger || 'none')], ['Birim', display('controls', 'org_unit_id', c.org_unit_id)]])),
     section('Standart maddeleri', chips(c.clauses, 'clauses')), section('Süreçler', chips(c.processes, 'processes')),
     section('Kontrol hedefleri', chips(c.objectives, 'objectives')), section('Azalttığı riskler', chips(c.risks, 'supplier_risks')),

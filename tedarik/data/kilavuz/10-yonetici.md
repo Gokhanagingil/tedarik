@@ -54,7 +54,7 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 
 **Kişi alanları ve ayrılan çalışanlar (K-050).** Sahip, sorumlu, gözden geçiren gibi alanlar kullanıcı adını tutar; bu yüzden kişinin görünen adı değişse de işleri ondan kopmaz, eş adlı iki kişi birbirinin işini görmez. Bir çalışan ayrıldığında hesabını devre dışı bırakmadan önce (veya hemen ardından) [GRC Sağlık Kontrolü](#/health) → **Devre dışı veya erişim süresi dolmuş kullanıcıya atanmış açık kayıt** maddesini açın ve kayıtların sahibini değiştirin; hesabı yeniden açmak çözüm değildir. **Kişi alanında platform kullanıcısı olmayan değer** maddesi ekip adıyla veya eski bir adla yazılmış sahipleri listeler. Eski kayıtlardaki görünen adlar uygulama her açıldığında tek bir kullanıcıyla eşleşiyorsa kullanıcı adına çevrilir (denetim izine "Kişi alanları kullanıcı adına eşlendi" kaydı düşer); eşleşmeyenler bu listede kalır. Sonuçlanıp kilitlenmiş ve değiştirilemez kayıtlar tarihsel olduğu için değiştirilmez. Kurum dışı kişi veya rol tutan alanlar bilinçli olarak serbest metindir: CMDB'den gelen CI sahibi, erişim gözden geçirmesinde dış sistemin hesap sahibi, anket yanıtlayıcısı, süreklilik planı adımının sorumlusu (rol), denetimin baş denetçisi ve ekibi.
 
-**Kurumsal giriş (Entra ID) açıksa** kullanıcı ilk girişte otomatik açılır; rol Entra uygulama rolünden gelir (`KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Viewer`). Burada yalnızca birim ataması yapılır ve hesap devre dışı bırakılır.
+**Kurumsal giriş (Entra ID) açıksa** kullanıcı ilk girişte otomatik açılır; rol Entra uygulama rolünden gelir (`KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Compliance`, `KS.TDR.Viewer`). Uyum Sorumlusu rolü için Entra uygulama kaydına `KS.TDR.Compliance` uygulama rolünü ekleyin. Burada yalnızca birim ataması yapılır ve hesap devre dışı bırakılır.
 
 ## Rol ve yetki matrisi
 
@@ -63,6 +63,7 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 - **Rol kartları:** rolün açıklaması, kullanıcı sayısı, kaç kayıt türüne yazabildiği ve Entra rol adı. Karta tıklamak o rolün sütununu vurgular.
 - **Kaynak matrisi:** "Yazar", "Birimine yazar", "Ekler" (değiştirilemez kayıt), "Okur" ve "—" (erişemez). "Yazma yolu" kaydın formla mı, yalnızca iş akışıyla mı değiştiğini gösterir.
 - **Görevler ayrılığı:** platformun zorunlu kıldığı dört göz kuralları ve dayanakları.
+- **Politikaya bağlı yazma:** yükümlülük envanteri ve erişim gözden geçirmesi satırlarında "politikaya bağlı" notu görünür. Bu kayıtları **Uyum Sorumlusu** (ikinci hat) ve Yönetici yazar; Denetçinin yazması `roles.auditor_second_line` politikasıyla açılır ve matris politikanın o anki değerini gösterir.
 - **Özel kimlikler:** dış denetçi, MCP anahtarı, veri toplayıcı anahtarı.
 - **Aynı kural her yolda:** bir kullanıcının listede göremediği kayıt (ör. kısıtlı kanıt, atanmadığı denetim, korunan doküman dosyası) hızlı aramada, dışa aktarmada, bağlam ekranlarında ve sabah özeti e-postasında da görünmez. İçe aktarma, hedef kayıt türünün yazma yetkisini ister (ör. birimleri yalnızca Yönetici aktarır). Sabah özeti, oturumdaki gibi erişim süresi, rol ve dış denetçi kapsamıyla hesaplanır; süresi dolmuş veya rolü olmayan hesaba gitmez.
 - **Rollere göre kullanıcılar** ve **CSV indir**: erişim gözden geçirmelerinde ve denetimde kanıt olarak kullanın.
@@ -90,9 +91,11 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 
 **Akış:**
 
-1. **+ Gözden geçirme başlat**: başlık, kapsam (tüm hesaplar, ayrıcalıklı hesaplar, dış denetçi ve süreli hesaplar), gözden geçiren (etkin Yönetici veya iç Denetçi), son tarih ve kanıtın bağlanacağı kontrol. **Taslak oluştur** veya **Oluştur ve başlat**. Başlatınca kapsamdaki hesapların o anki rol, birim ve giriş bilgisi donar; gözden geçirene bildirim gider.
+1. **+ Gözden geçirme başlat**: başlık, kapsam (tüm hesaplar, ayrıcalıklı hesaplar, dış denetçi ve süreli hesaplar), gözden geçiren (etkin Yönetici veya iç Denetçi; **sizden farklı** bir kişi), son tarih ve kanıtın bağlanacağı kontrol. **Taslak oluştur** veya **Oluştur ve başlat**. Başlatınca kapsamdaki hesapların o anki rol, birim ve giriş bilgisi donar; gözden geçirene bildirim gider. Gözden geçiren gözden geçirmeyi oluşturamaz ve başlatamaz; başka bir Yönetici başlatır.
 2. Gözden geçiren her hesap için **Uygun**, **Değiştir** veya **Devre dışı** der. Değiştir ve devre dışı gerekçe ister. **Kendi hesabınıza karar veremezsiniz.** İşaretsiz hesaplar **İşaretsiz N hesabı uygun say** ile toplu onaylanabilir; işaretli hesaplar tek tek incelenir.
+   - **Vekâleten karar:** Yönetici, atanan gözden geçiren yerine (ör. izin, son tarih) karar verebilir; bu durumda "uygun" dahil her karar ve toplu onay **gerekçe** ister. Karar kalemde ve CSV kanıtında **Vekâleten** olarak işaretlenir; üst bilgide vekâleten karar sayısı görünür.
 3. Yönetici kararları uygular: **Devre dışı bırak** hesabı hemen kapatır ve açık oturumları sonlandırır; **Değişikliği yap** kullanıcı formunu açar, kaydedince ne yapıldığı not edilir. Uygulanan karar değişmez.
+   - **Değiştirilsin kararını veren kişi o kararı uygulayamaz**; başka bir Yönetici uygular (satırda "Kararı siz verdiniz: başka bir Yönetici uygular" yazar). Kural `platform_access.apply_separation` (varsayılan `true`) parametresindedir; tek Yöneticili küçük kurulumlarda `false` yapılabilir. Devre dışı bırakma kararı riski azalttığı için bu kurala bağlı değildir.
    - İşaretlerken sistem hesabın rolünü, birimlerini, dış denetçi işaretini ve erişim sonunu gözden geçirme başladığındaki görüntüyle karşılaştırır. Fark yoksa işaret kabul edilmez ("değişiklik görünmüyor"); önce Kullanıcılar ekranında değişikliği yapın.
    - Değişiklik platform dışında yapıldıysa (ör. Entra ID grubundan çıkarma; rol bir sonraki girişte yansır) **Değişiklik platform dışında yapıldı** kutusunu işaretleyin. Kalem "platform dışında, doğrulanmadı" olarak kaydedilir.
    - Bulunan fark (ör. *Rol: Tedarikçi Yöneticisi → Birim Kullanıcısı*) kalemde, CSV kanıtında (*Doğrulanan değişiklik* sütunu) ve denetim izinde görünür.
@@ -162,6 +165,10 @@ Parametreler modüllerle birlikte gelir: yalnızca **değeri** değiştirilir. P
 Şirket seçilmeden açılan kayıtların (ör. anket sinyalinden doğan risk) bağlanacağı şirket `core.default_company` parametresindedir. Değer etkin bir **kendi şirketimiz** kaydının kodu olmalıdır (ör. `SRK-0001`). Boş bırakılırsa tek etkin kendi şirketimiz kullanılır. Bu parametrede yazılı şirket pasifleştirilemez ve müşteri türüne çevrilemez; önce parametreyi başka bir şirkete çevirin.
 
 Yeni angajman açılabilecek tedarikçi durumları `engagement.supplier_statuses` parametresindedir (varsayılan Aday, Aktif ve Askıda). Çıkış sürecindeki ve sona ermiş tedarikçiye yeni angajman açılmaz; mevcut angajmanlar etkilenmez.
+
+Kontrol ve uyum parametreleri (K-054):
+- `roles.auditor_second_line` (varsayılan `false`): Denetçi yükümlülük envanterini ve erişim gözden geçirmelerini de yazsın mı. Kapalıyken bu kayıtları Uyum Sorumlusu ve Yönetici yazar (üçüncü hat bağımsızlığı).
+- `platform_access.apply_separation` (varsayılan `true`): platform erişim gözden geçirmesinde "değiştirilsin" kararını veren Yönetici kararı uygulayamaz.
 
 Kişi alanlarının yalnızca platform kullanıcısı kabul etmesi `people.require_user` (varsayılan `true`) parametresindedir; geçiş döneminde `false` yapılırsa eşleşmeyen metin kaydedilir ve sağlık kontrolünde listelenir. Angajmanların iş sahibince gözden geçirilme sıklığı kritikliğe göre `engagement.review_months` (ay; varsayılan kritik 6, yüksek ve orta 12, düşük 24), CMDB kural risklerinin sahibi `cmdb.rules` → `risk_owner` (kullanıcı adı; boşsa ilk etkin Yönetici) parametresindedir.
 

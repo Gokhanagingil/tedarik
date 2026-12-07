@@ -406,6 +406,21 @@ function exStage(x) {
       i === 2 && s === 'approved' ? h('small', {text: `${x.days_left} gün kaldı`}) : i === 3 && x.closed_at ? h('small', {text: fmt.date(x.closed_at)}) : null);
   }));
 }
+/** Bağlı risk beyandan yüksek düzeydeyse onay, farkın açıkça kabul edilmesini ister (KNT-AN-28). */
+function approveWithGap(x, reload) {
+  const note = h('textarea', {id: 'gapNote'}); const ack = h('input', {type: 'checkbox', id: 'gapAck'});
+  const g = x.level_gap;
+  Modal.open('İstisnayı onayla: ' + x.code, h('div', {},
+    h('div', {class: 'notice warn', text: `Talepte düzey ${META.option('policy_exceptions', 'risk_level', g.declared)} beyan edildi; bağlı risk ${g.risk_code} ${META.option('supplier_risks', 'risk_level', g.risk)} düzeyinde değerlendirilmiş.`}),
+    h('label', {class: 'field', for: 'gapNote'}, h('span', {}, 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note)),
+    h('label', {class: 'toggle', for: 'gapAck'}, ack, 'Düzey farkını gördüm; istisnayı bağlı riskin düzeyiyle kabul ediyorum (denetim izine yazılır)')), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Onayla', async () => {
+      if (!note.value.trim()) { note.focus(); throw new Error('Gerekçe gerekli'); }
+      if (!ack.checked) { ack.focus(); throw new Error('Onaylamak için düzey farkını kabul edin'); }
+      await api(`policy_exceptions/${x.id}/decide`, {method: 'POST', body: {decision: 'approve', note: note.value.trim(), accept_level_gap: true}});
+      Modal.close(); reload(); })]);
+}
 DETAILS.policy_exceptions = async function exceptionDetail(id) {
   await loadRefs('policy_exceptions');
   let x; try { x = await api(`policy_exceptions/${id}/context`); } catch (e) { toast(e.message, false); return; }
@@ -418,7 +433,8 @@ DETAILS.policy_exceptions = async function exceptionDetail(id) {
   const warnings = [
     x.effective_status === 'approved' && x.days_left <= x.warning_days ? h('div', {class: 'notice warn', text: `İstisna ${x.days_left} gün içinde sona eriyor. Uyum sağlandıysa kapatın; sürmesi gerekiyorsa yenileme talebi açın.`}) : null,
     kc && kc.last_status === 'fail' ? h('div', {class: 'notice bad', text: 'Telafi edici kontrolün son testi başarısız: istisnanın dayanağı zayıfladı. Yöneticiye bildirin veya istisnayı geri aldırın.'}) : null,
-    r && r.over_appetite ? h('div', {class: 'notice warn', text: `Bağlı riskin puanı (${fmt.num(r.score)}) risk iştahının (${r.appetite}) üzerinde; kabul risk sürecinde ayrıca gerekçelendirilmelidir.`}) : null];
+    r && r.over_appetite ? h('div', {class: 'notice warn', text: `Bağlı riskin puanı (${fmt.num(r.score)}) risk iştahının (${r.appetite}) üzerinde; kabul risk sürecinde ayrıca gerekçelendirilmelidir.`}) : null,
+    x.level_gap ? h('div', {class: 'notice warn', text: `Beyan edilen düzey ${META.option('policy_exceptions', 'risk_level', x.level_gap.declared)}, bağlı risk ${x.level_gap.risk_code} ise ${META.option('supplier_risks', 'risk_level', x.level_gap.risk)} düzeyinde. Onaylayan farkı açıkça kabul eder; düzey yanlışsa talebi reddedin, talep eden düzeyi düzeltip yeniden göndersin.`}) : null];
   const body = h('div', {},
     h('div', {class: 'chips'}, display('policy_exceptions', 'status', x.status), display('policy_exceptions', 'risk_level', x.risk_level),
       x.renewal_count ? pill(`${x.renewal_count}. yenileme`, 'purple') : null), h('br'),
@@ -448,7 +464,7 @@ DETAILS.policy_exceptions = async function exceptionDetail(id) {
   const canRenew = canWrite('policy_exceptions') && ['approved', 'expired'].includes(x.effective_status) && !openRenewal && x.renewal_count < x.max_renewals;
   const buttons = [
     x.status === 'requested' && canWrite('policy_exceptions') ? btn('Düzenle', () => exceptionForm(x), 'secondary') : null,
-    x.status === 'requested' && admin && !self ? btn('Onayla', () => transition('İstisnayı onayla: ' + x.code,
+    x.status === 'requested' && admin && !self ? btn('Onayla', () => x.level_gap ? approveWithGap(x, reload) : transition('İstisnayı onayla: ' + x.code,
       x.risk_link === 'new' ? 'Onayla birlikte risk kaydında "İstisna" riski açılır. Gerekçe değiştirilemez denetim izine yazılır.' : 'Onay gerekçesi değiştirilemez denetim izine yazılır.', 'Gerekçe', 'Onayla',
       note => api(`policy_exceptions/${id}/decide`, {method: 'POST', body: {decision: 'approve', note}}).then(reload))) : null,
     x.status === 'requested' && admin && !self ? btn('Reddet', () => transition('İstisnayı reddet: ' + x.code, '', 'Gerekçe', 'Reddet',
@@ -468,6 +484,7 @@ LIST_TOP.policy_exceptions = async function exceptionMonitor(box) {
   const item = (label, value, cls, onclick, hint) => h(onclick ? 'button' : 'div', {class: 'stat ' + (value ? cls : ''), type: onclick ? 'button' : null, title: hint || null, onclick},
     h('span', {class: 'stat-value', text: fmt.num(value)}), h('span', {class: 'stat-label', text: label}));
   const watch = [...s.failing_compensating.map(e => [e, 'Telafi edici kontrol başarısız', 'bad']), ...s.over_appetite.map(e => [e, 'Bağlı risk iştah üstünde', 'warn']),
+    ...(s.level_gap || []).map(e => [e, 'Bağlı risk beyandan yüksek düzeyde', 'warn']),
     ...s.expiring.map(e => [e, `Bitiş ${fmt.date(e.end_date)}`, 'warn'])];
   const grouped = new Map();      // aynı istisna tek satırda, nedenleri yan yana
   for (const [e, why, tone] of watch) { const g = grouped.get(e.id) || {e, reasons: []}; if (!g.reasons.some(([w]) => w === why)) g.reasons.push([why, tone]); grouped.set(e.id, g); }

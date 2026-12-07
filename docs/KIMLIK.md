@@ -13,6 +13,7 @@ Tedarik, KS GRC'nin kimlik kodunu kullanır (`tedarik/vendor/`, kaynak `control@
    | `KS.TDR.SupplierManager` | Tedarikçi Yöneticisi |
    | `KS.TDR.UnitUser` | Birim Kullanıcısı |
    | `KS.TDR.Auditor` | Denetçi (salt okur) |
+   | `KS.TDR.Compliance` | Uyum Sorumlusu (ikinci hat; yükümlülük envanteri ve erişim gözden geçirmesi, K-054) |
    | `KS.TDR.Viewer` | Görüntüleyici |
 
    Birden çok rol atanmışsa en yetkilisi geçerlidir. `KS.GRC.*` rolleri tedarikte yetki vermez. Rollerin KS GRC kaydına mı ayrı kayda mı ekleneceği açık karardır (DURUM.md, "Gökhan Bey'den beklenenler"); kod iki durumda da çalışır.

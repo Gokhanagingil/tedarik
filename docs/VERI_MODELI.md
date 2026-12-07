@@ -87,7 +87,7 @@ Hesap: içsel = olasılık × etki; katkı düşük %20, orta %40, yüksek %60, 
 | --- | --- | --- |
 | `tdr_standards`, `tdr_clauses` | Standart ve maddeler (hiyerarşik) | `applicable` + `justification`: uygulanabilirlik bildirimi |
 | `tdr_processes`, `tdr_objectives`, `tdr_documents` | Süreç, kontrol hedefi, politika/prosedür | Yürürlükteki doküman onay ister |
-| `tdr_controls` | Kontrol kütüphanesi | `automation`: iç otomatik kural anahtarı; `performer`, `task_trigger`, `task_start`, `task_due_days`, `task_condition`: icra görevi üretimi (K-038) |
+| `tdr_controls` | Kontrol kütüphanesi | `automation`: iç otomatik kural anahtarı; `performer`, `task_trigger`, `task_start`, `task_due_days`, `task_condition`: icra görevi üretimi (K-038); `test_frequency`: denetçi test sıklığı, boşsa `frequency` (K-054) |
 | `tdr_control_{clauses,processes,objectives,risks,documents}` | Kontrol eşlemeleri | Küme olarak değişir (`POST /controls/{id}/links`) |
 | `tdr_audits`, `tdr_audit_standards`, `tdr_audit_clauses`, `tdr_audit_processes` | Denetim ve kapsamı (standart, madde, süreç) | `revision` ile eşzamanlı düzenleme koruması |
 | `tdr_audit_plan` | Tamamlanınca dondurulan plan | Değiştirilemez |
@@ -149,22 +149,22 @@ documents ── document_revisions (değişmez), document_files + document_blob
 
 | Tablo | Amaç | Kural |
 | --- | --- | --- |
-| `clause_links` | Standartlar arası madde ilişkisi (eşdeğer, alt küme, üst küme, kesişir, ilgili) | Yönsüz, çift başına tek kayıt; silinmez, pasifleşir; resmî ilişkinin türü değişmez |
+| `clause_links` | Standartlar arası madde ilişkisi (eşdeğer, alt küme, üst küme, kesişir, ilgili) | Yönsüz, çift başına tek kayıt; silinmez, pasifleşir; resmî ilişkinin türü değişmez; `source` sunucuda belirlenir (API/form yalnızca `manual`, `suggested`) ve değişmez (K-054) |
 | `standards` (+ `library_key`, `license`, `source_sha256`) ve `clauses` (+ `clause_type`, `guidance`, `assessment`, `tags`, `position`) | Kütüphane paketleri ve lisanslı metin içe aktarımı | Kütüphaneden kurulan başvuru amaçlıdır (`active=0`) |
 | `evidence_requests` | Kanıt talepleri (PBC) | Kontrol başına tek açık talep; teslim eden inceleyemez |
 | `workpapers` | Çalışma kâğıtları | Hazırlayan gözden geçiremez; gözden geçirilmiş kâğıt değişmez |
 | `audit_universe`, `audit_plans`, `audit_plan_items` | Risk bazlı yıllık plan | Hazırlayan onaylayamaz; plan kaleminden denetim açılır |
 | `certifications` | Belgelendirme ve gözetim denetimleri | Bitişten 90 gün önce hatırlatma |
-| `obligations`, `obligation_controls`, `obligation_clauses` | Mevzuat ve sözleşme yükümlülükleri | Durum kontrollerin son sonucundan türetilir |
-| `policy_exceptions` | Politika istisnaları | Tek gereksinim (`subject_type`: kontrol/yükümlülük/doküman); risk bağı (`risk_link`), yüksek/kritikte zorunlu; telafi edici kontrol; süreli (`exceptions.max_days`), dört göz, kapanış (`closed_at`), yenileme zinciri (`renewal_of`, en çok `exceptions.max_renewals`) (K-042) |
+| `obligations`, `obligation_controls`, `obligation_clauses` | Mevzuat ve sözleşme yükümlülükleri | Durum kontrollerin son sonucundan türetilir; ikinci hat kaydı: Uyum Sorumlusu ve Yönetici yazar, Denetçi `roles.auditor_second_line` ile (K-054) |
+| `policy_exceptions` | Politika istisnaları | Tek gereksinim (`subject_type`: kontrol/yükümlülük/doküman); risk bağı (`risk_link`), yüksek/kritikte zorunlu; telafi edici kontrol; süreli (`exceptions.max_days`), dört göz, kapanış (`closed_at`), yenileme zinciri (`renewal_of`, en çok `exceptions.max_renewals`) (K-042); bağlı risk beyandan yüksekse onay `accept_level_gap` ister, kabul denetim izinde (K-054) |
 | `attestation_campaigns`, `attestation_units`, `attestations` | Okundu beyanı | Beyanı kişi verir, değişmez; kapanışta kanıt üretilir |
 | `user_access`, `user_audits` | Süreli hesap ve dış denetçi kapsamı | Süresi dolan oturum açamaz |
 | `loss_events` | Kayıp olayları | Net kayıp sunucuda hesaplanır; para birimi TRY, USD, EUR, GBP, CHF; dövizde olay tarihindeki kur (`fx_rate`) zorunlu, TL karşılığı (`net_loss_try`) sunucuda hesaplanır ve toplamlarda kullanılır (K-053) |
 | `privacy_breaches` | Kişisel veri ihlalleri | 72 saat; karar gerekçeli; gecikmede gerekçe zorunlu |
 | `rcsa_campaigns`, `rcsa_items` | Risk ve kontrol öz değerlendirmesi | Yanıtı atanan kişi verir; kalemden tek bulgu (`finding_id`, K-053) |
 | `risk_quant_runs` | Nicel risk analizleri (Monte Carlo) | Değiştirilemez |
-| `access_reviews`, `access_review_items` | Erişim gözden geçirme (diğer sistemler) | Kişi kendi erişimine karar veremez |
-| `platform_access_reviews` (PEG-), `platform_access_items` | Platform erişim gözden geçirmesi (çekirdek, Yönetim) | Kapsamdaki hesapların erişimi başlatınca donar; kişi kendi hesabına karar veremez; Yönetici uygular (devre dışı, değişiklik); tamamlanınca kanıt (K-042) |
+| `access_reviews`, `access_review_items` | Erişim gözden geçirme (diğer sistemler) | Kişi kendi erişimine karar veremez; kampanyayı Uyum Sorumlusu veya Yönetici açar (K-054) |
+| `platform_access_reviews` (PEG-), `platform_access_items` | Platform erişim gözden geçirmesi (çekirdek, Yönetim) | Kapsamdaki hesapların erişimi başlatınca donar; kişi kendi hesabına karar veremez; Yönetici uygular (devre dışı, değişiklik); tamamlanınca kanıt (K-042). Gözden geçiren oluşturan ve başlatandan farklı; vekâleten karar gerekçeli ve `decided_on_behalf` işaretli; değişikliği karar veren uygulayamaz (`platform_access.apply_separation`) (K-054) |
 | `bc_incidents`, `bc_incident_plans`, `bc_incident_tasks`, `bc_incident_log` | Kriz yönetimi | Günlük değiştirilemez; kapanışta gerçek olay tatbikatı |
 | `integrations`, `notifications` | Entegrasyon tanımları ve bildirim kutusu | Sırlar Fernet ile şifreli, API'den dönmez |
 

@@ -19,7 +19,7 @@ Kurumun güvenlik duvarı sınıflandırılmamış adresleri engelliyor olabilir
 ## Yetki
 
 **Bir düğme veya menü görünmüyor.**
-Rolünüz o işlemi yapmaya yetkili değildir. Hangi rolün ne yapabildiğini Yönetici ve Denetçi Rol ve Yetki Matrisi'nde görür.
+Rolünüz o işlemi yapmaya yetkili değildir. Hangi rolün ne yapabildiğini Yönetici, Denetçi ve Uyum Sorumlusu Rol ve Yetki Matrisi'nde görür.
 
 **"Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz."**
 Birim Kullanıcısı yalnızca atandığı birimin kaydına yazar. Kayıttaki birimi kontrol edin veya yöneticiden birim ataması isteyin.
@@ -35,6 +35,21 @@ Bu platformun kullanıcıları Yönetim → Platform Erişim Gözden Geçirmesi 
 
 **Platform erişim gözden geçirmesinde kendi hesabıma karar veremiyorum.**
 Dört göz ilkesi: kendi erişiminizi başka bir Yönetici veya Denetçi gözden geçirir.
+
+**Denetçiyim; yükümlülük ekleyemiyor, erişim gözden geçirmesi açamıyorum.**
+Bunlar ikinci hat (uyum fonksiyonu) işidir ve Uyum Sorumlusu veya Yönetici yazar; iç denetimin yönetim faaliyetini üstlenmemesi için Denetçi okur ve test eder. Atandığınız erişim gözden geçirmesinde karar vermeye devam edersiniz. Kurum Denetçinin de yazmasını isterse Yönetici `roles.auditor_second_line` politikasını açar.
+
+**Platform erişim gözden geçirmesinde "gerekçeyi yazın" uyarısı alıyorum.**
+Atanan gözden geçiren siz değilsiniz; Yönetici olarak onun yerine karar veriyorsunuz. Vekâleten karar (uygun dahil) gerekçe ister ve kanıtta "Vekâleten" işaretlenir.
+
+**Verdiğim "değiştirilsin" kararını uygulayamıyorum.**
+Kararı veren ile uygulayan farklı kişi olmalıdır; başka bir Yönetici uygular (`platform_access.apply_separation`).
+
+**İstisnayı onaylarken "Farkı kabul ederek onaylayın" uyarısı çıkıyor.**
+İstisnaya bağlı riskin değerlendirilmiş düzeyi talepte beyan edilen düzeyden yüksektir. Farkı bilerek onaylıyorsanız onay penceresindeki kutuyu işaretleyin (kabul denetim izine yazılır); düzey yanlış beyan edildiyse talebi gerekçeyle reddedin.
+
+**Günlük kontrolüm ertesi gün "testi geciken" görünüyor.**
+Test durumu kontrolün test sıklığından hesaplanır; test sıklığı boşsa icra sıklığı kullanılır. Kontrol formunda **Test sıklığı (denetçi; boşsa icra sıklığı)** alanını (ör. Üç aylık) doldurun.
 
 ## Kayıtlar
 

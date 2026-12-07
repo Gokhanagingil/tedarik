@@ -282,6 +282,8 @@ def resource_routes(app, res):
 
     def create(c):
         authz.check(c.principal, res, "write")
+        if res.write_guard:
+            res.write_guard(c.db, c.principal)
         guard_readonly(res, c.body)
         record_id = crud.insert(c.db, res, c.body, c.principal)
         audit.log(c.db, c.principal, "CREATE", res.name, record_id, c.body)
@@ -291,6 +293,8 @@ def resource_routes(app, res):
 
     def update(c):
         authz.check(c.principal, res, "write")
+        if res.write_guard:
+            res.write_guard(c.db, c.principal)
         guard_readonly(res, c.body)
         current = crud.get(c.db, res, c.params["id"])
         if res.can_read and not res.can_read(c.principal, current, c.db):

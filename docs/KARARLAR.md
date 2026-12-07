@@ -189,6 +189,7 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 **Bağlam.** Gökhan Bey GRC geri bildiriminde (1.4) kontrolün kime, ne zaman görev olarak düşeceğinin ve başlatma koşulunun tanımlanmasını istedi; netleştirmesi: "Kontrol sahibi kontrolü icra edecek ve sonuçlarını kontrol edecek. Periyodik olarak da iç denetçi bunları denetleyecek." Önceki modelde tek kayıt türü (değiştirilemez `executions`) hem icrayı hem testi taşıyordu ve yalnızca Denetçi/Yönetici yazabiliyordu.
 **Karar.** (1) **İki ayrı kayıt:** `control_tasks` (KGR-) birinci hattın icrasıdır; `executions` denetçinin bağımsız testi olarak kalır (arayüzde "Test sonuçları"). (2) **Görev üretimi kontrolde tanımlanır:** `task_trigger` = görev açılmaz (varsayılan) / sıklığa göre dönemsel / olaya bağlı; `performer` (uygulayıcı; boşsa sahip), `task_start`, `task_due_days` (dönem sonundan sonra ek süre, 0–90), `task_condition` (olay tanımı). Otomatik kontrol görev üretmez; dönemsel görev günlük–yıllık sıklık ister; sahip veya uygulayıcı zorunludur. (3) **Dönemler takvimdir** (gün, ISO hafta, ay, çeyrek, yarıyıl, yıl); son tarih = dönem sonu + ek süre; `(control_id, period_key)` tekildir, aynı dönem iki kez açılmaz. Geçmiş dönemler için görev açılmaz. Üretim kilit altında ve tembeldir (ekran, İşlerim, kontrol açılınca) ve günlük hatırlatma işinde de çalışır; şirket sunucusunda zamanlayıcı kurulmamış olsa da görev açılır. Olaya bağlı görevi sahip, uygulayıcı veya Yönetici olayı yazarak başlatır; son tarih politika `control_task.event_due_days` (5 gün). (4) **Akış:** atanan kişi icra eder (sonuç: istisna yok / istisna bulundu / yapılamadı / dönemde işlem yok; incelenen ve istisna sayısı, not, kanıt seçimi veya yeni dosya). İcrayı sahip yaptıysa görev tamamlanır; uygulayıcı yaptıysa sahibin onayına gider (onay / gerekçeli iade); kişi kendi icrasını onaylayamaz. Devret ve gerekçeli iptal sahip ve Yöneticidedir. Gecikme icra edenin işidir: yalnızca açık veya iade edilmiş görevin son tarihi geçince "geciken" sayılır; zamanında gönderilip onay bekleyen icra gecikmiş sayılmaz, zamanında icra oranı gönderim tarihine göre hesaplanır (K-048: gönderim, sunucunun kayıt zamanıdır; son tarihten sonra iptal edilen görev paydada kalır); onay `control_task.review_days` (5 gün) aşılınca sahibe günlük hatırlatma gider ve sağlık kontrolünde görünür. "Yapılamadı" ve istenen durumlarda tamamlanınca `control_task` kaynaklı bulgu açılır (hedef tarih önem derecesine göre). (5) **Yetki kişi bazlıdır** ve birim kapsamından dardır: yalnızca atanan, sahip (ve Yönetici) yazar; diğer okuyabilen roller izler. Kayıt API'den doğrudan yazılmaz (`api=("list","get")`); tüm yazmalar iş akışı uç noktalarındadır ve denetim izine girer. (6) **Denetçi örneklemesi:** test sonucu kaydedilirken seçilen icra kayıtları (`task_ids`) değiştirilemez sonucun `provenance.sampled_tasks` alanına dondurulur. (7) Göstergeler: son 12 ay zamanında icra oranı ve istisnalı/yapılamayan sayısı (Uyum Panosu, ekran), geciken görevler (sağlık kontrolü, günlük hatırlatma), takvim, İşlerim (görevlerim, onayımı bekleyen).
 **Sonuç.** Kontrolün "yapıldı mı" (1. hat) ve "etkin mi" (3. hat) soruları ayrı, birbirine bağlı kayıtlarla yanıtlanır; denetçi icra kayıtlarını test popülasyonu olarak kullanır. Yeni bağımlılık yok.
+**Not (K-054).** Denetçi testinin aralığı kontroldeki ayrı `test_frequency` alanından gelir; alan boşsa icra sıklığı (`frequency`) kullanılır.
 
 ## K-039 Süreç kategorileri (ISO/IEC 20000-1) ve süreçler arası girdi/çıktı
 **Bağlam.** Gökhan Bey GRC geri bildiriminde (5.1–5.2) süreç haritasının süreçler arası ilişkileri, girdi ve çıktıları ve süreç sahipliklerini gösteren bir ilişki diyagramı içermesini ve süreç kategorilerinin ISO 20000 referans alınarak belirlenmesini istedi; netleştirmesi: "ISO 2000 kategorileri ile kurumun süreç kataloğu paralellik gösteriyor." Önceki modelde süreç yalnızca ISO 9001 4.4 türünü (yönetim/ana/destek) ve serbest metin girdi/çıktıyı taşıyordu.
@@ -609,3 +610,35 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Artık risk, önlem beyanıyla sıfırlanamaz ve başarısız kontrolün güvencesine dayanmaz.
 - Kayıp toplamları para birimleri karışmadan TL cinsinden verilir. Portföy rakamının kapsamı ve varsayımı görünür.
 - Yeni alanlar `loss_events.fx_rate`, `loss_events.net_loss_try`, `rcsa_items.finding_id`. Yeni politikalar `risk.max_mitigation_pct`, `quant.portfolio_max`. Yeni bildirim olayı `risk.appetite_applied`. Yeni bağımlılık yok.
+
+## K-054 Kontrol ve uyum kuralları: ikinci hat rolü, ayrı test sıklığı, ilişki kaynağı sunucuda, istisnada düzey farkı, platform gözden geçirmesinde görev ayrılığı (analiz Ö9)
+**Bağlam.** Analizin Bölüm 05'indeki açık [Risk] maddeleri (KNT-AN-01, 05, 20, 26, 28, 37, 38):
+- İstemci madde ilişkisinin kaynağını "Resmî kaynak" gönderebiliyordu. Elle eklenen ilişki resmî ilişki gibi görünüyor ve türü değiştirilemiyordu.
+- Kontrolün tek sıklık alanı hem icrayı hem denetçi testini belirliyordu. Günlük icra edilen kontrol her gün test bekliyor, ertesi gün "testi geciken" sayılıyordu.
+- İkinci hat (uyum fonksiyonu) için rol yoktu. Yükümlülük envanterini ve uygulama erişim gözden geçirmelerini Denetçi yazıyor; iç denetim yönetim faaliyetini üstleniyordu.
+- İstisnada risk düzeyi talep edenin beyanıydı; bağlı riskin değerlendirilmiş düzeyiyle karşılaştırılmıyordu.
+- Platform erişim gözden geçirmesini aynı Yönetici başlatabiliyor, gözden geçiren olabiliyor, karar verip uygulayabiliyordu. Yöneticinin gözden geçiren yerine verdiği karar ayrıca işaretlenmiyordu.
+
+**Karar.**
+1. **İlişki kaynağı sunucuda (KNT-AN-01).** API ve formdan yalnızca "Elle" (`manual`) ve "Onaylanmış öneri" (`suggested`) kaynağı kabul edilir. "Resmî kaynak" yalnızca kütüphane kurulumunda, "Çapraz eşleme tablosu" yalnızca çapraz eşleme içe aktarımında yazılır. Var olan ilişkinin kaynağı API'den değiştirilemez.
+2. **Ayrı test sıklığı (KNT-AN-05, K-038'e not).** Kontrolde isteğe bağlı `test_frequency` alanı vardır (icra sıklığıyla aynı seçenekler). Denetçi testinin sonraki tarihi ve "testi geciken" sayımı bu alandan hesaplanır; alan boşsa icra sıklığı kullanılır. Kontrol görevleri (birinci hat) icra sıklığıyla üretilmeye devam eder.
+3. **İkinci hat rolü: Uyum Sorumlusu (KNT-AN-20, 26, 37).**
+   - Yeni rol `COMPLIANCE` ("Uyum Sorumlusu"). Entra uygulama rolü `KS.TDR.Compliance`. Okuma yetkisi Görüntüleyiciyle aynıdır (seviye 1).
+   - Yazma: Yükümlülükler (kayıt, eşleme, mevzuat değişikliği incelemesi) ve Uygulama Erişim Gözden Geçirmeleri (açma, liste yükleme, başlatma, uygulandı işareti). Yönetici bu işleri yapmaya devam eder.
+   - Denetçinin bu ikinci hat kayıtlarını yazması politika `roles.auditor_second_line` ile belirlenir. Varsayılan `false`: iç denetimin bağımsızlığı korunur. İç denetimin uyum işini de yürüttüğü küçük kurum bunu `true` yapar; karar denetim izine yazılır.
+   - Politikaya bağlı yazma yetkisi için kaynakta `write_guard` kancası tanımlanır. Genel kayıt uç noktaları, meta veri (`can_write`), rol ve yetki matrisi ve özel uç noktalar bu kancayı kullanır.
+   - Gözden geçiren olarak atanmak (karar ve tamamlama) rolden bağımsız kalır.
+4. **İstisnada düzey farkı (KNT-AN-28).** "Mevcut riske bağlı" istisnada bağlı riskin değerlendirilmiş düzeyi beyan edilen düzeyden yüksekse:
+   - İstisna ekranı farkı uyarır.
+   - Onay isteği farkın kabul edildiğini açıkça belirtmezse (`accept_level_gap`) 409 döner. Kabul edilen fark denetim izine yazılır.
+5. **Platform erişim gözden geçirmesinde görev ayrılığı (KNT-AN-38).**
+   - Gözden geçiren, gözden geçirmeyi oluşturan ve başlatan kişiden farklı olmalıdır.
+   - Yöneticinin atanan gözden geçiren yerine verdiği karar (tekil veya toplu "uygun") gerekçe ister. Kalemde `decided_on_behalf` olarak işaretlenir ve kanıt CSV'sinde görünür.
+   - Politika `platform_access.apply_separation` (varsayılan `true`) açıkken "Değiştirilsin" kararını veren kişi o kararı uygulayamaz; başka bir Yönetici uygular. "Devre dışı bırakılsın" kararı riski azalttığı için kapsam dışıdır.
+
+**Sonuç.**
+- Resmî ilişki taklit edilemez.
+- Test planı icra sıklığından bağımsız tanımlanabilir.
+- Uyum (ikinci hat) işi iç denetimden ayrılır. Ayrılamayan kurumda bu bilinçli ve izli bir politika kararıdır.
+- Düşük beyanlı istisna fark görülmeden onaylanamaz. Platform erişim kararını veren, uygulayan ve başlatan ayrışır.
+- Yeni alanlar `controls.test_frequency`, `platform_access_items.decided_on_behalf`. Yeni politikalar `roles.auditor_second_line`, `platform_access.apply_separation`. Yeni rol `COMPLIANCE`. Yeni bağımlılık yok.

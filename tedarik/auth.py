@@ -19,9 +19,11 @@ ROLES = {
     "SUPPLIER_MANAGER": "Tedarikçi Yöneticisi",
     "UNIT_USER": "Birim Kullanıcısı",
     "AUDITOR": "Denetçi",
+    "COMPLIANCE": "Uyum Sorumlusu",          # ikinci hat: yükümlülük envanteri, uygulama erişim gözden geçirmesi (K-054)
     "VIEWER": "Görüntüleyici",
 }
-LEVELS = {"MACHINE": 0, "COLLECTOR": 0, "VIEWER": 1, "AUDITOR": 1, "UNIT_USER": 2, "SUPPLIER_MANAGER": 3, "ADMIN": 4}
+LEVELS = {"MACHINE": 0, "COLLECTOR": 0, "VIEWER": 1, "AUDITOR": 1, "COMPLIANCE": 1, "UNIT_USER": 2, "SUPPLIER_MANAGER": 3,
+          "ADMIN": 4}
 NEEDED = {"read": 1, "write": 2, "manage": 3, "admin": 4}
 # Entra uygulama rolü -> tedarik rolü; sıra önceliktir (birden çok rol atanmışsa en yetkili seçilir). K-012.
 ENTRA_ROLES = {
@@ -29,6 +31,7 @@ ENTRA_ROLES = {
     "KS.TDR.SupplierManager": "SUPPLIER_MANAGER",
     "KS.TDR.UnitUser": "UNIT_USER",
     "KS.TDR.Auditor": "AUDITOR",
+    "KS.TDR.Compliance": "COMPLIANCE",
     "KS.TDR.Viewer": "VIEWER",
 }
 

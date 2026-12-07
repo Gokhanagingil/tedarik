@@ -11,7 +11,7 @@ from .schema import RESOURCES
 HIDDEN = {"idempotency"}
 
 
-def describe(res, principal):
+def describe(res, principal, db=None):
     fields = []
     for name, column in res.columns.items():
         if name in res.private:
@@ -23,6 +23,11 @@ def describe(res, principal):
             item["options"] = [{"value": v, "label": choice(res.name, name, v)} for v in res.enums[name]]
         fields.append(item)
     can_write = authz.can_write(principal, res)
+    if can_write and res.write_guard and db is not None:        # politikaya bağlı yazma (K-054)
+        try:
+            res.write_guard(db, principal)
+        except authz.Forbidden:
+            can_write = False
     return {"name": res.name, "label": res.label, "module": res.module, "api": list(res.api), "write": res.write,
             # rol listeli kaynakların yazması özel uç noktadandır (ör. denetim, kontrol sonucu)
             "can_write": can_write and ("create" in res.api or "update" in res.api or res.write_roles is not None),
@@ -37,7 +42,7 @@ def metadata(c):
             continue
         if res.read_roles and c.principal.role not in res.read_roles:
             continue
-        resources[res.name] = describe(res, c.principal)
+        resources[res.name] = describe(res, c.principal, c.db)
     return {"resources": resources, "modules": list(c.app.config.modules),
             "roles": [{"value": k, "label": v} for k, v in authz.ROLES.items()],
             "auth_mode": c.app.config.auth_mode, "user": c.principal.public(), "app_name": c.app.config.app_name,

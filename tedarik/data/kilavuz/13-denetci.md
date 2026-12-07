@@ -2,7 +2,11 @@
 
 > Kimler için: iç denetçiler, uyum testlerini yapanlar ve dış denetçiler (rol: Denetçi).
 
-Denetçi tüm kayıtları okur; denetim, kontrol testi sonucu, bulgu, kanıt ve kanıt talebi, sertifika, erişim gözden geçirme ve denetim evreni kayıtlarını yazar. Düzeltici faaliyetin etkinliğini doğrular. Diğer kayıtlarda (tedarikçi, risk, doküman vb.) salt okurdur.
+Denetçi tüm kayıtları okur; denetim, kontrol testi sonucu, bulgu, kanıt ve kanıt talebi, sertifika ve denetim evreni kayıtlarını yazar. Düzeltici faaliyetin etkinliğini doğrular. Diğer kayıtlarda (tedarikçi, risk, doküman vb.) salt okurdur.
+
+**Üçüncü hat bağımsızlığı.** Yükümlülük envanteri ve erişim gözden geçirmesi kampanyaları ikinci hat (uyum fonksiyonu) işidir; bunları **Uyum Sorumlusu** veya Yönetici yazar. Denetçi bu kayıtları okur, test eder ve atandığı erişim gözden geçirmesinde karar verir. Kurum küçükse ve Denetçinin de yazması isteniyorsa Yönetici `roles.auditor_second_line` politikasını açar.
+
+**Test sıklığı.** Kontrolün "Test durumu" kontroldeki **test sıklığından** hesaplanır (boşsa icra sıklığından). Günlük icra edilen bir kontrolü çeyreklik örneklemle test ediyorsanız kontrol formunda test sıklığını "Üç aylık" yaptırın; böylece kontrol ertesi gün "testi geciken" görünmez.
 
 ## Denetim yaşam döngüsü
 

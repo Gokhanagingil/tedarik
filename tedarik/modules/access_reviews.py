@@ -18,7 +18,7 @@ from ..files import SafeCsv
 from ..http import API, MAX_UPLOAD_BODY
 from ..schema import RESOURCES, Resource, fk
 from . import reminder  # noqa: F401
-from .core import policy
+from .core import SECOND_LINE_ROLES, policy, second_line_guard
 from .grc import _date, store_file
 
 M = "grc"
@@ -29,7 +29,7 @@ REVIEWS = Resource("access_reviews", "Erişim Gözden Geçirmeleri", {
     "status": "TEXT NOT NULL DEFAULT 'draft'", "source": "TEXT NOT NULL DEFAULT 'import'", "instructions": "TEXT",
     "launched_at": "TIMESTAMP", "completed_at": "TIMESTAMP", "evidence_id": fk("evidence", False), "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
-    module=M, code_prefix="ERG", code_yearly=True, search=("code", "title", "system"), write_roles={"ADMIN", "AUDITOR"},
+    module=M, code_prefix="ERG", code_yearly=True, search=("code", "title", "system"), write_roles=SECOND_LINE_ROLES,
     readonly=("status", "launched_at", "completed_at", "evidence_id", "created_by"),
     enums={"status": ("draft", "open", "completed"), "source": ("import", "portal_users", "mcp")})
 ITEMS = Resource("access_review_items", "Erişim Gözden Geçirme Kalemleri", {
@@ -37,7 +37,7 @@ ITEMS = Resource("access_review_items", "Erişim Gözden Geçirme Kalemleri", {
     "last_login": "TEXT", "decision": "TEXT NOT NULL DEFAULT 'pending'", "comment": "TEXT", "decided_by": "TEXT",
     "decided_at": "TIMESTAMP", "remediated": "INTEGER NOT NULL DEFAULT 0", "remediated_at": "TIMESTAMP",
     "created_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list", "get"), search=("account", "person", "entitlement"), write_roles={"ADMIN", "AUDITOR"},
+    module=M, api=("list", "get"), search=("account", "person", "entitlement"), write_roles=SECOND_LINE_ROLES,
     unique=(("review_id", "account", "entitlement"),),
     enums={"decision": ("pending", "keep", "revoke", "modify")})
 
@@ -52,6 +52,7 @@ def _review_rules(db, data, current, principal):
 
 
 REVIEWS.before_save = _review_rules
+REVIEWS.write_guard = ITEMS.write_guard = second_line_guard     # ikinci hat kaydı (K-054)
 
 
 def load_items(c):
@@ -60,6 +61,7 @@ def load_items(c):
     authz.require_human(c.principal)
     review = crud.get(c.db, REVIEWS, c.params["id"])
     authz.check(c.principal, REVIEWS, "write")
+    second_line_guard(c.db, c.principal)
     if review["status"] != "draft":
         raise crud.Conflict("Kalemler yalnızca taslakta yüklenir")
     if c.body.get("source") == "portal_users":
@@ -99,6 +101,7 @@ def launch(c):
     authz.require_human(c.principal)
     review = crud.get(c.db, REVIEWS, c.params["id"])
     authz.check(c.principal, REVIEWS, "write")
+    second_line_guard(c.db, c.principal)
     if review["status"] != "draft":
         raise crud.Conflict("Gözden geçirme zaten başlamış")
     if not one(c.db, "SELECT id FROM tdr_access_review_items WHERE review_id=? LIMIT 1", (review["id"],)):
@@ -159,6 +162,7 @@ def remediated(c):
     authz.require_human(c.principal)
     item = crud.get(c.db, ITEMS, c.params["id"])
     authz.check(c.principal, REVIEWS, "write")
+    second_line_guard(c.db, c.principal)
     if item["decision"] not in ("revoke", "modify"):
         raise crud.Invalid("Yalnızca kaldırma/değişiklik kararı uygulanır")
     c.db.execute("UPDATE tdr_access_review_items SET remediated=1, remediated_at=? WHERE id=?", (utcnow(), item["id"]))

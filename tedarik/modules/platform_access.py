@@ -60,7 +60,8 @@ ITEMS = Resource("platform_access_items", "Platform Erişim Gözden Geçirme Kal
     "username": "TEXT NOT NULL", "display_name": "TEXT", "account_kind": "TEXT NOT NULL DEFAULT 'local'", "role": "TEXT",
     "units": "TEXT", "external": "INTEGER NOT NULL DEFAULT 0", "expires_on": "DATE", "last_login_at": "TIMESTAMP",
     "flags": "TEXT", "decision": "TEXT NOT NULL DEFAULT 'pending'", "comment": "TEXT", "decided_by": "TEXT",
-    "decided_at": "TIMESTAMP", "applied": "INTEGER NOT NULL DEFAULT 0", "applied_by": "TEXT", "applied_at": "TIMESTAMP",
+    "decided_at": "TIMESTAMP", "decided_on_behalf": "INTEGER NOT NULL DEFAULT 0",
+    "applied": "INTEGER NOT NULL DEFAULT 0", "applied_by": "TEXT", "applied_at": "TIMESTAMP",
     "apply_note": "TEXT", "apply_changes": "TEXT", "apply_verified": "INTEGER", "created_at": "TIMESTAMP NOT NULL"},
     module=M, api=("list", "get"), search=("username", "display_name"), write="admin", read_roles=VIEW_ROLES,
     unique=(("review_id", "user_id"),),
@@ -241,6 +242,9 @@ def _review_rules(db, data, current, principal):
         WHERE a.external=1""")}
     if reviewer not in role_holders(db, VIEW_ROLES) or reviewer in external:
         raise crud.Invalid("Gözden geçiren, Yönetici veya Denetçi rolünde etkin bir iç kullanıcı olmalı")
+    creator = current["created_by"] if current else (principal.username if principal else None)
+    if reviewer == creator:          # KNT-AN-38: başlatan ve gözden geçiren ayrı kişi
+        raise crud.Invalid("Gözden geçiren, gözden geçirmeyi oluşturan kişiden farklı olmalı")
     if merged.get("control_id") is not None and db.columns("tdr_controls") and \
             not one(db, "SELECT id FROM tdr_controls WHERE id=?", (merged["control_id"],)):
         raise crud.Invalid("Seçilen kontrol bulunamadı")
@@ -264,6 +268,8 @@ def launch(c):
     review = crud.get(c.db, REVIEWS, c.params["id"])
     if review["status"] != "draft":
         raise crud.Conflict("Gözden geçirme zaten başlamış")
+    if review["reviewer"] == c.principal.username:
+        raise crud.Forbidden("Gözden geçiren gözden geçirmeyi başlatamaz; başka bir Yönetici başlatır")
     users = [u for u in platform_users(c.db, c.app) if _in_scope(u, review["scope"])]
     if not users:
         raise crud.Invalid("Bu kapsamda gözden geçirilecek etkin hesap yok")
@@ -292,6 +298,11 @@ def _can_decide(c, review):
         raise crud.Conflict("Gözden geçirme açık değil")
 
 
+def _on_behalf(c, review):
+    """Yönetici atanan gözden geçiren yerine karar veriyor mu (KNT-AN-38: gerekçe ister, kalemde işaretlenir)."""
+    return c.principal.username != review["reviewer"]
+
+
 def decide(c):
     authz.require_human(c.principal)
     item = crud.get(c.db, ITEMS, c.params["id"])
@@ -300,18 +311,21 @@ def decide(c):
     decision, comment = c.body.get("decision"), (c.body.get("comment") or "").strip()
     if decision not in DECISIONS:
         raise crud.Invalid("Karar: uygun, değiştirilsin veya devre dışı bırakılsın")
+    behalf = _on_behalf(c, review)
     if decision != "keep" and not comment:
         raise crud.Invalid("Değişiklik veya devre dışı bırakma için ne yapılacağını yazın")
+    if behalf and not comment:
+        raise crud.Invalid(f"Atanan gözden geçiren ({review['reviewer']}) yerine karar veriyorsunuz; gerekçeyi yazın")
     if len(comment) > 2000:
         raise crud.Invalid("Açıklama en çok 2000 karakter")
     if item["username"] == c.principal.username:
         raise crud.Forbidden("Kendi hesabınız hakkında karar veremezsiniz")
     if item["applied"]:
         raise crud.Conflict("Uygulanmış karar değiştirilemez")
-    c.db.execute("UPDATE tdr_platform_access_items SET decision=?, comment=?, decided_by=?, decided_at=? WHERE id=?",
-                 (decision, comment or None, c.principal.username, utcnow(), item["id"]))
+    c.db.execute("UPDATE tdr_platform_access_items SET decision=?, comment=?, decided_by=?, decided_at=?, decided_on_behalf=? "
+                 "WHERE id=?", (decision, comment or None, c.principal.username, utcnow(), int(behalf), item["id"]))
     audit.log(c.db, c.principal, "DECIDE", "platform_access_items", item["id"],
-              {"decision": decision, "comment": comment, "username": item["username"]})
+              {"decision": decision, "comment": comment, "username": item["username"], "on_behalf": behalf})
     return context_data(c.db, c.app, review["id"])
 
 
@@ -323,6 +337,12 @@ def bulk_keep(c):
     ids = c.body.get("item_ids")
     if not isinstance(ids, list) or any(type(i) is not int for i in ids) or len(ids) > 5000:
         raise crud.Invalid("item_ids listesi gerekli")
+    behalf = _on_behalf(c, review)
+    reason = (c.body.get("reason") or "").strip()
+    if behalf and not reason:
+        raise crud.Invalid(f"Atanan gözden geçiren ({review['reviewer']}) yerine karar veriyorsunuz; gerekçeyi yazın")
+    if len(reason) > 2000:
+        raise crud.Invalid("Gerekçe en çok 2000 karakter")
     n = skipped = 0
     for item_id in ids:
         item = one(c.db, "SELECT * FROM tdr_platform_access_items WHERE id=? AND review_id=?", (item_id, review["id"]))
@@ -332,10 +352,11 @@ def bulk_keep(c):
         if flags or item["username"] == c.principal.username:
             skipped += 1
             continue
-        c.db.execute("UPDATE tdr_platform_access_items SET decision='keep', decided_by=?, decided_at=? WHERE id=?",
-                     (c.principal.username, utcnow(), item_id))
+        c.db.execute("UPDATE tdr_platform_access_items SET decision='keep', comment=?, decided_by=?, decided_at=?, "
+                     "decided_on_behalf=? WHERE id=?", (reason or None, c.principal.username, utcnow(), int(behalf), item_id))
         n += 1
-    audit.log(c.db, c.principal, "DECIDE", "platform_access_reviews", review["id"], {"keep": n, "skipped": skipped})
+    audit.log(c.db, c.principal, "DECIDE", "platform_access_reviews", review["id"],
+              {"keep": n, "skipped": skipped, "on_behalf": behalf, "reason": reason or None})
     out = context_data(c.db, c.app, review["id"])
     out["bulk"] = {"kept": n, "skipped": skipped}
     return out
@@ -355,6 +376,10 @@ def apply(c):
         raise crud.Conflict("Karar zaten uygulandı")
     if item["user_id"] == c.principal.user_id:
         raise crud.Forbidden("Kendi hesabınıza ilişkin kararı başka bir Yönetici uygular")
+    if item["decision"] == "modify" and item["decided_by"] == c.principal.username and \
+            _policy(c.db, "platform_access.apply_separation", True) is not False:
+        raise crud.Forbidden("Değişiklik kararını veren kişi uygulayamaz; başka bir Yönetici uygular "
+                             "(Politika Parametreleri → platform_access.apply_separation)")
     note = (c.body.get("note") or "").strip()
     changes, verified = [], 1
     if item["decision"] == "modify":
@@ -416,14 +441,14 @@ def _csv(review, items):
     buffer = io.StringIO()
     writer = SafeCsv(buffer)
     writer.writerow(["Kullanıcı adı", "Ad", "Rol", "Birimler", "Dış denetçi", "Erişim sonu", "Son giriş", "İşaretler",
-                     "Karar", "Açıklama", "Karar veren", "Karar zamanı", "Uygulandı", "Uygulayan", "Uygulama notu",
-                     "Doğrulanan değişiklik"])
+                     "Karar", "Açıklama", "Karar veren", "Vekâleten", "Karar zamanı", "Uygulandı", "Uygulayan",
+                     "Uygulama notu", "Doğrulanan değişiklik"])
     for i in items:
         writer.writerow([i["username"], i["display_name"] or "", authz.ROLES.get(i["role"], i["role"] or "—"),
                          i["units"] or "", "Evet" if i["external"] else "", _day(i["expires_on"]) or "",
                          _day(i["last_login_at"]) or "", ", ".join(FLAGS[f][0] for f in (i["flags"] or "").split(",") if f in FLAGS),
                          DECISIONS.get(i["decision"], "Bekliyor"), i["comment"] or "", i["decided_by"] or "",
-                         str(i["decided_at"] or "")[:16], "Evet" if i["applied"] else "", i["applied_by"] or "",
+                         "Evet" if i["decided_on_behalf"] else "", str(i["decided_at"] or "")[:16], "Evet" if i["applied"] else "", i["applied_by"] or "",
                          i["apply_note"] or "", i["apply_changes"] or ("Platform dışında yapıldı (doğrulanmadı)"
                                                                        if i["applied"] and i["apply_verified"] == 0 else "")])
     return ("﻿" + buffer.getvalue()).encode("utf-8")
@@ -485,6 +510,8 @@ def context_data(db, app, review_id):
     review["summary"] = json.loads(review["summary"]) if review["summary"] else None
     review["scope_label"] = SCOPES.get(review["scope"], review["scope"])
     review["flag_labels"] = {k: v[0] for k, v in FLAGS.items()}
+    review["apply_separation"] = _policy(db, "platform_access.apply_separation", True) is not False
+    review["on_behalf"] = sum(1 for i in items if i["decided_on_behalf"])
     review["control"] = None
     if review["control_id"] and app.enabled("grc"):
         review["control"] = one(db, "SELECT id, code, name FROM tdr_controls WHERE id=?", (review["control_id"],))

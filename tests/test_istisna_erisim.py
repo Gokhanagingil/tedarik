@@ -28,9 +28,9 @@ class IstisnaBase(Base):
     def create(self, **extra):
         return self.ok("POST", "/policy_exceptions", {**self.base, **extra})["id"]
 
-    def approve(self, ex_id):
+    def approve(self, ex_id, **extra):
         approver = self.make(role="ADMIN", user="onayci")
-        return self.ok("POST", f"/policy_exceptions/{ex_id}/decide", {"decision": "approve", "note": "Telafi yeterli"},
+        return self.ok("POST", f"/policy_exceptions/{ex_id}/decide", {"decision": "approve", "note": "Telafi yeterli", **extra},
                        app=approver)
 
 
@@ -115,7 +115,8 @@ class IstisnaTasarimi(IstisnaBase):
         soon = self.create(end_date=day(5), compensating_controls="Oturum kaydı", compensating_control_id=self.ctl2,
                            risk_link="existing", risk_id=risk)
         self.create(title="Bekleyen talep")
-        self.approve(soon)
+        self.assertEqual([e["id"] for e in self.ok("GET", "/policy_exceptions/summary")["level_gap"]], [soon])
+        self.approve(soon, accept_level_gap=True)             # bağlı risk Kritik, beyan Orta (K-054)
         self.ok("POST", "/executions", {"control_id": self.ctl2, "status": "fail", "details": "İnceleme yapılmadı"})
         s = self.ok("GET", "/policy_exceptions/summary")
         self.assertEqual((s["requested"], s["active"], s["by_subject"]["control"]), (1, 1, 1))
@@ -205,7 +206,10 @@ class PlatformErisim(Base):
         self.assertEqual(self.call("POST", f"/platform_access_reviews/{rid}/complete", {}, app=self.auditor)[0], 409)
         self.ok("POST", f"/platform_access_items/{items['dis.denetci']['id']}/decide",
                 {"decision": "disable", "comment": "Denetim bitti"}, app=self.auditor)
-        self.ok("POST", f"/platform_access_items/{items['denetci']['id']}/decide", {"decision": "keep"})   # başka Yönetici
+        self.assertEqual(self.call("POST", f"/platform_access_items/{items['denetci']['id']}/decide", {"decision": "keep"})[0],
+                         400)                                                     # vekâleten karar gerekçe ister (K-054)
+        self.ok("POST", f"/platform_access_items/{items['denetci']['id']}/decide",
+                {"decision": "keep", "comment": "Gözden geçiren kendi hesabına karar veremez"})   # başka Yönetici
         # uygulama: Yönetici; denetçi uygulayamaz; kendi hesabına uygulanamaz; değişiklik not ister
         self.assertEqual(self.call("POST", f"/platform_access_items/{items['izleyici']['id']}/apply", {}, app=self.auditor)[0], 403)
         self.assertEqual(self.call("POST", f"/platform_access_items/{items['burak']['id']}/apply", {})[0], 400)

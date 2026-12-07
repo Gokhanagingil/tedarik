@@ -306,7 +306,7 @@ class RolMatrisi(Base):
     def test_matris_koddan_hesaplanir(self):
         m = self.ok("GET", "/roles/matrix")
         roles = {r["code"]: r for r in m["roles"]}
-        self.assertEqual(list(roles), ["ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "VIEWER"])
+        self.assertEqual(list(roles), ["ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "COMPLIANCE", "VIEWER"])
         self.assertEqual(roles["ADMIN"]["entra_role"], "KS.TDR.Admin")
         res = {r["name"]: r for r in m["resources"]}
         self.assertNotIn("user_roles", res)                               # API'siz eşleme tabloları listelenmez

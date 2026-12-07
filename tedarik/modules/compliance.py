@@ -20,7 +20,7 @@ from ..files import SafeCsv
 from ..http import API, Raw
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
-from .core import POLICY_RULES, policy
+from .core import POLICY_RULES, SECOND_LINE_ROLES, policy, second_line_guard
 from .grc import ASSURANCE, CONTRIBUTORS, _date, _ids, store_file
 
 M = "grc"
@@ -33,10 +33,11 @@ OBLIGATIONS = Resource("obligations", "Yükümlülükler", {
     "applicability": "TEXT NOT NULL DEFAULT 'applicable'", "status": "TEXT NOT NULL DEFAULT 'active'",
     "criticality": "TEXT NOT NULL DEFAULT 'medium'", "effective_date": "DATE", "review_date": "DATE",
     "penalty": "TEXT", "reference_url": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
-    module=M, code_prefix="YKM", search=("code", "title", "source", "article"), write_roles={"ADMIN", "AUDITOR"},
+    module=M, code_prefix="YKM", search=("code", "title", "source", "article"), write_roles=SECOND_LINE_ROLES,
     enums={"source_type": ("law", "regulation", "communique", "contract", "standard", "internal", "other"),
            "regulator": REGULATORS, "applicability": ("applicable", "not_applicable", "under_review"),
            "status": ("active", "retired"), "criticality": ("low", "medium", "high", "critical")})
+OBLIGATIONS.write_guard = second_line_guard      # ikinci hat kaydı (K-054)
 OBLIGATION_LINKS = {"controls": ("obligation_controls", "control_id", "controls"),
                     "clauses": ("obligation_clauses", "clause_id", "clauses")}
 for _name, (_table, _col, _target) in OBLIGATION_LINKS.items():
@@ -167,6 +168,7 @@ def obligation_context(c):
 def obligation_links(c):
     obligation = crud.get(c.db, OBLIGATIONS, c.params["id"])
     authz.check(c.principal, OBLIGATIONS, "write")
+    second_line_guard(c.db, c.principal)
     changed = {}
     for key, (table, col, target) in OBLIGATION_LINKS.items():
         if key not in c.body:
@@ -203,6 +205,7 @@ def change_review(c):
     """Mevzuat değişikliği: yükümlülüğü incelemeye alır, değişikliği kaydeder, etkilenenleri döndürür."""
     authz.require_human(c.principal)
     authz.check(c.principal, OBLIGATIONS, "write")
+    second_line_guard(c.db, c.principal)
     o = crud.get(c.db, OBLIGATIONS, c.params["id"])
     note = (c.body.get("note") or "").strip()
     if len(note) < 10:
@@ -371,6 +374,20 @@ def _open_risk(db, ex, principal):
     return risk_id
 
 
+LEVEL_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+LEVEL_LABEL = {"low": "Düşük", "medium": "Orta", "high": "Yüksek", "critical": "Kritik"}
+
+
+def level_gap(db, ex):
+    """Bağlı riskin değerlendirilmiş düzeyi beyan edilenden yüksekse {declared, risk, risk_code}; değilse None (KNT-AN-28)."""
+    if not ex.get("risk_id"):
+        return None
+    risk = one(db, "SELECT code, risk_level FROM tdr_supplier_risks WHERE id=?", (ex["risk_id"],))
+    if not risk or LEVEL_RANK.get(risk["risk_level"], 0) <= LEVEL_RANK.get(ex["risk_level"], 0):
+        return None
+    return {"declared": ex["risk_level"], "risk": risk["risk_level"], "risk_code": risk["code"]}
+
+
 def decide_exception(c):
     authz.require_human(c.principal)
     ex = crud.get(c.db, EXCEPTIONS, c.params["id"])
@@ -388,6 +405,11 @@ def decide_exception(c):
     status = "approved" if decision == "approve" else "rejected"
     if status == "approved" and str(ex["end_date"]) < _today():
         raise crud.Conflict("Bitiş tarihi geçmiş istisna onaylanamaz; tarihleri düzeltin")
+    gap = level_gap(c.db, ex) if status == "approved" else None
+    if gap and c.body.get("accept_level_gap") is not True:
+        raise crud.Conflict(f"Bağlı risk {gap['risk_code']} {LEVEL_LABEL[gap['risk']]} düzeyinde; istisnada beyan edilen "
+                            f"düzey {LEVEL_LABEL[gap['declared']]}. Farkı kabul ederek onaylayın veya talebi düzeyi "
+                            "düzeltilmek üzere reddedin.")
     risk_id = ex["risk_id"]
     if status == "approved" and ex["risk_link"] == "new" and not risk_id:
         if not c.app.enabled("risks"):
@@ -396,7 +418,7 @@ def decide_exception(c):
     c.db.execute("UPDATE tdr_policy_exceptions SET status=?, approver=?, decided_at=?, decision_note=?, risk_id=?, "
                  "updated_at=? WHERE id=?", (status, c.principal.username, utcnow(), note, risk_id, utcnow(), ex["id"]))
     audit.log(c.db, c.principal, "DECIDE", "policy_exceptions", ex["id"], {"decision": decision, "note": note,
-                                                                          "risk_id": risk_id})
+                                                                          "risk_id": risk_id, "level_gap": gap})
     _notify(c.db, "exception.requested", f"İstisna {'onaylandı' if status == 'approved' else 'reddedildi'}: {ex['title']}",
             note, users=[ex["owner"], ex["requested_by"]], link=f"#/r/policy_exceptions/{ex['id']}",
             object_type="policy_exceptions", object_id=ex["id"])
@@ -516,6 +538,7 @@ def exception_context_data(db, exception_id):
             ex["risk"]["score"] = score
             ex["risk"]["over_appetite"] = bool(score is not None and score > ex["risk"]["appetite"])
             ex["risk"]["created_by_exception"] = ex["risk"]["origin_ref"] == f"exception:{ex['id']}"
+    ex["level_gap"] = level_gap(db, ex)
     ex["compensating_control"] = _last_result(db, ex["compensating_control_id"]) if ex["compensating_control_id"] else None
     chain = _renewal_chain(db, ex["id"])
     ex["renewals"] = [r for r in chain[1:]]
@@ -559,8 +582,11 @@ def exceptions_summary(c):
                     (e["risk_id"],))
             if r and r["s"] is not None and r["s"] > r["appetite"]:
                 over.append(e)
-    pick = lambda items: [{k: e[k] for k in ("id", "code", "title", "end_date", "risk_level", "owner")} for e in items]
+    pending = rows(c.db, "SELECT * FROM tdr_policy_exceptions WHERE status='requested' AND risk_id IS NOT NULL ORDER BY id")
+    gaps = [e for e in active + pending if level_gap(c.db, e)]      # bağlı risk beyandan yüksek (KNT-AN-28)
+    pick = lambda items: [{k: e[k] for k in ("id", "code", "title", "status", "end_date", "risk_level", "owner")} for e in items]
     return {"requested": one(c.db, "SELECT COUNT(*) AS n FROM tdr_policy_exceptions WHERE status='requested'")["n"],
+            "level_gap": pick(gaps),
             "active": len(active),
             "expiring": pick([e for e in active if str(e["end_date"]) <= warn]),
             "high": sum(1 for e in active if e["risk_level"] in ("high", "critical")),

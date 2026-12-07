@@ -553,6 +553,52 @@ def main():
                 f"risk, {cov['unquantified']} nicelleştirilmemiş, ortak neden grubu {common.get('groups', 0)}")
     check("İştah beyanı, seviye sınırı, dövizli kayıp, tek bulgu, portföy kapsamı (K-053)", risk_rules)
 
+    def second_line_rules():
+        """Veri yazmayan denetimler (K-054): istemciden resmî ilişki kaynağı, düzey farkı kabul edilmeden onay ve
+        gerekçesiz vekâleten karar reddedilir; ikinci hat rolü, politikalar ve test sıklığı okunur."""
+        clauses = admin.ok("GET", "clauses?limit=2")
+        if len(clauses) == 2:
+            status, reply = admin.request("POST", "clause_links", {"from_clause_id": clauses[0]["id"],
+                                                                   "to_clause_id": clauses[1]["id"], "source": "official"})[:2]
+            assert status == 400 and "kütüphane kurulumu" in reply.get("error", ""), (status, reply)
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        second = json.loads(policies["roles.auditor_second_line"]["value_json"])
+        separation = json.loads(policies["platform_access.apply_separation"]["value_json"])
+        expect_status(admin, "PATCH", f"policies/{policies['roles.auditor_second_line']['id']}", 400,
+                      {"value_json": json.dumps("evet")})
+        matrix = admin.ok("GET", "roles/matrix")
+        roles = {r["code"]: r for r in matrix["roles"]}
+        assert roles["COMPLIANCE"]["entra_role"] == "KS.TDR.Compliance", roles.get("COMPLIANCE")
+        obligations = next(r for r in matrix["resources"] if r["name"] == "obligations")
+        assert obligations["policy_guarded"] and obligations["roles"]["COMPLIANCE"]["write"] == "full", obligations
+        assert (obligations["roles"]["AUDITOR"]["write"] == "none") == (second is not True), obligations["roles"]["AUDITOR"]
+        summary = admin.ok("GET", "policy_exceptions/summary")
+        gaps = summary["level_gap"]
+        requested = [e for e in gaps if e["status"] == "requested"]
+        if requested:       # kabul edilmeden onaylanmaz (409: kayıt değişmez)
+            status, reply = admin.request("POST", f"policy_exceptions/{requested[0]['id']}/decide",
+                                          {"decision": "approve", "note": "Kabul testi (yazılmaz)"})[:2]
+            assert status in (403, 409), (status, reply)
+        me = admin.ok("GET", "metadata")["user"]["username"]
+        behalf = proxy = 0
+        for review in admin.ok("GET", "platform_access_reviews?status=open&limit=50"):
+            ctx_ = admin.ok("GET", f"platform_access_reviews/{review['id']}/context")
+            behalf += ctx_["on_behalf"]
+            if review["reviewer"] != me and not proxy:
+                item = next((i for i in ctx_["items"] if i["username"] != me and not i["applied"]), None)
+                if item:
+                    status, reply = admin.request("POST", f"platform_access_items/{item['id']}/decide", {"decision": "keep"})[:2]
+                    assert status == 400 and "gerekçe" in reply.get("error", ""), (status, reply)
+                    proxy = 1
+        controls = admin.ok("GET", "controls?limit=1000")
+        separate = sum(1 for k in controls if k.get("test_frequency") and k["test_frequency"] != k["frequency"])
+        return (f"istemciden resmî ilişki kaynağı reddedildi; Uyum Sorumlusu rolü (KS.TDR.Compliance) matriste, "
+                f"Denetçinin ikinci hat yazması {'açık' if second is True else 'kapalı'}; düzey farklı istisna "
+                f"{len(gaps)} ({len(requested)} karar bekliyor, kabulsüz onay reddedildi); vekâleten karar "
+                f"{behalf}, gerekçesiz vekâleten karar {'reddedildi' if proxy else 'denenmedi'}; uygulamada görev "
+                f"ayrılığı {'açık' if separation is not False else 'kapalı'}; ayrı test sıklıklı kontrol {separate}")
+    check("İlişki kaynağı, ikinci hat rolü, düzey farkı, vekâleten karar, test sıklığı (K-054)", second_line_rules)
+
     def compliance():
         data = admin.ok("GET", "grc/overview", timed="GRC genel bakış")
         assert len(data["standards"]) >= 3 and data["controls"]["total_controls"] >= 30

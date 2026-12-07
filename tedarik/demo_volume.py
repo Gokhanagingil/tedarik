@@ -706,7 +706,7 @@ class VolumeSections:
         from .schema import RESOURCES
         db, r = self.db, random.Random(20261202)
         admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
-        auditor = Principal("can.ozturk", "AUDITOR", "system", "Can Öztürk")
+        second_line = Principal("nur.celik", "COMPLIANCE", "system", "Nur Çelik")   # K-054: ikinci hat
         owners = ["selin.aydin", "okan.yildiz", "ayse.yilmaz", "kerem.aksoy", "mehmet.kaya"]
         for i, (title, kind, source, article, reg, crit, desc, controls, clauses, process, applicability, status,
                 effective, review, penalty) in enumerate(OBLIGATIONS):
@@ -801,7 +801,7 @@ class VolumeSections:
                 "code": self._vcode(AR.REVIEWS, day(-created_ago)), "title": title, "system": system,
                 "control_id": self._control_like(control), "reviewer": reviewer, "due_date": day(due),
                 "instructions": "Her hesap için iş gereksinimini doğrulayın; kullanılmayan ve ayrılan kişilere ait "
-                                "hesapları kaldırın. " + TAG}, auditor)
+                                "hesapları kaldırın. " + TAG}, second_line)
             self._backdate("access_reviews", review_id, created_ago)
             accounts = ACCOUNTS[pool]
             for j, (account, person, entitlement, login_ago, decision, comment) in enumerate(accounts):
@@ -2270,6 +2270,102 @@ class VolumeSections:
                     "freq_min": 0.1, "freq_likely": 0.4 + 0.2 * k, "freq_max": 1.5,
                     "loss_min": 150000, "loss_likely": 600000 + 250000 * k, "loss_max": 4000000 + 1000000 * k}))
 
+    def volume_second_line(self):
+        """Kontrol ve uyum kuralları (K-054, Bölüm 05 risk maddeleri). Uygulamanın kendi işlevleriyle:
+        - Günlük/haftalık/sürekli icra edilen kontrollere ayrı denetçi test sıklığı (çeyreklik/altı aylık).
+        - Uyum Sorumlusu (ikinci hat) yeni yükümlülükleri kaydeder, kontrollere eşler ve platform dışı bir sistemin
+          erişim gözden geçirmesini başlatır.
+        - Bağlı riski beyandan yüksek düzeydeki iki istisna: biri karar bekler (izleme listesinde uyarı), birinde
+          Yönetici farkı kabul ederek onaylar (kabul denetim izinde).
+        - Süren platform erişim gözden geçirmesinde Yönetici gözden geçiren yerine gerekçeyle karar verir (vekâleten);
+          "değiştirilsin" kararını kendisi verdiği için uygulamayı başka Yönetici yapar."""
+        from types import SimpleNamespace
+        from . import crud
+        from .demo_platform import TAG, day
+        from .modules import access_reviews as AR, compliance as C, grc as G
+        db = self.db
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+        second_line = Principal("nur.celik", "COMPLIANCE", "session", "Nur Çelik")
+        okan = Principal("okan.yildiz", "SUPPLIER_MANAGER", "session", "Okan Yıldız")
+
+        def ctx(principal, record_id, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+        # 1) ayrı test sıklığı: sık icra edilen kontrolü denetçi örneklemle daha seyrek test eder
+        plan = {"daily": "quarterly", "weekly": "quarterly", "continuous": "semiannual"}
+        for k in rows(db, "SELECT id, frequency FROM tdr_controls WHERE frequency IN ('daily','weekly','continuous') "
+                          "AND test_frequency IS NULL AND active=1 ORDER BY id LIMIT 12"):
+            crud.update(db, G.CONTROLS, k["id"], {"test_frequency": plan[k["frequency"]]}, admin)
+        # 2) Uyum Sorumlusu: yükümlülük envanteri ve erişim gözden geçirmesi
+        if one(db, "SELECT id FROM users WHERE username='nur.celik'"):
+            new = (("Uzaktan erişimde çok faktörlü kimlik doğrulama", "regulation", "Sentetik BT yönetmeliği", "Madde 14",
+                    "bddk", "high", ("Yönetici hesaplarına erişim", "Merkezi log saklama")),
+                   ("Kişisel veri ihlalinin 72 saat içinde bildirilmesi", "law", "Sentetik veri koruma kanunu", "Madde 12/5",
+                    "kvkk", "critical", ("Merkezi log saklama",)),
+                   ("Dış hizmet sağlayıcıların yıllık bağımsız denetimi", "communique", "Sentetik dış hizmet tebliği",
+                    "Madde 9", "bddk", "medium", ("Kritik hizmetler için geri yükleme testi",)))
+            for title, kind, source, article, reg, crit, controls in new:
+                if one(db, "SELECT id FROM tdr_obligations WHERE title=?", (title,)):
+                    continue
+                oid = crud.insert(db, C.OBLIGATIONS, {
+                    "title": title, "source_type": kind, "source": source, "article": article, "regulator": reg,
+                    "criticality": crit, "owner": "nur.celik", "effective_date": day(-200), "review_date": day(160),
+                    "description": "Uyum Sorumlusu envantere ekledi (ikinci hat, K-054). " + TAG}, second_line)
+                ids = [i for i in dict.fromkeys(self._control_like(n) for n in controls) if i]
+                if ids:
+                    C.obligation_links(ctx(second_line, oid, {"controls": ids}))
+            title = "Ödeme ağ geçidi yönetim konsolu — yarıyıl erişim gözden geçirmesi"
+            if not one(db, "SELECT id FROM tdr_access_reviews WHERE title=?", (title,)):
+                rid = crud.insert(db, AR.REVIEWS, {
+                    "title": title, "system": "Ödeme ağ geçidi yönetim konsolu", "reviewer": "okan.yildiz", "due_date": day(12),
+                    "control_id": self._control_like("Yönetici hesaplarına erişim"),
+                    "instructions": "Konsol rollerini görev tanımıyla karşılaştırın; tedarikçi hesaplarını süreli tutun. " + TAG},
+                    second_line)
+                AR.load_items(ctx(second_line, rid, {"rows": [
+                    {"account": "pg.admin1", "person": "Okan Yıldız", "entitlement": "Konsol yöneticisi", "last_login": day(-3)},
+                    {"account": "pg.ops2", "person": "Kerem Aksoy", "entitlement": "İşlem izleme", "last_login": day(-11)},
+                    {"account": "pg.vendor", "person": "Tedarikçi destek hesabı", "entitlement": "Konsol yöneticisi",
+                     "last_login": day(-95)},
+                    {"account": "pg.audit", "person": "Can Öztürk", "entitlement": "Salt okuma", "last_login": day(-40)}]}))
+                AR.launch(ctx(second_line, rid))
+        # 3) bağlı riski beyandan yüksek istisnalar (KNT-AN-28)
+        high = one(db, "SELECT id FROM tdr_supplier_risks WHERE risk_level IN ('critical','high') AND status<>'closed' "
+                       "ORDER BY CASE risk_level WHEN 'critical' THEN 0 ELSE 1 END, id LIMIT 1")
+        unit = (one(db, "SELECT id FROM tdr_org_units WHERE name=?", ("BT Altyapı ve Operasyon",)) or {}).get("id")
+        subject = self._control_like("Kritik güvenlik yamalarının süresinde") or self._control_like("Yönetici hesaplarına erişim")
+        if high and subject:
+            for title, declared, approve in (
+                    ("Çağrı merkezi kayıt sunucusunda disk şifrelemesinin ertelenmesi", "low", False),
+                    ("Raporlama sunucusunda yerel yönetici hesabının sürmesi", "medium", True)):
+                if one(db, "SELECT id FROM tdr_policy_exceptions WHERE title=?", (title,)):
+                    continue
+                eid = crud.insert(db, C.EXCEPTIONS, {
+                    "title": title, "subject_type": "control", "control_id": subject, "scope": "Tek sunucu (geçiş süresince)",
+                    "justification": "Üretici desteği geçiş tamamlanana kadar değişikliğe izin vermiyor. " + TAG,
+                    "compensating_controls": "Sunucuya erişim yalnızca ayrıcalıklı erişim aracından; oturumlar kaydediliyor.",
+                    "risk_level": declared, "risk_link": "existing", "risk_id": high["id"], "owner": "okan.yildiz",
+                    "org_unit_id": unit, "start_date": day(0), "end_date": day(60)}, okan)
+                if approve:
+                    C.decide_exception(ctx(admin, eid, {
+                        "decision": "approve", "accept_level_gap": True,
+                        "note": "Bağlı risk daha yüksek düzeyde; fark bilinerek kabul edildi, süre 60 günle sınırlı."}))
+        # 4) platform erişimi: dış ve süreli hesaplar gözden geçirmesi; Yönetici gözden geçiren yerine gerekçeyle karar
+        #    verir (vekâleten) ve "değiştirilsin" kararını kendisi verdiği için uygulamayı başka Yönetici yapar (KNT-AN-38)
+        from .modules import platform_access as P
+        if not one(db, "SELECT id FROM tdr_platform_access_reviews WHERE scope='external'") and \
+                [u for u in P.platform_users(db, None) if P._in_scope(u, "external")]:
+            rid = crud.insert(db, P.REVIEWS, {
+                "title": "Dış ve süreli hesaplar — aylık gözden geçirme", "scope": "external", "reviewer": "can.ozturk",
+                "due_date": day(6), "control_id": self._control_like("Yönetici hesaplarına erişim"),
+                "instructions": "Dış denetçi ve süreli hesapların bitiş tarihini iş gereksinimiyle karşılaştırın. " + TAG}, admin)
+            ctx_ = P.launch(ctx(admin, rid))
+            for item in ctx_["items"]:
+                if item["username"] in (admin.username, "can.ozturk"):
+                    continue
+                P.decide(ctx(admin, item["id"], {"decision": "modify", "comment":
+                         "Vekâleten (gözden geçiren yıllık izinde, son tarih yakın): erişim bitişi denetim kapanış "
+                         "toplantısına çekilsin. Kararı veren uygulayamaz; başka Yönetici uygular (sentetik)."}))
+                break
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -2290,4 +2386,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"),
                    ("volume_operations", "core"), ("volume_people", "core"), ("volume_access_apply", "core"),
                    ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
-                   ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"))
+                   ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
+                   ("volume_second_line", "grc"))

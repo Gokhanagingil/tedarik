@@ -1,6 +1,6 @@
 # Uyum ve denetim
 
-> Menü: Uyum, Denetim. Kimler için: uyum ekibi, kontrol sahipleri, denetçiler, bulgu ve faaliyet sahipleri. Denetimin adım adım yürütülmesi "Denetçi kılavuzu"ndadır.
+> Menü: Uyum, Denetim. Kimler için: uyum ekibi (Uyum Sorumlusu), kontrol sahipleri, denetçiler, bulgu ve faaliyet sahipleri. Denetimin adım adım yürütülmesi "Denetçi kılavuzu"ndadır.
 
 Uyum modülü "hangi kurala uymamız gerekiyor, bunu hangi kontrolle sağlıyoruz ve kontrol gerçekten işliyor mu" sorularını yanıtlar.
 
@@ -41,6 +41,8 @@ Kontrolleri Yönetici tanımlar (Uyum → Kontroller). Kontrol ekranında **Eşl
 
 Kontrol formunda **Uygulayıcı**, **Görev üretimi**, **Ek süre** ve **Başlatma koşulu** alanları kontrolün icra görevlerini belirler (aşağıda).
 
+**İcra sıklığı ve test sıklığı ayrıdır.** **İcra sıklığı** kontrolün ne sıklıkta uygulandığıdır (ör. günlük yedek izleme). **Test sıklığı** denetçinin kontrolü ne sıklıkta bağımsız test edeceğidir (ör. çeyreklik, örneklemle). Test sıklığı boşsa icra sıklığı kullanılır. Kontrolün "Test durumu" (zamanında / gecikmiş) ve Uyum Panosu'ndaki "Testi geciken" sayısı test sıklığından hesaplanır. Kontrol ekranı iki sıklık farklıysa başlıkta "Test: …" etiketini gösterir.
+
 **Otomatik kontroller** portal verisinden (ör. "aktif tedarikçilerin sahibi atanmış mı") veya MCP entegrasyonuyla dış sistemden çalışır. Sonuç "sistem" kaynaklıdır ve sorgu özetini kanıt olarak taşır. Aynı kontrolde açık otomatik bulgu varsa yenisi açılmaz, tekrar sayısı artar.
 
 ## Kontrol görevleri (icra)
@@ -50,7 +52,7 @@ Kontrolü **kontrol sahibi uygular** ve sonucunu kontrol eder; **iç denetçi** 
 | | Kontrol görevi (icra) | Test sonucu |
 |---|---|---|
 | Kim | Kontrol sahibi veya uygulayıcı (1. hat) | Denetçi (3. hat) |
-| Ne zaman | Kontrolün sıklığına göre her dönem ya da olay olunca | Denetim planına göre, örnekleyerek |
+| Ne zaman | Kontrolün **icra sıklığına** göre her dönem ya da olay olunca | Kontrolün **test sıklığına** ve denetim planına göre, örnekleyerek |
 | Nerede | **[Kontrol Görevleri](#/control-tasks)** ve İşlerim | Kontrol → **Test sonuçları**, Denetim çalışma alanı |
 | Sonuç | Kontrol yapıldı / istisna bulundu / yapılamadı / dönemde işlem yok | Başarılı / başarısız / belirsiz / uygulanamaz |
 
@@ -148,6 +150,17 @@ Madde ekranındaki **Türler rehberi** düğmesi aynı tabloyu örnekleriyle aç
 
 İlişki yönsüzdür ve tek kayıt tutulur: karşı maddeden bakınca alt küme ile üst küme yer değiştirir. Yanlış ilişki silinmez, **Pasifleştir** ile etki hesabından çıkarılır.
 
+**İlişkinin kaynağı** sunucuda belirlenir ve sonradan değişmez:
+
+| Kaynak | Nereden gelir |
+|---|---|
+| Resmî kaynak | Standart kütüphanesi kurulumu (yayımlayıcının eşleme tablosu); türü değiştirilemez, yalnızca pasifleştirilir |
+| Çapraz eşleme tablosu | Eşleme dosyasının içe aktarımı |
+| Elle | İlişki ekleme penceresi veya API |
+| Onaylanmış öneri | Eşleme çalışma alanında onayladığınız benzerlik önerisi |
+
+Formdan veya API'den "Resmî kaynak" ya da "Çapraz eşleme tablosu" gönderilemez; elle eklenen bir ilişki sonradan resmî görünemez.
+
 ## İzlenebilirlik
 
 **[İzlenebilirlik](#/trace)** ekranı (Uyum menüsü; standart ekranındaki **İzlenebilirlik** düğmesi) bir standardın her maddesi için zinciri tek satırda gösterir:
@@ -163,6 +176,8 @@ Durum sütunu boşlukları işaretler: **Kontrol yok**, **Kontrol hedefi yok**, 
 ## Yükümlülükler
 
 **[Yükümlülükler](#/obligations)**: mevzuat ve sözleşme yükümlülükleri madde bazında. Uyum durumu eşlenen kontrollerin son sonucundan ve açık bulgulardan türetilir. Mevzuat değişince yükümlülük "inceleniyor" durumuna alınır.
+
+Yükümlülük envanteri **ikinci hat** (uyum fonksiyonu) işidir: kaydı ve kontrol eşlemesini **Uyum Sorumlusu** veya Yönetici yazar. Denetçi (üçüncü hat) okur ve test eder; bağımsızlığı korumak için yazamaz. Kurum Denetçinin de yazmasını isterse Yönetici **Politika Parametreleri**'nde `roles.auditor_second_line` değerini açar (bkz. Uyum Sorumlusu kılavuzu).
 
 ## Politika istisnaları
 
@@ -180,6 +195,8 @@ Durum sütunu boşlukları işaretler: **Kontrol yok**, **Kontrol hedefi yok**, 
 
 **Onaya gönder** ile talep Yöneticiye düşer (bildirim gider).
 
+**Düzey farkı.** Risk düzeyi talep edenin beyanıdır. Bağlı riskin değerlendirilmiş düzeyi beyan edilenden yüksekse (ör. beyan Orta, bağlı risk Kritik) istisna ekranı bunu uyarıyla gösterir ve **Onayla** penceresi farkı kabul etmenizi ister ("Farkı biliyorum ve kabul ediyorum"). Kabul etmeden onaylanmaz; kabul denetim izine yazılır. Düzey yanlış beyan edildiyse talebi gerekçeyle reddedin; talep eden düzeyi düzeltip yeniden gönderir.
+
 | Durum | Kim | Ne yapar |
 |---|---|---|
 | Talep edildi | Talep eden / sahip | Karar verilene kadar **Düzenle** |
@@ -190,7 +207,7 @@ Durum sütunu boşlukları işaretler: **Kontrol yok**, **Kontrol hedefi yok**, 
 
 **Yenileme.** Süre yetmiyorsa geçerli veya süresi dolmuş istisnada **Yenileme talebi**: aynı gereksinim için yeni bir talep açılır, öncekiyle zincirlenir ve yeniden onaylanır. Bir istisna en çok `exceptions.max_renewals` (varsayılan 2) kez yenilenir; daha uzun ihtiyaç gereksinimin değiştirilmesini gerektirir.
 
-**İzleme.** Liste ekranının üstündeki şerit onay bekleyen, geçerli, yakında biten (`exceptions.warning_days`, varsayılan 14 gün), yüksek/kritik, risk kaydı olmayan, telafi edici kontrolü başarısız ve yenilenmiş istisnaları sayar; **İzlenecek istisnalar** paneli dikkat isteyenleri listeler. İstisna kaydı sapılan gereksinimi ve ona bağlı kayıtları (kontrolün dokümanları ve yükümlülükleri ya da yükümlülüğün/dokümanın kontrolleri), riski, telafi edici kontrolün son sonucunu ve yenileme zincirini gösterir. Risk kaydında da **İstisnalar** sekmesi bulunur.
+**İzleme.** Liste ekranının üstündeki şerit onay bekleyen, geçerli, yakında biten (`exceptions.warning_days`, varsayılan 14 gün), yüksek/kritik, risk kaydı olmayan, telafi edici kontrolü başarısız ve yenilenmiş istisnaları sayar; **İzlenecek istisnalar** paneli dikkat isteyenleri (bağlı riski beyandan yüksek düzeyde olanlar dahil) listeler. İstisna kaydı sapılan gereksinimi ve ona bağlı kayıtları (kontrolün dokümanları ve yükümlülükleri ya da yükümlülüğün/dokümanın kontrolleri), riski, telafi edici kontrolün son sonucunu ve yenileme zincirini gösterir. Risk kaydında da **İstisnalar** sekmesi bulunur.
 
 ## Okundu beyanı
 
@@ -221,7 +238,7 @@ Yüksek ve kritik bulguda hedef tarih boş bırakılamaz. Kapalı bulgu yeniden 
 
 Bu ekran **kurumun diğer sistemlerindeki** (ERP, CRM, ağ ekipmanı, tedarikçi portalları vb.) kullanıcı erişimlerinin dönemsel gözden geçirilmesi içindir. **Bu platformun kendi kullanıcıları** burada değil, Yönetim → [Platform Erişim Gözden Geçirmesi](#/platform-access) ekranında gözden geçirilir (Yönetici kılavuzu).
 
-1. Denetçi/Yönetici kampanya açar: sistem, kontrol, gözden geçirenler.
+1. Uyum Sorumlusu veya Yönetici kampanya açar: sistem, kontrol, gözden geçiren. (Erişim gözden geçirmesi ikinci hat faaliyetidir; Denetçi kampanya açmaz, yalnızca gözden geçiren olarak atanırsa karar verir. Politika: `roles.auditor_second_line`.)
 2. Erişim listesi kaynak sistemden alınan dosyayla yüklenir.
 3. Gözden geçirenler her satır için karar verir; kendi erişimine karar veremez, kaldırma gerekçe ister.
 4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası kontrole kanıt olarak bağlanır. Kaldırma kararlarının kaynak sistemde uygulanması ayrı işaretlenir (**Uygulandı**).

@@ -98,6 +98,7 @@ class Resource:
         self.after_insert = None        # kanca: (db, kimlik, veri, principal) — her ekleme yolunda, aynı işlem içinde
         self.after_update = None        # kanca: (db, kimlik, veri, mevcut_kayıt, principal) — güncellemeden sonra
         self.can_read = None            # tek kayıt görünürlüğü: (principal, kayıt, db) -> bool (ör. kısıtlı kanıt)
+        self.write_guard = None         # politikaya bağlı yazma yetkisi: (db, principal) -> None, değilse Forbidden (K-054)
         self.custom_code = False        # True: kodu before_save üretir (ör. doküman: tür + süreç kısaltması, K-040)
         self.required = [f for f, c in self.columns.items() if c.required and f not in self.readonly]
         RESOURCES[name] = self

@@ -89,7 +89,8 @@ OBJECTIVES = Resource("objectives", "Kontrol Hedefleri", {
 CONTROLS = Resource("controls", "Kontroller", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "description": "TEXT",
     "execution_mode": "TEXT NOT NULL DEFAULT 'manual'", "nature": "TEXT NOT NULL DEFAULT 'detective'",
-    "frequency": "TEXT NOT NULL DEFAULT 'on_demand'", "criticality": "TEXT NOT NULL DEFAULT 'medium'",
+    "frequency": "TEXT NOT NULL DEFAULT 'on_demand'", "test_frequency": "TEXT",
+    "criticality": "TEXT NOT NULL DEFAULT 'medium'",
     "method_type": "TEXT NOT NULL DEFAULT 'inspection'", "method": "TEXT", "expected_result": "TEXT",
     "owner": "TEXT", "org_unit_id": fk("org_units", False), "automation": "TEXT",
     "performer": "TEXT", "task_trigger": "TEXT NOT NULL DEFAULT 'none'", "task_start": "DATE",
@@ -98,7 +99,8 @@ CONTROLS = Resource("controls", "Kontroller", {
     module=M, code_prefix="KTL", write_roles=LIBRARY, machine="r",
     enums={"execution_mode": ("manual", "automatic"), "task_trigger": ("none", "schedule", "event"),
            "nature": ("preventive", "detective", "corrective", "directive", "compensating"),
-           "frequency": tuple(FREQUENCY_DAYS), "criticality": ("low", "medium", "high", "critical"),
+           "frequency": tuple(FREQUENCY_DAYS), "test_frequency": tuple(FREQUENCY_DAYS),
+           "criticality": ("low", "medium", "high", "critical"),
            "method_type": ("query", "sampling", "inspection", "interview", "observation")})
 
 LINKS = {   # kontrol eşlemeleri: istek anahtarı -> (tablo kaynağı, hedef sütun, hedef kaynak)
@@ -490,9 +492,14 @@ def latest_execution(db, control_id, audit_id=None):
                (control_id, audit_id) if audit_id else (control_id,))
 
 
+def test_frequency(control):
+    """Denetçi testinin sıklığı: kontrolde ayrı test sıklığı yoksa icra sıklığı (K-054)."""
+    return control.get("test_frequency") or control["frequency"]
+
+
 def test_state(control, last):
-    """Sıklığa göre test durumu: due (yapılması gerekiyor), ok, overdue, none (ihtiyaca göre)."""
-    days = FREQUENCY_DAYS.get(control["frequency"])
+    """Test sıklığına göre test durumu: ok, overdue, never (hiç test edilmedi), on_demand (ihtiyaca göre)."""
+    days = FREQUENCY_DAYS.get(test_frequency(control))
     if not control["active"]:
         return {"state": "inactive", "due_on": None}
     if days is None:
@@ -1295,7 +1302,7 @@ def compliance_data(db, standard=None, process=None, audit_id=None):
             where.append("EXISTS (SELECT 1 FROM tdr_control_clauses cc JOIN tdr_clauses cl ON cl.id=cc.clause_id "
                          "WHERE cc.control_id=c.id AND cl.standard_id=?)")
             params.append(standard)
-    candidates = rows(db, "SELECT c.id, c.code, c.name, c.frequency, c.criticality, c.execution_mode, c.owner, c.active "
+    candidates = rows(db, "SELECT c.id, c.code, c.name, c.frequency, c.test_frequency, c.criticality, c.execution_mode, c.owner, c.active "
                           "FROM tdr_controls c WHERE " + " AND ".join(where) + " ORDER BY c.code", params)
     counts = {r: 0 for r in RESULTS}
     counts["untested"] = 0

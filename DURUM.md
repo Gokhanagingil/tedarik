@@ -753,6 +753,42 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     `test_demo` iz birleşiminde PostgreSQL için `CAST(m.risk_id AS TEXT)`.
   - Yeniden dağıtım 47920580120 (6b14a2d): kabul 31/31; en yavaş yanıtlar SLA ölçümleri 1.345 ms, risk kaydı ve
     bulgular 1.121 ms. Sunucuda 10 iştah beyanında 50 farklı eşikli risk, 4 dövizli kayıp, 8/8 nicel risk portföyde.
+- **Ö9 — Bölüm 05 (kontrol ve uyum) risk açık noktaları (2026-12-07, K-054).** 11.3'te kurum kararı bekleyenler (KNT-AN-03,
+  44) dışındaki 7 kalem giderildi. İkinci hat rolü için en küçük güvenli tasarım seçildi (gerekçe K-054'te):
+  - *İlişki kaynağı* (KNT-AN-01): `grc_library.CLIENT_SOURCES` (`manual`, `suggested`); `link_rules` yeni kayıtta resmî ve
+    çapraz eşleme kaynağını reddeder (400), kaydedilmiş ilişkinin kaynağı değişmez. Resmî/çapraz eşleme yalnızca kurulum ve
+    içe aktarımın doğrudan SQL'i ile yazılır.
+  - *Test sıklığı* (KNT-AN-05): `controls.test_frequency` (seçenekler `frequency` ile aynı); `grc.test_frequency(control)`
+    boşsa `frequency`. `test_state` ve uyum genel bakışı bunu kullanır. Kontrol formunda ipucu, ayrıntıda "Test: …"
+    çipi, Tanım'da "Test sıklığı". K-038'e not eklendi.
+  - *İkinci hat rolü* (KNT-AN-20, 26, 37): `COMPLIANCE` "Uyum Sorumlusu" (düzey 1, Entra `KS.TDR.Compliance`).
+    `core.SECOND_LINE_ROLES` (ADMIN, COMPLIANCE, AUDITOR) yükümlülük ve erişim gözden geçirmesi kaynaklarının
+    `write_roles`'u; yeni `Resource.write_guard` kancası (`core.second_line_guard`) Denetçiyi `roles.auditor_second_line`
+    (varsayılan `false`) kapalıyken durdurur. Kanca `http.resource_routes` (oluştur/güncelle), `meta.describe`
+    (`can_write`), `roles.cell` (matris; `policy_guarded` notu) ve özel uç noktalarda (`obligation_links`,
+    `change_review`, erişim gözden geçirmesi yükle/başlat/uygulandı) çağrılır. Rol matrisi, rol kartı ve görev ayrılığı
+    kuralları güncellendi; Rol ve Yetki Matrisi Uyum Sorumlusuna açık.
+  - *Düzey farkı* (KNT-AN-28): `compliance.level_gap` (bağlı riskin `risk_level`'ı beyandan yüksekse); onay
+    `accept_level_gap: true` olmadan 409; denetim izinde `level_gap`. Bağlam ve özet (`level_gap`, özet kalemlerinde
+    `status`). Arayüz: uyarı kutusu, izleme listesi satırı, onayda kabul kutulu pencere (`approveWithGap`).
+  - *Platform erişimi* (KNT-AN-38): gözden geçiren ≠ oluşturan (400) ve başlatan (403); Yönetici vekâleten karar ve toplu
+    onayda gerekçe ister, `platform_access_items.decided_on_behalf`, CSV'de "Vekâleten" sütunu, bağlamda `on_behalf` ve
+    `apply_separation`. "Değiştirilsin" kararını veren uygulayamaz (`platform_access.apply_separation`, varsayılan
+    `true`); devre dışı bırakma kurala bağlı değil. Arayüz: gerekçe pencereleri, "Vekâleten" çipi, "Kararı siz verdiniz:
+    başka bir Yönetici uygular" notu, gözden geçiren kendisiyse Başlat düğmesi gizli.
+  - Kılavuzlar: yeni `15-uyum-sorumlusu.md` (Yardım'da Uyum Sorumlusuna önerilir); 10, 13, 22, 30 ve `docs/VERI_MODELI.md`
+    güncellendi. Analiz notları eklendi, Bölüm 11'de giderilen 100.
+  - Demo: yeni kullanıcı `nur.celik` (Uyum Sorumlusu). `resume()` artık eksik demo kullanıcılarını da ekler. Yeni
+    kullanıcının geçici parolası `deploy.sh` tarafından `$BASE/.demo-users` dosyasına eklenir (umask 077, günlüğe basılmaz).
+    Yeni `volume_second_line` bölümü: 12 kontrolde ayrı test sıklığı; Uyum Sorumlusunun üç yükümlülüğü (eşlemeleriyle) ve
+    başlattığı ödeme ağ geçidi erişim gözden geçirmesi; bağlı riski beyandan yüksek iki istisna (biri karar bekler, birinde
+    fark kabul edilerek onaylanır); dış ve süreli hesaplar platform gözden geçirmesinde Yöneticinin vekâleten "değiştirilsin"
+    kararı (başka Yönetici uygular). Hacim demosundaki erişim gözden geçirmeleri artık Uyum Sorumlusu adına açılır.
+    Testler: `tests/test_bolum05_kontrol.py`; `test_demo` (yeni kullanıcı eklenir), `test_istisna_erisim`,
+    `test_mevzuat_yz` ve `test_aktarim` güncellendi.
+  - Kabul betiğine `second_line_rules` denetimi (veri yazmaz: istemciden resmî kaynak 400; geçersiz politika 400; matriste
+    Uyum Sorumlusu ve politika kısıtı; kabulsüz düzey farkı onayı 409; gerekçesiz vekâleten karar 400; vekâleten karar
+    sayısı ve ayrı test sıklıklı kontroller).
 
 ## Bilinen eksikler
 
@@ -819,8 +855,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
      giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
      grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
-     ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053).
-     Sırada: Ö9 Bölüm 05 (kontrol ve uyum) [Risk] maddeleri, sonra Bölüm 06 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053) →
+     ~~Ö9 (Bölüm 05 riskleri)~~ (K-054).
+     Sırada: Ö10 Bölüm 06 (denetim ve güvence) [Risk] maddeleri, sonra Bölüm 07 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

@@ -266,10 +266,14 @@ class Demo(Base):
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock
         older = tuple(x for x in demo.SECTIONS if x[0] not in ("cmdb", "continuity", "audit_scope", "audit_archive"))
-        with mock.patch.object(demo, "SECTIONS", older):            # önceki sürüm: CMDB ve süreklilik bölümü yok
-            demo.seed(self.app)
+        old_users = [u for u in demo.USERS if u[2] != "COMPLIANCE"]
+        with mock.patch.object(demo, "SECTIONS", older), mock.patch.object(demo, "USERS", old_users):
+            demo.seed(self.app)                                     # önceki sürüm: CMDB, süreklilik ve Uyum Sorumlusu yok
         self.assertEqual(self.ok("GET", "/bias"), [])
-        self.assertEqual(demo.seed(self.app), {"added": ["cmdb", "continuity", "audit_scope", "audit_archive"]})
+        added = demo.seed(self.app)
+        self.assertEqual(added["added"], ["cmdb", "continuity", "audit_scope", "audit_archive"])
+        self.assertEqual([(u[0], u[2]) for u in added["users"]], [("nur.celik", "COMPLIANCE")])   # yeni kullanıcı eklenir
+        self.assertTrue(added["users"][0][3])                       # geçici parola yalnızca yeni kullanıcı için döner
         self.assertTrue(any(a["processes"] for a in (self.ok("GET", f"/audits/{x['id']}/context") for x in self.ok("GET", "/audits"))))
         self.assertIsNone(demo.seed(self.app))
         self.assertTrue(self.ok("GET", "/bias"))
@@ -282,7 +286,7 @@ class Demo(Base):
         with mock.patch.object(demo, "SECTIONS", older):            # hacim bölümleri gelmeden önce kurulmuş demo
             demo.seed(self.app)
         before = {r["code"] for r in self.ok("GET", "/audits")}
-        self.assertEqual(demo.seed(self.app), {"added": volume})
+        self.assertEqual(demo.seed(self.app), {"added": volume, "users": []})
         after = {r["code"]: r for r in self.ok("GET", "/audits")}
         self.assertLessEqual(before, set(after))                     # eski kayıtlar yerinde, kodlar çakışmaz
         self.assertGreaterEqual(len(after) - len(before), 10)

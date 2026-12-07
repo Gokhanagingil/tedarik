@@ -111,7 +111,7 @@ flowchart TD
 | PLT-İK-08 | Geçici parolalı hesap parolasını değiştirene kadar yalnızca dört yolu çağırabilir | Sistem engeller (403 "Parolanızı değiştirmeniz gerekiyor") |
 | PLT-İK-09 | Parola değişince kullanıcının tüm oturumları silinir ve yeni oturum açılır | Sistem otomatik yapar |
 | PLT-İK-10 | Yerel oturum 12 saat sürer. Entra oturumunun süresi şu üçünün en kısasıdır: belirteç bitişi, 12 saat, 1 saat. Süre mutlaktır, hareketsizlik süresi yoktur | Sistem otomatik yapar (kodda sabit) |
-| PLT-İK-11 | Entra uygulama rolleri şu öncelik sırasıyla sistem rolüne çevrilir: `KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Viewer`. İlk eşleşen rol alınır. Rolsüz belirteç reddedilir (K-012) | Sistem engeller |
+| PLT-İK-11 | Entra uygulama rolleri şu öncelik sırasıyla sistem rolüne çevrilir: `KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Compliance` (K-054), `KS.TDR.Viewer`. İlk eşleşen rol alınır. Rolsüz belirteç reddedilir (K-012) | Sistem engeller |
 | PLT-İK-12 | Entra girişinde yapılandırılmış kimlik doğrulama bağlamı (`c1`–`c99`) `acrs` talebinde yoksa giriş reddedilir. MFA şartını bu bağlama Entra koşullu erişimi bağlar | Sistem engeller (bağlam) / Prosedürel (MFA politikası Entra'dadır) |
 | PLT-İK-13 | Entra hesabı yalnızca değişmez kiracı ve nesne kimliğiyle eşleşir. Kullanıcı adı `entra:<kiracı>:<nesne>` olur. E-posta veya ad ile eşleştirme yapılmaz. Devre dışı hesap girişte reddedilir | Sistem otomatik yapar / engeller |
 | PLT-İK-14 | Aynı Entra kullanıcısının başka uygulama rolüyle açılmış oturumları yeni girişte silinir | Sistem otomatik yapar |

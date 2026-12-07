@@ -641,12 +641,22 @@ def relations_route(c):
     return clause_relations(c.db, c.params["id"])
 
 
+CLIENT_SOURCES = ("manual", "suggested")      # API ve formdan kabul edilen ilişki kaynakları (K-054)
+
+
 def link_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     a, b = merged.get("from_clause_id"), merged.get("to_clause_id")
     if current is not None and (data.get("from_clause_id", a) != current["from_clause_id"]
                                 or data.get("to_clause_id", b) != current["to_clause_id"]):
         raise crud.Invalid("İlişkinin maddeleri değiştirilemez; yanlış ilişkiyi pasifleştirip yenisini ekleyin")
+    # KNT-AN-01: "Resmî kaynak" yalnızca kütüphane kurulumunda, "Çapraz eşleme tablosu" yalnızca içe aktarımda yazılır
+    # (ikisi de doğrudan SQL ile); API ve form elle veya onaylanmış öneri kaynağı gönderir.
+    if current is None and data.get("source", "manual") not in CLIENT_SOURCES:
+        raise crud.Invalid("İlişki kaynağı elle veya onaylanmış öneri olabilir; resmî ve çapraz eşleme ilişkileri "
+                           "kütüphane kurulumu ve içe aktarımla gelir")
+    if current is not None and "source" in data and data["source"] != current["source"]:
+        raise crud.Invalid("İlişkinin kaynağı değiştirilemez")
     if current is None:
         if a == b:
             raise crud.Invalid("Bir madde kendisiyle ilişkilendirilemez")

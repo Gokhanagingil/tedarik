@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 92 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 99 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -10,13 +10,13 @@
 | [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 15 |
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 14 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 17 |
-| [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 5 |
+| [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 12 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 10 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 1 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **93** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **100** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -361,11 +361,11 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
-| [KNT-AN-01](05-kontrol-ve-uyum.md) | Risk | İlişki eklenirken istemci `source` alanına "Resmî kaynak" değerini gönderebilir. | Açık |
+| [KNT-AN-01](05-kontrol-ve-uyum.md) | Risk | İlişki eklenirken istemci `source` alanına "Resmî kaynak" değerini gönderebilir. | Giderildi |
 | [KNT-AN-02](05-kontrol-ve-uyum.md) | Çelişki | Resmî ilişki kodda pasifleştirilebilir, arayüz bu düğmeyi gizler. | Açık |
 | [KNT-AN-03](05-kontrol-ve-uyum.md) | Karar bekliyor | NIST SP 800-53 paketindeki 3509 resmî ilişkinin tamamı "İlgili" türündedir. | Açık |
 | [KNT-AN-04](05-kontrol-ve-uyum.md) | Eksik | K-023 metni kütüphanede yalnızca NIST paketlerini sayar. | Açık |
-| [KNT-AN-05](05-kontrol-ve-uyum.md) | Risk | Tek sıklık alanı denetçinin test aralığını da belirler. | Açık |
+| [KNT-AN-05](05-kontrol-ve-uyum.md) | Risk | Tek sıklık alanı denetçinin test aralığını da belirler. | Giderildi |
 | [KNT-AN-06](05-kontrol-ve-uyum.md) | Eksik | Kontrol sahibi ve uygulayıcı serbest metindir. | Açık |
 | [KNT-AN-07](05-kontrol-ve-uyum.md) | Eksik | Kontrolün sahibi, uygulayıcısı veya görev üretimi değiştiğinde açık görevlerin atananı ve onaylayıcısı güncellenmez; görevde eski değer kalır. | Açık |
 | [KNT-AN-08](05-kontrol-ve-uyum.md) | Eksik | Kontrol tasarım etkinliği (tasarım yeterli mi) ile işleyiş etkinliği ayrı kaydedilmez. | Açık |
@@ -380,15 +380,15 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KNT-AN-17](05-kontrol-ve-uyum.md) | Risk | Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. | Giderildi |
 | [KNT-AN-18](05-kontrol-ve-uyum.md) | Eksik | Örnekleme desteği sınırlıdır. | Açık |
 | [KNT-AN-19](05-kontrol-ve-uyum.md) | Eksik | Test sonucu birinci hat sonuçlarını kendiliğinden hesaba katmaz. | Açık |
-| [KNT-AN-20](05-kontrol-ve-uyum.md) | Risk | Sistemde ikinci hat için ayrı rol yoktur. | Açık |
+| [KNT-AN-20](05-kontrol-ve-uyum.md) | Risk | Sistemde ikinci hat için ayrı rol yoktur. | Giderildi |
 | [KNT-AN-21](05-kontrol-ve-uyum.md) | Eksik | Veri kalitesi kuralı, elle yapılan kontrole de sistem kaynaklı test sonucu yazar. | Açık |
 | [KNT-AN-22](05-kontrol-ve-uyum.md) | Çelişki | Rol ve Yetki Matrisi ekranındaki görev ayrılığı listesinde şu kurallar yoktur: "kendi icrasını onaylayamaz" (5.3), platform erişim gözden geçirmesindeki kendi hesabına karar ve uygulama yasağı (5.9), okundu beyanını yalnızca kişinin kendisinin vermesi (5.7). | Açık |
 | [KNT-AN-23](05-kontrol-ve-uyum.md) | Eksik | Değişiklik incelemesi bildirimi `exception.requested` (istisna talebi) olay türüyle gönderilir. | Açık |
 | [KNT-AN-24](05-kontrol-ve-uyum.md) | Eksik | İncelemeyi sonuçlandıran bir adım yoktur. | Açık |
 | [KNT-AN-25](05-kontrol-ve-uyum.md) | Eksik | Uyum durumu, sonucu çok eski olan testi de geçerli sayar ve geçerli istisnayı hesaba katmaz. | Açık |
-| [KNT-AN-26](05-kontrol-ve-uyum.md) | Risk | Yükümlülük envanteri (ikinci hat) Denetçi rolüyle yazılır (bkz. | Açık |
+| [KNT-AN-26](05-kontrol-ve-uyum.md) | Risk | Yükümlülük envanteri (ikinci hat) Denetçi rolüyle yazılır (bkz. | Giderildi |
 | [KNT-AN-27](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22, "Onay bekliyor" durumundaki istisnayı yalnızca talep eden veya sahibin düzenleyebileceğini söyler. | Açık |
-| [KNT-AN-28](05-kontrol-ve-uyum.md) | Risk | Risk düzeyi talep edenin beyanıdır. | Açık |
+| [KNT-AN-28](05-kontrol-ve-uyum.md) | Risk | Risk düzeyi talep edenin beyanıdır. | Giderildi |
 | [KNT-AN-29](05-kontrol-ve-uyum.md) | Eksik | "Süresi geçmiş ama kapanmamış" sağlık maddesi günlük iş çalıştığında boşalır. | Açık |
 | [KNT-AN-30](05-kontrol-ve-uyum.md) | Eksik | Onaylı istisna yükümlülük durumunu (5.5), uygulanabilirlik bildirimini ve izlenebilirliği (5.10) değiştirmez; yalnızca kartta listelenir. | Açık |
 | [KNT-AN-31](05-kontrol-ve-uyum.md) | Eksik | Son tarih yaklaşınca veya geçince beyan vermeyenlere hatırlatma ve yöneticilerine üst bildirim gitmez. | Açık |
@@ -397,8 +397,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KNT-AN-34](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22 "gözden geçirenler" der ve yalnızca kaldırma için gerekçe istendiğini söyler. | Açık |
 | [KNT-AN-35](05-kontrol-ve-uyum.md) | Eksik | Gözden geçiren serbest metindir. | Açık |
 | [KNT-AN-36](05-kontrol-ve-uyum.md) | Eksik | Son tarih yaklaşınca veya geçince hatırlatma gitmez; tamamlanmamış gözden geçirme sağlık kontrolünde görünmez. | Açık |
-| [KNT-AN-37](05-kontrol-ve-uyum.md) | Risk | Gözden geçirmeyi Denetçi açar ve yürütür; bu ikinci hat faaliyetidir (bkz. | Açık |
-| [KNT-AN-38](05-kontrol-ve-uyum.md) | Risk | Aynı Yönetici gözden geçirmeyi başlatabilir, gözden geçiren olabilir, karar verebilir ve kararı uygulayabilir; yalnızca kendi hesabı hariçtir. | Açık |
+| [KNT-AN-37](05-kontrol-ve-uyum.md) | Risk | Gözden geçirmeyi Denetçi açar ve yürütür; bu ikinci hat faaliyetidir (bkz. | Giderildi |
+| [KNT-AN-38](05-kontrol-ve-uyum.md) | Risk | Aynı Yönetici gözden geçirmeyi başlatabilir, gözden geçiren olabilir, karar verebilir ve kararı uygulayabilir; yalnızca kendi hesabı hariçtir. | Giderildi |
 | [KNT-AN-39](05-kontrol-ve-uyum.md) | Eksik | "Değiştirilsin" kararı platformda değişikliği yapmaz. | Açık |
 | [KNT-AN-40](05-kontrol-ve-uyum.md) | Eksik | Platform erişim gözden geçirmesi günlük özet e-postasına girmez. | Açık |
 | [KNT-AN-41](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22, **Test tamamlanma**yı "kontrollerin kaçı sıklığına göre zamanında test edilmiş" diye tanımlar. | Açık |

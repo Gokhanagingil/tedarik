@@ -627,6 +627,11 @@ DEFAULT_POLICIES = (
      "durumları (prospect: Aday, active: Aktif, suspended: Askıda); Sona erdi ve Çıkış sürecindeki tedarikçiye açılmaz"),
     ("jobs.max_age_hours", dict(operations.DEFAULT_MAX_AGE), "Zamanlanmış işin en geç kaç saatte bir başarıyla "
      "çalışması beklenir (iş adı → saat; 0: izlenmez). Aşılırsa sağlık kontrolünde \"periyodik iş gecikti\" görünür"),
+    ("roles.auditor_second_line", False, "Denetçi ikinci hat kayıtlarını (yükümlülük envanteri, uygulama erişim gözden "
+     "geçirmesi) yazabilir mi. false (önerilen): bu işleri Uyum Sorumlusu ve Yönetici yapar, iç denetim bağımsız kalır. "
+     "true: iç denetimin uyum işini de yürüttüğü kurum için (K-054)"),
+    ("platform_access.apply_separation", True, "Platform erişim gözden geçirmesinde \"Değiştirilsin\" kararını veren "
+     "kişi o kararı uygulayamaz; başka bir Yönetici uygular (K-054). Devre dışı bırakma kararı kapsam dışıdır"),
 )
 
 
@@ -644,6 +649,8 @@ POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklı
                      "auth.password_history": _positive_int(24, "Parola geçmişi"),
                      "jobs.max_age_hours": operations.max_age_rule,
                      "people.require_user": lambda v: _bool_rule(v, "Değer"),
+                     "roles.auditor_second_line": lambda v: _bool_rule(v, "Değer"),
+                     "platform_access.apply_separation": lambda v: _bool_rule(v, "Değer"),
                      "engagement.review_months": lambda v: _months_rule(v),
                      "review.cadence_months": lambda v: _tier_months_rule(v),
                      "survey.cadence_months": lambda v: _tier_months_rule(v),
@@ -660,6 +667,18 @@ def _tier_months_rule(value):
     for key, months in value.items():
         if type(months) is not int or not 1 <= months <= 60:
             raise crud.Invalid(f"{key}: ay 1–60 arasında tamsayı olmalı")
+
+
+SECOND_LINE_ROLES = ("ADMIN", "COMPLIANCE", "AUDITOR")   # ikinci hat kayıtlarını yazabilecek roller (K-054)
+
+
+def second_line_guard(db, principal):
+    """İkinci hat kaydına yazma: Yönetici ve Uyum Sorumlusu; Denetçi yalnızca `roles.auditor_second_line` açıkken.
+    Kaynağın `write_guard` kancasıdır; özel uç noktalar da doğrudan çağırır."""
+    if principal is not None and principal.role == "AUDITOR" and policy(db, "roles.auditor_second_line", False) is not True:
+        raise crud.Forbidden("Yükümlülük envanteri ve uygulama erişim gözden geçirmesi ikinci hat işidir: Uyum Sorumlusu "
+                             "veya Yönetici yazar. Denetçinin yazması Politika Parametreleri'nde "
+                             "roles.auditor_second_line ile açılır.")
 
 
 def _bool_rule(value, label):

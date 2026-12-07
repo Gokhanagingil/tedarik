@@ -13,7 +13,7 @@ USER_ROLES = Resource("user_roles", "Kullanıcı Rolleri", {
     "user_id": "INTEGER NOT NULL UNIQUE REFERENCES users(id)", "role": "TEXT NOT NULL",
     "assigned_by": "TEXT NOT NULL", "assigned_at": "TIMESTAMP NOT NULL"},
     module="core", api=(), search=(), write="admin",
-    enums={"role": ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "VIEWER")})
+    enums={"role": ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "COMPLIANCE", "VIEWER")})
 
 USER_UNITS = Resource("user_units", "Kullanıcı Birimleri", {
     "user_id": "INTEGER NOT NULL REFERENCES users(id)", "org_unit_id": fk("org_units"),
