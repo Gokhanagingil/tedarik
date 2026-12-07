@@ -239,7 +239,7 @@ class Demo(Base):
             linked = rows(db, "SELECT i.finding_id, f.source FROM tdr_rcsa_items i JOIN tdr_findings f ON f.id=i.finding_id")
             self.assertEqual(len(linked), 3)
             self.assertEqual({x["source"] for x in linked}, {"self_assessment"})
-            raised = rows(db, """SELECT l.actor FROM tdr_risk_data_tables m JOIN tdr_audit_log l ON l.object_id=m.risk_id
+            raised = rows(db, """SELECT l.actor FROM tdr_risk_data_tables m JOIN tdr_audit_log l ON l.object_id=CAST(m.risk_id AS TEXT)
                 AND l.object_type='supplier_risks' AND l.method='CREATE' JOIN users u ON u.username=l.actor
                 JOIN tdr_user_roles g ON g.user_id=u.id WHERE g.role='UNIT_USER'""")
             self.assertGreaterEqual(len(raised), 1)
