@@ -1797,6 +1797,7 @@ class VolumeSections:
         controls = (one(db, "SELECT count(*) AS n FROM tdr_controls WHERE active=1 AND automation IS NOT NULL")
                     if self.enabled("grc") else None)
         auto = (controls or {}).get("n") or 14
+        count = {t: one(db, f"SELECT count(*) AS n FROM {t}")["n"] for t in ("tdr_audit_log", "tdr_suppliers", "users")}
         runs = []
 
         def at(days_ago, hour, minute, seconds=0):
@@ -1815,8 +1816,9 @@ class VolumeSections:
                 if start.day == 3:
                     r0, r1 = at(days_ago, 3, 7, rng.randint(16, 30))
                     runs.append(("restore.test", r0, r1, "ok",
-                                 f"{dump} ({size:.0f}M) geri yüklendi: 198 tablo; {41000 + rng.randint(0, 4000) - days_ago * 300} "
-                                 f"iz kaydı, 118 firma, 64 kullanıcı; {(r1 - r0).seconds} sn", None))
+                                 f"{dump} ({size:.0f}M) geri yüklendi: 188 tablo; {max(count['tdr_audit_log'] - days_ago * 9, 1)} "
+                                 f"iz kaydı, {count['tdr_suppliers']} firma, {count['users']} kullanıcı; "
+                                 f"{(r1 - r0).seconds} sn", None))
             start, end = at(days_ago, 3, 53, rng.randint(2, 6))
             if end <= now:
                 runs.append(("cmdb.sync", start, end, "ok",
