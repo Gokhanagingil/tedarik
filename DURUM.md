@@ -603,6 +603,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     Analiz notları eklendi; Bölüm 11'de giderilen sayısı 62.
   - Demo: `volume_operations` bölümü 35 günlük iş geçmişi ekler (bir otomatik kontrol hatası dahil).
     Testler: `tests/test_isletim.py`.
+  - Test sunucusu (2026-12-07, `restore_test` seçeneğiyle): kurulum öncesi yedek ağsız geçici konteynere geri yüklendi
+    (188 tablo, 58 firma, 19 kullanıcı); kabul 27/27, en yavaş yanıt 687 ms. Sunucu dışı kopya hedefi tanımlı değil
+    (iş "atlandı"); kurum yedek sertifikası ve hedef sunucu verince açılır.
 
 ## Bilinen eksikler
 
