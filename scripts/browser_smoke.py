@@ -56,10 +56,11 @@ def seed(base):
                                           "cause": "Alternatif tedarikçi olmadığı için", "risk_event": "kesinti hizmeti durdurabilir",
                                           "consequence": "müşteri taahhüdü aşılabilir"})
     std = call(base, "POST", "standards", {"code": "ISO/IEC 27001", "name": "Bilgi güvenliği", "version": "2022"})["id"]
-    for code, title in (("A.5.19", "Tedarikçi ilişkilerinde bilgi güvenliği"), ("A.5.22", "Tedarikçi hizmetlerinin izlenmesi")):
-        call(base, "POST", "clauses", {"standard_id": std, "code": code, "title": title})
-    call(base, "POST", "controls", {"name": "Tedarikçi sahibi atanmış", "execution_mode": "automatic",
-                                    "automation": "supplier.owner", "frequency": "weekly"})
+    clauses = [call(base, "POST", "clauses", {"standard_id": std, "code": code, "title": title})["id"]
+               for code, title in (("A.5.19", "Tedarikçi ilişkilerinde bilgi güvenliği"), ("A.5.22", "Tedarikçi hizmetlerinin izlenmesi"))]
+    ctl = call(base, "POST", "controls", {"name": "Tedarikçi sahibi atanmış", "execution_mode": "automatic",
+                                          "automation": "supplier.owner", "frequency": "weekly"})["id"]
+    call(base, "POST", f"controls/{ctl}/links", {"clauses": clauses[:1]})       # izlenebilirlik: A.5.22 kontrolsüz kalır
     # platform erişim gözden geçirmesi (K-042): gözden geçiren denetçi ve birimsiz bir Birim Kullanıcısı (geçici parola kullanılmaz)
     call(base, "POST", "users", {"username": "denetci.duman", "display_name": "Duman Denetçi", "role": "AUDITOR"})
     call(base, "POST", "users", {"username": "birimsiz.duman", "display_name": "Birimsiz Kullanıcı", "role": "UNIT_USER"})
@@ -541,6 +542,21 @@ def exercise(page, out, base, errors):
     expect(page.locator("#content .notice.success")).to_contain_text("Tamamlandı")
     page.screenshot(path=str(out / "09g-platform-erisim.png"), full_page=True)
     checks.append("platform_erisim")
+    # İzlenebilirlik ve ilişki türleri rehberi (K-043): zincir, boşluk süzgeci, madde ekranından rehber
+    go(page, "trace", "İzlenebilirlik")
+    expect(page.locator(".trace-table")).to_contain_text("A.5.19")
+    expect(page.locator(".trace-table tr", has_text="A.5.22")).to_contain_text("Kontrol yok")
+    page.locator("#content .metric", has_text="Kontrole eşli madde").click()
+    expect(page.locator(".trace-table tbody tr")).to_have_count(1)
+    page.screenshot(path=str(out / "09k-izlenebilirlik.png"), full_page=True)
+    page.locator(".trace-table a", has_text="A.5.22").click()
+    page.locator("#detail button", has_text="Türler rehberi").click()
+    expect(page.locator(".rel-guide")).to_contain_text("Aynı soru grubu")
+    expect(page.locator(".rel-guide")).to_contain_text("Etkilenmez")
+    page.screenshot(path=str(out / "09l-iliski-rehberi.png"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    checks.append("izlenebilirlik")
     # Mevzuat boşluk analizi (K-033): kütüphaneden kur → madde → değerlendir → bulgu ve DÖF
     go(page, "regulation", "KVKK ve GDPR Boşluk Analizi")
     page.locator("#content button", has_text="Kütüphaneden kur").click()

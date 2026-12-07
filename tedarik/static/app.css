@@ -664,3 +664,11 @@ ul.mini li strong,ul.mini li a{overflow-wrap:anywhere}
 tr.pa-risky td:first-child{box-shadow:inset 3px 0 0 #e0a020}.pa-actions{display:flex;gap:4px;flex-wrap:wrap}.pa-progress{min-width:120px}
 .pa-table td{vertical-align:top}.pa-table .chips{gap:4px}.pa-table .pill{white-space:nowrap}
 @media(max-width:900px){.choices.ex-cards{grid-template-columns:1fr}.ex-steps li{font-size:11px}}
+.guide-purpose{margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.6;color:var(--text2)}.rel-guide td{vertical-align:top}.rel-guide .pill{white-space:nowrap}
+.rel-effect{margin-top:4px;align-items:center;gap:4px}.rel-hint{display:grid;gap:4px;margin:0 0 10px;font-size:13px}
+.trace-table td{vertical-align:top}.trace-list{display:grid;gap:6px}.trace-item .pill{margin-left:2px}tr.trace-bad td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+tr.trace-na td{color:var(--muted)}.trace-table th:nth-child(5){text-align:right}
+.dg-roles>summary{cursor:pointer;font-weight:650}.dg-roles[open]>summary{margin-bottom:10px}.dg-role-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:10px}
+.dg-role{border:1px solid var(--stroke);border-radius:8px;padding:12px}.dg-role ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55}.dg-role-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+@media(max-width:900px){.dg-role-grid{grid-template-columns:1fr}}
+.rel-guide .rel-dir{display:grid;gap:2px;margin-bottom:6px}.rel-guide td:nth-child(2){min-width:220px}.rel-guide td:nth-child(3){min-width:180px}

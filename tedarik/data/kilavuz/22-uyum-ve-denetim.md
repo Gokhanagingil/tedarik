@@ -106,6 +106,47 @@ Kontrol ekranında **Test sonucu kaydet** formunda **Örnekleme alınan icra kay
 
 Standartlar arası madde ilişkileri (eşdeğer, alt küme, üst küme, kesişir, ilgili) bir maddedeki bulgunun başka hangi standartları etkilediğini gösterir. **Eşleme çalışma alanı** iki standardı yan yana açar; öneriler metin benzerliğine dayanır ve yalnızca siz onaylayınca kaydedilir.
 
+### İlişki ne işe yarar
+
+Madde ilişkisi üç yerde sonuç doğurur:
+
+1. **Bulgu etkisi.** Bir maddede veya kontrolde bulgu açıldığında ilişkili maddeler bulgu ekranında ve madde ekranında "kesin etkilenir" ya da "olası etki" olarak görünür.
+2. **Entegre denetim.** İlişkili maddeler aynı soru grubunda toplanır. Kontrol bir kez test edilir, kanıt bir kez istenir ve sonuç gruptaki bütün maddelere sayılır.
+3. **Ortak kontrol.** İlişkili maddelerden birine eşlenen kontrol, gruptaki diğer maddeler için de önerilir.
+
+Madde ekranındaki her ilişkinin altında bu etkiler yazar:
+
+- iki yönde bulgu etkisi (bu → karşı, karşı → bu),
+- entegre denetimde aynı gruba girip girmediği,
+- kaç denetimde birlikte test edildiği,
+- karşı maddede kaç açık bulgu olduğu.
+
+### İlişki türleri: hangisi ne zaman?
+
+Madde ekranındaki **Türler rehberi** düğmesi aynı tabloyu örnekleriyle açar. İlişki ekleme penceresinde **Hangi türü seçmeliyim?** bölümü seçtiğiniz türü tabloda vurgular.
+
+| Tür | Ne zaman seçilir | Bu maddede bulgu → karşı madde | Entegre denetim |
+|---|---|---|---|
+| Eşdeğer | Biri eksiksiz karşılanınca diğeri de karşılanıyorsa | Kesin etkilenir | Aynı soru grubu |
+| Alt küme | Bu madde karşıdakinin bir parçasıysa; buradaki eksik orada da eksikse | Kesin etkilenir | Aynı soru grubu |
+| Üst küme | Bu madde karşıdakini kapsıyor ve fazlasını istiyorsa | Olası etki | Aynı soru grubu |
+| Kesişir | Kısmen örtüşüyorsa; emin olmadığınızda da bunu seçin | Olası etki | Aynı soru grubu |
+| İlgili | Konu yakın ama gereksinim farklıysa; yalnızca yönlendirme için | Etkilenmez | Gruplanmaz |
+
+İlişki yönsüzdür ve tek kayıt tutulur: karşı maddeden bakınca alt küme ile üst küme yer değiştirir. Yanlış ilişki silinmez, **Pasifleştir** ile etki hesabından çıkarılır.
+
+## İzlenebilirlik
+
+**[İzlenebilirlik](#/trace)** ekranı (Uyum menüsü; standart ekranındaki **İzlenebilirlik** düğmesi) bir standardın her maddesi için zinciri tek satırda gösterir:
+
+**madde → karşılayan kontroller (son sonuçlarıyla) → kontrol hedefleri → ele alınan riskler → doküman ve açık bulgu.**
+
+Risk, kontrole doğrudan veya kontrolün bağlı olduğu kontrol hedefi üzerinden bağlanır; satırda hangi bağdan geldiği yazar. Bölüm başlıkları satır değildir; yalnızca son düzey maddeler listelenir.
+
+Durum sütunu boşlukları işaretler: **Kontrol yok**, **Kontrol hedefi yok**, **Risk bağı yok**, **Test edilmemiş**, **Son sonuç başarısız**. Kapsam dışı madde boşluk sayılmaz. Üstteki kartlara tıklayınca liste o boşluğa süzülür.
+
+**CSV indir** ve **Excel indir** her madde × kontrol çifti için bir satır verir. Bu biçim Excel'de pivot ve süzme için uygundur; kontrolü olmayan madde tek satırdır.
+
 ## Yükümlülükler
 
 **[Yükümlülükler](#/obligations)**: mevzuat ve sözleşme yükümlülükleri madde bazında. Uyum durumu eşlenen kontrollerin son sonucundan ve açık bulgulardan türetilir. Mevzuat değişince yükümlülük "inceleniyor" durumuna alınır.

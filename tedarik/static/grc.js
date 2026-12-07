@@ -42,7 +42,7 @@ function clausePicker(initial = [], {standards = null, hint = ''} = {}) {
     const m = counts(); const all = S.cache.standards || [];
     summary.replaceChildren(chosen.size ? h('strong', {text: `${chosen.size} madde seçildi`}) : h('span', {class: 'muted small', text: 'Henüz madde seçilmedi'}),
       ...Object.entries(m).map(([sid, n]) => { const st = all.find(x => String(x.id) === sid); return h('span', {class: 'chip', text: `${st ? stdName(st) : 'Diğer'}: ${n}`}); }),
-      chosen.size ? h('button', {type: 'button', class: 'btn ghost small', text: 'Seçimi temizle', onclick: () => { chosen.clear(); draw(); }}) : null);
+      chosen.size ? h('button', {type: 'button', class: 'btn ghost small', text: 'Seçimi temizle', onclick: () => { chosen.clear(); draw(); }}) : '');
   };
   const toggle = (nodes, on) => { for (const n of nodes) { if (on) chosen.set(n.id, tree.standard.id); else chosen.delete(n.id); } draw(); };
   const row = (node, depth) => {
@@ -187,6 +187,7 @@ PAGES.standard = async function standardPage(parts, params) {
       if (st.active && !await confirmDialog('Kapsamdan çıkar', 'Standart uyum panosu ve sağlık kontrolünde sayılmaz; maddeler, eşlemeler ve ilişkiler korunur.', 'Kapsamdan çıkar')) return;
       await api('standards/' + id, {method: 'PATCH', body: {active: st.active ? 0 : 1}}); invalidate('standards'); toast(st.active ? 'Standart kapsamdan çıkarıldı' : 'Standart uyum kapsamına alındı'); render();
     }, st.active ? 'secondary' : '') : null,
+    btn('İzlenebilirlik', () => Router.go('trace/' + id), 'secondary'),
     btn('Uygulanabilirlik bildirimi (SoA)', () => Router.go('soa/' + id), 'secondary'),
     canWrite('standards') ? btn('Standardı düzenle', () => recordForm('standards', st, {onsaved: () => render()}), 'secondary') : null], [['Standart Kütüphanesi', 'library']]);
   const match = (c, text, mode) => (!text || `${c.code} ${c.title} ${c.tags || ''}`.toLocaleLowerCase(TR).includes(text)) &&
@@ -226,6 +227,41 @@ PAGES.standard = async function standardPage(parts, params) {
   if (params.get('clause')) DETAILS.clauses(Number(params.get('clause')));
 };
 
+// ------------------------------------------------------------------ ilişki türleri rehberi (K-043)
+const LEVEL_TONE = {certain: 'bad', possible: 'warn', related: 'neutral'};
+const LEVEL_SHORT = {certain: 'Kesin', possible: 'Olası', related: 'Etkilemez'};
+async function relationGuide() {
+  if (!S.cache.relGuide) S.cache.relGuide = await api('clause_links/guide');
+  return S.cache.relGuide;
+}
+function guideTable(g, selected = null) {
+  return h('div', {class: 'tablewrap'}, h('table', {class: 'rel-guide'},
+    h('thead', {}, h('tr', {}, ['Tür', 'Anlamı ve ne zaman seçilir', 'Örnek (madde no. ve kısa özet)', 'Bulgu etkisi', 'Entegre denetim'].map(x => h('th', {text: x})))),
+    h('tbody', {}, g.relations.map(r => h('tr', {class: r.relation === selected ? 'selected' : null},
+      h('td', {}, relPill(r.relation)),
+      h('td', {}, h('div', {text: r.meaning}), h('div', {class: 'cell-sub', text: r.when})),
+      h('td', {class: 'small', text: r.example}),
+      h('td', {}, h('div', {class: 'rel-dir'}, h('span', {class: 'muted small', text: 'Bu maddede bulgu → karşı madde'}), pill(r.forward_text, LEVEL_TONE[r.forward])),
+        h('div', {class: 'rel-dir'}, h('span', {class: 'muted small', text: 'Karşı maddede bulgu → bu madde'}), pill(r.backward_text, LEVEL_TONE[r.backward]))),
+      h('td', {}, r.grouped ? pill('Aynı soru grubu', 'good') : pill('Gruplanmaz', 'neutral')))))));
+}
+async function showRelationGuide() {
+  const g = await relationGuide();
+  Modal.open('Madde ilişki türleri: hangisi ne zaman?', h('div', {},
+    h('p', {class: 'intro', text: 'Standartlar arası ilişki üç yerde iş görür:'}), h('ul', {class: 'guide-purpose'}, g.purpose.map(p => h('li', {text: p}))),
+    guideTable(g),
+    h('p', {class: 'muted small', text: 'İlişki yönsüzdür ve tek kayıt tutulur; karşı maddeden bakınca Alt küme ile Üst küme yer değiştirir. Kesin etki zinciri en çok üç adım izlenir. Yanlış ilişki silinmez, pasifleştirilir.'})),
+    [btn('Kapat', () => Modal.close())], true);
+}
+function linkEffect(l) {
+  return h('div', {class: 'chips rel-effect'},
+    h('span', {class: 'muted small', text: 'Bulgu etkisi · bu → karşı:'}), pill(LEVEL_SHORT[l.forward] || '—', LEVEL_TONE[l.forward] || 'neutral'),
+    h('span', {class: 'muted small', text: 'karşı → bu:'}), pill(LEVEL_SHORT[l.backward] || '—', LEVEL_TONE[l.backward] || 'neutral'),
+    l.grouped ? pill('Entegre denetimde aynı grup', 'good') : null,
+    l.audits ? pill(`${l.audits} denetimde birlikte test edildi`, 'purple') : null,
+    l.open_findings ? pill(`Karşı maddede ${l.open_findings} açık bulgu`, 'bad') : null);
+}
+
 // ------------------------------------------------------------------ madde detayı (ilişkiler dahil)
 DETAILS.clauses = async function clauseDetail(id) {
   let c; try { c = await api(`clauses/${id}/context`); } catch (e) { toast(e.message, false); return; }
@@ -237,7 +273,8 @@ DETAILS.clauses = async function clauseDetail(id) {
     h('div', {class: 'chips'}, relPill(l.relation), pill(META.option('clause_links', 'source', l.source), 'neutral'), l.rationale ? h('span', {class: 'muted small', text: l.rationale}) : null,
       canWrite('clause_links') && l.source !== 'official' ? h('button', {type: 'button', class: 'btn ghost small', text: 'Pasifleştir', onclick: async e => {
         e.stopPropagation(); if (!await confirmDialog('İlişkiyi pasifleştir', 'İlişki silinmez; pasif ilişki etki hesabında kullanılmaz.', 'Pasifleştir')) return;
-        await api('clause_links/' + l.link_id, {method: 'PATCH', body: {active: 0}}); toast('İlişki pasifleştirildi'); reload(); }}) : null)))) :
+        await api('clause_links/' + l.link_id, {method: 'PATCH', body: {active: 0}}); toast('İlişki pasifleştirildi'); reload(); }}) : null),
+    linkEffect(l)))) :
     h('div', {class: 'muted small', text: 'Başka maddeyle ilişki tanımlı değil.'});
   const groupedShared = {}; for (const x of r.shared) (groupedShared[x.standard] = groupedShared[x.standard] || []).push(x);
   const body = h('div', {},
@@ -251,8 +288,11 @@ DETAILS.clauses = async function clauseDetail(id) {
       r.findings.length > 5 ? h('div', {class: 'small', text: `+${r.findings.length - 5} bulgu daha (Bulgular listesinde)`}) : null) : null,
     section('Madde', kv([['Standart', c.standard ? h('a', {href: '#/standard/' + c.standard.id, text: `${c.standard.code} ${c.standard.version || ''}`}) : null], ['Madde', c.code], ['Başlık', c.title]])),
     longText('Madde metni', c.description, true), longText('Rehber / uygulama örnekleri', c.guidance), longText('Denetçi için değerlendirme yöntemi', c.assessment),
-    section(`Diğer standartlardaki ilişkili maddeler (${r.links.length})`, linkRows, canWrite('clause_links') ? h('span', {class: 'toolbar'},
-      btn('+ İlişki', () => addRelation(c, reload), 'ghost small'), btn('Öneriler', () => showSuggestions(c, reload), 'ghost small')) : null),
+    section(`Diğer standartlardaki ilişkili maddeler (${r.links.length})`, h('div', {},
+      h('p', {class: 'muted small', text: 'İlişki, bu maddede açılan bulgunun karşı maddeleri nasıl etkilediğini belirler ve entegre denetimde maddeleri tek soru grubunda toplar: kontrol bir kez test edilir, sonuç hepsine sayılır.'}),
+      linkRows), h('span', {class: 'toolbar'}, btn('Türler rehberi', showRelationGuide, 'ghost small'),
+      canWrite('clause_links') ? btn('+ İlişki', () => addRelation(c, reload), 'ghost small') : null,
+      canWrite('clause_links') ? btn('Öneriler', () => showSuggestions(c, reload), 'ghost small') : null)),
     r.shared.length ? section(`Ortak kontrolle güvence alan maddeler (${r.shared.length})`, h('div', {}, h('p', {class: 'muted small', text: 'Bu maddeyi karşılayan kontrol(ler) aşağıdaki maddeleri de karşılar; tek test ve tek kanıt hepsine sayılır.'}),
       ...Object.entries(groupedShared).map(([std, items]) => h('div', {}, h('div', {class: 'choice-group', text: std}), h('div', {class: 'chips'}, items.map(x => h('a', {class: 'chip', href: '#/standard/' + x.standard_id + '?clause=' + x.clause_id, title: `${x.title} · kontrol: ${x.controls.join(', ')}`, text: x.code}))))))) : null,
     c.children.length ? section(`Alt maddeler (${c.children.length})`, recordList('clauses', c.children)) : null,
@@ -268,11 +308,21 @@ DETAILS.clauses = async function clauseDetail(id) {
 async function addRelation(clause, done, preset = null) {
   const picker = preset ? null : clausePicker([], {hint: 'İlişkilendirilecek maddeyi seçin (başka bir standarttan).'});
   const rel = h('select', {id: 'relType'}, Object.entries(REL_LABEL).map(([v, l]) => h('option', {value: v, text: l, selected: v === 'intersects'})));
-  const hint = h('p', {class: 'muted small', text: REL_HINT.intersects}); rel.addEventListener('change', () => { hint.textContent = REL_HINT[rel.value]; });
+  const g = await relationGuide().catch(() => null);
+  const hint = h('div', {class: 'rel-hint'}); const compare = h('div', {});
+  const showHint = () => {
+    const r = g && g.relations.find(x => x.relation === rel.value);
+    hint.replaceChildren(...(r ? [h('div', {text: r.meaning}), h('div', {class: 'muted small', text: 'Ne zaman: ' + r.when}),
+      h('div', {class: 'chips'}, h('span', {class: 'muted small', text: `Bulgu ${clause.code} maddesinde açılırsa seçilen madde:`}), pill(r.forward_text, LEVEL_TONE[r.forward]),
+        r.grouped ? pill('Entegre denetimde aynı soru grubu', 'good') : pill('Gruplanmaz', 'neutral'))] : [h('p', {class: 'muted small', text: REL_HINT[rel.value]})]));
+    if (g) compare.replaceChildren(guideTable(g, rel.value));
+  };
+  rel.addEventListener('change', showHint); showHint();
   const why = h('textarea', {id: 'relWhy', placeholder: 'Neden ilişkili? (denetçi için kısa açıklama)'});
   Modal.open('İlişki ekle: ' + clause.code, h('div', {},
     preset ? h('p', {class: 'intro', text: `${clause.code} ↔ ${preset.standard} ${preset.code} · ${preset.title}`}) : picker.node,
     h('label', {class: 'field', for: 'relType'}, `İlişki (${clause.code} → seçilen)`, h('div', {class: 'control'}, rel)), hint,
+    g ? h('details', {class: 'clause-box'}, h('summary', {text: 'Hangi türü seçmeliyim? Türleri karşılaştır'}), compare) : null,
     h('label', {class: 'field', for: 'relWhy'}, 'Gerekçe', h('div', {class: 'control'}, why))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Kaydet', async () => {
@@ -486,4 +536,67 @@ PAGES.audit = async function auditWorkspace(parts, params) {
     render: () => { const r = t.render(a, ctx); return r instanceof Promise ? r.catch(e => h('div', {class: 'notice bad', text: e.message})) : r; }}));
   const initial = items.some(t => t.key === params.get('tab')) ? params.get('tab') : 'summary';
   content(tabs(items, initial, key => history.replaceState(null, '', `#/audit/${id}` + (key === 'summary' ? '' : '?tab=' + key))));
+};
+
+// ------------------------------------------------------------------ izlenebilirlik: standart → madde → kontrol → hedef → risk (K-043)
+const TRACE_FILTERS = [['', 'Tüm maddeler'], ['gaps', 'Boşluğu olanlar'], ['no_control', 'Kontrol yok'], ['no_objective', 'Kontrol hedefi yok'],
+  ['no_risk', 'Risk bağı yok'], ['untested', 'Test edilmemiş'], ['failing', 'Son sonuç başarısız'], ['complete', 'Zinciri tam'], ['na', 'Kapsam dışı']];
+const GAP_TONE = {no_control: 'bad', failing: 'bad', no_objective: 'warn', no_risk: 'warn', untested: 'warn'};
+PAGES.trace = async function tracePage(parts, params) {
+  const standards = (await api('standards')).filter(s => s.active).sort((a, b) => stdName(a).localeCompare(stdName(b), 'tr'));
+  const id = Number(parts[1]) || (standards[0] && standards[0].id);
+  if (!id) {
+    setPage('İzlenebilirlik', 'Standart → madde → kontrol → kontrol hedefi → risk zinciri');
+    content(empty('Uyum kapsamında standart yok', 'Standart Kütüphanesi\'nden bir standart kurun veya içe aktarın.', btn('Standart Kütüphanesi', () => Router.go('library'))));
+    return;
+  }
+  const d = await api(`standards/${id}/traceability`); const st = d.standard; const sm = d.summary;
+  const pick = h('select', {class: 'compact', 'aria-label': 'Standart'}, standards.map(s => h('option', {value: s.id, text: stdName(s), selected: s.id === id})));
+  if (!standards.some(s => s.id === id)) pick.prepend(h('option', {value: id, text: stdName(st), selected: true}));
+  pick.addEventListener('change', () => Router.go('trace/' + pick.value));
+  const q = h('input', {type: 'search', class: 'searchbar', id: 'tableSearch', placeholder: 'Madde, kontrol, hedef veya risk ara…  ( / )', value: params.get('q') || '', 'aria-label': 'İzlenebilirlikte ara'});
+  const only = h('select', {class: 'compact', 'aria-label': 'Süz'}, TRACE_FILTERS.map(([v, l]) => h('option', {value: v, text: l, selected: v === (params.get('gap') || '')})));
+  setPage('İzlenebilirlik', `${stdName(st)} · ${st.name}: her madde için karşılayan kontrol, kontrol hedefi ve ele alınan risk`, [
+    btn('CSV indir', () => download(`standards/${id}/traceability?format=csv`, `izlenebilirlik-${st.code}.csv`), 'secondary'),
+    btn('Excel indir', () => download(`standards/${id}/traceability?format=xlsx`, `izlenebilirlik-${st.code}.xlsx`), 'secondary')],
+    [['Standart Kütüphanesi', 'library'], [stdName(st), 'standard/' + id]]);
+  const pct = (n, of) => of ? Math.round(100 * n / of) + '%' : '—';
+  const card = (label, value, foot, cls, gap) => metric(label, value, foot, cls, gap === undefined ? null : () => { only.value = gap; draw(); });
+  const host = h('div', {}); let limit = 300;
+  const text = r => `${r.code} ${r.title} ${r.controls.map(k => k.code + ' ' + k.name).join(' ')} ${r.objectives.map(o => o.code + ' ' + o.name).join(' ')} ${r.risks.map(x => x.code + ' ' + x.title).join(' ')}`.toLocaleLowerCase(TR);
+  const keep = (r, mode) => !mode || (mode === 'gaps' ? r.gaps.length > 0 : mode === 'na' ? !r.applicable :
+    mode === 'complete' ? r.applicable && !r.gaps.length : r.gaps.includes(mode));
+  const chainCell = (items, render) => items.length ? h('div', {class: 'trace-list'}, items.map(render)) : h('span', {class: 'muted', text: '—'});
+  const row = r => h('tr', {class: r.applicable ? (r.gaps.includes('no_control') || r.gaps.includes('failing') ? 'trace-bad' : '') : 'trace-na'},
+    h('td', {}, h('a', {href: '#', text: r.code, onclick: e => { e.preventDefault(); DETAILS.clauses(r.id); }}), h('span', {class: 'cell-sub', text: r.title})),
+    h('td', {}, chainCell(r.controls, k => h('div', {class: 'trace-item'}, h('a', {href: '#', text: k.code, title: k.name, onclick: e => { e.preventDefault(); openRecord('controls', k.id); }}),
+      ' ', k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral'), h('span', {class: 'cell-sub', text: k.name + (k.owner ? ' · ' + k.owner : '')})))),
+    h('td', {}, chainCell(r.objectives, o => h('div', {class: 'trace-item'}, h('a', {href: '#', text: o.code, onclick: e => { e.preventDefault(); openRecord('objectives', o.id); }}),
+      h('span', {class: 'cell-sub', text: o.name})))),
+    h('td', {}, d.risks_hidden ? h('span', {class: 'muted small', text: 'Yetki yok'}) : chainCell(r.risks, x => h('div', {class: 'trace-item'},
+      h('a', {href: '#', text: x.code, onclick: e => { e.preventDefault(); openRecord('supplier_risks', x.id); }}), ' ', x.risk_level ? display('supplier_risks', 'risk_level', x.risk_level) : null,
+      h('span', {class: 'cell-sub', text: `${x.title} · bağ: ${x.via.join(', ')}`})))),
+    h('td', {class: 'num'}, r.documents.length ? h('span', {title: r.documents.map(x => x.code + ' ' + x.title).join('\n'), text: String(r.documents.length)}) : '—',
+      r.open_findings ? h('div', {}, pill(`${r.open_findings} bulgu`, 'bad')) : null),
+    h('td', {}, h('div', {class: 'chips'}, !r.applicable ? pill('Kapsam dışı', 'neutral') : r.gaps.length ? r.gaps.map(g => pill(d.gap_labels[g], GAP_TONE[g])) : pill('Zincir tam', 'good'))));
+  const draw = () => {
+    const term = q.value.trim().toLocaleLowerCase(TR); const mode = only.value;
+    const hits = d.rows.filter(r => keep(r, mode) && (!term || text(r).includes(term)));
+    const table = h('div', {class: 'tablewrap'}, h('table', {class: 'trace-table'},
+      h('thead', {}, h('tr', {}, ['Madde', 'Karşılayan kontroller', 'Kontrol hedefleri', 'Ele alınan riskler', 'Doküman / bulgu', 'Durum'].map(x => h('th', {text: x})))),
+      h('tbody', {}, hits.slice(0, limit).map(row))));
+    host.replaceChildren(h('div', {class: 'muted small', text: `${fmt.num(hits.length, 0)} madde${hits.length > limit ? ` (ilk ${limit} gösteriliyor)` : ''}`}),
+      hits.length ? table : empty('Eşleşen madde yok', 'Süzgeci veya aramayı değiştirin.'),
+      hits.length > limit ? h('p', {}, btn('Daha fazla göster', () => { limit += 300; draw(); }, 'secondary')) : '');
+  };
+  q.addEventListener('input', debounce(() => { limit = 300; draw(); }, 150)); only.addEventListener('change', () => { limit = 300; draw(); });
+  content(
+    h('div', {class: 'grid four'},
+      card('Kontrole eşli madde', pct(sm.covered, sm.applicable), `${fmt.num(sm.covered, 0)} / ${fmt.num(sm.applicable, 0)} uygulanabilir madde`, sm.no_control ? 'warn' : 'good', 'no_control'),
+      card('Kontrol hedefi yok', fmt.num(sm.no_objective, 0), 'Kontrolü var, hedefe bağlı değil', sm.no_objective ? 'warn' : 'good', 'no_objective'),
+      d.risks_hidden ? null : card('Risk bağı yok', fmt.num(sm.no_risk, 0), 'Kontrol ve hedefinde risk yok', sm.no_risk ? 'warn' : 'good', 'no_risk'),
+      card('Test edilmemiş / başarısız', `${fmt.num(sm.untested, 0)} / ${fmt.num(sm.failing, 0)}`, 'Kontrolün son sonucu', sm.failing ? 'bad' : sm.untested ? 'warn' : 'good', sm.failing ? 'failing' : 'untested')),
+    h('div', {class: 'panel'}, h('div', {class: 'filters'}, pick, q, only,
+      h('span', {class: 'muted small', text: 'Zincir: madde → kontrol → kontrol hedefi → risk. Risk, kontrole doğrudan veya kontrolün hedefi üzerinden bağlanır.'})), host));
+  draw();
 };

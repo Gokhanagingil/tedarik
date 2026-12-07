@@ -63,6 +63,12 @@ En büyük dosya 12 MB'tır. Kabul edilen türler: PDF, Word, Excel, PowerPoint,
 **"Zorunlu alan eksik" iletisi aldım.**
 İletide eksik alanların adı yazar. Bazı alanlar duruma göre zorunlu olur (ör. yüksek önemli bulguda hedef tarih, kısmen uyumlu değerlendirmede açıklama).
 
+**Bir standart maddesinin hangi kontrol, kontrol hedefi ve riskle bağlı olduğunu toplu nasıl görürüm?**
+[İzlenebilirlik](#/trace) ekranı (Uyum menüsü) standardın her maddesi için zinciri tek satırda gösterir ve boşlukları işaretler. Excel veya CSV olarak da indirilebilir.
+
+**İki madde arasında hangi ilişki türünü seçmeliyim?**
+Madde ekranında **Türler rehberi** düğmesine basın. Emin değilseniz **Kesişir** seçin. **İlgili** türü bulgu etkisini ve entegre denetim gruplamasını etkilemez.
+
 ## Aktarım
 
 **Excel'den yüklediğim değer kaydı değiştirmedi.**
@@ -77,6 +83,9 @@ Aktarım var olan kayıtta yalnızca boş alanları doldurur; platformda girilmi
 Kullanıcı kaydınızda e-posta adresi olmalı ve kurum e-posta bağlantısını açmış olmalıdır. İletiler 10 dakikada bir gönderilir.
 
 ## Veri yönetişimi
+
+**"Veri kümesi" ile "tablo" aynı şey mi?**
+Evet. Katalogdaki her tablo, görünüm veya rapor bir veri kümesidir; sahiplik ve sözlük bağı bu düzeyde atanır. Rollerin açıklaması [Sahiplik Matrisi](#/stewardship) ekranının üstündedir.
 
 **Toplayıcı "kaldırma eşiği aşıldı" hatası veriyor.**
 Gönderim kaynaktaki tabloların büyük kısmını kaldırılmış gösteriyor; çoğunlukla toplayıcı hesabının yetkisi veya kapsam ayarı değişmiştir. Değişiklik gerçekse toplayıcı kaydında eşiği geçici olarak yükseltin.

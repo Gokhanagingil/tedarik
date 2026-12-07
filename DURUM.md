@@ -423,6 +423,20 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   çekirdek kaynakları geç içe aktarıldığı için taze kurulumda tabloları oluşmuyordu (modül yüklenirken içe aktarılıyor);
   demo risk kaynağını yeniden hesaplarken `exception` kaynağını eziyordu. Kılavuzlar: Uyum ve denetim, Yönetici, Denetçi, SSS.
   Testler: 230 (SQLite ve PostgreSQL 16); tarayıcı duman testine "politika_istisnasi" ve "platform_erisim" adımları eklendi.
+- **GRC geri bildirimi — Adım 6: Görünürlük (2026-12-07, K-043).** Madde ekranındaki her ilişki artık iki yönlü bulgu
+  etkisini, entegre denetimde aynı gruba girip girmediğini, kaç denetimde birlikte test edildiğini ve karşı maddedeki açık
+  bulguyu gösterir; bölüm başında ilişkinin ne işe yaradığı yazar. **Türler rehberi** (madde ekranı) ve ilişki ekleme
+  penceresindeki **Hangi türü seçmeliyim?** her tür için anlam, ne zaman seçileceği, örnek (madde no. ve kısa Türkçe özet),
+  bulgu etkisi ve gruplamayı tek kaynaktan (`grc_trace.RELATION_GUIDE`, `GET /clause_links/guide`) gösterir. Yeni
+  **İzlenebilirlik** ekranı (Uyum menüsü, `#/trace`, `GET /standards/{id}/traceability`): standardın her son düzey maddesi
+  için madde → kontroller (son sonuç) → kontrol hedefleri → riskler (kontrolden veya hedeften) → doküman / açık bulgu;
+  boşluklar (kontrol yok, hedef yok, risk bağı yok, test edilmemiş, başarısız) kartlarla ve süzgeçle; CSV ve Excel (madde ×
+  kontrol satırı, formül enjeksiyonuna karşı korumalı). Veri yönetişiminde "veri kümesi" terimi (katalog, veri kümesi
+  ekranı, Sahiplik Matrisi) ve Sahiplik Matrisi üstünde **Veri kümesi nedir, kim neden sorumludur?** (veri sahibi A, veri
+  yöneticisi R, teknik sorumlu R; kim üstlenir, görevler, devralma sırası); veri kümesi ekranındaki Sorumluluk paneli bu
+  açıklamaya bağlanır. Madde seçicide görünen "null" yazısı düzeltildi. Kılavuzlar: Uyum ve denetim (İlişki ne işe yarar,
+  İlişki türleri, İzlenebilirlik), Veri yönetişimi (Veri kümesi, Roller), SSS. Testler: `test_izlenebilirlik` (7); tarayıcı
+  duman testine "izlenebilirlik" adımı eklendi.
 
 ## Bilinen eksikler
 
@@ -483,8 +497,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      süreçler arası girdi/çıktı bağları ile diyagram~~ (K-039) · ~~3. Doküman klasörleri, tür/süreç bazlı kodlama, gözden geçiren adımı, arşiv,
      doküman hiyerarşisi~~ (K-040) · ~~4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
      bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı~~ (K-041) ·
-     ~~5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi~~ (K-042) · 6. Görünürlük: ilişki
-     türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları · 7. Firma modeli (çoklu ilişki türü).
+     ~~5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi~~ (K-042) · ~~6. Görünürlük: ilişki
+     türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · 7. Firma modeli (çoklu ilişki türü).
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz
      niteliğinde bir doküman istendi (her süreç için süreç akışı, kabuller, varsayımlar ve analizde olması gereken bölümler).
 12. **Kaynak bulma.** Süreç tasarımı onaylanınca `workflow,sourcing` modüllerini aç, ekranlarını yap.

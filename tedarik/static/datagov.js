@@ -369,7 +369,7 @@ PAGES.catalog = async function catalogPage(parts, params) {
   const go = patch => { const p = new URLSearchParams({s: sid, f: flt, q, d: domain, ...(schema !== null ? {schema} : {}), ...patch}); for (const [k, v] of [...p]) if (v === '' && k !== 'schema') p.delete(k); if (patch.schema === null) p.delete('schema'); Router.go('catalog' + (p.toString() ? '?' + p : '')); };
   const qs = new URLSearchParams({limit: 50, offset}); if (sid) qs.set('source_id', sid); if (schema !== null) qs.set('schema', schema); if (flt) qs.set('filter', flt); if (q) qs.set('q', q); if (domain) qs.set('domain_id', domain);
   const [sources, data, source] = await Promise.all([list('data_sources'), api('datagov/tables?' + qs), sid ? api(`data_sources/${sid}/context`) : null]);
-  setPage('Veri Kataloğu', 'Kaynak → şema → tablo → kolon. Kolon "tanımlı" sayılır: iş adı, iş açıklaması veya sözlük terimi varsa. Satıra tıklayınca tablo, kolona tıklayınca anlamı açılır.', [
+  setPage('Veri Kataloğu', 'Kaynak → şema → tablo (veri kümesi) → kolon. Kolon "tanımlı" sayılır: iş adı, iş açıklaması veya sözlük terimi varsa. Satıra tıklayınca tablo, kolona tıklayınca anlamı açılır.', [
     source && source.can_import ? btn('İçe aktar', () => importWizard(source)) : null], [['Veri Yönetişimi', 'datagov']]);
   if (!sources.length) { content(empty('Veri kaynağı yok', 'Önce bir veri kaynağı ekleyin; tablo ve kolonlar kaynağın ekranından dosyayla içeri alınır.', canWrite('data_sources') ? btn('+ Veri kaynağı', () => createRecord('data_sources')) : null)); return; }
   const tree = h('nav', {class: 'cat-tree', 'aria-label': 'Kaynaklar'},
@@ -426,7 +426,7 @@ const TABLE_FIELDS = ['business_name', 'description', 'domain_id', 'owner', 'ste
 async function tablePage(id) {
   const t = await api(`data_tables/${id}/context`); await list('data_domains');
   const e = t.effective; const reload = () => render();
-  setPage(t.business_name ? `${t.name} — ${t.business_name}` : t.name, `${t.source.name}${t.schema_name ? ' / ' + t.schema_name : ''} · ${META.option('data_tables', 'object_type', t.object_type)}`, [
+  setPage(t.business_name ? `${t.name} — ${t.business_name}` : t.name, `${t.source.name}${t.schema_name ? ' / ' + t.schema_name : ''} · ${META.option('data_tables', 'object_type', t.object_type)} · veri kümesi`, [
     t.can_edit ? btn('Düzenle', () => recordForm('data_tables', t, {only: TABLE_FIELDS, title: 'Tablo: ' + t.name, onsaved: reload}), 'secondary') : null,
     t.can_edit && t.stats.technical_only ? btn(`Kaynak açıklamalarını benimse (${t.stats.technical_only})`, async () => {
       if (!await confirmDialog('Kaynak açıklamalarını benimse', `İş açıklaması boş olan ${t.stats.technical_only} kolonda kaynaktaki açıklama (ör. SAP metni, veritabanı yorumu) iş açıklaması olarak yazılacak. Sonradan düzenleyebilirsiniz.`, 'Benimse')) return;
@@ -440,7 +440,8 @@ async function tablePage(id) {
       statStrip([['Kolon', fmt.num(t.stats.columns)], ['Tanımlı', `%${dgPct(t.stats.documented, t.stats.columns) ?? 0}`, dgPct(t.stats.documented, t.stats.columns) < 50 ? 'warn' : ''],
         ['Kişisel veri', fmt.num(t.stats.personal), t.stats.personal ? 'warn' : ''], ['Kritik', fmt.num(t.stats.critical)], t.row_count !== null ? ['Satır', fmt.num(t.row_count)] : null]),
       t.terms.length ? h('div', {class: 'chips'}, h('span', {class: 'muted small', text: 'Terimler: '}), t.terms.map(g => h('a', {class: 'chip', href: '#/glossary/' + g.id, text: g.name}))) : null),
-    h('div', {class: 'panel'}, h('h3', {text: 'Sorumluluk'}), kv([['Veri sahibi', personText(e.owner, e.owner_from)], ['Veri yöneticisi', personText(e.steward, e.steward_from)],
+    h('div', {class: 'panel'}, h('h3', {text: 'Sorumluluk'}), h('p', {class: 'muted small', text: 'Bu veri kümesinin sorumluları. Boş rol veri alanından, o da yoksa kaynaktan devralınır.'}),
+      h('p', {}, h('a', {href: '#/stewardship', text: 'Roller ne anlama gelir?'})), kv([['Veri sahibi', personText(e.owner, e.owner_from)], ['Veri yöneticisi', personText(e.steward, e.steward_from)],
       ['Teknik sorumlu', personText(e.custodian, e.custodian_from)], ['Veri alanı', e.domain ? h('span', {}, e.domain.name, e.domain_from === 'source' ? h('span', {class: 'muted small', text: ' (kaynaktan)'}) : null) : '—'],
       t.ci ? ['CMDB öğesi', h('a', {href: '#/r/cmdb_cis/' + t.ci.id, text: `${t.ci.code} ${t.ci.name}`})] : null,
       t.processes.length ? ['Kullanan süreçler (BİA)', h('span', {class: 'chips'}, t.processes.map(p => h('span', {class: 'chip', text: p.name})))] : null])));
@@ -609,11 +610,31 @@ function descriptionsDialog(s) {
 }
 
 // ------------------------------------------------------------------ sahiplik matrisi
+// ------------------------------------------------------------------ veri kümesi ve sorumluluk rolleri (K-043)
+const DG_ROLES = [
+  {key: 'owner', name: 'Veri sahibi', raci: 'A · hesap verir', who: 'Verinin ait olduğu iş biriminin yöneticisi (ör. Satış Direktörü).',
+    duties: ['Veri kümesinin gizlilik sınıfına ve kritikliğine karar verir.', 'Erişim taleplerini ve erişim gözden geçirmesini onaylar.',
+      'İş sözlüğünde sorumlu olduğu terimleri onaylar; değişiklik önerisini kabul veya ret eder.', 'Kalite eşiklerini ve kabul edilebilir hata düzeyini belirler.']},
+  {key: 'steward', name: 'Veri yöneticisi', raci: 'R · yapar', who: 'İş biriminde veriyi en iyi bilen uzman (ör. Satış Operasyon Uzmanı).',
+    duties: ['Tablo ve kolonların iş adını ve açıklamasını yazar, sözlük terimine bağlar.', 'Terim tanımı önerir ve günceller; sahibine onaya gönderir.',
+      'Kalite kurallarını tanımlar, ihlalleri izler ve düzeltmeyi takip eder.', 'Kişisel veri ve kritik veri öğesi işaretlerini güncel tutar.']},
+  {key: 'custodian', name: 'Teknik sorumlu', raci: 'R · işletir', who: 'Sistemi işleten BT ekibi veya veritabanı yöneticisi.',
+    duties: ['Sistemi, yedeği ve teknik erişim tanımlarını işletir; sahibin kararlarını uygular.', 'Şema değişikliklerini katalog taramasına yansıtır.',
+      'Soy ağacındaki veri akış işlerini ve kalite ölçümlerinin teknik tarafını yürütür.']}];
+function dataRoleGuide(open = false) {
+  return h('details', {class: 'panel dg-roles', open}, h('summary', {text: 'Veri kümesi nedir, kim neden sorumludur?'}),
+    h('p', {class: 'intro', text: 'Katalogdaki her tablo, görünüm veya rapor bir veri kümesidir (dataset). Sahiplik ve sorumluluk veri kümesi düzeyinde atanır. Veri kümesinde boş bırakılan rol veri alanından (önce kendi alanı, sonra üst alanı), o da boşsa kaynaktan devralınır; teknik sorumlu yalnızca kaynaktan devralınır. Devralınan kişinin yanında "(veri alanından)" veya "(kaynaktan)" yazar.'}),
+    h('div', {class: 'dg-role-grid'}, DG_ROLES.map(r => h('div', {class: 'dg-role'},
+      h('div', {class: 'dg-role-head'}, h('strong', {text: r.name}), pill(r.raci, r.key === 'owner' ? 'purple' : 'neutral')),
+      h('p', {class: 'small muted', text: r.who}), h('ul', {}, r.duties.map(x => h('li', {text: x})))))),
+    h('p', {class: 'muted small', text: 'Terim sahibi ve terimin veri yöneticisi aynı rollerin sözlükteki karşılığıdır: terim sahibi onaylar, veri yöneticisi yazar.'}));
+}
+
 PAGES.stewardship = async function stewardshipPage() {
   const d = await api('datagov/stewardship'); await list('org_units');
   setPage('Sahiplik Matrisi', 'Kim hangi veriden sorumlu. Veri sahibi hesap verir ve terimleri onaylar; veri yöneticisi tanımları yazar ve günceller; teknik sorumlu sistemi işletir. Tabloda sahip yoksa veri alanından, o da yoksa kaynaktan devralınır.', [],
     [['Veri Yönetişimi', 'datagov']]);
-  const roleText = r => [r.domains ? `${r.domains} alan` : null, r.sources ? `${r.sources} kaynak` : null, r.tables ? `${fmt.num(r.tables)} tablo` : null, r.terms ? `${r.terms} terim` : null].filter(Boolean).join(' · ') || '—';
+  const roleText = r => [r.domains ? `${r.domains} alan` : null, r.sources ? `${r.sources} kaynak` : null, r.tables ? `${fmt.num(r.tables)} veri kümesi` : null, r.terms ? `${r.terms} terim` : null].filter(Boolean).join(' · ') || '—';
   const people = d.people.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kişi', 'Veri sahibi (A)', 'Veri yöneticisi (R)', 'Teknik sorumlu'].map(x => h('th', {text: x})))),
     h('tbody', {}, d.people.map(p => h('tr', {}, h('td', {}, h('strong', {text: p.person})), h('td', {class: 'small', text: roleText(p.owner)}), h('td', {class: 'small', text: roleText(p.steward)}), h('td', {class: 'small', text: roleText(p.custodian)})))))) :
     empty('Atama yok', 'Veri alanlarına, kaynaklara ve tablolara sahip ve veri yöneticisi atayın.');
@@ -623,9 +644,9 @@ PAGES.stewardship = async function stewardshipPage() {
   const sources = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kaynak', 'Veri alanı', 'Sistem sahibi', 'Veri yöneticisi', 'Teknik sorumlu'].map(x => h('th', {text: x})))),
     h('tbody', {}, d.sources.map(x => h('tr', {class: 'link', onclick: () => Router.go('datasource/' + x.id)}, h('td', {}, h('strong', {text: x.name}), h('div', {class: 'cell-sub', text: META.option('data_sources', 'platform', x.platform)})),
       h('td', {text: x.domain_name || '—'}), h('td', {}, personText(x.owner)), h('td', {}, personText(x.steward)), h('td', {}, personText(x.custodian)))))));
-  content(
-    h('div', {class: 'grid four'}, metric('Sahibi belirsiz tablo', fmt.num(d.unowned_tables), 'Devralma dahil', d.unowned_tables ? 'bad' : 'good', () => Router.go('catalog?f=unowned')),
-      metric('Veri yöneticisi olmayan tablo', fmt.num(d.tables_without_steward), 'Devralma dahil', d.tables_without_steward ? 'warn' : 'good'),
+  content(dataRoleGuide(!d.people.length),
+    h('div', {class: 'grid four'}, metric('Sahibi belirsiz veri kümesi', fmt.num(d.unowned_tables), 'Devralma dahil', d.unowned_tables ? 'bad' : 'good', () => Router.go('catalog?f=unowned')),
+      metric('Veri yöneticisi olmayan veri kümesi', fmt.num(d.tables_without_steward), 'Devralma dahil', d.tables_without_steward ? 'warn' : 'good'),
       metric('Sorumlu kişi', fmt.num(d.people.length), 'Doğrudan atanmış'), metric('Veri alanı', fmt.num(d.domains.length), `${d.sources.length} kaynak`)),
     panel('Kişi bazında sorumluluklar', people), panel('Veri alanları', d.domains.length ? domains : empty('Veri alanı yok', ''), canWrite('data_domains') ? btn('+ Veri alanı', () => createRecord('data_domains'), 'ghost small') : null),
     panel('Kaynaklar', d.sources.length ? sources : empty('Kaynak yok', '')));

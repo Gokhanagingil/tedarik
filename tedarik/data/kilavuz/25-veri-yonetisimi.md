@@ -4,15 +4,21 @@
 
 Veri yönetişimi "hangi veri ne anlama geliyor, nerede duruyor, nereden gelip nereye gidiyor, ne kadar doğru ve kimin sorumluluğunda" sorularını yanıtlar. **Platform kaynak sistemlerdeki veriyi taşımaz**: yalnızca meta veri (tablo ve kolon adı, tip, açıklama, anahtar) ve sayılar (satır sayısı, hatalı kayıt sayısı) gelir.
 
+## Veri kümesi
+
+Katalogdaki her tablo, görünüm veya rapor bir **veri kümesidir** (dataset). Ekranlarda "tablo" ve "veri kümesi" aynı kaydı anlatır. Sahiplik, gizlilik sınıfı, sözlük terimi ve kalite kuralları veri kümesi ya da kolon düzeyinde atanır. Sözlük terimi veri kümesine, kolona veya bir koşulla tanımlanan kayıtlara (satır düzeyi) bağlanabilir.
+
 ## Roller (veri sorumlulukları)
 
-| Sorumluluk | Ne yapar |
-|---|---|
-| Veri sahibi | Verinin hesabını verir; terimleri ve erişim taleplerini onaylar. |
-| Veri yöneticisi | Tanımları yazar ve günceller, kalite kurallarını izler. |
-| Teknik sorumlu | Sistemi işletir; toplayıcıyı kurar, talepleri uygular. |
+| Sorumluluk | Kim | Ne yapar |
+|---|---|---|
+| Veri sahibi (A, hesap verir) | Verinin ait olduğu iş biriminin yöneticisi | Gizlilik sınıfına ve kritikliğe karar verir; erişim taleplerini ve erişim gözden geçirmesini onaylar; sorumlu olduğu sözlük terimlerini onaylar; kalite eşiklerini belirler. |
+| Veri yöneticisi (R, yapar) | İş biriminde veriyi en iyi bilen uzman | İş adı ve açıklamayı yazar, sözlük terimine bağlar; terim tanımı önerir; kalite kurallarını tanımlar ve ihlalleri izler; kişisel veri ve kritik veri öğesi işaretlerini güncel tutar. |
+| Teknik sorumlu (R, işletir) | Sistemi işleten BT ekibi veya veritabanı yöneticisi | Sistemi, yedeği ve teknik erişimi işletir; sahibin kararlarını uygular; toplayıcıyı kurar; şema değişikliklerini katalog taramasına yansıtır. |
 
-Sorumluluk tabloda atanmamışsa veri alanından, o da yoksa kaynaktan **devralınır**. **[Sahiplik Matrisi](#/stewardship)** kişi bazında kimin neyden sorumlu olduğunu ve sahipsiz tabloları gösterir; buradan toplu atama yapılır.
+Veri kümesinde boş bırakılan rol önce veri alanından (kendi alanı, sonra üst alanı), o da yoksa kaynaktan **devralınır**. Teknik sorumlu yalnızca kaynaktan devralınır. Devralınan kişinin yanında "(veri alanından)" veya "(kaynaktan)" yazar.
+
+**[Sahiplik Matrisi](#/stewardship)** kişi bazında kimin neyden sorumlu olduğunu ve sahipsiz veri kümelerini gösterir; buradan toplu atama yapılır. Sayfanın üstündeki **Veri kümesi nedir, kim neden sorumludur?** bölümü bu tabloyu ekranda gösterir. Veri kümesi ekranındaki Sorumluluk panelinden de bu açıklamaya gidilir.
 
 ## 1. Kaynakları kataloğa almak
 
@@ -25,7 +31,7 @@ Elle yükleme yerine **toplayıcı** ile otomatik toplama da yapılabilir (aşa�
 
 ## 2. Anlam vermek
 
-- **[Veri Kataloğu](#/catalog)**: kaynak → şema → tablo → kolon. Bir kolon iş adı, iş açıklaması veya bağlı sözlük terimi varsa "tanımlı" sayılır.
+- **[Veri Kataloğu](#/catalog)**: kaynak → şema → tablo (veri kümesi) → kolon. Bir kolon iş adı, iş açıklaması veya bağlı sözlük terimi varsa "tanımlı" sayılır.
 - **Tablo ekranı**: kolonlar, ilişkiler (yabancı anahtar, SAP kontrol tablosu, ServiceNow referansı), sahiplik, gizlilik sınıfı, kalite, soy kütüğü ve kişisel veri bölümleri. Kolona tıklayınca "bu kolon ne anlama geliyor" paneli açılır.
 - **Excel ile toplu tanım:** tablo veya kaynak ekranından kataloğu Excel'e alın, iş adı ve açıklama sütunlarını doldurun, **İş açıklamalarını içe aktar** ile geri yükleyin.
 

@@ -45,7 +45,7 @@ CONTEXT = {
     "r/rcsa_campaigns": ("risk-yonetimi", "oz-degerlendirme-rcsa"), "r/loss_events": ("risk-yonetimi", "kayip-olaylari-ve-nicel-risk"),
     "r/risk_cycles": ("risk-yonetimi", "izlemek"), "r/risk_catalog": ("risk-yonetimi", "risk-acmak"),
     "r/risk_appetites": ("risk-yonetimi", "surec"), "r/risk_criteria": ("risk-yonetimi", "degerlendirmek"),
-    "compliance": ("uyum-ve-denetim", "uyum-panosu"), "library": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"),
+    "compliance": ("uyum-ve-denetim", "uyum-panosu"), "library": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"), "trace": ("uyum-ve-denetim", "izlenebilirlik"),
     "standard": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"), "crosswalk": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"),
     "soa": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"),
     "obligations": ("uyum-ve-denetim", "yukumlulukler"), "r/controls": ("uyum-ve-denetim", "kontrol-kutuphanesi"), "control-tasks": ("uyum-ve-denetim", "kontrol-gorevleri-icra"),

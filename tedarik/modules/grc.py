@@ -1308,8 +1308,9 @@ def overview(c):
 # ------------------------------------------------------------------ kayıt
 
 def register(app):
-    from . import grc_archive, grc_library
+    from . import grc_archive, grc_library, grc_trace
     grc_library.register(app)
+    grc_trace.register(app)
     app.route("GET", API + "/assurance/search", grc_archive.search)
     app.route("GET", API + "/audits/{id}/history", grc_archive.audit_history)
     app.route("GET", API + "/controls/{id}/context", control_context)

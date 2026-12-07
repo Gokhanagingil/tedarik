@@ -631,7 +631,8 @@ def clause_relations(db, clause_id):
                            "standard": f"{cl['standard_code']} {cl['standard_version'] or ''}".strip(),
                            "standard_id": cl["standard_id"], "controls": via})
         shared.sort(key=lambda x: (x["standard"], x["code"]))
-    return {"links": links, "shared": shared, "findings": findings_for_clause(db, clause_id)}
+    from .grc_trace import link_effects
+    return {"links": link_effects(db, clause_id, links), "shared": shared, "findings": findings_for_clause(db, clause_id)}
 
 
 def relations_route(c):
