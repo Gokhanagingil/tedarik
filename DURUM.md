@@ -751,6 +751,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     çalıştırma başına örneklemi süreç içinde saklar (değiştirilemez kayıt; tohum çalıştırma kimliği ve girdiden, panodaki
     sıradan bağımsız). Yerelde PostgreSQL'de ilk çağrı ~160 ms, sonrakiler ~15 ms; testte önbellek isabeti denetlenir.
     `test_demo` iz birleşiminde PostgreSQL için `CAST(m.risk_id AS TEXT)`.
+  - Yeniden dağıtım 47920580120 (6b14a2d): kabul 31/31; en yavaş yanıtlar SLA ölçümleri 1.345 ms, risk kaydı ve
+    bulgular 1.121 ms. Sunucuda 10 iştah beyanında 50 farklı eşikli risk, 4 dövizli kayıp, 8/8 nicel risk portföyde.
 
 ## Bilinen eksikler
 
