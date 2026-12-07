@@ -49,13 +49,13 @@ Kurumun tüm riskleri — operasyonel, bilgi güvenliği, tedarikçi, uyum, CMDB
 
 1. **Öz Değerlendirme (RCSA) → + Yeni**: kapsam (süreç, birim, şirket), son tarih, talimat.
 2. **Kampanyayı aç**: kapsamdaki açık riskler ve manuel kontroller sahiplerine atanır.
-3. Sahipler riskin olasılık/etkisini ve kontrolün işleyişini değerlendirir.
+3. Sahipler riskin olasılık/etkisini ve kontrolün işleyişini değerlendirir. Yanıt vermek en az **Birim Kullanıcısı** rolü ister; Görüntüleyici veya Denetçi rolündeki sahip yanıt veremez (sahibi değiştirin veya rolünü yükseltin).
 4. Öz değerlendirme resmî değerlendirmeyle karşılaştırılır; 6 puan ve üzeri sapma işaretlenir. "Etkin değil" denilen kontrol tek adımda bulguya dönüştürülür.
 5. **Kampanyayı kapat**.
 
 ## Kayıp olayları ve nicel risk
 
-- **Kayıp Olayları:** gerçekleşen operasyonel olaylar (Basel II olay türleri), brüt kayıp, geri kazanım; net kayıp sistemce hesaplanır. Olayı ilgili riske bağlayın.
+- **Kayıp Olayları:** gerçekleşen operasyonel olaylar (Basel II olay türleri), brüt kayıp, geri kazanım; net kayıp sistemce hesaplanır. Olayı ilgili riske bağlayın. Birim Kullanıcısı yalnızca kendi biriminin olayını açar ve değiştirir: olayın birimi; birim seçilmemişse bağlı riskin birimi, o da yoksa sürecin birimi esas alınır.
 - **Nicel analiz** (risk ekranında "Nicel ve kayıplar" sekmesi): yıllık olay sıklığı ve olay başı kayıp için en az / en olası / en çok tahmin girin, **Hesapla**. Platform FAIR yaklaşımıyla 10.000 senaryoluk Monte Carlo benzetimi yapar ve beklenen yıllık kaybı ile yüzdelikleri (ör. %95) gösterir. Sonuç değiştirilemez kayıttır; aynı girdi aynı sonucu verir. Risk Panosu'nda en yüksek 25 riskin birleşik (portföy) dağılımı görünür.
 
 ## Risk Panosu

@@ -234,16 +234,17 @@ DIGEST_SECTIONS = (("control_tasks", "Kontrol görevleriniz (icra)"),
 
 def digest(db, app, day=None):
     """Her etkin kullanıcıya açık işlerinin özeti (iş yoksa ileti yok). Aynı gün ikinci kez oluşmaz."""
-    from .auth import ENTRA_ROLES, Principal
+    from .auth import principal_of, stored_role
     from .http import Ctx
     from .modules.insights import my_work
     day = day or date.today().isoformat()
     created = 0
+    entra = app.config.auth_mode == "entra"
     for user in rows(db, "SELECT id, username, display_name FROM users WHERE is_active=1"):
-        role_row = one(db, "SELECT role FROM tdr_user_roles WHERE user_id=?", (user["id"],))
-        role = role_row["role"] if role_row else "VIEWER"
-        principal = Principal(user["username"], role, "session", user["display_name"] or user["username"],
-                              user_id=user["id"])
+        # oturumdaki kimlikle aynı hesap: rol (Entra'da son uygulama rolü), süre, birim ve dış denetçi kapsamı
+        principal = principal_of(db, user, stored_role(db, user["id"], entra))
+        if principal is None:
+            continue
         work = my_work(Ctx(app, db, principal, {}, {}, {}))
         lines = []
         for key, title in DIGEST_SECTIONS:

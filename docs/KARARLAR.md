@@ -266,3 +266,24 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
    - Veri silinmez; ikinci çalıştırma bir şey değiştirmez.
 **Sonuç.** Bir kurumla tüm ilişkiler, riskler, sözleşmeler ve geçmiş tek kayıtta görünür. Belgelendirme kuruluşu, bağımsız denetçi, düzenleyici, iş ortağı ve bayi kaydedilebilir. Tedarikçi süreçleri (değerlendirme, anket, SLA, otomatik kontroller) yalnızca tedarikçileri kapsamaya devam eder. Yeni bağımlılık yok.
 **Açık nokta.** Sertifika ve denetim kayıtlarındaki belgelendirme kuruluşu ve dış denetçi şimdilik metin alanıdır. Firma kaydına bağlanması, ilgili ekranların kullanım geri bildiriminden sonra değerlendirilecektir.
+
+## K-045 Yetki ve veri görünürlüğü: aynı kural her yolda (analiz Ö1)
+**Bağlam.** Süreç analizi (docs/analiz, Bölüm 11 Ö1) liste ve kayıt ekranında uygulanan görünürlük kurallarının genel arama, dışa aktarma, bağlam uçları ve zamanlanmış işlerde atlandığı yerleri buldu.
+**Karar.**
+1. **Tek görünürlük kuralı.** `Resource.row_filter` ve `Resource.can_read` her okuma yolunda uygulanır: liste ve kayıt uçları, genel arama (`/search`), tek kaynak ve toplu dışa aktarma, test sonucu bağlam ucu. Toplu dışa aktarma ve aktarım kataloğu, kullanıcının okuyamadığı kaynağı içermez.
+2. **İçe aktarma hedefin yazma yetkisini ister.** Aktarım ekranı yönetim seviyesi ister; ayrıca hedef kaynağın yazma kuralı uygulanır (ör. birimleri yalnızca Yönetici yazar).
+3. **Tekrar koruması bir önbellektir, iz değildir.** `tdr_idempotency` değiştirilemez kayıt olmaktan çıkar (göç 7 eski satırları ve tetikleyiciyi kaldırır). Satır isteği yapan kimliğe bağlıdır; başka kullanıcı aynı anahtarı kullanırsa 409 döner. Kayıt 24 saat geçerlidir. Geçici parola, anahtar ve benzeri gizli alanlar saklanmaz; tekrar yanıtında `secrets_withheld` işareti döner. İşlemin kendisi denetim izinde kalır.
+4. **Sunucuda kalan alan.** `Resource(private=...)` alanı API yanıtı, meta veri, dışa aktarma, filtre ve sıralamada yer almaz. İlk kullanım anket kampanyasının tuzudur.
+5. **Anonim anket.** En az yanıt eşiği kampanya toplamına, her hedefe ve her soruya uygulanır; açılmış kampanyada eşik yalnızca artırılır. Anonim kampanyada yanıt ve davetin yanıt zamanı güne yuvarlanır. Şablonda serbest metin sorusu varsa kampanya ekranında uyarı çıkar.
+6. **Dış denetçi yalnızca Denetçi rolündedir.** İşaret başka role verilemez; işaretli hesabın rolü değiştirilemez. Oturumda ve zamanlanmış işlerde rol Denetçi değilse hesap geçersiz sayılır.
+7. **Oturum ve zamanlanmış iş aynı kimliği kurar** (`auth.principal_of`): rol (Entra'da son oturumdaki uygulama rolü), birim kapsamı, erişim süresi ve dış denetçi kapsamı. Sabah özeti süresi dolmuş veya rolsüz hesaba gitmez.
+8. **Gösterge kalemleri okuma yetkisine göre.** Mevzuat boşluk analizinde ihlal, başvuru, faaliyet ve tablo kalemleri okuyucunun ilgili kaynaktaki okuma yetkisine göre süzülür; yetkisiz okuyucu yalnızca sayıyı görür.
+9. **Korunan doküman listeleri.** Doküman dosyası ve revizyon listeleri, korunan gizlilik düzeyindeki (`documents.protected_levels`) dokümanları yalnızca Yöneticiye ve iç Denetçiye gösterir; diğer kullanıcılar dosyaya doküman kartından erişim kuralıyla ulaşır.
+10. **CSV formül koruması her dışa aktarımda.** Dışa verilen CSV'ler ortak `files.SafeCsv` yazıcısını kullanır (K-043'teki kural genelleşir).
+11. **Kayıp olayı birim kapsamı.** Olayın birimi; yoksa bağlı riskin kapsamı; o da yoksa sürecin birimi. Birim Kullanıcısı birimsiz olay açamaz.
+**Sonuç.** Bir kullanıcı bir kaydı listede göremiyorsa arama, dışa aktarma, bağlam ucu ve e-posta özetinde de göremez. Yeni bağımlılık yok.
+
+## K-046 Atanan kişi işlemleri en az Yazma seviyesi ister
+**Bağlam.** RCSA yanıtı ve veri talebi kararı/uygulaması "adı yazılı kişi" kuralıyla çalışıyordu; sistem rolü denetlenmediğinden Görüntüleyici veya Denetçi rolündeki kişi adı yazılıysa kayıt değiştirebiliyordu (analiz RSK-AN-37, KVY-AN-15).
+**Karar.** Atanan kişi kuralı rol denetiminin yerine geçmez, ona eklenir. RCSA yanıtı, veri talebinin onayı, reddi, uygulanması, iptali ve kolon seçimi en az Yazma seviyesi (Birim Kullanıcısı ve üstü) ister. Görüntüleyici salt okurdur; Denetçi bağımsızlık gereği birinci hat işlemi yapmaz. Bu işler İşlerim ve sabah özetinde yalnızca yapabilecek kişiye listelenir.
+**Sonuç.** RCSA kampanyasında risk veya kontrol sahibi Görüntüleyici rolündeyse yanıt veremez; sahibin rolü yükseltilir veya sahip değiştirilir.

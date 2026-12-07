@@ -69,7 +69,8 @@ CAMPAIGNS = Resource("survey_campaigns", "Anket Kampanyaları", {
     "period_start": "DATE", "period_end": "DATE", "opens_on": "DATE", "closes_on": "DATE",
     "owner": "TEXT", "status": "TEXT NOT NULL DEFAULT 'draft'", "opened_at": "TIMESTAMP", "closed_at": "TIMESTAMP",
     "salt": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
-    module=M, code_prefix="KMP", search=("code", "name", "description"), readonly=("status", "opened_at", "closed_at", "salt"),
+    module=M, code_prefix="KMP", search=("code", "name", "description"), readonly=("status", "opened_at", "closed_at"),
+    private=("salt",),                          # anonim yanıt anahtarının tuzu hiçbir yanıtta dönmez (analiz PRF-AN-30)
     enums={"subject": ("none", "supplier", "engagement"), "audience": ("invited", "all"),
            "status": ("draft", "open", "closed")})
 
@@ -195,6 +196,8 @@ def _campaign_rules(db, data, current, principal):
         allowed = {"name", "description", "closes_on", "owner", "min_responses"}
         if set(data) - allowed:
             raise crud.Conflict("Açılmış kampanyada yalnızca ad, açıklama, kapanış tarihi ve sahip değişir")
+        if data.get("min_responses") is not None and data["min_responses"] < current["min_responses"]:
+            raise crud.Conflict("Açılmış kampanyada en az yanıt eşiği düşürülemez, yalnızca artırılabilir")
     template = crud.get(db, TEMPLATES, merged["template_id"])
     if template["status"] == "retired":
         raise crud.Invalid("Kullanımdan kalkmış şablonla kampanya açılamaz")
@@ -361,6 +364,11 @@ def campaign_context(c):
     campaign = crud.get(c.db, CAMPAIGNS, c.params["id"])
     campaign.pop("salt", None)
     campaign["template"] = crud.get(c.db, TEMPLATES, campaign["template_id"])
+    campaign["warnings"] = []
+    if campaign["anonymous"] and one(c.db, "SELECT 1 FROM tdr_survey_questions WHERE template_id=? AND kind='text' "
+                                           "AND disabled=0", (campaign["template_id"],)):
+        campaign["warnings"].append("Şablonda serbest metin sorusu var. Anonim kampanyada metin yanıtları olduğu gibi "
+                                    "gösterilir; üslup veya içerik yazanı belli edebilir.")
     campaign["targets"] = rows(c.db, """SELECT t.*, s.code AS supplier_code, s.name AS supplier_name, s.tier,
         e.code AS engagement_code FROM tdr_survey_targets t JOIN tdr_suppliers s ON s.id=t.supplier_id
         LEFT JOIN tdr_engagements e ON e.id=t.engagement_id WHERE t.campaign_id=? ORDER BY s.name""",
@@ -470,6 +478,13 @@ def _key(campaign, username, target_id):
     return hashlib.sha256(f"{campaign['salt']}:{username}:{target_id or 0}".encode()).hexdigest()
 
 
+def _stamp(campaign):
+    """Anonim kampanyada yanıt ve davet zamanı güne yuvarlanır: iz kaydındaki gönderim anıyla saniye düzeyinde
+    eşleşmez (analiz PRF-AN-30)."""
+    now = utcnow()
+    return now[:10] + "T00:00:00+00:00" if campaign["anonymous"] else now
+
+
 def _is_open(campaign):
     today = date.today().isoformat()
     return (campaign["status"] == "open" and (not campaign["opens_on"] or campaign["opens_on"] <= today)
@@ -540,7 +555,7 @@ def start_response(c):
         "INSERT INTO tdr_survey_responses (campaign_id, target_id, invitation_id, respondent, respondent_key, status, "
         "started_at) VALUES (?,?,?,?,?,'draft',?)",
         (campaign["id"], target_id, None if anonymous or not invitation else invitation["id"],
-         None if anonymous else username, key, utcnow())).lastrowid
+         None if anonymous else username, key, _stamp(campaign))).lastrowid
     return 201, {"response_id": response_id, "status": "draft"}
 
 
@@ -674,7 +689,7 @@ def save_answers(c):
                 if q not in hidden and a["score"] is not None and by_id[q]["weight"]]
     total_weight = sum(w for w, _ in weighted)
     score = round(sum(w * s for w, s in weighted) / total_weight, 1) if total_weight else None
-    now = utcnow()
+    now = _stamp(campaign)
     c.db.execute("UPDATE tdr_survey_responses SET status='submitted', score=?, submitted_at=? WHERE id=?",
                  (score, now, response["id"]))
     if campaign["audience"] == "invited":
@@ -744,8 +759,16 @@ def results(c):
     answers = rows(c.db, "SELECT a.*, r.target_id FROM tdr_survey_answers a JOIN tdr_survey_responses r "
                          "ON r.id=a.response_id WHERE r.campaign_id=? AND r.status='submitted'", (campaign["id"],))
     scores = [r["score"] for r in submitted if r["score"] is not None]
-    questions = [_question_stats(q, [a for a in answers if a["question_id"] == q["id"]], campaign["anonymous"])
-                 for q in form["questions"]]
+    least = campaign["min_responses"] if campaign["anonymous"] else 0
+    questions = []
+    for q in form["questions"]:
+        own = [a for a in answers if a["question_id"] == q["id"]]
+        if len(own) < least:             # koşullu soru az kişiye görünür: eşik soru düzeyinde de uygulanır (PRF-AN-29)
+            questions.append({"id": q["id"], "code": q["code"], "text": q["text"], "kind": q["kind"],
+                              "section_id": q["section_id"], "responses": len(own), "average_score": None,
+                              "risk_category": q["risk_category"], "risk_threshold": q["risk_threshold"], "hidden": True})
+        else:
+            questions.append(_question_stats(q, own, campaign["anonymous"]))
     sections = []
     for section in form["sections"]:
         own = [q["average_score"] for q in questions if q["section_id"] == section["id"] and q["average_score"] is not None]
@@ -761,6 +784,9 @@ def results(c):
         target.update({"responses": len(own),
                        "average_score": round(sum(own_scores) / len(own_scores), 1) if own_scores else None})
         targets.append(target)
+        if len(own) < least:             # az yanıtlı hedefin puanı ve sinyali gizli: davet listesiyle kişiye bağlanır
+            target.update(average_score=None, hidden=bool(own))
+            continue
         for q in form["questions"]:
             if q["risk_category"] is None or q["risk_threshold"] is None:
                 continue

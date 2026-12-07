@@ -550,7 +550,7 @@ stateDiagram-v2
 - Bölüm 09 tablonun etkin sahibi ve teknik sorumlusu; 10.1 kişisel veri işareti; 10.2 faaliyetin amaç ve hukuki sebebi; Bölüm 01 bildirim kuyruğu.
 
 ### Açık noktalar ve öneriler
-- `KVY-AN-15` **[Risk]** Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. CLAUDE.md "her yeni uç nokta yetki denetimi yapar" kuralıyla çelişir. Öneri: ayrımı `docs/KARARLAR.md`'ye yazmak veya en az yazma seviyesi istemek.
+- `KVY-AN-15` **[Risk]** Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. CLAUDE.md "her yeni uç nokta yetki denetimi yapar" kuralıyla çelişir. Öneri: ayrımı `docs/KARARLAR.md`'ye yazmak veya en az yazma seviyesi istemek. **Giderildi (2026-12-07):** Karar, uygulama, iptal ve kolon seçimi en az yazma seviyesi ister; kişi kuralı buna eklenir (K-046). İşlerim'de bu işler yalnızca yapabilecek kişiye listelenir.
 - `KVY-AN-16` **[Risk]** Faaliyet ve bitiş tarihi kuralları yalnızca açılışta çalışır; Onay bekliyor iken tür PATCH ile "Erişim"e çevrilip faaliyetsiz ve bitiş tarihsiz onaya gidebilir. Öneri: kuralları her kaydetmede birleşik kayıtta çalıştırmak.
 - `KVY-AN-17` **[Risk]** Seçilen faaliyetin Etkin olması ve tabloyu kapsaması aranmaz. Öneri: Etkin ve tabloya bağlı faaliyet şartı.
 - `KVY-AN-18` **[Eksik]** Erişim bitişinde hatırlatma, kendiliğinden kapanış veya "erişim geri alındı" kaydı yoktur; Veri çıkarmada bitiş hiç istenmez; maskeleme ve anonimleştirme yönteminin yeterliliği değerlendirilmez. Öneri: bitişte teknik sorumluya geri alma görevi; yöntem için yapılandırılmış alan.
@@ -1016,7 +1016,7 @@ Platform göstergeleri (KVY-İK-70):
 - Bölüm 05 madde metni, kapsam dışı işareti ve kontrol testleri; Bölüm 06 bulgu ve DÖF akışı; 10.2–10.7 ve 10.9 göstergelerin kaynağı.
 
 ### Açık noktalar ve öneriler
-- `KVY-AN-32` **[Risk]** Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. Öneri: kalemleri okuyucunun ilgili kaynaktaki yetkisine göre süzmek, yetkisize yalnızca sayı göstermek.
+- `KVY-AN-32` **[Risk]** Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. Öneri: kalemleri okuyucunun ilgili kaynaktaki yetkisine göre süzmek, yetkisize yalnızca sayı göstermek. **Giderildi (2026-12-07):** Kalemler okuyucunun ilgili kaynaktaki okuma yetkisine göre süzülür; yetkisiz kalem yalnızca sayıda kalır (`hidden_items`).
 - `KVY-AN-33` **[Çelişki]** İhlal göstergesi 72 saati sabit kullanır; ihlal kaydı süreyi `privacy.notification_hours` politikasından alır. Öneri: göstergede politikayı kullanmak.
 - `KVY-AN-34` **[Risk]** Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). Öneri: yüksek açıkta veya süre geçince "yeniden değerlendirme gerekli" işareti; değişmez değerlendirme geçmişi.
 - `KVY-AN-35` **[Risk]** Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. Öneri: aynı madde kodunda değerlendirmeyi aktaran geçiş adımı.

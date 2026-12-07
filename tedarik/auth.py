@@ -96,24 +96,11 @@ class Auth:
             user = session.read(db, headers.get("Cookie", ""), self.session_scope)
             if not user:
                 raise Unauthenticated()
-            if self.entra:
-                role = ENTRA_ROLES.get(user["app_role"])
-            else:
-                row = db.execute("SELECT role FROM tdr_user_roles WHERE user_id=?", (user["id"],)).fetchone()
-                role = row["role"] if row else None
-            if role not in ROLES:
-                raise Unauthenticated()
-            units = frozenset(r["org_unit_id"] for r in db.execute(
-                "SELECT org_unit_id FROM tdr_user_units WHERE user_id=?", (user["id"],)).fetchall())
-            access = access_of(db, user["id"])
-            if access["expired"]:
-                raise Unauthenticated()
-            audits = frozenset(r["audit_id"] for r in db.execute(
-                "SELECT audit_id FROM tdr_user_audits WHERE user_id=?", (user["id"],)).fetchall()) \
-                if access["external"] else frozenset()
-        return Principal(user["username"], role, "session", user["display_name"] or user["username"],
-                         user_id=user["id"], units=units, must_change_password=bool(user["must_change_password"]),
-                         external=access["external"], audits=audits, expires_on=access["expires_on"])
+            role = ENTRA_ROLES.get(user["app_role"]) if self.entra else stored_role(db, user["id"])
+            principal = principal_of(db, user, role)
+        if principal is None:
+            raise Unauthenticated()
+        return principal
 
 
     def _collector(self, key):
@@ -125,6 +112,35 @@ class Auth:
         if not row:
             raise Unauthenticated()
         return Principal(f"toplayici:{row['code']}", "COLLECTOR", "collector", row["name"], collector_id=row["id"])
+
+
+def stored_role(db, user_id, entra=False):
+    """Oturum dışı hesaplar (ör. sabah özeti) için rol: yerel modda rol tablosu, Entra modunda son oturumdaki
+    uygulama rolü."""
+    if entra:
+        row = db.execute("SELECT app_role FROM auth_sessions WHERE user_id=? ORDER BY created_at DESC",
+                         (user_id,)).fetchone()
+        return ENTRA_ROLES.get(row["app_role"]) if row else None
+    row = db.execute("SELECT role FROM tdr_user_roles WHERE user_id=?", (user_id,)).fetchone()
+    return row["role"] if row else None
+
+
+def principal_of(db, user, role, auth_type="session"):
+    """Oturum ve zamanlanmış işler için ortak kimlik hesabı: rol, birim kapsamı, erişim süresi ve dış denetçi kısıtı.
+    Geçersiz hesapta (rol yok, süre dolmuş, Denetçi rolünde olmayan dış denetçi) None döner (analiz PLT-AN-28)."""
+    if role not in ROLES:
+        return None
+    access = access_of(db, user["id"])
+    if access["expired"] or (access["external"] and role != "AUDITOR"):     # dış denetçi yalnızca Denetçi (DNT-AN-47)
+        return None
+    units = frozenset(r["org_unit_id"] for r in db.execute(
+        "SELECT org_unit_id FROM tdr_user_units WHERE user_id=?", (user["id"],)).fetchall())
+    audits = frozenset(r["audit_id"] for r in db.execute(
+        "SELECT audit_id FROM tdr_user_audits WHERE user_id=?", (user["id"],)).fetchall()) \
+        if access["external"] else frozenset()
+    return Principal(user["username"], role, auth_type, user["display_name"] or user["username"],
+                     user_id=user["id"], units=units, must_change_password=bool(user.get("must_change_password")),
+                     external=access["external"], audits=audits, expires_on=access["expires_on"])
 
 
 def access_of(db, user_id):

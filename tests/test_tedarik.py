@@ -129,6 +129,39 @@ class Guvenlik(Base):
         for bad in ("kisa", "bosluk içeren anahtar", "x" * 161):
             self.assertEqual(self.call("POST", "/org_units", {"name": "C", "idempotency_key": bad})[0], 400)
 
+    def test_tekrar_korumasi_kullaniciya_bagli_ve_sureli(self):
+        body = {"name": "Kimliğe bağlı", "idempotency_key": "istek-kimlik-01"}
+        first = self.call("POST", "/org_units", body)
+        other = self.make(user="baska")                         # anahtarı ve gövdeyi bilen başka kimlik
+        self.assertEqual(self.call("POST", "/org_units", dict(body), app=other)[0], 409)
+        with self.db() as db:                                  # süresi dolmuş kayıt silinir, istek yeniden işlenir
+            db.execute("UPDATE tdr_idempotency SET created_at='2020-01-01T00:00:00+00:00' WHERE idem_key=?",
+                       ("istek-kimlik-01",))
+        status, again = self.call("POST", "/org_units", {**body, "name": "Kimliğe bağlı 2"})
+        self.assertEqual(status, 201)
+        self.assertNotEqual(again["id"], first[1]["id"])
+
+    def test_tekrar_korumasi_eski_kurulumdan_gecis(self):
+        """Göç 7: eski kurulumdaki değişmezlik tetikleyicisi kalkar, kimliğe bağlı olmayan eski kayıtlar silinir."""
+        from tedarik import migrate
+        with self.db() as db:
+            for statement in migrate._immutable_ddl(db.dialect, "tdr_idempotency"):
+                db.execute(statement)
+            db.execute("INSERT INTO tdr_idempotency (idem_key, route, body_hash, response_json, created_at) "
+                       "VALUES (?,?,?,?,?)", ("eski-anahtar-01", "/api/tdr/users", "x", '{"temporary_password": "y"}',
+                                              "2026-01-01T00:00:00+00:00"))
+            db.execute("DELETE FROM tdr_schema_migrations WHERE version=7")
+            db.execute("DELETE FROM tdr_schema_state")
+        self.make()                                             # açılışta göç çalışır
+        with self.db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) AS n FROM tdr_idempotency").fetchone()["n"], 0)
+        self.ok("POST", "/org_units", {"name": "Göç sonrası", "idempotency_key": "gocten-sonra-01"})
+        with self.db() as db:                                   # süresi dolan satır silinebilir (tetikleyici yok)
+            db.execute("UPDATE tdr_idempotency SET created_at='2020-01-01T00:00:00+00:00'")
+        self.ok("POST", "/org_units", {"name": "Göç sonrası 2", "idempotency_key": "gocten-sonra-02"})
+        with self.db() as db:
+            self.assertEqual([r["idem_key"] for r in db.execute("SELECT idem_key FROM tdr_idempotency")], ["gocten-sonra-02"])
+
     def test_eszamanli_tekrarlar_tek_kayit_uretir(self):
         from concurrent.futures import ThreadPoolExecutor
         body = {"name": "Paralel", "idempotency_key": "paralel-0001"}

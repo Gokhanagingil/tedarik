@@ -16,7 +16,6 @@
   süreçleri, işleme faaliyetleri (KVKK), kontroller, sözlük terimleri, riskler ve bildirilecek kişiler. Etki raporu CSV olarak
   alınır ve sahiplere "planlanan değişiklik" bildirimi gönderilebilir. Akış şeması aynı grafikten çizilir.
 """
-import csv
 import io
 import json
 import re
@@ -24,6 +23,7 @@ from collections import Counter, OrderedDict, deque
 
 from .. import audit, auth as authz, crud
 from ..db import fold, one, rows, utcnow
+from ..files import SafeCsv
 from ..http import API, MAX_UPLOAD_BODY, Raw
 from ..labels import CHOICES
 from ..schema import Resource, fk
@@ -545,7 +545,7 @@ def lineage_export(c):
         return 200, Raw(xlsx_io.make_xlsx(OrderedDict([("Soy kütüğü", data), ("Açıklama", guide)])),
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "soy-kutugu.xlsx")
     buf = io.StringIO()
-    csv.writer(buf, delimiter=";").writerows(data)
+    SafeCsv(buf).writerows(data)
     return 200, Raw(("﻿" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", "soy-kutugu.csv")
 
 
@@ -785,7 +785,7 @@ def impact_export(c):
     r = _impact(c.db, c.app, table, column_id)
     focus = r["focus"]
     buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
+    w = SafeCsv(buf)
     w.writerow(["Etki raporu", _qualified(focus["schema"], focus["name"], focus["column"]), focus["source"], utcnow()[:16]])
     w.writerow([])
     w.writerow(["Derinlik", "Sistem", "Şema", "Tablo", "İş adı", "Tür", "Etkilenen kolonlar", "Kişisel veri", "Veri sahibi",

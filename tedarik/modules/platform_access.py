@@ -15,13 +15,13 @@ Başka sistemlerin hesap–yetki listeleri Uyum → Erişim Gözden Geçirmeleri
 - Sıklık politikalardadır: `platform_access.review_months`, `platform_access.privileged_review_months`;
   zamanı gelen veya geciken gözden geçirme Yöneticilere ve gözden geçirene hatırlatılır.
 """
-import csv
 import io
 import json
 from datetime import date, timedelta
 
 from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
+from ..files import SafeCsv
 from ..http import API, Raw
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
@@ -199,7 +199,7 @@ def overview(c):
     users = platform_users(c.db, c.app)
     if c.query.get("format") == "csv":
         buffer = io.StringIO()
-        writer = csv.writer(buffer, delimiter=";")
+        writer = SafeCsv(buffer)
         writer.writerow(["Kullanıcı adı", "Ad", "Tür", "Rol", "Birimler", "Dış denetçi", "Erişim sonu", "Son giriş",
                          "Oluşturulma", "İşaretler"])
         for u in users:
@@ -374,7 +374,7 @@ def apply(c):
 
 def _csv(review, items):
     buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
+    writer = SafeCsv(buffer)
     writer.writerow(["Kullanıcı adı", "Ad", "Rol", "Birimler", "Dış denetçi", "Erişim sonu", "Son giriş", "İşaretler",
                      "Karar", "Açıklama", "Karar veren", "Karar zamanı", "Uygulandı", "Uygulayan", "Uygulama notu"])
     for i in items:

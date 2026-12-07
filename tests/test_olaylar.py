@@ -30,6 +30,22 @@ class Kayip(Base):
         self.assertEqual(mcp[0], 201)
         self.assertEqual(self.ok("GET", f"/loss_events/{mcp[1]['id']}")["source"], "mcp")
 
+    def test_birim_kapsami(self):
+        """Analiz RSK-AN-41: Birim Kullanıcısı yalnızca kendi biriminin (veya bağlı risk/süreç biriminin) olayını yazar."""
+        mine = self.ok("POST", "/org_units", {"name": "Ödeme Sistemleri"})["id"]
+        theirs = self.ok("POST", "/org_units", {"name": "Çağrı Merkezi"})["id"]
+        user = self.make(role="UNIT_USER", user="birim", units=str(mine))
+        body = {"title": "Kart doğrulama hatası", "occurred_on": day(-2), "gross_loss": 1000}
+        self.assertEqual(self.call("POST", "/loss_events", {**body, "org_unit_id": mine}, app=user)[0], 201)
+        self.assertEqual(self.call("POST", "/loss_events", {**body, "org_unit_id": theirs}, app=user)[0], 403)
+        self.assertEqual(self.call("POST", "/loss_events", body, app=user)[0], 403)           # birimsiz olay
+        other = self.ok("POST", "/loss_events", {**body, "org_unit_id": theirs})["id"]
+        self.assertEqual(self.call("PATCH", f"/loss_events/{other}", {"recovery": 10}, app=user)[0], 403)
+        self.assertEqual(self.call("PATCH", f"/loss_events/{other}", {"org_unit_id": mine}, app=user)[0], 403)
+        proc = self.ok("POST", "/processes", {"name": "Kart işlemleri", "org_unit_id": mine})["id"]
+        via_process = self.ok("POST", "/loss_events", {**body, "process_id": proc})["id"]
+        self.assertEqual(self.call("PATCH", f"/loss_events/{via_process}", {"recovery": 10}, app=user)[0], 200)
+
 
 class Ihlal(Base):
     def test_72_saat_kurallari(self):
@@ -72,6 +88,11 @@ class OzDegerlendirme(Base):
         risk_item = next(i for i in ctx["items"] if i["item_type"] == "risk")
         ctl_item = next(i for i in ctx["items"] if i["item_type"] == "control")
         self.assertEqual(self.call("POST", f"/rcsa_items/{risk_item['id']}/respond", {"likelihood": 4, "impact": 4}, app=other)[0], 403)
+        # adı yazılı olsa da Görüntüleyici yanıt veremez ve İşlerim'de görmez (analiz RSK-AN-37, K-046)
+        viewer = self.make(role="VIEWER", user="ayse")
+        self.assertEqual(self.call("POST", f"/rcsa_items/{risk_item['id']}/respond", {"likelihood": 4, "impact": 4}, app=viewer)[0], 403)
+        self.assertEqual(self.ok("GET", "/my-work", app=viewer).get("rcsa", []), [])
+        self.assertEqual(len(self.ok("GET", "/my-work", app=ayse)["rcsa"]), 2)
         self.ok("POST", f"/rcsa_items/{risk_item['id']}/respond", {"likelihood": 4, "impact": 4}, app=ayse)
         self.assertEqual(self.call("POST", f"/rcsa_items/{ctl_item['id']}/respond", {"effectiveness": "ineffective"}, app=ayse)[0], 400)
         self.ok("POST", f"/rcsa_items/{ctl_item['id']}/respond", {"effectiveness": "ineffective",

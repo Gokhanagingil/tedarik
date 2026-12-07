@@ -409,6 +409,19 @@ def access(db, app, principal, document):
     return False, contact
 
 
+def _protected_rows(principal):
+    """Korunan gizlilik düzeyindeki dokümanın dosya adı ve özeti genel listelerde yalnızca Yöneticiye ve iç Denetçiye
+    görünür; diğer kullanıcılar dosyaya doküman kartından, erişim kuralıyla ulaşır (analiz SDV-AN-28)."""
+    if principal is None or principal.role == "ADMIN" or (principal.role == "AUDITOR" and not principal.external):
+        return None
+    return ("document_id NOT IN (SELECT d.id FROM tdr_documents d WHERE COALESCE((SELECT value_json FROM tdr_policies "
+            "WHERE code='documents.protected_levels'), '[\"confidential\", \"restricted\"]') LIKE "
+            "'%\"' || d.confidentiality || '\"%')", ())
+
+
+DOC_FILES.row_filter = REVISIONS.row_filter = _protected_rows
+
+
 def _load(c):
     document = crud.get(c.db, DOCUMENTS, c.params["id"])
     authz.check(c.principal, DOCUMENTS, "write")

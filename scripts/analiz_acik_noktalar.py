@@ -88,7 +88,7 @@ def main():
     w("")
     partial = sum(1 for i in items if i["state"] == "Kısmen giderildi")
     w(f"> Özet: Bölüm 01–10'da {total} açık nokta kayıtlıdır; {total - len(open_items)} tanesi tamamen, {partial} "
-      "tanesi kısmen bu dokümanın hazırlığı sırasında giderildi. Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen "
+      "tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen "
       "sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.")
     w("")
     w("## 11.1 Dağılım")
@@ -125,12 +125,15 @@ def main():
         w("")
         w(why)
         w("")
-        w("| Kimlik | Tür | Konu | Öneri |")
-        w("| --- | --- | --- | --- |")
+        done = sum(1 for ident in ids if by_id[ident]["state"] == "Giderildi")
+        w(f"Durum: {len(ids)} kalemden {done} tanesi giderildi." if done else f"Durum: {len(ids)} kalemin tamamı açık.")
+        w("")
+        w("| Kimlik | Tür | Konu | Öneri | Durum |")
+        w("| --- | --- | --- | --- | --- |")
         for ident in ids:
             it = by_id[ident]
             advice = upper_first(first_sentence(it["advice"])) if it["advice"] else "Bkz. bölüm."
-            w(f"| [{ident}]({it['file']}) | {it['tag']} | {cell(first_sentence(it['problem']))} | {cell(advice)} |")
+            w(f"| [{ident}]({it['file']}) | {it['tag']} | {cell(first_sentence(it['problem']))} | {cell(advice)} | {it['state']} |")
         w("")
     w("## 11.3 Kurumun karar vermesi gereken konular")
     w("")

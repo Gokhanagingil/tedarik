@@ -40,6 +40,7 @@ Faaliyet ekranında:
 
 - Onayı **veri sahibi** verir: **Onayla** veya **Reddet**. **Talep eden onaylayamaz.**
 - Teknik sorumlu uyguladıktan sonra **Uygulandı** der ve yöntemi yazar.
+- Onay, ret, uygulama ve iptal en az **Birim Kullanıcısı** rolü ister: veri sahibi veya teknik sorumlu olarak adı yazılı olsa da Görüntüleyici ve Denetçi karar veremez; bu işler onların İşlerim ekranına da düşmez.
 
 ## 5. İlgili kişi başvuruları (md. 11)
 
@@ -62,7 +63,7 @@ Bu kayıtları yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçi görür.
 
 **[KVKK / GDPR Boşluk Analizi](#/regulation)** kanun ve tüzüğü madde madde değerlendirir. Metinler resmî kaynaktan alınmıştır (KVKK: mevzuat.gov.tr; GDPR: EUR-Lex). Kurulu değilse Yönetici ekrandan **Kütüphaneden kur** der.
 
-- **Platform göstergeleri** KVKK kayıtlarınızdan her açılışta hesaplanır: hukuki sebepsiz faaliyet, saklama süresiz kişisel veri, gecikmiş imha, mekanizmasız aktarım, aydınlatma metni, DPA'sız veri işleyen, düşük sınıflı kişisel veri, 72 saati aşan ihlal, süresi geçen başvuru, envanter dışı tablo, VKED, insan gözetimsiz otomatik karar. Göstergeye tıklayınca etkilenen kayıtlar bağlantılarıyla açılır.
+- **Platform göstergeleri** KVKK kayıtlarınızdan her açılışta hesaplanır: hukuki sebepsiz faaliyet, saklama süresiz kişisel veri, gecikmiş imha, mekanizmasız aktarım, aydınlatma metni, DPA'sız veri işleyen, düşük sınıflı kişisel veri, 72 saati aşan ihlal, süresi geçen başvuru, envanter dışı tablo, VKED, insan gözetimsiz otomatik karar. Göstergeye tıklayınca etkilenen kayıtlar bağlantılarıyla açılır. Okuma yetkiniz olmayan kayıtlar (ör. ihlal ve ilgili kişi başvurusu yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçiye açıktır) listelenmez, yalnızca sayısı gösterilir.
 - Madde durumu: eşlenen kontrollerin son testi ve göstergeler **platform göstergesini**; uyum sorumlusunun **Değerlendir** ile girdiği durum (uyumlu, kısmen, uyumsuz) **madde durumunu** belirler. Kısmen ve uyumsuzda açığı yazmak zorunludur.
 - Açık maddeden **Bulgu aç** (Denetçi/Yönetici): sorumlu ve hedef tarih verilirse DÖF de açılır.
 - KVKK ve GDPR birlikte kuruluysa **Eşlemeyi kur** ile eşdeğer maddeleri bağlayın; bir kontrol iki mevzuatta birden güvence sağlar.

@@ -217,6 +217,13 @@ def _user(c, user_id):
     return user
 
 
+def _role_of(c, user_id):
+    """Yerel hesapta rol tablosu; Entra hesabında son oturumdaki uygulama rolü (henüz giriş yoksa bilinmez)."""
+    entra = c.app.config.auth_mode == "entra" or c.db.execute(
+        "SELECT 1 FROM users WHERE id=? AND username LIKE 'entra:%'", (user_id,)).fetchone() is not None
+    return authz.stored_role(c.db, user_id, entra)
+
+
 def _set_access(c, user_id, body):
     """Erişim süresi, dış denetçi bayrağı ve denetim kapsamı (K-026)."""
     current = authz.access_of(c.db, user_id)
@@ -234,6 +241,8 @@ def _set_access(c, user_id, body):
         raise crud.Invalid("external 0 veya 1 olmalı")
     if external and not expires:
         raise crud.Invalid("Dış denetçi hesabı süreli olmalı (erişim sonu tarihi)")
+    if external and _role_of(c, user_id) != "AUDITOR":           # rol ve yetki matrisi: dış denetçi = Denetçi (DNT-AN-47)
+        raise crud.Invalid("Dış denetçi işareti yalnızca Denetçi rolündeki hesaba verilir")
     if user_id == c.principal.user_id and (external or expires):
         raise crud.Invalid("Kendi hesabınızı süreli veya dış denetçi yapamazsınız")
     if c.db.execute("SELECT 1 FROM tdr_user_access WHERE user_id=?", (user_id,)).fetchone():
@@ -261,6 +270,9 @@ def _set_access(c, user_id, body):
 def _set_role(c, user_id, role):
     if role not in authz.ROLES:
         raise crud.Invalid("role şunlardan biri olmalı: " + ", ".join(authz.ROLES))
+    if role != "AUDITOR" and authz.access_of(c.db, user_id)["external"] and c.body.get("external", 1):
+        raise crud.Invalid("Dış denetçi hesabının rolü Denetçi olmalı; rolü değiştirmek için önce dış denetçi "
+                           "işaretini kaldırın")
     c.db.execute("INSERT INTO tdr_user_roles (user_id, role, assigned_by, assigned_at) VALUES (?,?,?,?) "
                  "ON CONFLICT(user_id) DO UPDATE SET role=excluded.role, assigned_by=excluded.assigned_by, "
                  "assigned_at=excluded.assigned_at", (user_id, role, c.principal.username, utcnow()))

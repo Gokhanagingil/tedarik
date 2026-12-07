@@ -801,7 +801,7 @@ Okundu beyanı kampanyası kapanınca sonuç dosyası kanıt olarak kaydedilir v
 
 - `SDV-AN-26` **[Risk]** Okundu beyanı yoluyla verilen erişim süresizdir. Kampanya kapandıktan ve doküman yeni revizyona geçtikten sonra da sürer. Öneri: erişimi açık kampanyayla veya kampanyanın revizyonuyla sınırlamak.
 - `SDV-AN-27` **[Çelişki]** 403 iletisi ve kütüphanedeki ipucu metni erişimi yalnızca "süreç sahibi, süreç birimi ve doküman sorumluları" ile anlatır. Kodda ise doküman birimi, okundu beyanı, Yönetici ve iç Denetçi de erişir; kılavuz tam listeyi verir. Öneri: iletiyi kılavuzla hizalamak.
-- `SDV-AN-28` **[Risk]** Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. Öneri: korunan düzeyde bu listelere satır süzgeci uygulamak ya da bunu bilinçli kabul olarak kayda geçirmek.
+- `SDV-AN-28` **[Risk]** Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. Öneri: korunan düzeyde bu listelere satır süzgeci uygulamak ya da bunu bilinçli kabul olarak kayda geçirmek. **Giderildi (2026-12-07):** İki liste korunan düzeydeki dokümanı yalnızca Yöneticiye ve iç Denetçiye gösterir. Diğer kullanıcılar dosyaya doküman kartından, erişim kuralıyla ulaşır.
 - `SDV-AN-29` **[Eksik]** Yeni revizyon yayımlandığında önceki revizyona verilmiş okundu beyanları için uyarı veya yeni kampanya önerisi yoktur. Öneri: yayında "okundu beyanı yenilensin mi" sorusu ya da politika.
 - `SDV-AN-30` **[Eksik]** Hiyerarşi politikası değiştikten sonra kurala aykırı kalan bağlar raporlanmaz. Öneri: sağlık kontrolü maddesi.
 

@@ -664,6 +664,8 @@ def create_execution(c):
 def execution_context(c):
     authz.check(c.principal, EXECUTIONS, "read")
     record = crud.get(c.db, EXECUTIONS, c.params["id"])
+    if not EXECUTIONS.can_read(c.principal, record):          # dış denetçi: yalnızca atanmış denetim (analiz DNT-AN-45)
+        raise crud.NotFound("Test sonucu bulunamadı")
     record["definition"] = json.loads(record.pop("definition_json"))
     record["provenance"] = json.loads(record.pop("provenance_json"))
     record["evidence"] = rows(c.db, "SELECT x.*, e.code, e.title, e.confidentiality, e.created_by FROM "

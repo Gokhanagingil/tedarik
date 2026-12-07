@@ -74,7 +74,7 @@ Sahip faaliyeti "doğrulama"ya gönderdiğinde İşlerim'e düşer. Etkinliği i
 
 ## Dış denetçi hesabı
 
-Dış denetçi işaretli hesaplar:
+Dış denetçi işaretli hesaplar (yalnızca Denetçi rolünde açılır):
 
 - **Salt okunurdur**; hiçbir kaydı yazamaz.
 - **Yalnızca atandığı denetimleri**, bunların kanıtlarını ve bulgularını görür; diğer denetimler görünmez.

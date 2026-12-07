@@ -126,6 +126,26 @@ def _loss_rules(db, data, current, principal):
 LOSS_EVENTS.before_save = _loss_rules
 
 
+def _loss_scope(db, record):
+    """Birim kapsamı (analiz RSK-AN-41): olayın birimi; yoksa bağlı riskin kapsamı; o da yoksa sürecin birimi.
+    Hiçbiri yoksa Birim Kullanıcısı olayı değiştiremez (birim seçerek açar)."""
+    if record.get("org_unit_id"):
+        return {record["org_unit_id"]}
+    risks = RESOURCES.get("supplier_risks")
+    if record.get("risk_id") and risks is not None and risks.scope is not None:
+        risk = one(db, "SELECT * FROM tdr_supplier_risks WHERE id=?", (record["risk_id"],))
+        if risk:
+            return risks.scope(db, risk)
+    if record.get("process_id"):
+        process = one(db, "SELECT org_unit_id FROM tdr_processes WHERE id=?", (record["process_id"],))
+        if process and process["org_unit_id"]:
+            return {process["org_unit_id"]}
+    return set()
+
+
+LOSS_EVENTS.scope = _loss_scope
+
+
 # ------------------------------------------------------------------ kişisel veri ihlali
 
 def deadline(db, breach):
@@ -290,6 +310,8 @@ def _is_respondent(principal, item):
 
 def rcsa_respond(c):
     authz.require_human(c.principal)
+    authz.check(c.principal, RCSA_ITEMS, "read")
+    authz.require(c.principal, "write")              # atanan kişi en az Birim Kullanıcısı (analiz RSK-AN-37, K-046)
     item = crud.get(c.db, RCSA_ITEMS, c.params["id"])
     if not _is_respondent(c.principal, item):
         raise crud.Forbidden("Bu kalemi yalnızca atanan kişi yanıtlar")

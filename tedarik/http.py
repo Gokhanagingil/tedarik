@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qsl, quote, urlparse
 
@@ -20,10 +21,14 @@ MAX_UPLOAD_BODY = 18 * 1024 * 1024    # içe aktarma: 12 MB XLSX'in base64 hali 
 IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_.:-]{8,160}")   # KS GRC execution_service.record ile aynı
 LOG = logging.getLogger("tedarik")
 
+# Tekrar koruması teknik bir önbellektir, iz kaydı değildir: anahtar isteği göndereni bağlar, süresi dolan kayıt
+# silinir, gizli alan (geçici parola) saklanmaz (analiz PLT-AN-15).
 Resource("idempotency", "Tekrar Koruması", {
     "idem_key": "TEXT NOT NULL UNIQUE", "route": "TEXT NOT NULL", "body_hash": "TEXT NOT NULL",
-    "response_json": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL",
-}, module="core", api=(), search=(), immutable=True)
+    "response_json": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL", "principal": "TEXT",
+}, module="core", api=(), search=())
+IDEMPOTENCY_HOURS = 24
+SECRET_KEYS = ("temporary_password", "password", "api_key", "token", "secret")
 
 Resource("sequences", "Kod Sayaçları", {"name": "TEXT NOT NULL UNIQUE", "value": "INTEGER NOT NULL"},
          module="core", api=(), search=())   # K-017: kayıt kodu sayaçları
@@ -49,6 +54,22 @@ def external_allowed(method, path):
     if method != "GET":
         return path in EXTERNAL_WRITES
     return bool(EXTERNAL_PATHS.match(path))
+
+
+def _idem_owner(principal):
+    return f"{principal.auth_type}:{principal.username}" if principal else "anonymous"
+
+
+def _idem_cutoff():
+    return (datetime.now(timezone.utc) - timedelta(hours=IDEMPOTENCY_HOURS)).isoformat(timespec="seconds")
+
+
+def _idem_expired(created):
+    """İki motorda da çalışır: PostgreSQL zaman nesnesi, SQLite ISO metni döner."""
+    moment = created if isinstance(created, datetime) else datetime.fromisoformat(str(created))
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment < datetime.now(timezone.utc) - timedelta(hours=IDEMPOTENCY_HOURS)
 
 
 class Raw:
@@ -147,7 +168,12 @@ class App:
                     # KS GRC gibi: alındıyı okumadan önce yazıcıları sırala; eşzamanlı tekrar ikinci kayıt üretmez.
                     db.lock("idempotency:" + idem[0])
                     seen = one(db, "SELECT * FROM tdr_idempotency WHERE idem_key=?", (idem[0],))
+                    if seen and _idem_expired(seen["created_at"]):
+                        db.execute("DELETE FROM tdr_idempotency WHERE idem_key=?", (idem[0],))   # süresi doldu
+                        seen = None
                     if seen:
+                        if seen["principal"] != _idem_owner(principal):
+                            raise crud.Conflict("Bu işlem anahtarı başka bir kullanıcının isteği için kullanılmış")
                         if seen["route"] != url.path or seen["body_hash"] != idem[1]:
                             raise crud.Conflict("Bu işlem anahtarı farklı bir istek için zaten kullanılmış")
                         return 200, {**json.loads(seen["response_json"]), "replayed": True}
@@ -156,9 +182,14 @@ class App:
                                 headers, client, url.query))
                 status, payload = result if isinstance(result, tuple) else (200, result)
                 if idem and isinstance(payload, dict):
-                    db.execute("INSERT INTO tdr_idempotency (idem_key, route, body_hash, response_json, created_at) "
-                               "VALUES (?,?,?,?,?)",
-                               (idem[0], url.path, idem[1], json.dumps(payload, ensure_ascii=False), utcnow()))
+                    db.execute("DELETE FROM tdr_idempotency WHERE created_at < ?", (_idem_cutoff(),))
+                    stored = {k: v for k, v in payload.items() if k not in SECRET_KEYS}
+                    if len(stored) < len(payload):
+                        stored["secrets_withheld"] = True        # tekrar yanıtında gizli alan yeniden verilmez
+                    db.execute("INSERT INTO tdr_idempotency (idem_key, route, body_hash, response_json, created_at, "
+                               "principal) VALUES (?,?,?,?,?,?)",
+                               (idem[0], url.path, idem[1], json.dumps(stored, ensure_ascii=False), utcnow(),
+                                _idem_owner(principal)))
                 return status, payload
         except crud.NotFound as exc:
             return 404, {"error": str(exc) or "Kayıt bulunamadı"}
@@ -223,19 +254,28 @@ def guard_readonly(res, body):
         raise crud.Invalid("Bu alanlar sunucu tarafından yazılır: " + ", ".join(sorted(blocked)))
 
 
+def public_record(res, record):
+    """Sunucuda kalan alanlar (Resource.private) yanıttan çıkarılır."""
+    if res.private and record:
+        for name in res.private:
+            record.pop(name, None)
+    return record
+
+
 def resource_routes(app, res):
     base = f"{API}/{res.name}"
 
     def listing(c):
         authz.check(c.principal, res, "read")
-        return crud.listing(c.db, res, c.query, res.row_filter(c.principal) if res.row_filter else None)
+        found = crud.listing(c.db, res, c.query, res.row_filter(c.principal) if res.row_filter else None)
+        return [public_record(res, r) for r in found]
 
     def get(c):
         authz.check(c.principal, res, "read")
         record = crud.get(c.db, res, c.params["id"])
         if res.can_read and not res.can_read(c.principal, record, c.db):
             raise crud.NotFound(f"{res.label}: kayıt bulunamadı")      # varlığı da sızdırılmaz
-        return record
+        return public_record(res, record)
 
     def create(c):
         authz.check(c.principal, res, "write")
@@ -253,7 +293,7 @@ def resource_routes(app, res):
             raise crud.NotFound(f"{res.label}: kayıt bulunamadı")
         record = crud.update(c.db, res, c.params["id"], c.body, c.principal)
         audit.log(c.db, c.principal, "UPDATE", res.name, c.params["id"], c.body)
-        return record
+        return public_record(res, record)
 
     for action, method, pattern, fn in (("list", "GET", base, listing), ("get", "GET", base + "/{id}", get),
                                         ("create", "POST", base, create), ("update", "PATCH", base + "/{id}", update)):

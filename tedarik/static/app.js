@@ -1381,7 +1381,8 @@ async function campaignPage(id, tab) {
   const setup = k.status === 'draft' ? h('div', {class: 'notice warn'}, 'Kampanya taslak. Açmadan önce: ',
     k.subject !== 'none' ? (k.targets.length ? '✓ değerlendirilenler eklendi · ' : '• değerlendirilecek tedarikçileri ekleyin · ') : '',
     k.audience === 'invited' ? (invited ? '✓ davetliler eklendi' : '• davetlileri ekleyin') : '✓ herkes katılabilir') : null;
-  content(head, setup || '', h('div', {class: 'panel'}, tabs(items, tab || (k.status === 'draft' ? (k.subject !== 'none' ? 'targets' : k.audience === 'invited' ? 'invites' : 'settings') : 'results'))));
+  const warnings = (k.warnings || []).map(text => h('div', {class: 'notice warn', text}));
+  content(head, setup || '', ...warnings, h('div', {class: 'panel'}, tabs(items, tab || (k.status === 'draft' ? (k.subject !== 'none' ? 'targets' : k.audience === 'invited' ? 'invites' : 'settings') : 'results'))));
 }
 function campaignSettings(k) {
   return h('div', {}, kv(CAMPAIGN_FIELDS.map(f => [META.label('survey_campaigns', f), display('survey_campaigns', f, k[f])])), h('br'),
@@ -1453,9 +1454,11 @@ async function campaignResults(k) {
   if (!r.submitted) return h('div', {}, top, h('br'), empty('Henüz gönderilmiş yanıt yok', ''));
   const parts = [top, h('br')];
   if (r.sections.some(x => x.average_score !== null)) parts.push(section('Bölüm puanları', barChart(r.sections.map(x => ({label: x.title, value: x.average_score})), {max: 100})));
-  if (r.targets.length) parts.push(section('Tedarikçi bazında', barChart(r.targets.filter(t => t.average_score !== null).sort((a, b) => a.average_score - b.average_score)
+  const masked = r.targets.filter(t => t.hidden).length;
+  if (r.targets.length) parts.push(section('Tedarikçi bazında', h('div', {}, barChart(r.targets.filter(t => t.average_score !== null).sort((a, b) => a.average_score - b.average_score)
     .map(t => ({label: t.supplier_name + (t.engagement_code ? ' · ' + t.engagement_code : ''), value: t.average_score, color: t.average_score < 50 ? 3 : t.average_score < 75 ? 2 : 1, id: t.supplier_id})),
-  {max: 100, onclick: item => openRecord('suppliers', item.id)})));
+  {max: 100, onclick: item => openRecord('suppliers', item.id)}),
+  masked ? h('p', {class: 'muted small', text: `${masked} tedarikçinin puanı gizli: anonimliği korumak için her tedarikçide en az ${k.min_responses} yanıt gerekir.`}) : null)));
   if (r.risk_signals.length) {
     const canRisk = META.def('supplier_risks')?.can_write;
     const rows = r.risk_signals.map(sig => h('tr', {}, h('td', {}, sig.risk ? '' : h('input', {type: 'checkbox', value: sig.origin_ref, 'aria-label': 'Risk aç'})),
@@ -1470,6 +1473,7 @@ async function campaignResults(k) {
     }, 'small') : null));
   }
   for (const q of r.questions) {
+    if (q.hidden) { parts.push(section(`${q.code} · ${q.text}`, h('div', {class: 'muted small', text: `${q.responses} yanıt · anonimliği korumak için en az ${k.min_responses} yanıt gerekli; dağılım ve yanıtlar gizli.`}))); continue; }
     let viz = null;
     if (q.distribution && (q.kind === 'scale_1_5' || q.kind === 'nps_0_10')) viz = barChart(q.distribution.map(d => ({label: String(d.value), value: d.count, color: q.kind === 'nps_0_10' ? (d.value >= 9 ? 1 : d.value <= 6 ? 3 : 2) : 0})), {format: v => fmt.num(v, 0)});
     else if (q.distribution) viz = barChart(q.distribution.map(d => ({label: d.label, value: d.count, color: 4})), {format: v => fmt.num(v, 0)});

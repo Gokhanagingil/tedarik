@@ -54,10 +54,11 @@ function regFindingDialog(d, a, reload) {
 function regIndicator(i, open = false) {
   const head = h('div', {class: 'chips'}, pill(i.gaps ? `${i.gaps} açık` : i.population ? 'Açık yok' : 'Veri yok', i.gaps ? REG.severity[i.severity] : i.population ? 'good' : 'neutral'),
     h('strong', {text: i.title}), h('span', {class: 'muted small', text: i.population ? `${fmt.num(i.population)} kayıt incelendi` : 'Henüz kayıt yok'}));
-  if (!i.items.length) return h('div', {class: 'reg-ind'}, head);
+  const restricted = i.hidden_items ? h('div', {class: 'muted small', text: `${i.hidden_items} kalem görüntüleme yetkiniz olmayan kayıtlarda; yalnızca sayısı gösterilir.`}) : null;
+  if (!i.items.length) return restricted ? h('details', {class: 'reg-ind', open}, h('summary', {}, head), restricted) : h('div', {class: 'reg-ind'}, head);
   return h('details', {class: 'reg-ind', open}, h('summary', {}, head), h('ul', {class: 'mini'}, i.items.map(x => h('li', {},
-    h('a', {href: x.link, text: x.label}), h('span', {class: 'cell-sub', text: x.detail})))),
-    i.gaps > i.items.length ? h('div', {class: 'muted small', text: `İlk ${i.items.length} kayıt gösteriliyor.`}) : null);
+    h('a', {href: x.link, text: x.label}), h('span', {class: 'cell-sub', text: x.detail})))), restricted,
+    i.gaps > i.items.length + (i.hidden_items || 0) ? h('div', {class: 'muted small', text: `İlk ${i.items.length + (i.hidden_items || 0)} kayıt gösteriliyor.`}) : null);
 }
 
 function regArticle(d, a, reload) {

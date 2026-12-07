@@ -403,9 +403,10 @@ def my_work(c):
         take("exceptions_to_approve", "policy_exceptions", f"""SELECT id, code, title, risk_level, start_date AS due_date
             FROM tdr_policy_exceptions WHERE status='requested' AND COALESCE(requested_by,'') NOT IN ({marks})
             AND owner NOT IN ({marks}) ORDER BY start_date""", (*names, *names))
-    take("rcsa", "rcsa_items", f"""SELECT i.id, k.code, k.title, k.due_date, i.item_type, i.risk_id, i.control_id
-        FROM tdr_rcsa_items i JOIN tdr_rcsa_campaigns k ON k.id=i.campaign_id WHERE i.respondent IN ({marks})
-        AND i.status='pending' AND k.status='open' ORDER BY k.due_date""", names)
+    if c.principal.can("write"):                         # yanıt en az yazma seviyesi ister (RSK-AN-37, K-046)
+        take("rcsa", "rcsa_items", f"""SELECT i.id, k.code, k.title, k.due_date, i.item_type, i.risk_id, i.control_id
+            FROM tdr_rcsa_items i JOIN tdr_rcsa_campaigns k ON k.id=i.campaign_id WHERE i.respondent IN ({marks})
+            AND i.status='pending' AND k.status='open' ORDER BY k.due_date""", names)
     take("access_reviews", "access_reviews", f"""SELECT id, code, title, due_date, system FROM tdr_access_reviews
         WHERE reviewer IN ({marks}) AND status='open' ORDER BY due_date""", names)
     take("platform_access", "platform_access_reviews", f"""SELECT r.id, r.code, r.title, r.due_date, (SELECT COUNT(*)
@@ -629,9 +630,14 @@ def search(c):
             continue
         fields = [f for f in res.search if f in ("code", "name", "title")] or list(res.search)[:2]
         label = "name" if "name" in res.fields else "title" if "title" in res.fields else fields[0]
-        where = " OR ".join(f"tdr_fold({f}) LIKE ? ESCAPE '\\'" for f in fields)
-        for r in rows(c.db, f"SELECT id, {', '.join(dict.fromkeys(['code' if 'code' in res.fields else 'id', label]))} "
-                            f"FROM {res.table} WHERE {where} ORDER BY id DESC LIMIT 5", [pattern] * len(fields)):
+        where, args = "(" + " OR ".join(f"tdr_fold({f}) LIKE ? ESCAPE '\\'" for f in fields) + ")", [pattern] * len(fields)
+        visible = res.row_filter(c.principal) if res.row_filter else None      # listedeki satır süzgeciyle aynı
+        if visible:
+            where, args = f"{where} AND ({visible[0]})", args + list(visible[1])
+        found = rows(c.db, f"SELECT * FROM {res.table} WHERE {where} ORDER BY id DESC LIMIT 20", args)
+        if res.can_read:                                                       # kayıt okuma kuralı (ör. kısıtlı kanıt)
+            found = [r for r in found if res.can_read(c.principal, r, c.db)]
+        for r in found[:5]:
             results.append({"resource": name, "resource_label": res.label, "id": r["id"],
                             "code": r.get("code"), "title": r.get(label)})
     return {"results": results[:60]}

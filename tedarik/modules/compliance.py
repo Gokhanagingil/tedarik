@@ -10,13 +10,13 @@
 - Uygulanabilirlik bildirimi (SoA): maddenin uygulanabilirliği, gerekçesi, karşılayan kontroller ve son sonuçları,
   istisnalar, dokümanlar ve maddeyi etkileyen açık bulgular; yazdırılabilir ve CSV.
 """
-import csv
 import io
 import json
 from datetime import date, timedelta
 
 from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
+from ..files import SafeCsv
 from ..http import API, Raw
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
@@ -665,7 +665,7 @@ def close_campaign(c):
     people = rows(c.db, "SELECT username, display_name, status, acknowledged_at, revision FROM tdr_attestations "
                         "WHERE campaign_id=? ORDER BY username", (campaign["id"],))
     buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
+    writer = SafeCsv(buffer)
     writer.writerow(["Kullanıcı", "Ad", "Durum", "Beyan zamanı", "Doküman revizyonu"])
     for p in people:
         writer.writerow([p["username"], p["display_name"] or "", "Okudu, kabul etti" if p["status"] == "acknowledged" else
@@ -777,7 +777,7 @@ def soa(c):
     labels = {"implemented": "Uygulanıyor", "partial": "Kısmen", "not_implemented": "Uygulanmıyor",
               "not_applicable": "Kapsam dışı"}
     buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
+    writer = SafeCsv(buffer)
     writer.writerow(["Madde", "Başlık", "Uygulanabilir", "Gerekçe", "Durum", "Kontroller", "Son sonuçlar", "Dokümanlar",
                      "İstisnalar", "Açık bulgu"])
     for r in data["rows"]:

@@ -92,6 +92,13 @@ Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İli�
 
 Şablon yayımlandıktan sonra değiştirilmez; değişiklik için **Yeni sürüm oluştur**.
 
+**Anonim kampanya.** Kimin yanıtladığı (davet listesi) görünür, ne yanıtladığı hiçbir yerde kişiyle eşleşmez:
+
+- **En az yanıt** eşiği üç düzeyde uygulanır: kampanya toplamı eşiğin altındaysa sonuç hiç gösterilmez; bir tedarikçinin yanıt sayısı eşiğin altındaysa o tedarikçinin puanı ve risk sinyali gizlenir; bir soruyu (ör. koşullu soru) eşikten az kişi yanıtladıysa o sorunun dağılımı ve yanıtları gizlenir.
+- Kampanya açıldıktan sonra eşik düşürülemez, yalnızca artırılabilir.
+- Yanıt ve davetteki yanıt zamanı güne yuvarlanır; işlem kaydındaki gönderim anıyla eşleştirilemez.
+- Şablonda serbest metin sorusu varsa kampanya ekranında uyarı çıkar: metin yanıtları olduğu gibi gösterilir, üslup veya içerik yazanı belli edebilir.
+
 ## Tedarikçi riski
 
 Tedarikçi riski ayrı bir kayıt değildir: Risk Kaydı'nda tedarikçi seçilen kurumsal risktir. Firma 360'taki **Riskler** sekmesinden görünür. Ayrıntı "Risk yönetimi" kılavuzundadır.

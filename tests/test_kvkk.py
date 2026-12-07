@@ -223,6 +223,12 @@ class Talepler(KvkkBase):
         self.assertEqual(self.call("POST", f"/data_requests/{rid}/approve", {}, app=analyst)[0], 403)
         self.assertEqual(self.call("POST", f"/data_requests/{rid}/approve", {}, app=custodian)[0], 403)  # sahip değil
         self.assertEqual(self.ok("GET", "/my-work", app=owner)["data_requests_to_approve"][0]["id"], rid)
+        # sahip olarak adı yazılı olsa da Görüntüleyici veya Denetçi rolü karar veremez (analiz KVY-AN-15)
+        for role in ("VIEWER", "AUDITOR"):
+            reader = self.make(role=role, user="veri.sahibi")
+            self.assertEqual(self.call("POST", f"/data_requests/{rid}/approve", {}, app=reader)[0], 403, role)
+            self.assertFalse(self.ok("GET", f"/data_requests/{rid}/context", app=reader)["can"]["decide"])
+            self.assertEqual(self.call("POST", f"/data_requests/{rid}/columns", {"column_ids": []}, app=reader)[0], 403)
         self.ok("POST", f"/data_requests/{rid}/approve", {"note": "Süreli erişim uygun"}, app=owner)
         self.assertEqual(self.call("POST", f"/data_requests/{rid}/fulfill", {"note": "Rol verildi"}, app=owner)[0], 403)
         self.assertEqual(self.ok("GET", "/my-work", app=custodian)["data_requests_to_fulfill"][0]["id"], rid)

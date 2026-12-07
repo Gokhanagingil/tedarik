@@ -265,6 +265,13 @@ class SurecBazliErisim(DokumanTemel):
         self.assertEqual(status, 403)
         self.assertIn("zeynep", body["error"])
         self.assertTrue(next(d for d in self.ok("GET", "/documents-library", app=outsider)["documents"] if d["id"] == doc)["locked"])
+        # genel dosya ve revizyon listeleri korunan dokümanı göstermez (analiz SDV-AN-28)
+        for app in (outsider, ayse):
+            self.assertNotIn(doc, {f["document_id"] for f in self.ok("GET", "/document_files", app=app)})
+            self.assertNotIn(doc, {r["document_id"] for r in self.ok("GET", "/document_revisions", app=app)})
+        for app in (self.make(role="AUDITOR", user="denetci"), self.app):
+            self.assertIn(doc, {f["document_id"] for f in self.ok("GET", "/document_files", app=app)})
+            self.assertIn(doc, {r["document_id"] for r in self.ok("GET", "/document_revisions", app=app)})
         # süreç birimi, süreç sahibi, doküman sorumlusu, iç denetçi ve Yönetici açar
         for app in (self.make(role="VIEWER", user="birimden", units=str(self.unit)), self.make(role="VIEWER", user="zeynep"),
                     deniz, self.make(role="AUDITOR", user="denetci"), self.app):

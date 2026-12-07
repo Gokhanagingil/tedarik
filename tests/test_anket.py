@@ -198,6 +198,47 @@ class Kampanya(AnketTabani):
         self.assertEqual(mine["answers"][str(q["kalite"])] if str(q["kalite"]) in mine["answers"]
                          else mine["answers"][q["kalite"]], 4)
 
+    def test_anonim_esik_hedef_ve_soru_duzeyinde_tuz_gizli(self):
+        """Analiz PRF-AN-29 ve PRF-AN-30: eşik hedef ve soru düzeyinde, tuz hiçbir yanıtta yok, zaman güne yuvarlı."""
+        template, q = self.template()
+        campaign = self.campaign(template, audience="all", anonymous=1, min_responses=2)
+        self.ok("POST", f"/survey_campaigns/{campaign}/targets", {"supplier_ids": [self.supplier, self.other]})
+        context = self.ok("GET", f"/survey_campaigns/{campaign}/context")
+        targets = {t["supplier_id"]: t["id"] for t in context["targets"]}
+        self.assertIn("metin", context["warnings"][0])                       # anonim + metin sorusu uyarısı
+        self.ok("POST", f"/survey_campaigns/{campaign}/open", {})
+        self.assertEqual(self.call("PATCH", f"/survey_campaigns/{campaign}", {"min_responses": 1})[0], 409)
+        self.ok("PATCH", f"/survey_campaigns/{campaign}", {"min_responses": 2})
+        for user, target, values in (("ayse", self.supplier, {q["kalite"]: 1, q["olay"]: "yes", q["ayrinti"]: "Ayrıntı"}),
+                                     ("can", self.supplier, {q["kalite"]: 1, q["olay"]: "no"}),
+                                     ("deniz", self.other, {q["kalite"]: 1, q["olay"]: "no"})):
+            self.assertEqual(self.answer(self.as_user(user), campaign, targets[target], values)[0], 200)
+        r = self.ok("GET", f"/survey_campaigns/{campaign}/results")
+        self.assertFalse(r["hidden"])
+        by_target = {t["supplier_id"]: t for t in r["targets"]}
+        self.assertEqual(by_target[self.other]["average_score"], None)        # tek yanıtlı hedef gizli
+        self.assertTrue(by_target[self.other]["hidden"])
+        self.assertIsNotNone(by_target[self.supplier]["average_score"])
+        self.assertEqual({s["supplier_id"] for s in r["risk_signals"]}, {self.supplier})
+        detail = next(x for x in r["questions"] if x["id"] == q["ayrinti"])
+        self.assertTrue(detail["hidden"])                                    # tek kişiye görünen koşullu soru
+        self.assertNotIn("answers", detail)
+        history = {h["target_id"]: h for h in self.ok("GET", f"/suppliers/{self.other}/surveys")}
+        self.assertIsNone(history[targets[self.other]]["score"])
+        # tuz: kayıt, liste, meta veri, dışa aktarma ve filtrede yok
+        self.assertNotIn("salt", self.ok("GET", f"/survey_campaigns/{campaign}"))
+        self.assertNotIn("salt", self.ok("GET", "/survey_campaigns")[0])
+        self.assertNotIn("salt", self.ok("PATCH", f"/survey_campaigns/{campaign}", {"description": "x"}))
+        self.assertNotIn("salt", [f["name"] for f in self.ok("GET", "/metadata")["resources"]["survey_campaigns"]["fields"]])
+        self.assertEqual(self.call("GET", "/survey_campaigns?salt=abc")[0], 400)
+        self.assertEqual(self.call("GET", "/survey_campaigns?order=salt")[0], 400)
+        self.assertNotIn("Anonimlik anahtarı", self.call("GET", "/export/survey_campaigns")[1].content)
+        with self.db() as db:
+            stamps = db.execute("SELECT started_at, submitted_at FROM tdr_survey_responses").fetchall()
+        for row in stamps:
+            for value in (row["started_at"], row["submitted_at"]):
+                self.assertIn("00:00:00", str(value))                       # güne yuvarlı
+
     def test_acik_kampanyada_sadece_sinirli_duzenleme(self):
         template, _ = self.template()
         campaign = self.campaign(template, audience="all")

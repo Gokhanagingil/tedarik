@@ -9,12 +9,12 @@ ServiceNow görev eşlemesi (isteğe bağlı): `servicenow.tasks` parametresinde
 görev olarak açılır, numarası ve durumu DÖF'te görünür. Portal CMDB'ye hiçbir zaman yazmaz; yazma yalnızca bu
 parametreyle ve yalnızca görev tablosuna yapılır.
 """
-import csv
 import io
 import json
 
 from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
+from ..files import SafeCsv
 from ..http import API, MAX_UPLOAD_BODY
 from ..schema import RESOURCES, Resource, fk
 from . import reminder  # noqa: F401
@@ -178,7 +178,7 @@ def complete(c):
     if pending:
         raise crud.Conflict(f"{pending} satırda karar bekleniyor")
     buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter=";")
+    writer = SafeCsv(buffer)
     writer.writerow(["Hesap", "Kişi", "Yetki", "Son giriş", "Karar", "Açıklama", "Karar veren", "Karar zamanı", "Uygulandı"])
     labels = {"keep": "Kalsın", "revoke": "Kaldırılsın", "modify": "Değiştirilsin"}
     for i in items:

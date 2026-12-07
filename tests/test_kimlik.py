@@ -169,6 +169,15 @@ class YerelOturum(Base):
         self.assertEqual(status, 201)
         self.assertTrue(created["must_change_password"])
         self.assertNotIn("temporary_password", json.dumps(self.ok("GET", "/audit_log", app=self.make())))
+        keyed = {"username": "ayse", "role": "VIEWER", "idempotency_key": "kullanici-ayse-01"}
+        first = self.request("POST", "/api/tdr/users", keyed, cookie=admin)[1]
+        status, replay = self.request("POST", "/api/tdr/users", keyed, cookie=admin)
+        self.assertEqual((status, replay["id"], replay["replayed"], replay["secrets_withheld"]),
+                         (200, first["id"], True, True))
+        self.assertNotIn("temporary_password", replay)                   # geçici parola önbellekte tutulmaz
+        with self.app.database.connect() as db:
+            stored = [dict(r) for r in db.execute("SELECT * FROM tdr_idempotency").fetchall()]
+        self.assertNotIn("temporary_password", json.dumps(stored))
         self.assertEqual(self.request("POST", "/api/tdr/users", {"username": "zeynep", "role": "VIEWER"},
                                       cookie=admin)[0], 409)
         self.assertEqual(self.request("POST", "/api/tdr/users", {"username": "a b", "role": "VIEWER"},

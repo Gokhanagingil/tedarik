@@ -247,6 +247,16 @@ class Kanitlar(GrcBase):
         run = self.execute({"control_id": self.ctl, "status": "pass", "evidence_ids": [eid]})[1]
         shown = self.ok("GET", f"/executions/{run['execution_id']}/context", app=viewer)["evidence"][0]
         self.assertEqual((shown["title"], shown["restricted"], len(shown["sha256"])), ("Kısıtlı kanıt", True, 64))
+        # genel arama ve dışa aktarma da aynı kuralı uygular (analiz PLT-AN-40, PLT-AN-35)
+        for app in (viewer, other):
+            found = {(r["resource"], r["id"]) for r in self.ok("GET", "/search?q=sizma", app=app)["results"]}
+            self.assertNotIn(("evidence", eid), found)
+        self.assertIn(("evidence", eid), {(r["resource"], r["id"]) for r in self.ok("GET", "/search?q=sizma", app=owner)["results"]})
+        status, raw = self.call("GET", "/export/evidence", app=other)
+        self.assertEqual(status, 200)
+        self.assertNotIn("Sızma testi raporu", raw.content)
+        self.assertIn("Toplantı tutanağı", raw.content)
+        self.assertIn("Sızma testi raporu", self.call("GET", "/export/evidence")[1].content)
 
 
 class Arsiv(GrcBase):

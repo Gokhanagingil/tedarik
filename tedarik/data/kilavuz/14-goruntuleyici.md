@@ -15,7 +15,9 @@ Görüntüleyici platformdaki kayıtları okur, hiçbirini değiştiremez. Kıs�
 
 ## Ne yapamazsınız
 
-Yeni kayıt açamaz, düzenleyemez, onaylayamaz, dışa aktarma (Excel) yapamazsınız. Düğmeler görünmez. Bir işi üstlenmeniz gerekiyorsa yöneticinizden rolünüzün değiştirilmesini isteyin.
+Yeni kayıt açamaz, düzenleyemez, onaylayamaz, dışa aktarma (Excel) yapamazsınız. Düğmeler görünmez. Adınız bir kaydın sahibi olarak yazılı olsa da öz değerlendirme (RCSA) yanıtı veremez, veri talebine karar veremezsiniz. Bir işi üstlenmeniz gerekiyorsa yöneticinizden rolünüzün değiştirilmesini isteyin.
+
+Gizli veya kısıtlı kayıtlar (ör. kısıtlı kanıt, korunan doküman dosyası) listelerde, hızlı aramada ve bağlam ekranlarında görünmez.
 
 ## İpuçları
 

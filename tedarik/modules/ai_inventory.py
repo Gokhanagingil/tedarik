@@ -16,13 +16,13 @@
 - ISO/IEC 42001 eşlemesi lisanslı metin gerektirir; kurum metni standart kütüphanesine aktarınca maddeler kontrollere
   eşlenir (bu modül metni içermez).
 """
-import csv
 import io
 import json
 from datetime import date, timedelta
 
 from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
+from ..files import SafeCsv
 from ..http import API, Raw
 from ..labels import CHOICES
 from ..schema import RESOURCES, Resource, fk
@@ -448,7 +448,7 @@ def table_systems(c):
 def export(c):
     authz.check(c.principal, SYSTEMS, "read")
     buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
+    w = SafeCsv(buf)
     w.writerow(["Kod", "Ad", "Amaç", "Rol", "Kaynak", "Tedarikçi", "Model türü", "Genel amaçlı modele dayanıyor", "Yaşam döngüsü",
                 "Sahip", "Risk sınıfı", "Dayanak", "Kişisel veri", "Otomatik karar", "İnsan gözetimi", "Açık sayısı", "Açıklar"])
     lab = lambda key, v: CHOICES.get(f"ai_systems.{key}", CHOICES.get(key, {})).get(v, v or "")   # noqa: E731

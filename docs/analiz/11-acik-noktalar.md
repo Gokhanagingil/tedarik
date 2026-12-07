@@ -1,22 +1,22 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 10 tanesi tamamen, 1 tanesi kısmen bu dokümanın hazırlığı sırasında giderildi. Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 25 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
 | Bölüm | Risk | Eksik | Çelişki | Karar bekliyor | Toplam | Giderildi |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 0 |
-| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 9 |
-| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 2 |
-| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 0 |
+| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 4 |
+| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 10 |
+| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 4 |
+| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 2 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 0 |
-| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 0 |
+| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 3 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 0 |
-| [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 0 |
+| [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 1 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 0 |
-| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 0 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **11** |
+| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 2 |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **26** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -28,90 +28,100 @@ Sıra, etkinin büyüklüğüne ve giderme maliyetine göre önerilmiştir. Grup
 
 Rol, birim kapsamı veya dış denetçi sınırının dışına veri çıkıyor ya da yetki denetimi atlanıyor. Kurumda gerçek veriyle kullanılmadan önce kapatılmalı.
 
-| Kimlik | Tür | Konu | Öneri |
-| --- | --- | --- | --- |
-| [PLT-AN-15](01-platform.md) | Risk | Tekrar koruması saklanan yanıtı rotanın yetki denetiminden önce döndürür ve anahtarı kullanıcıya bağlamaz. | Anahtarı kullanıcı ve rota ile birleştirin; yanıtı yetki denetiminden sonra döndürün; gizli alanları saklamayın; saklama süresi tanımlayın. |
-| [PLT-AN-40](01-platform.md) | Risk | Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. | Aramada `evidence_filter` ve satır süzgeçlerini uygulayın. |
-| [PLT-AN-35](01-platform.md) | Risk | Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. | Dışa aktarmada listeleme ile aynı süzgeci kullanın. |
-| [DNT-AN-45](06-denetim-ve-guvence.md) | Risk | Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). | Bağlam ucunda `can_read` denetimi. |
-| [DNT-AN-47](06-denetim-ve-guvence.md) | Risk | Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). | Bayrakta rolü Denetçi'ye sabitleyin. |
-| [PRF-AN-30](03-performans-ve-anket.md) | Risk | Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). | Tuzu tüm okuma ve dışa aktarım yanıtlarından çıkarın; anonim kampanyada davet ve iz zamanını güne yuvarlayın. |
-| [PRF-AN-29](03-performans-ve-anket.md) | Risk | Anonim kampanyada en az yanıt eşiği kampanya toplamına uygulanır; tek yanıtı olan bir hedefin puanı, soru dağılımı ve metin yanıtları sonuçta görünür. | Eşiği hedef ve bölüm düzeyinde de uygulayın; açıldıktan sonra eşik yalnızca artırılabilsin; anonim kampanyada metin sorusu için tasarımcıya uyarı gösterin. |
-| [SDV-AN-28](08-surec-dokuman-cmdb.md) | Risk | Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. | Korunan düzeyde bu listelere satır süzgeci uygulamak ya da bunu bilinçli kabul olarak kayda geçirmek. |
-| [KVY-AN-15](10-kisisel-veri-ve-yz.md) | Risk | Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. | Ayrımı `docs/KARARLAR.md`'ye yazmak veya en az yazma seviyesi istemek. |
-| [KVY-AN-32](10-kisisel-veri-ve-yz.md) | Risk | Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. | Kalemleri okuyucunun ilgili kaynaktaki yetkisine göre süzmek, yetkisize yalnızca sayı göstermek. |
-| [RSK-AN-41](04-risk-yonetimi.md) | Risk | Kayıp olaylarında birim kapsamı tanımlı değildir; Birim Kullanıcısı tüm birimlerin olaylarını değiştirebilir (CLAUDE.md: Birim Kullanıcısının yazdığı her kaynak `scope` tanımlar). | Kapsamı olayın birimi, yoksa bağlı riskin kapsamından tanımlamak. |
-| [RSK-AN-37](04-risk-yonetimi.md) | Karar bekliyor | Yanıt uç noktası rol denetimi yapmaz (CLAUDE.md her uç noktada `authz.check` ister); Görüntüleyici yanıt yazabilir. | Bkz. bölüm. |
-| [FRM-AN-02](02-firma-ve-tedarikci.md) | Risk | Aktarım uç noktaları yalnızca yönetim seviyesini (`authz.require(..., "manage")`) ister, hedef kaynağın yazma yetkisini denetlemez; Tedarikçi Yöneticisi dosyayla Birim ve Tedarikçi Tipi açıp güncelleyebilir, oysa bu kaynaklar formda yalnızca Yöneticiye açıktır. | İçe aktarımda `authz.check(principal, res, "write")` çağrılsın; Aktarım ekranı yalnızca yazılabilir kaynakları listelesin. |
-| [DNT-AN-39](06-denetim-ve-guvence.md) | Risk | SoA CSV hücreleri formül enjeksiyonuna karşı korunmaz; izlenebilirlik CSV'si korunur (K-043). | Aynı koruma işlevini kullanın. |
-| [PLT-AN-28](01-platform.md) | Risk | Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. | Özeti oturumdaki gibi erişim süresi, son uygulama rolü ve denetim atamasıyla hesaplayın. |
+Durum: 15 kalemden 15 tanesi giderildi.
+
+| Kimlik | Tür | Konu | Öneri | Durum |
+| --- | --- | --- | --- | --- |
+| [PLT-AN-15](01-platform.md) | Risk | Tekrar koruması saklanan yanıtı rotanın yetki denetiminden önce döndürür ve anahtarı kullanıcıya bağlamaz. | Anahtarı kullanıcı ve rota ile birleştirin; yanıtı yetki denetiminden sonra döndürün; gizli alanları saklamayın; saklama süresi tanımlayın. | Giderildi |
+| [PLT-AN-40](01-platform.md) | Risk | Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. | Aramada `evidence_filter` ve satır süzgeçlerini uygulayın. | Giderildi |
+| [PLT-AN-35](01-platform.md) | Risk | Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. | Dışa aktarmada listeleme ile aynı süzgeci kullanın. | Giderildi |
+| [DNT-AN-45](06-denetim-ve-guvence.md) | Risk | Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). | Bağlam ucunda `can_read` denetimi. | Giderildi |
+| [DNT-AN-47](06-denetim-ve-guvence.md) | Risk | Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). | Bayrakta rolü Denetçi'ye sabitleyin. | Giderildi |
+| [PRF-AN-30](03-performans-ve-anket.md) | Risk | Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). | Tuzu tüm okuma ve dışa aktarım yanıtlarından çıkarın; anonim kampanyada davet ve iz zamanını güne yuvarlayın. | Giderildi |
+| [PRF-AN-29](03-performans-ve-anket.md) | Risk | Anonim kampanyada en az yanıt eşiği kampanya toplamına uygulanır; tek yanıtı olan bir hedefin puanı, soru dağılımı ve metin yanıtları sonuçta görünür. | Eşiği hedef ve bölüm düzeyinde de uygulayın; açıldıktan sonra eşik yalnızca artırılabilsin; anonim kampanyada metin sorusu için tasarımcıya uyarı gösterin. | Giderildi |
+| [SDV-AN-28](08-surec-dokuman-cmdb.md) | Risk | Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. | Korunan düzeyde bu listelere satır süzgeci uygulamak ya da bunu bilinçli kabul olarak kayda geçirmek. | Giderildi |
+| [KVY-AN-15](10-kisisel-veri-ve-yz.md) | Risk | Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. | Ayrımı `docs/KARARLAR.md`'ye yazmak veya en az yazma seviyesi istemek. | Giderildi |
+| [KVY-AN-32](10-kisisel-veri-ve-yz.md) | Risk | Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. | Kalemleri okuyucunun ilgili kaynaktaki yetkisine göre süzmek, yetkisize yalnızca sayı göstermek. | Giderildi |
+| [RSK-AN-41](04-risk-yonetimi.md) | Risk | Kayıp olaylarında birim kapsamı tanımlı değildir; Birim Kullanıcısı tüm birimlerin olaylarını değiştirebilir (CLAUDE.md: Birim Kullanıcısının yazdığı her kaynak `scope` tanımlar). | Kapsamı olayın birimi, yoksa bağlı riskin kapsamından tanımlamak. | Giderildi |
+| [RSK-AN-37](04-risk-yonetimi.md) | Karar bekliyor | Yanıt uç noktası rol denetimi yapmaz (CLAUDE.md her uç noktada `authz.check` ister); Görüntüleyici yanıt yazabilir. | Bkz. bölüm. | Giderildi |
+| [FRM-AN-02](02-firma-ve-tedarikci.md) | Risk | Aktarım uç noktaları yalnızca yönetim seviyesini (`authz.require(..., "manage")`) ister, hedef kaynağın yazma yetkisini denetlemez; Tedarikçi Yöneticisi dosyayla Birim ve Tedarikçi Tipi açıp güncelleyebilir, oysa bu kaynaklar formda yalnızca Yöneticiye açıktır. | İçe aktarımda `authz.check(principal, res, "write")` çağrılsın; Aktarım ekranı yalnızca yazılabilir kaynakları listelesin. | Giderildi |
+| [DNT-AN-39](06-denetim-ve-guvence.md) | Risk | SoA CSV hücreleri formül enjeksiyonuna karşı korunmaz; izlenebilirlik CSV'si korunur (K-043). | Aynı koruma işlevini kullanın. | Giderildi |
+| [PLT-AN-28](01-platform.md) | Risk | Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. | Özeti oturumdaki gibi erişim süresi, son uygulama rolü ve denetim atamasıyla hesaplayın. | Giderildi |
 
 ### Ö2. Görev ayrılığı ve onay
 
 Onay, dört göz veya hat bağımsızlığı tek kişi tarafından aşılabiliyor. Denetimde kontrol tasarımının etkinliği sorgulanır.
 
-| Kimlik | Tür | Konu | Öneri |
-| --- | --- | --- | --- |
-| [DNT-AN-01](06-denetim-ve-guvence.md) | Risk | Planın Durum alanı genel güncelleme ucunda yazılabilir: Denetçi kendi taslak planını genel kayıt güncellemesiyle "Onaylı" yapabilir; Yönetici ve dört göz denetimi atlanır, Onaylayan boş kalır (geçici veritabanında doğrulandı). | Durumu salt okunur yapın; geçişleri yalnızca onay ve kapatma uçlarına bağlayın. |
-| [DNT-AN-02](06-denetim-ve-guvence.md) | Risk | Kalem kuralları onay ucunda değil kayıt düzeyinde eksik: onaylı plana genel uçtan kalem eklenebilir veya kalem değiştirilebilir; "Denetim aç" ucu plan durumunu ve kalem durumunu (Ertelendi, İptal) denetlemez, taslak plan kaleminden denetim açılabilir (doğrulandı). | Kalem için `before_save` (plan taslak değilse yalnızca durum) ve açma ucunda "plan Onaylı ve kalem Planda" koşulu. |
-| [RSK-AN-22](04-risk-yonetimi.md) | Risk | İştah üstü risk "Kapat" kararıyla, Yönetici onayı ve istisna gerekçesi olmadan sonlandırılabilir. | İştah üstü riskin kapanışını da farklı Yönetici onayına bağlamak veya kapanış gerekçesi türü (risk ortadan kalktı, faaliyet devredildi) istemek. |
-| [RSK-AN-23](04-risk-yonetimi.md) | Risk | Riskin "Risk iştahı eşiği" alanı yazma yetkisi olan herkesçe (Birim Kullanıcısı dahil) değiştirilebilir; iştah yükseltilip yeniden değerlendirilen risk iştah içi sayılır ve Yönetici onayı gerekmez. | Alanı yalnızca Yöneticinin değiştirebileceği ya da kategori beyanından okunan alana çevirmek. |
-| [KNT-AN-09](05-kontrol-ve-uyum.md) | Risk | Kontrolde uygulayıcı tanımlı değilse veya uygulayıcı sahiple aynıysa görev onaysız tamamlanır. | Kritik ve yüksek kontrollerde "uygulayıcı ≠ sahip" kuralını politika parametresiyle zorunlu kılın. |
-| [KNT-AN-10](05-kontrol-ve-uyum.md) | Risk | Yönetici her görevde onaylayıcının yerine onay verebilir. | Yönetici onayında gerekçe isteyin ve kayıtta "vekâleten onay" olarak ayırın. |
-| [KNT-AN-17](05-kontrol-ve-uyum.md) | Risk | Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. | Test kaydında kaydedenin kontrol sahibi, uygulayıcı veya örneklemdeki icrayı yapan ya da onaylayan olmasını reddedin. |
-| [VY-AN-13](09-veri-yonetisimi.md) | Risk | Onay hakkı sistem rolüne bakmaz: terim sahibi olarak yazılmış bir Denetçi veya Görüntüleyici terimi onaylayabilir ve kullanım dışı bırakabilir. | Onaylayıcıda en az yazma yetkisi aramak veya bunu bilinçli kabul olarak karar kaydına yazmak. |
-| [VY-AN-14](09-veri-yonetisimi.md) | Risk | Onaylı terimin veri yöneticisi, sürüm ve onay gerektirmeden terim sahibini değiştirebilir; kendini sahip yaparak sonraki önerilerin onaylayıcısı olur. | Sahip değişikliğini önerilebilir alana almak veya yalnızca yönetim yetkili kullanıcıya bırakmak. |
-| [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | "en az bir etkin Yönetici" kuralı ekleyin. |
-| [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Parola sıfırlama etkinlik durumunu değiştirmesin. |
-| [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Son düzenleyeni ve göndereni de onaydan dışlamak. |
-| [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Ek III alanı veya istisna seçilip yüksek risk dışı çıkan sonuçta uyum sorumlusu onayı. |
-| [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | `submitted_by` alanı ve inceleyen ≠ teslim eden. |
+Durum: 14 kalemin tamamı açık.
+
+| Kimlik | Tür | Konu | Öneri | Durum |
+| --- | --- | --- | --- | --- |
+| [DNT-AN-01](06-denetim-ve-guvence.md) | Risk | Planın Durum alanı genel güncelleme ucunda yazılabilir: Denetçi kendi taslak planını genel kayıt güncellemesiyle "Onaylı" yapabilir; Yönetici ve dört göz denetimi atlanır, Onaylayan boş kalır (geçici veritabanında doğrulandı). | Durumu salt okunur yapın; geçişleri yalnızca onay ve kapatma uçlarına bağlayın. | Açık |
+| [DNT-AN-02](06-denetim-ve-guvence.md) | Risk | Kalem kuralları onay ucunda değil kayıt düzeyinde eksik: onaylı plana genel uçtan kalem eklenebilir veya kalem değiştirilebilir; "Denetim aç" ucu plan durumunu ve kalem durumunu (Ertelendi, İptal) denetlemez, taslak plan kaleminden denetim açılabilir (doğrulandı). | Kalem için `before_save` (plan taslak değilse yalnızca durum) ve açma ucunda "plan Onaylı ve kalem Planda" koşulu. | Açık |
+| [RSK-AN-22](04-risk-yonetimi.md) | Risk | İştah üstü risk "Kapat" kararıyla, Yönetici onayı ve istisna gerekçesi olmadan sonlandırılabilir. | İştah üstü riskin kapanışını da farklı Yönetici onayına bağlamak veya kapanış gerekçesi türü (risk ortadan kalktı, faaliyet devredildi) istemek. | Açık |
+| [RSK-AN-23](04-risk-yonetimi.md) | Risk | Riskin "Risk iştahı eşiği" alanı yazma yetkisi olan herkesçe (Birim Kullanıcısı dahil) değiştirilebilir; iştah yükseltilip yeniden değerlendirilen risk iştah içi sayılır ve Yönetici onayı gerekmez. | Alanı yalnızca Yöneticinin değiştirebileceği ya da kategori beyanından okunan alana çevirmek. | Açık |
+| [KNT-AN-09](05-kontrol-ve-uyum.md) | Risk | Kontrolde uygulayıcı tanımlı değilse veya uygulayıcı sahiple aynıysa görev onaysız tamamlanır. | Kritik ve yüksek kontrollerde "uygulayıcı ≠ sahip" kuralını politika parametresiyle zorunlu kılın. | Açık |
+| [KNT-AN-10](05-kontrol-ve-uyum.md) | Risk | Yönetici her görevde onaylayıcının yerine onay verebilir. | Yönetici onayında gerekçe isteyin ve kayıtta "vekâleten onay" olarak ayırın. | Açık |
+| [KNT-AN-17](05-kontrol-ve-uyum.md) | Risk | Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. | Test kaydında kaydedenin kontrol sahibi, uygulayıcı veya örneklemdeki icrayı yapan ya da onaylayan olmasını reddedin. | Açık |
+| [VY-AN-13](09-veri-yonetisimi.md) | Risk | Onay hakkı sistem rolüne bakmaz: terim sahibi olarak yazılmış bir Denetçi veya Görüntüleyici terimi onaylayabilir ve kullanım dışı bırakabilir. | Onaylayıcıda en az yazma yetkisi aramak veya bunu bilinçli kabul olarak karar kaydına yazmak. | Açık |
+| [VY-AN-14](09-veri-yonetisimi.md) | Risk | Onaylı terimin veri yöneticisi, sürüm ve onay gerektirmeden terim sahibini değiştirebilir; kendini sahip yaparak sonraki önerilerin onaylayıcısı olur. | Sahip değişikliğini önerilebilir alana almak veya yalnızca yönetim yetkili kullanıcıya bırakmak. | Açık |
+| [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | "en az bir etkin Yönetici" kuralı ekleyin. | Açık |
+| [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Parola sıfırlama etkinlik durumunu değiştirmesin. | Açık |
+| [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Son düzenleyeni ve göndereni de onaydan dışlamak. | Açık |
+| [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Ek III alanı veya istisna seçilip yüksek risk dışı çıkan sonuçta uyum sorumlusu onayı. | Açık |
+| [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | `submitted_by` alanı ve inceleyen ≠ teslim eden. | Açık |
 
 ### Ö3. Kayıt bütünlüğü ve göstergelerin güvenilirliği
 
 Sonuçlanmış kayıt değişebiliyor, iz eksik kalıyor veya bir gösterge kurala aykırı biçimde iyileştirilebiliyor. Raporların kanıt değeri bu kalemlere bağlı.
 
-| Kimlik | Tür | Konu | Öneri |
-| --- | --- | --- | --- |
-| [PLT-AN-01](01-platform.md) | Risk | Başarılı ve başarısız giriş ile çıkış denetim izine yazılmaz; yalnızca son giriş zamanı tutulur. | `LOGIN`, `LOGIN_FAILED`, `LOGOUT` olaylarını denetim izine yazın. |
-| [PLT-AN-17](01-platform.md) | Risk | Denetim izi güncellemede yalnızca gönderilen yeni değerleri tutar; önceki değerler yoktur. | Değişen alanların önceki değerlerini de yazın. |
-| [DNT-AN-08](06-denetim-ve-guvence.md) | Risk | Sonuçlandırılmış denetimde yalnızca durum ve kapsam korunur; denetim sonucu, genel görüş, yönetici özeti, ad ve tarihler sonradan değiştirilebilir (doğrulandı). | Tamamlandı'dan sonra bu alanları kilitleyin; düzeltme gerekçeli ve izli ayrı işlem olsun. |
-| [DNT-AN-35](06-denetim-ve-guvence.md) | Risk | Rapor anlık hesaplanır, yayımlanmış sürüm saklanmaz; dipnot "değiştirilemez kayıtlardan üretilmiştir" der, ama bulgu, yanıt, DÖF, özet ve (DNT-AN-08) sonuç değişebilir. | Tamamlamada rapor anlık görüntüsü ve SHA-256 ile değişmez kayıt. |
-| [DNT-AN-24](06-denetim-ve-guvence.md) | Risk | Bulgu hiç DÖF olmadan kapatılabilir (doğrulandı); arayüz metni "Kapanış, düzeltici faaliyetlerin etkinliğinin doğrulandığını gösterir" der. | Yüksek/kritik bulguda en az bir tamamlanmış DÖF veya gerekçe zorunluluğu (politika). |
-| [KNT-AN-11](05-kontrol-ve-uyum.md) | Çelişki | K-038 ve kılavuz 22 zamanında icra oranının gönderim tarihine göre hesaplandığını söyler. | Oranı sunucu kayıt zamanına göre hesaplayın; beyan edilen icra tarihini ayrı alanda tutun. |
-| [KNT-AN-12](05-kontrol-ve-uyum.md) | Risk | İptal edilen görev zamanında icra oranının paydasından çıkar ve aynı dönem için yeni görev açılmaz. | İptali paydada "yapılmadı" sayın veya iptal oranını ayrı gösterin. |
-| [BCM-AN-20](07-is-surekliligi.md) | Risk | Hedef kurtarma süresi otomatik türetildiğinde "hedef aşıldıysa Başarılı olamaz" kuralı aynı kayıtta denetlenmez: kural türetmeden önce birleştirilmiş veriye bakar. | Türetilen hedefi kural denetiminden önce birleştirin; test ekleyin. |
-| [KVY-AN-12](10-kisisel-veri-ve-yz.md) | Risk | Değişmezlik `immutable=True` tetikleyicisiyle değil, yalnızca kullanıcı adına çalışan kancayla sağlanır; sistem yolları ve doğrudan veritabanı erişimi kapsanmaz. | Tamamlanan kayıtları veritabanı tetikleyicisiyle korumak. |
-| [KVY-AN-20](10-kisisel-veri-ve-yz.md) | Risk | Kapanmış başvuru API ile yeniden açılabilir; başvuru tarihi sonradan değiştirilip son gün kaydırılabilir (iz yalnızca denetim izinde). | Kapanış sonrası kilit; tarih değişikliğine gerekçe. |
-| [KVY-AN-25](10-kisisel-veri-ve-yz.md) | Risk | Tespit zamanı "Düzenle" ile değiştirilebilir, son zaman kayar; API ile "Bildirilecek" kararı yeni gerekçe istenmeden "Bildirim gerekmiyor"a çevrilebilir (eski gerekçe yeterli sayılır); kapalı kayıt yeniden açılabilir. | Tespit zamanını kilitlemek; karar değişiminde yeni gerekçe; kapanış sonrası kilit. |
-| [PRF-AN-11](03-performans-ve-anket.md) | Çelişki | Proje kuralı (CLAUDE.md) değerlendirme kayıtlarının `immutable=True` ile değişmez tanımlanmasını ister; Performans Değerlendirmeleri ve Değerlendirme Puanları değiştirilebilir ve kapsamdaki her yazma yetkilisi (değerlendirenden başkası da) puanı sonradan değiştirebilir. | "tamamlandı" adımı ekleyip tamamlanan değerlendirmeyi ve puanlarını değişmez yapın; düzeltme gerekçeli yeni değerlendirmeyle yapılsın. |
-| [SDV-AN-14](08-surec-dokuman-cmdb.md) | Risk | Referans bağlantısı künye alanı sayıldığı için yayımlanmış dokümanda revizyon açılmadan değiştirilebilir. | Bağlantıyı künye dışına almak veya revizyon kaydına yazmak. |
-| [RSK-AN-13](04-risk-yonetimi.md) | Risk | Anket ve CMDB kökenli risk kapatılmış olsa bile aynı köken başvurusuyla yeniden kullanılır: sinyal tekrar oluştuğunda yeni risk açılmaz, CMDB kuralı CI'ları kapalı riske bağlamayı sürdürür. | Kapalı riskte yeni risk açmak veya riski yeniden açma önerisiyle sahibine bildirmek. |
-| [SDV-AN-38](08-surec-dokuman-cmdb.md) | Risk | Kapatılmış bir kural riski yeniden kullanılır. | Kapalı riskte yeniden açma ya da yeni risk açma kuralı ve risk sahibine bildirim. |
-| [RSK-AN-19](04-risk-yonetimi.md) | Risk | Değerlendirmeden sonra olasılık veya etki değişirse içsel puan güncellenir ama seviye eski artık puana göre kalır; ısı haritası (içsel) ile seviye dağılımı (artık) birbirini tutmaz. | Olasılık/etki değişikliğinde riski "yeniden değerlendirilmeli" olarak işaretlemek. |
+Durum: 16 kalemin tamamı açık.
+
+| Kimlik | Tür | Konu | Öneri | Durum |
+| --- | --- | --- | --- | --- |
+| [PLT-AN-01](01-platform.md) | Risk | Başarılı ve başarısız giriş ile çıkış denetim izine yazılmaz; yalnızca son giriş zamanı tutulur. | `LOGIN`, `LOGIN_FAILED`, `LOGOUT` olaylarını denetim izine yazın. | Açık |
+| [PLT-AN-17](01-platform.md) | Risk | Denetim izi güncellemede yalnızca gönderilen yeni değerleri tutar; önceki değerler yoktur. | Değişen alanların önceki değerlerini de yazın. | Açık |
+| [DNT-AN-08](06-denetim-ve-guvence.md) | Risk | Sonuçlandırılmış denetimde yalnızca durum ve kapsam korunur; denetim sonucu, genel görüş, yönetici özeti, ad ve tarihler sonradan değiştirilebilir (doğrulandı). | Tamamlandı'dan sonra bu alanları kilitleyin; düzeltme gerekçeli ve izli ayrı işlem olsun. | Açık |
+| [DNT-AN-35](06-denetim-ve-guvence.md) | Risk | Rapor anlık hesaplanır, yayımlanmış sürüm saklanmaz; dipnot "değiştirilemez kayıtlardan üretilmiştir" der, ama bulgu, yanıt, DÖF, özet ve (DNT-AN-08) sonuç değişebilir. | Tamamlamada rapor anlık görüntüsü ve SHA-256 ile değişmez kayıt. | Açık |
+| [DNT-AN-24](06-denetim-ve-guvence.md) | Risk | Bulgu hiç DÖF olmadan kapatılabilir (doğrulandı); arayüz metni "Kapanış, düzeltici faaliyetlerin etkinliğinin doğrulandığını gösterir" der. | Yüksek/kritik bulguda en az bir tamamlanmış DÖF veya gerekçe zorunluluğu (politika). | Açık |
+| [KNT-AN-11](05-kontrol-ve-uyum.md) | Çelişki | K-038 ve kılavuz 22 zamanında icra oranının gönderim tarihine göre hesaplandığını söyler. | Oranı sunucu kayıt zamanına göre hesaplayın; beyan edilen icra tarihini ayrı alanda tutun. | Açık |
+| [KNT-AN-12](05-kontrol-ve-uyum.md) | Risk | İptal edilen görev zamanında icra oranının paydasından çıkar ve aynı dönem için yeni görev açılmaz. | İptali paydada "yapılmadı" sayın veya iptal oranını ayrı gösterin. | Açık |
+| [BCM-AN-20](07-is-surekliligi.md) | Risk | Hedef kurtarma süresi otomatik türetildiğinde "hedef aşıldıysa Başarılı olamaz" kuralı aynı kayıtta denetlenmez: kural türetmeden önce birleştirilmiş veriye bakar. | Türetilen hedefi kural denetiminden önce birleştirin; test ekleyin. | Açık |
+| [KVY-AN-12](10-kisisel-veri-ve-yz.md) | Risk | Değişmezlik `immutable=True` tetikleyicisiyle değil, yalnızca kullanıcı adına çalışan kancayla sağlanır; sistem yolları ve doğrudan veritabanı erişimi kapsanmaz. | Tamamlanan kayıtları veritabanı tetikleyicisiyle korumak. | Açık |
+| [KVY-AN-20](10-kisisel-veri-ve-yz.md) | Risk | Kapanmış başvuru API ile yeniden açılabilir; başvuru tarihi sonradan değiştirilip son gün kaydırılabilir (iz yalnızca denetim izinde). | Kapanış sonrası kilit; tarih değişikliğine gerekçe. | Açık |
+| [KVY-AN-25](10-kisisel-veri-ve-yz.md) | Risk | Tespit zamanı "Düzenle" ile değiştirilebilir, son zaman kayar; API ile "Bildirilecek" kararı yeni gerekçe istenmeden "Bildirim gerekmiyor"a çevrilebilir (eski gerekçe yeterli sayılır); kapalı kayıt yeniden açılabilir. | Tespit zamanını kilitlemek; karar değişiminde yeni gerekçe; kapanış sonrası kilit. | Açık |
+| [PRF-AN-11](03-performans-ve-anket.md) | Çelişki | Proje kuralı (CLAUDE.md) değerlendirme kayıtlarının `immutable=True` ile değişmez tanımlanmasını ister; Performans Değerlendirmeleri ve Değerlendirme Puanları değiştirilebilir ve kapsamdaki her yazma yetkilisi (değerlendirenden başkası da) puanı sonradan değiştirebilir. | "tamamlandı" adımı ekleyip tamamlanan değerlendirmeyi ve puanlarını değişmez yapın; düzeltme gerekçeli yeni değerlendirmeyle yapılsın. | Açık |
+| [SDV-AN-14](08-surec-dokuman-cmdb.md) | Risk | Referans bağlantısı künye alanı sayıldığı için yayımlanmış dokümanda revizyon açılmadan değiştirilebilir. | Bağlantıyı künye dışına almak veya revizyon kaydına yazmak. | Açık |
+| [RSK-AN-13](04-risk-yonetimi.md) | Risk | Anket ve CMDB kökenli risk kapatılmış olsa bile aynı köken başvurusuyla yeniden kullanılır: sinyal tekrar oluştuğunda yeni risk açılmaz, CMDB kuralı CI'ları kapalı riske bağlamayı sürdürür. | Kapalı riskte yeni risk açmak veya riski yeniden açma önerisiyle sahibine bildirmek. | Açık |
+| [SDV-AN-38](08-surec-dokuman-cmdb.md) | Risk | Kapatılmış bir kural riski yeniden kullanılır. | Kapalı riskte yeniden açma ya da yeni risk açma kuralı ve risk sahibine bildirim. | Açık |
+| [RSK-AN-19](04-risk-yonetimi.md) | Risk | Değerlendirmeden sonra olasılık veya etki değişirse içsel puan güncellenir ama seviye eski artık puana göre kalır; ısı haritası (içsel) ile seviye dağılımı (artık) birbirini tutmaz. | Olasılık/etki değişikliğinde riski "yeniden değerlendirilmeli" olarak işaretlemek. | Açık |
 
 ### Ö4. İşletim ve süreklilik
 
 Arka plan işleri, bildirimler ve yedek izlenmiyor; sessiz hata riski var.
 
-| Kimlik | Tür | Konu | Öneri |
-| --- | --- | --- | --- |
-| [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Her işin son çalışma zamanını ve sonucunu kaydedin; sağlık kontrolüne "periyodik iş gecikti" maddesi ekleyin; otomatik kontrolü özetten önceye alın. |
-| [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Sunucu dışı ve şifreli kopya alın, anahtarı ayrı saklayın, dönemsel geri yükleme denemesini kayda bağlayın. |
-| [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Olayı "Atlandı — kanal kapalı" olarak kaydedin. |
-| [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Alıcıyı oturum rolü kaynağından belirleyin. |
-| [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Geçici parolaya süre koyun (ör. 72 saat). |
+Durum: 5 kalemin tamamı açık.
+
+| Kimlik | Tür | Konu | Öneri | Durum |
+| --- | --- | --- | --- | --- |
+| [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Her işin son çalışma zamanını ve sonucunu kaydedin; sağlık kontrolüne "periyodik iş gecikti" maddesi ekleyin; otomatik kontrolü özetten önceye alın. | Açık |
+| [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Sunucu dışı ve şifreli kopya alın, anahtarı ayrı saklayın, dönemsel geri yükleme denemesini kayda bağlayın. | Açık |
+| [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Olayı "Atlandı — kanal kapalı" olarak kaydedin. | Açık |
+| [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Alıcıyı oturum rolü kaynağından belirleyin. | Açık |
+| [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Geçici parolaya süre koyun (ör. 72 saat). | Açık |
 
 ### Ö5. Yapısal tema: kişi alanlarının kullanıcıya bağlanması
 
 Sahip, sorumlu ve onaylayıcı alanlarının çoğu serbest metin. İşlerim, bildirim ve görev ayrılığı kuralları ad eşleşmesine dayanıyor. Tek bir ortak değişiklikle birçok açık nokta birlikte kapanır.
 
-| Kimlik | Tür | Konu | Öneri |
-| --- | --- | --- | --- |
-| [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Kayıt düzeyindeki görev alanlarını kullanıcı kimliğine bağlayın ve eski metinleri göçle eşleyin. |
-| [RSK-AN-08](04-risk-yonetimi.md) | Risk | Risk sahibi serbest metindir; CMDB riskleri ekip adıyla ("Bilgi Güvenliği") açılır ve hiçbir kullanıcının İşlerim'ine veya RCSA yanıtına düşmez. | Sahibi kullanıcı (veya rol/ekip tablosu) seçimine çevirmek; `cmdb.rules` risk sahibini kullanıcı olarak doğrulamak. |
-| [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Alanı kullanıcı seçimiyle doldurmak veya kaydederken eşleşmeyen adı uyarmak; pasif kullanıcıyı sağlık kontrolüne almak. |
-| [FRM-AN-27](02-firma-ve-tedarikci.md) | Eksik | İş sahibi ve sorumluluk kişisi kullanıcı kaydına bağlı değil; İşlerim'de angajman veya sorumluluk görevi yok. | Kişi alanları kullanıcı seçicisiyle doldurulsun; sahibin angajman gözden geçirmesi İşlerim'e düşsün. |
+Durum: 4 kalemin tamamı açık.
+
+| Kimlik | Tür | Konu | Öneri | Durum |
+| --- | --- | --- | --- | --- |
+| [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Kayıt düzeyindeki görev alanlarını kullanıcı kimliğine bağlayın ve eski metinleri göçle eşleyin. | Açık |
+| [RSK-AN-08](04-risk-yonetimi.md) | Risk | Risk sahibi serbest metindir; CMDB riskleri ekip adıyla ("Bilgi Güvenliği") açılır ve hiçbir kullanıcının İşlerim'ine veya RCSA yanıtına düşmez. | Sahibi kullanıcı (veya rol/ekip tablosu) seçimine çevirmek; `cmdb.rules` risk sahibini kullanıcı olarak doğrulamak. | Açık |
+| [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Alanı kullanıcı seçimiyle doldurmak veya kaydederken eşleşmeyen adı uyarmak; pasif kullanıcıyı sağlık kontrolüne almak. | Açık |
+| [FRM-AN-27](02-firma-ve-tedarikci.md) | Eksik | İş sahibi ve sorumluluk kişisi kullanıcı kaydına bağlı değil; İşlerim'de angajman veya sorumluluk görevi yok. | Kişi alanları kullanıcı seçicisiyle doldurulsun; sahibin angajman gözden geçirmesi İşlerim'e düşsün. | Açık |
 
 ## 11.3 Kurumun karar vermesi gereken konular
 
@@ -128,7 +138,6 @@ Aşağıdaki konular kod değişikliğinden önce kurum kararı ister. Karar ver
 | [RSK-AN-14](04-risk-yonetimi.md) | "KS GRC risk kodu" alanı K-016 sonrası işlevsizdir. | Alanı formdan kaldırmak veya dış kayıt numarası olarak yeniden adlandırmak. |
 | [RSK-AN-26](04-risk-yonetimi.md) | Kabulün gözden geçirme tarihi geçince risk kabul edilmiş kalır. | Süresi dolan kabulü kendiliğinden "Açık"a döndürmek veya kabulü süreli karar olarak yenilemek; karar olarak yazılmalı. |
 | [RSK-AN-31](04-risk-yonetimi.md) | Hatalı ölçümü düzeltmenin yolu yoktur (değişmez ve dönem tekil). | Önceki ölçümü geçersiz kılan, gerekçeli "düzeltme" ölçümü tasarımı. |
-| [RSK-AN-37](04-risk-yonetimi.md) | Yanıt uç noktası rol denetimi yapmaz (CLAUDE.md her uç noktada `authz.check` ister); Görüntüleyici yanıt yazabilir. |  |
 | [RSK-AN-56](04-risk-yonetimi.md) | Müşteri şirketlerinin riskleri tüm rollere açıktır. |  |
 | [KNT-AN-03](05-kontrol-ve-uyum.md) | NIST SP 800-53 paketindeki 3509 resmî ilişkinin tamamı "İlgili" türündedir. | Kullanıcıya bu durum kütüphane ekranında açıkça söylensin. |
 | [KNT-AN-44](05-kontrol-ve-uyum.md) | Dış denetçi izlenebilirlik ve Uyum Panosu yollarına erişemez; yalnızca denetim kayıtlarını görür. | Dış denetçinin atandığı denetimle süzülmüş izlenebilirliği görüp görmeyeceğine karar verin. |
@@ -162,7 +171,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-12](01-platform.md) | Risk | "Değiştirilsin" kararını uygularken sistem yalnızca not alır; rol veya birimin gerçekten değiştiğini doğrulamaz. | Açık |
 | [PLT-AN-13](01-platform.md) | Eksik | "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün) ve süresi yaklaşan (30 gün) eşikleri kodda sabittir. | Açık |
 | [PLT-AN-14](01-platform.md) | Eksik | Erişim sonu yaklaşan hesap için ne Yöneticiye ne kullanıcıya otomatik bildirim gider; durum yalnızca gözden geçirmede işaretlenir. | Açık |
-| [PLT-AN-15](01-platform.md) | Risk | Tekrar koruması saklanan yanıtı rotanın yetki denetiminden önce döndürür ve anahtarı kullanıcıya bağlamaz. | Açık |
+| [PLT-AN-15](01-platform.md) | Risk | Tekrar koruması saklanan yanıtı rotanın yetki denetiminden önce döndürür ve anahtarı kullanıcıya bağlamaz. | Giderildi |
 | [PLT-AN-16](01-platform.md) | Eksik | Güncellemede iyimser eşzamanlılık denetimi yoktur. | Açık |
 | [PLT-AN-17](01-platform.md) | Risk | Denetim izi güncellemede yalnızca gönderilen yeni değerleri tutar; önceki değerler yoktur. | Açık |
 | [PLT-AN-18](01-platform.md) | Eksik | Değiştirilemez kayda güncelleme denemesinde kullanıcı tetikleyicinin "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)" iletisini değil, genel "Kayıt çakışması veya geçersiz ilişki" iletisini görür. | Açık |
@@ -175,19 +184,19 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-25](01-platform.md) | Çelişki | Yönetici kılavuzu, hata alan iletinin yeniden denenebileceğini söyler. | Açık |
 | [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Açık |
 | [PLT-AN-27](01-platform.md) | Eksik | Entra hesabının e-posta adresi girişte doldurulmaz. | Açık |
-| [PLT-AN-28](01-platform.md) | Risk | Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. | Açık |
+| [PLT-AN-28](01-platform.md) | Risk | Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. | Giderildi |
 | [PLT-AN-29](01-platform.md) | Eksik | `action.assigned` (DÖF atandı) olayı tanımlıdır ama hiçbir yerde üretilmez. | Açık |
 | [PLT-AN-30](01-platform.md) | Çelişki | K-025 ve Entegrasyonlar ekranındaki yapay zekâ kartı, madde eşleme önerisinde yapay zekânın kullanıldığını söyler. | Açık |
 | [PLT-AN-31](01-platform.md) | Eksik | Yapay zekâ durum uç noktası (`/ai/status`) yetki denetimi çağırmaz; oturum açmış olmak yeter. | Açık |
 | [PLT-AN-32](01-platform.md) | Çelişki | ServiceNow istemcisinin açıklaması "ServiceNow'a yazmaz" der, oysa DÖF görevi açan bir işlevi vardır. | Açık |
 | [PLT-AN-33](01-platform.md) | Eksik | Entra ayarının arayüzden değiştirilmesi ancak yeniden başlatmada geçerli olur ve ekran bunu söylemez. | Açık |
 | [PLT-AN-34](01-platform.md) | Çelişki | Yönetici kılavuzu "Tüm portal (tek Excel)" çıktısını bütün verinin yedeği olarak anlatır. | Açık |
-| [PLT-AN-35](01-platform.md) | Risk | Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. | Açık |
+| [PLT-AN-35](01-platform.md) | Risk | Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. | Giderildi |
 | [PLT-AN-36](01-platform.md) | Eksik | Dışa aktarma 5000 satırda uyarısız keser. | Açık |
 | [PLT-AN-37](01-platform.md) | Eksik | Deneme çalıştırması yeni satırda tekillik, birim kapsamı ve kayıt sonrası kuralları denemez; güncellenecek satırda hiçbir kural denenmez. | Açık |
 | [PLT-AN-38](01-platform.md) | Risk | Başvuru sütununda sayısal değer kayıt kimliği olarak da eşleşir. | Açık |
 | [PLT-AN-39](01-platform.md) | Eksik | Parti durumu ekranda Türkçe etiket almaz (`dry_run`, `applied`). | Açık |
-| [PLT-AN-40](01-platform.md) | Risk | Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. | Açık |
+| [PLT-AN-40](01-platform.md) | Risk | Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. | Giderildi |
 | [PLT-AN-41](01-platform.md) | Risk | İşlerim'in okuma isteği kontrol görevlerini üretir; GET isteği veri yazar. | Açık |
 | [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Açık |
 | [PLT-AN-43](01-platform.md) | Eksik | Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. | Açık |
@@ -201,7 +210,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
 | [FRM-AN-01](02-firma-ve-tedarikci.md) | Eksik | Birim ve şirket hiyerarşisinde döngü denetimi yok; bir birim kendi alt biriminin altına bağlanabilir (süreç kategorilerinde bu denetim var). | Açık |
-| [FRM-AN-02](02-firma-ve-tedarikci.md) | Risk | Aktarım uç noktaları yalnızca yönetim seviyesini (`authz.require(..., "manage")`) ister, hedef kaynağın yazma yetkisini denetlemez; Tedarikçi Yöneticisi dosyayla Birim ve Tedarikçi Tipi açıp güncelleyebilir, oysa bu kaynaklar formda yalnızca Yöneticiye açıktır. | Açık |
+| [FRM-AN-02](02-firma-ve-tedarikci.md) | Risk | Aktarım uç noktaları yalnızca yönetim seviyesini (`authz.require(..., "manage")`) ister, hedef kaynağın yazma yetkisini denetlemez; Tedarikçi Yöneticisi dosyayla Birim ve Tedarikçi Tipi açıp güncelleyebilir, oysa bu kaynaklar formda yalnızca Yöneticiye açıktır. | Giderildi |
 | [FRM-AN-03](02-firma-ve-tedarikci.md) | Eksik | Pasif birim, pasif ürün/hizmet ve pasif tedarikçi tipi yeni angajman ve tip atamasında seçilebiliyor; sunucu denetlemiyor. | Açık |
 | [FRM-AN-04](02-firma-ve-tedarikci.md) | Eksik | Ürün/hizmet kullanım raporu yalnızca API'de var. | Açık |
 | [FRM-AN-05](02-firma-ve-tedarikci.md) | Eksik | Ürün/hizmet ve tedarikçi tipi adlarında tekillik yok (yalnızca kurulum ekimi adla tekil); içe aktarım adı doğal anahtar kabul ettiği için çift adlı kayıtta eşleşme belirsizleşir. | Açık |
@@ -277,8 +286,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PRF-AN-26](03-performans-ve-anket.md) | Eksik | Davet edilen kullanıcı adının varlığı ve etkinliği denetlenmez; davetteki birim alanı hiçbir sonuçta kullanılmaz; kampanyanın dönem başı ve sonu doğrulanmaz ve yalnızca Firma 360 verisinde döner. | Açık |
 | [PRF-AN-27](03-performans-ve-anket.md) | Çelişki | Takvim ve otomatik kontrol amaçtan bağımsız her gönderilmiş yanıtı "anket yapıldı" sayar (risk değerlendirme anketi memnuniyet vadesini de sıfırlar); takvim bu işi "Memnuniyet anketi" olarak adlandırır, politika açıklaması da "memnuniyet anketi sıklığı" der. | Açık |
 | [PRF-AN-28](03-performans-ve-anket.md) | Karar bekliyor | Tedarikçinin kendisinden anket (öz değerlendirme, güvenlik soru formu) toplama ihtiyacı varsayım gereği kapsam dışıdır (PRF-V-11). | Açık |
-| [PRF-AN-29](03-performans-ve-anket.md) | Risk | Anonim kampanyada en az yanıt eşiği kampanya toplamına uygulanır; tek yanıtı olan bir hedefin puanı, soru dağılımı ve metin yanıtları sonuçta görünür. | Açık |
-| [PRF-AN-30](03-performans-ve-anket.md) | Risk | Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). | Açık |
+| [PRF-AN-29](03-performans-ve-anket.md) | Risk | Anonim kampanyada en az yanıt eşiği kampanya toplamına uygulanır; tek yanıtı olan bir hedefin puanı, soru dağılımı ve metin yanıtları sonuçta görünür. | Giderildi |
+| [PRF-AN-30](03-performans-ve-anket.md) | Risk | Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). | Giderildi |
 | [PRF-AN-31](03-performans-ve-anket.md) | Risk | Sinyalden risk açılırken iştah istekte yoksa 9 gönderilir; bu, risk modülünün kategori bazlı risk iştahı beyanını ve `risk.default_appetite` politikasını devre dışı bırakır (bkz. | Açık |
 | [PRF-AN-32](03-performans-ve-anket.md) | Eksik | Sinyal referansı kampanya kodunu içerdiğinden her yeni kampanya aynı tedarikçi ve kategori için yeni risk açabilir; var olan açık riske bağlama önerilmez. | Açık |
 | [PRF-AN-33](03-performans-ve-anket.md) | Çelişki | MCP sözleşmesi "anket sonuçları"nın MCP'ye kapalı olduğunu söyler; MCP anahtarı tedarikçi okuma iznine dayanarak `/suppliers/{id}/surveys` ile kampanya bazında tedarikçi puanlarını okuyabilir. | Açık |
@@ -327,11 +336,11 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-34](04-risk-yonetimi.md) | Eksik | Öz değerlendirme sonucu riske aktarılmaz; sapan risk için değerlendirme talebi, faaliyet veya bildirim oluşmaz. | Açık |
 | [RSK-AN-35](04-risk-yonetimi.md) | Eksik | Sapma eşiği (6) ve bulgu hedef süresi (60 gün) kodda sabittir. | Açık |
 | [RSK-AN-36](04-risk-yonetimi.md) | Risk | Aynı kalemden birden çok bulgu açılabilir; tekrar denetimi yoktur. | Açık |
-| [RSK-AN-37](04-risk-yonetimi.md) | Karar bekliyor | Yanıt uç noktası rol denetimi yapmaz (CLAUDE.md her uç noktada `authz.check` ister); Görüntüleyici yanıt yazabilir. | Açık |
+| [RSK-AN-37](04-risk-yonetimi.md) | Karar bekliyor | Yanıt uç noktası rol denetimi yapmaz (CLAUDE.md her uç noktada `authz.check` ister); Görüntüleyici yanıt yazabilir. | Giderildi |
 | [RSK-AN-38](04-risk-yonetimi.md) | Çelişki | Kampanyanın şirket alanı kontrol kalemlerine uygulanmaz; yalnızca şirket seçilen kampanya tüm şirketlerin manuel kontrollerini kapsar. | Açık |
 | [RSK-AN-39](04-risk-yonetimi.md) | Çelişki | Kılavuz "Kampanyayı aç" ve "Kampanyayı kapat" der; RCSA ekranında düğmeler "Başlat" ve "Kapat"tır. | Açık |
 | [RSK-AN-40](04-risk-yonetimi.md) | Eksik | Son tarih yaklaşınca veya geçince hatırlatma yoktur; kapanışta yanıtsız kalemler raporlanmaz ve yanıt yanıtlanmışken değiştirilebilir. | Açık |
-| [RSK-AN-41](04-risk-yonetimi.md) | Risk | Kayıp olaylarında birim kapsamı tanımlı değildir; Birim Kullanıcısı tüm birimlerin olaylarını değiştirebilir (CLAUDE.md: Birim Kullanıcısının yazdığı her kaynak `scope` tanımlar). | Açık |
+| [RSK-AN-41](04-risk-yonetimi.md) | Risk | Kayıp olaylarında birim kapsamı tanımlı değildir; Birim Kullanıcısı tüm birimlerin olaylarını değiştirebilir (CLAUDE.md: Birim Kullanıcısının yazdığı her kaynak `scope` tanımlar). | Giderildi |
 | [RSK-AN-42](04-risk-yonetimi.md) | Çelişki | Kaynak alanı salt okunur değildir: kullanıcı "ServiceNow" veya "MCP" seçebilir; "ServiceNow" değerini üreten bir yol da yoktur. | Açık |
 | [RSK-AN-43](04-risk-yonetimi.md) | Risk | Para birimi farklı tutarlar dönüşümsüz toplanır. | Açık |
 | [RSK-AN-44](04-risk-yonetimi.md) | Eksik | Modül açıklaması kayıp olayının "risk değerlendirmesini gerçek veriyle beslediğini" söyler; kodda yalnızca yan yana gösterim vardır, nicel girdiye, değerlendirmeye veya KRİ'ye aktarım yoktur. | Açık |
@@ -439,15 +448,15 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-36](06-denetim-ve-guvence.md) | Eksik | Rapor onayı, dağıtım listesi ve dağıtım kaydı yoktur (ISO 19011 md. 6.5.2). | Açık |
 | [DNT-AN-37](06-denetim-ve-guvence.md) | Eksik | Test sonuçları tablosu plan dışı test edilen kontrolleri, örnek/istisna sayılarını ve kanıt sürümlerini içermez. | Açık |
 | [DNT-AN-38](06-denetim-ve-guvence.md) | Eksik | SoA'nın onayı, sürümü ve dahil etme gerekçesi alanı yoktur (ISO/IEC 27001 md. 6.1.3 d). | Açık |
-| [DNT-AN-39](06-denetim-ve-guvence.md) | Risk | SoA CSV hücreleri formül enjeksiyonuna karşı korunmaz; izlenebilirlik CSV'si korunur (K-043). | Açık |
+| [DNT-AN-39](06-denetim-ve-guvence.md) | Risk | SoA CSV hücreleri formül enjeksiyonuna karşı korunmaz; izlenebilirlik CSV'si korunur (K-043). | Giderildi |
 | [DNT-AN-40](06-denetim-ve-guvence.md) | Eksik | Son sonucun yaşı dikkate alınmaz; test sıklığı geçmiş kontrol de "Uygulanıyor" sayılır. | Açık |
 | [DNT-AN-41](06-denetim-ve-guvence.md) | Karar bekliyor | Dış denetçi SoA'yı göremez (yol listesinde yok); belgelendirme denetiminde SoA temel girdidir. | Açık |
 | [DNT-AN-42](06-denetim-ve-guvence.md) | Eksik | Durum Süresi doldu'ya kendiliğinden geçmez; tarih geçtikten sonra da hatırlatma ayda bir sürer. | Açık |
 | [DNT-AN-43](06-denetim-ve-guvence.md) | Çelişki | Hatırlatma `certification.warning_days` politikasını, sağlık kontrolü sabit 90 günü kullanır. | Açık |
 | [DNT-AN-44](06-denetim-ve-guvence.md) | Eksik | Gözetim tarihinin veriliş–geçerlilik aralığında olması, son denetimin "Belgelendirme" türünde olması ve kanıtın görünürlüğü denetlenmez; tamamlanan belgelendirme denetimi sertifikayı güncellemez. | Açık |
-| [DNT-AN-45](06-denetim-ve-guvence.md) | Risk | Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). | Açık |
+| [DNT-AN-45](06-denetim-ve-guvence.md) | Risk | Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). | Giderildi |
 | [DNT-AN-46](06-denetim-ve-guvence.md) | Çelişki | K-026 (10) dış denetçinin göreceklerini sayar; kod ayrıca tüm sertifikaları ve kararda sayılmayan kontrol kütüphanesini (tüm kontroller) açar, çalışma alanındaki "Kapsamdaki diğer açık bulgular" başka denetimlerin bulgularını gösterir (doğrulandı). | Açık |
-| [DNT-AN-47](06-denetim-ve-guvence.md) | Risk | Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). | Açık |
+| [DNT-AN-47](06-denetim-ve-guvence.md) | Risk | Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). | Giderildi |
 | [DNT-AN-48](06-denetim-ve-guvence.md) | Eksik | Dış denetçinin okuma işlemleri (indirme dışında) izlenmez; erişim sonu yaklaşırken hatırlatma yoktur. | Açık |
 | [DNT-AN-49](06-denetim-ve-guvence.md) | Eksik | Arşivde tarih süzgeci yalnızca test sonuçlarına uygulanır; denetimler, bulgular ve kanıtlar süzülmez. | Açık |
 | [DNT-AN-50](06-denetim-ve-guvence.md) | Eksik | Meta veri ucu dış denetçi bayrağını dikkate almaz: Denetçi rolündeki dış denetçiye kaynak menüleri (ör. | Açık |
@@ -527,7 +536,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [SDV-AN-25](08-surec-dokuman-cmdb.md) | Risk | Yeni revizyonu başlatma yetkisi doküman sahibiyle sınırlı değildir ve başlatan kişi hazırlayan olur (SDV-V-14). | Açık |
 | [SDV-AN-26](08-surec-dokuman-cmdb.md) | Risk | Okundu beyanı yoluyla verilen erişim süresizdir. | Açık |
 | [SDV-AN-27](08-surec-dokuman-cmdb.md) | Çelişki | 403 iletisi ve kütüphanedeki ipucu metni erişimi yalnızca "süreç sahibi, süreç birimi ve doküman sorumluları" ile anlatır. | Açık |
-| [SDV-AN-28](08-surec-dokuman-cmdb.md) | Risk | Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. | Açık |
+| [SDV-AN-28](08-surec-dokuman-cmdb.md) | Risk | Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. | Giderildi |
 | [SDV-AN-29](08-surec-dokuman-cmdb.md) | Eksik | Yeni revizyon yayımlandığında önceki revizyona verilmiş okundu beyanları için uyarı veya yeni kampanya önerisi yoktur. | Açık |
 | [SDV-AN-30](08-surec-dokuman-cmdb.md) | Eksik | Hiyerarşi politikası değiştikten sonra kurala aykırı kalan bağlar raporlanmaz. | Açık |
 | [SDV-AN-31](08-surec-dokuman-cmdb.md) | Risk | Bayat işaretleme yalnızca tam senkronda yapılır. | Açık |
@@ -614,7 +623,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KVY-AN-12](10-kisisel-veri-ve-yz.md) | Risk | Değişmezlik `immutable=True` tetikleyicisiyle değil, yalnızca kullanıcı adına çalışan kancayla sağlanır; sistem yolları ve doğrudan veritabanı erişimi kapsanmaz. | Açık |
 | [KVY-AN-13](10-kisisel-veri-ve-yz.md) | Çelişki | "Saklama süresi var" üç yerde farklıdır: risk puanı bağlı faaliyetin kuralını da sayar; boşluk göstergesi ve imha kapsamı yalnızca tablonun kuralına bakar; imha durumu pasif kurallı tabloyu kapsamda sayar, kapsam oluşturma almaz. | Açık |
 | [KVY-AN-14](10-kisisel-veri-ve-yz.md) | Risk | Aralık politikası ve süre değeri doğrulanmaz (6 aydan uzun aralık, sıfır veya negatif süre girilebilir); "Yapılamadı" kalemle kayıt takip kaydı açılmadan tamamlanır. | Açık |
-| [KVY-AN-15](10-kisisel-veri-ve-yz.md) | Risk | Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. | Açık |
+| [KVY-AN-15](10-kisisel-veri-ve-yz.md) | Risk | Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. | Giderildi |
 | [KVY-AN-16](10-kisisel-veri-ve-yz.md) | Risk | Faaliyet ve bitiş tarihi kuralları yalnızca açılışta çalışır; Onay bekliyor iken tür PATCH ile "Erişim"e çevrilip faaliyetsiz ve bitiş tarihsiz onaya gidebilir. | Açık |
 | [KVY-AN-17](10-kisisel-veri-ve-yz.md) | Risk | Seçilen faaliyetin Etkin olması ve tabloyu kapsaması aranmaz. | Açık |
 | [KVY-AN-18](10-kisisel-veri-ve-yz.md) | Eksik | Erişim bitişinde hatırlatma, kendiliğinden kapanış veya "erişim geri alındı" kaydı yoktur; Veri çıkarmada bitiş hiç istenmez; maskeleme ve anonimleştirme yönteminin yeterliliği değerlendirilmez. | Açık |
@@ -631,7 +640,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Açık |
 | [KVY-AN-30](10-kisisel-veri-ve-yz.md) | Eksik | Onaylı VKED'nin gözden geçirme tarihi yoktur; faaliyete yeni kategori, aktarım veya profilleme eklenince geçerliliği sorgulanmaz; yüksek artık riskte ek onay veya risk kaydı yoktur. | Açık |
 | [KVY-AN-31](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) VKED'yi "güvencesiz yurt dışı aktarımda" gerekli sayar; kod yeterlilik kararı dışındaki her mekanizmada (standart sözleşme ve bağlayıcı şirket kuralları dâhil) gerekli sayar. | Açık |
-| [KVY-AN-32](10-kisisel-veri-ve-yz.md) | Risk | Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. | Açık |
+| [KVY-AN-32](10-kisisel-veri-ve-yz.md) | Risk | Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. | Giderildi |
 | [KVY-AN-33](10-kisisel-veri-ve-yz.md) | Çelişki | İhlal göstergesi 72 saati sabit kullanır; ihlal kaydı süreyi `privacy.notification_hours` politikasından alır. | Açık |
 | [KVY-AN-34](10-kisisel-veri-ve-yz.md) | Risk | Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). | Açık |
 | [KVY-AN-35](10-kisisel-veri-ve-yz.md) | Risk | Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. | Açık |

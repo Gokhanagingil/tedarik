@@ -316,6 +316,34 @@ def crosswalk_state(db):
     return {"links": present, "available": len(CROSSWALK)}
 
 
+ITEM_RESOURCES = (("#/r/privacy_breaches", "privacy_breaches"), ("#/r/subject_requests", "subject_requests"),
+                  ("#/r/disposal_runs", "disposal_runs"), ("#/activity/", "processing_activities"),
+                  ("#/catalog/table/", "data_tables"), ("#/aisystem/", "ai_systems"))
+
+
+def _readable_items(principal, indicators):
+    """Gösterge kalemi, okuyucunun ilgili kaynaktaki okuma yetkisine göre süzülür; yetkisiz kalem yalnızca sayıda
+    kalır (analiz KVY-AN-32). Önbellekteki gösterge nesneleri maddeler arasında ortaktır; bir kez süzülür."""
+    allowed = {}
+
+    def may(name):
+        if name not in allowed:
+            res = RESOURCES.get(name)
+            try:
+                if res is not None:
+                    authz.check(principal, res, "read")
+                allowed[name] = True
+            except crud.Forbidden:
+                allowed[name] = False
+        return allowed[name]
+
+    for ind in indicators:
+        kept = [it for it in ind["items"]
+                if all(may(name) for prefix, name in ITEM_RESOURCES if str(it.get("link", "")).startswith(prefix))]
+        ind["hidden_items"] = len(ind["items"]) - len(kept)
+        ind["items"] = kept
+
+
 def gap_analysis(c):
     authz.check(c.principal, RESOURCES["clauses"], "read")
     code = c.query.get("code") or "KVKK"
@@ -325,6 +353,7 @@ def gap_analysis(c):
     library = _human(c.principal) and authz.can_write(c.principal, RESOURCES["standards"])
     if result is None:
         return {"installed": False, "code": code, "library_key": STANDARDS[code], "can_install": library}
+    _readable_items(c.principal, result["indicators"])
     return {"installed": True, "code": code, **result, "crosswalk": crosswalk_state(c.db), "can_library": library,
             "can_edit": _human(c.principal) and authz.can_write(c.principal, ASSESSMENTS),
             "can_finding": _human(c.principal) and authz.can_write(c.principal, RESOURCES["findings"])}

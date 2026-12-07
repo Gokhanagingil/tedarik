@@ -947,6 +947,7 @@ def _table_people(db, table_id):
 def request_action(action):
     def handler(c):
         authz.require_human(c.principal)
+        authz.check(c.principal, REQUESTS, "write")      # en az yazma seviyesi; kişi kuralı ayrıca (analiz KVY-AN-15)
         r = crud.get(c.db, REQUESTS, c.params["id"])
         me, now = _me(c.principal), utcnow()
         eff = _table_people(c.db, r["table_id"])
@@ -1000,14 +1001,16 @@ def request_context(c):
     r["activity"] = one(c.db, "SELECT id, code, name, legal_basis FROM tdr_processing_activities WHERE id=?", (r["activity_id"],)) \
         if r["activity_id"] else None
     me = _me(c.principal)
+    writer = authz.can_write(c.principal, REQUESTS) and c.principal.auth_type not in ("api_key", "collector")
     owner_ok = c.principal.can("manage") or bool(eff["owner"] and eff["owner"] in me)
-    r["can"] = {"decide": r["status"] == "requested" and r["requested_by"] not in me and owner_ok,
-                "fulfill": r["status"] == "approved" and (c.principal.can("manage") or bool(eff["custodian"] and eff["custodian"] in me)),
-                "cancel": r["status"] in ("requested", "approved") and (r["requested_by"] in me or c.principal.can("manage"))}
+    r["can"] = {"decide": writer and r["status"] == "requested" and r["requested_by"] not in me and owner_ok,
+                "fulfill": writer and r["status"] == "approved" and (c.principal.can("manage") or bool(eff["custodian"] and eff["custodian"] in me)),
+                "cancel": writer and r["status"] in ("requested", "approved") and (r["requested_by"] in me or c.principal.can("manage"))}
     return r
 
 
 def request_columns(c):
+    authz.check(c.principal, REQUESTS, "write")
     r = crud.get(c.db, REQUESTS, c.params["id"])
     if r["requested_by"] not in _me(c.principal) and not c.principal.can("manage"):
         raise crud.Forbidden("Kolonları talep eden belirler")
@@ -1324,7 +1327,8 @@ def my_work_items(db, principal):
     names = sorted(me)
     marks = ",".join("?" * len(names))
     out = {}
-    pending = rows(db, "SELECT * FROM tdr_data_requests WHERE status IN ('requested','approved') ORDER BY id")
+    pending = rows(db, "SELECT * FROM tdr_data_requests WHERE status IN ('requested','approved') ORDER BY id") \
+        if principal.can("write") else []                 # karar ve uygulama en az yazma seviyesi ister (KVY-AN-15)
     to_decide, to_fulfill = [], []
     for r in pending:
         eff = _table_people(db, r["table_id"])

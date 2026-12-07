@@ -145,16 +145,27 @@ class Entegrasyon(Base):
         self.save({"kind": "email", "enabled": 1, "settings": {"host": "smtp.ornek.test", "port": 587,
                    "security": "starttls", "sender": "grc@ornek.test"}})
         with self.db() as db:
-            db.execute("INSERT INTO users (username, email, display_name, is_active, created_at) "
-                       "VALUES ('ayse', 'ayse@ornek.test', 'Ayşe', 1, '2026-01-01T00:00:00+00:00')")
-        finding = self.ok("POST", "/findings", {"title": "Yedekleme testi yok", "owner": "ayse", "due_date": "2026-01-10"})
-        self.ok("POST", "/grc_actions", {"title": "Geri yükleme testi", "owner": "ayse", "due_date": "2026-01-15",
-                                         "finding_id": finding["id"]})
+            for name in ("ayse", "eski", "rolsuz"):
+                uid = db.execute("INSERT INTO users (username, email, display_name, is_active, created_at) "
+                                 "VALUES (?, ?, ?, 1, '2026-01-01T00:00:00+00:00')",
+                                 (name, f"{name}@ornek.test", name.title())).lastrowid
+                if name != "rolsuz":
+                    db.execute("INSERT INTO tdr_user_roles (user_id, role, assigned_by, assigned_at) VALUES (?,?,?,?)",
+                               (uid, "VIEWER", "dev", "2026-01-01T00:00:00+00:00"))
+                if name == "eski":                  # erişim süresi dolmuş hesap özet almaz (analiz PLT-AN-28)
+                    db.execute("INSERT INTO tdr_user_access (user_id, expires_on, external, updated_by, updated_at) "
+                               "VALUES (?, '2020-01-01', 0, 'dev', '2026-01-01T00:00:00+00:00')", (uid,))
+        for owner in ("ayse", "eski", "rolsuz"):
+            finding = self.ok("POST", "/findings", {"title": "Yedekleme testi yok", "owner": owner, "due_date": "2026-01-10"})
+            self.ok("POST", "/grc_actions", {"title": "Geri yükleme testi", "owner": owner, "due_date": "2026-01-15",
+                                             "finding_id": finding["id"]})
         with self.db() as db:
             first = notify.digest(db, self.app, day="2026-11-16")
             second = notify.digest(db, self.app, day="2026-11-16")
             body = db.execute("SELECT body, subject FROM tdr_notifications WHERE event='digest'").fetchone()
+            recipients = {r["recipient"] for r in db.execute("SELECT recipient FROM tdr_notifications WHERE event='digest'")}
         self.assertEqual((first, second), (1, 0))
+        self.assertEqual(recipients, {"ayse@ornek.test"})
         self.assertIn("Geri yükleme testi", body["body"])
         self.assertIn("gecikmiş", body["subject"])
 

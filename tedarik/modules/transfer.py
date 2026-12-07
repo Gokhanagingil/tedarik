@@ -303,6 +303,7 @@ def _prepare(c):
 
 
 def import_generic(c, res, key):
+    authz.check(c.principal, res, "write")              # hedef kaynağın yazma yetkisi (analiz FRM-AN-02)
     filename, headers, records, dry_run = _prepare(c)
     mapping = map_headers(res, headers)
     missing = [field(k) for k in key if k not in mapping.values()]
@@ -340,8 +341,9 @@ def import_suppliers(c):
     source = c.body.get("source_system", "manual")
     if source not in SOURCES:
         raise crud.Invalid("source_system: " + " | ".join(SOURCES))
-    filename, headers, records, dry_run = _prepare(c)
     suppliers = RESOURCES["suppliers"]
+    authz.check(c.principal, suppliers, "write")
+    filename, headers, records, dry_run = _prepare(c)
     mapping = map_headers(suppliers, headers, {k: v for k, v in ALIASES.items() if k != "external_id"})
     external_header = next((h for h in headers if h not in mapping
                             and fold(str(h).rstrip("*")) in {fold(a) for a in ALIASES["external_id"]}), None)
@@ -403,13 +405,27 @@ def _display(db, res, name, value, codes):
     return value
 
 
-def sheet(db, res):
-    columns = ["id", *res.fields]
+def sheet(db, res, principal=None):
+    """Listeleme ile aynı görünürlük: satır süzgeci ve kayıt okuma kuralı (ör. kısıtlı kanıt, başkasının okundu
+    beyanı) dışa aktarmada da uygulanır (analiz PLT-AN-35)."""
+    columns = ["id", *(f for f in res.fields if f not in res.private)]
     data = [["Kayıt No" if c == "id" else header_label(res, c) for c in columns]]
     codes = {}
-    for record in rows(db, f"SELECT * FROM {res.table} ORDER BY id LIMIT {MAX_ROWS}"):
+    visible = res.row_filter(principal) if res.row_filter and principal is not None else None
+    where, args = (f"WHERE {visible[0]}", tuple(visible[1])) if visible else ("", ())
+    for record in rows(db, f"SELECT * FROM {res.table} {where} ORDER BY id LIMIT {MAX_ROWS}", args):
+        if res.can_read and principal is not None and not res.can_read(principal, record, db):
+            continue
         data.append([_display(db, res, c, record.get(c), codes) for c in columns])
     return data
+
+
+def _may(principal, res, action):
+    try:
+        authz.check(principal, res, action)
+        return True
+    except crud.Forbidden:
+        return False
 
 
 def _safe_cell(value):
@@ -427,7 +443,7 @@ def exporter(res):
         authz.require_human(c.principal)
         authz.require(c.principal, "manage")
         authz.check(c.principal, res, "read")
-        data = sheet(c.db, res)
+        data = sheet(c.db, res, c.principal)
         audit.log(c.db, c.principal, "EXPORT", res.name, None, {"rows": len(data) - 1})
         if c.query.get("format", "csv") == "xlsx":
             return _xlsx_reply(OrderedDict([(res.label, data)]), f"{res.name}.xlsx")
@@ -445,8 +461,8 @@ def export_all(c):
     sheets = OrderedDict()
     for name in EXPORT_ORDER:
         res = RESOURCES.get(name)
-        if res is not None and c.app.enabled(res.module):
-            sheets[res.label] = sheet(c.db, res)
+        if res is not None and c.app.enabled(res.module) and _may(c.principal, res, "read"):
+            sheets[res.label] = sheet(c.db, res, c.principal)
     audit.log(c.db, c.principal, "EXPORT", "all", None, {"sheets": list(sheets)})
     return _xlsx_reply(sheets, "tedarik-portali.xlsx")
 
@@ -502,9 +518,11 @@ def transfer_catalog(c):
     """Aktarım ekranı için: hangi kayıt türleri içe ve dışa aktarılabilir."""
     authz.require(c.principal, "manage")
     return {"imports": [{"resource": n, "label": RESOURCES[n].label, "key": [field(k) for k in IMPORTABLE[n]]}
-                        for n in IMPORTABLE if c.app.enabled(RESOURCES[n].module)],
+                        for n in IMPORTABLE if c.app.enabled(RESOURCES[n].module)
+                        and _may(c.principal, RESOURCES[n], "write")],
             "exports": [{"resource": n, "label": RESOURCES[n].label} for n in EXPORT_ORDER
-                        if n in RESOURCES and c.app.enabled(RESOURCES[n].module)],
+                        if n in RESOURCES and c.app.enabled(RESOURCES[n].module)
+                        and _may(c.principal, RESOURCES[n], "read")],
             "sources": [{"value": s, "label": CHOICES["source_system"][s]} for s in SOURCES]}
 
 

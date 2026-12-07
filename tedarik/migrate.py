@@ -124,6 +124,17 @@ def _firm_model(db):
     firms.backfill(db)
 
 
+def _idempotency_cache(db):
+    """Tekrar koruması önbellektir (analiz PLT-AN-15): değişmezlik tetikleyicisi kaldırılır; eski kayıtlar kimliğe
+    bağlı olmadığı ve geçici parola içerebildiği için silinir. İş verisi değildir."""
+    if db.dialect == "postgres":
+        db.execute("DROP TRIGGER IF EXISTS tdr_idempotency_immutable ON tdr_idempotency")
+    else:
+        for op in ("update", "delete"):
+            db.execute(f"DROP TRIGGER IF EXISTS tdr_idempotency_immutable_{op}")
+    db.execute("DELETE FROM tdr_idempotency")
+
+
 # (sıra, açıklama, işlev(db)). Tablo yapısı bildirimsel eşitlemeden gelir; burada yalnızca dönüşümler.
 MIGRATIONS = [
     (1, "Tek risk kaydı: supplier_risks.supplier_id isteğe bağlı (K-015)", _risk_supplier_optional),
@@ -132,6 +143,7 @@ MIGRATIONS = [
     (4, "Geçersiz dokümanlar arşive (K-040)", _document_archive),
     (5, "Politika istisnası konu türü ve risk bağı (K-042)", _exception_subjects),
     (6, "Firma modeli: ilişki türleri ve müşteri şirketi bağı (K-044)", _firm_model),
+    (7, "Tekrar koruması: kullanıcıya bağlı, süreli önbellek (K-045)", _idempotency_cache),
 ]
 
 

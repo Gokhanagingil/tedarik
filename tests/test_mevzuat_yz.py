@@ -85,6 +85,25 @@ class BoslukAnalizi(KvkkBase):
             nist = db.execute("SELECT c.id FROM tdr_clauses c JOIN tdr_standards s ON s.id=c.standard_id WHERE s.code<>'KVKK' LIMIT 1").fetchone()["id"]
         self.assertEqual(self.call("POST", "/datagov/regulation/assess", {"clause_id": nist, "status": "compliant"})[0], 404)
 
+    def test_gosterge_kalemleri_okuma_yetkisine_gore(self):
+        """Analiz KVY-AN-32: başvuru ve ihlal kalemi yalnızca o kaydı okuyabilene; diğerine yalnızca sayı."""
+        self.install("kvkk-6698")
+        groups = {g["name"]: g["id"] for g in self.ok("GET", "/data_subject_groups?limit=100")}
+        rid = self.ok("POST", "/subject_requests", {"received_on": day(-35), "request_type": "access", "owner": "kvkk.sorumlusu",
+                                                    "description": "Hangi verilerimin işlendiğini öğrenmek istiyorum",
+                                                    "subject_group_id": groups["Müşteri"]})["id"]
+        code = self.ok("GET", f"/subject_requests/{rid}")["code"]
+
+        def requests_indicator(app=None):
+            r = self.ok("GET", "/datagov/regulation?code=KVKK", app=app)
+            return next(i for i in r["indicators"] if i["key"] == "subject_requests")
+        full = requests_indicator()
+        self.assertEqual(([i["label"] for i in full["items"]], full["hidden_items"]), ([code], 0))
+        for role in ("VIEWER", "UNIT_USER"):
+            masked = requests_indicator(self.make(role=role, user="okuyucu"))
+            self.assertEqual((masked["gaps"], masked["items"], masked["hidden_items"]), (1, [], 1), role)
+        self.assertEqual(requests_indicator(self.make(role="AUDITOR", user="denetci"))["hidden_items"], 0)
+
     def test_yetkiler_ve_kvkk_gdpr_eslemesi(self):
         self.install("kvkk-6698")
         self.assertEqual(self.call("POST", "/datagov/regulation/crosswalk", {})[0], 409)   # GDPR kurulu değil

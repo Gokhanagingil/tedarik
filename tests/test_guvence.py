@@ -223,9 +223,22 @@ class Uyum(GuvenceBase):
         self.ok("POST", "/executions", {"control_id": self.ctl, "status": "pass", "details": "ok"}, app=self.auditor)
         self.assertEqual(self.ok("GET", f"/standards/{self.std}/soa")["rows"][0]["state"], "implemented")
         self.assertEqual(self.ok("GET", f"/standards/{self.std_b}/soa")["counts"]["not_applicable"], 1)
+        self.ok("PATCH", f"/clauses/{self.cl1}", {"title": "=HYPERLINK(\"http://ornek.test\")"})
         status, raw = self.app.dispatch("GET", f"/api/tdr/standards/{self.std}/soa?format=csv", {}, b"")
         self.assertEqual(status, 200)
-        self.assertIn("Uygulanıyor", raw.content.decode("utf-8"))
+        text = raw.content.decode("utf-8")
+        self.assertIn("Uygulanıyor", text)
+        self.assertIn("'=HYPERLINK", text)                                   # formül etkisiz (analiz DNT-AN-39)
+        self.assertNotIn('"=HYPERLINK', text)
+
+    def test_csv_hucresi_formul_korumasi(self):
+        from tedarik.files import SafeCsv, safe_cell
+        self.assertEqual([safe_cell(v) for v in ("=1+1", "+90 555", "-x", "@SUM", "\tA", "normal", None, -5, 2.5)],
+                         ["'=1+1", "'+90 555", "'-x", "'@SUM", "'\tA", "normal", "", -5, 2.5])
+        import io
+        buf = io.StringIO()
+        SafeCsv(buf).writerows([["=cmd", 3]])
+        self.assertEqual(buf.getvalue().strip(), "'=cmd;3")
 
     def test_sertifika(self):
         self.assertEqual(self.call("POST", "/certifications", {"title": "x", "issued_on": day(0), "expires_on": day(-1)})[0], 400)
@@ -249,6 +262,11 @@ class DisDenetci(GuvenceBase):
         f_in = self.ok("POST", "/findings", {"title": "Kapsamda", "audit_id": self.audit}, app=self.auditor)["id"]
         f_out = self.ok("POST", "/findings", {"title": "Kapsam dışı", "audit_id": other}, app=self.auditor)["id"]
         self.assertEqual(self.call("PATCH", f"/users/{uid}", {"external": 1})[0], 400)            # süresiz dış denetçi olmaz
+        # dış denetçi işareti yalnızca Denetçi rolündeki hesaba verilir; işaretli hesabın rolü değiştirilemez (DNT-AN-47)
+        status, body = self.call("PATCH", f"/users/{uid}", {"role": "VIEWER", "external": 1, "access_expires": day(30)})
+        self.assertEqual(status, 400)
+        self.assertIn("Denetçi", body["error"])
+        self.assertEqual(next(u for u in self.ok("GET", "/users") if u["id"] == uid)["role"], "AUDITOR")   # geri alındı
         self.ok("PATCH", f"/users/{uid}", {"external": 1, "access_expires": day(30), "audit_ids": [self.audit]})
         from tedarik.vendor import identity
         with local.database.connect() as db:
@@ -257,6 +275,10 @@ class DisDenetci(GuvenceBase):
         get = lambda path: local.dispatch("GET", "/api/tdr" + path, cookie, b"")
         me = local.dispatch("GET", "/api/me", cookie, b"")[1]
         self.assertTrue(me["external"])
+        self.assertEqual(self.call("PATCH", f"/users/{uid}", {"role": "VIEWER"})[0], 400)
+        run = self.ok("POST", "/executions", {"control_id": self.ok("POST", "/controls", {"name": "Kapsam dışı test"})["id"],
+                                              "audit_id": other, "status": "pass", "details": "Ayrıntı"}, app=self.auditor)
+        self.assertEqual(get(f"/executions/{run['execution_id']}/context")[0], 404)          # DNT-AN-45
         self.assertEqual([a["id"] for a in get("/audits")[1]], [self.audit])
         self.assertEqual(get(f"/audits/{other}")[0], 404)
         self.assertEqual(get(f"/audits/{other}/context")[0], 404)
@@ -267,6 +289,13 @@ class DisDenetci(GuvenceBase):
         status, _ = local.dispatch("POST", "/api/tdr/findings", {**cookie, "Origin": "http://127.0.0.1:8090"},
                                    json.dumps({"title": "x"}).encode())
         self.assertEqual(status, 403)                                                       # salt okunur
+        # rol veritabanında elle değiştirilse de Denetçi olmayan dış denetçi hesabı oturum açamaz
+        with local.database.connect() as db:
+            db.execute("UPDATE tdr_user_roles SET role='VIEWER' WHERE user_id=?", (uid,))
+        self.assertEqual(get("/audits")[0], 401)
+        with local.database.connect() as db:
+            db.execute("UPDATE tdr_user_roles SET role='AUDITOR' WHERE user_id=?", (uid,))
+        self.assertEqual(get("/audits")[0], 200)
         # süresi dolunca oturum geçersiz
         with local.database.connect() as db:
             db.execute("UPDATE tdr_user_access SET expires_on=? WHERE user_id=?", (day(-1), uid))

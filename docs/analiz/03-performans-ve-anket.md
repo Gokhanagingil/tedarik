@@ -1058,11 +1058,11 @@ stateDiagram-v2
   puanı, soru dağılımı ve metin yanıtları sonuçta görünür. Davet listesi kimin hangi tedarikçiyi değerlendirdiğini ve
   yanıtladığını gösterdiğinden bu puan kişiye bağlanabilir. Açık kampanyada eşik düşürülebilir. Öneri: eşiği hedef ve
   bölüm düzeyinde de uygulayın; açıldıktan sonra eşik yalnızca artırılabilsin; anonim kampanyada metin sorusu için
-  tasarımcıya uyarı gösterin.
+  tasarımcıya uyarı gösterin. **Giderildi (2026-12-07):** Eşik hedef ve soru düzeyinde de uygulanır. Az yanıtlı hedefin puanı ve risk sinyali, az yanıtlı sorunun dağılımı ve yanıtları gizlenir. Açılmış kampanyada eşik yalnızca artırılabilir. Anonim kampanyada metin sorusu varsa kampanya ekranında uyarı çıkar.
 - `PRF-AN-30` **[Risk]** Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her
   okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). Gönderim anı ayrıca
   davetin Yanıt zamanı ve denetim izindeki `ANSWER` kaydıyla saniye düzeyinde eşleşir. Öneri: tuzu tüm okuma ve dışa
-  aktarım yanıtlarından çıkarın; anonim kampanyada davet ve iz zamanını güne yuvarlayın.
+  aktarım yanıtlarından çıkarın; anonim kampanyada davet ve iz zamanını güne yuvarlayın. **Giderildi (2026-12-07):** Tuz sunucuda kalan alan oldu (`Resource.private`): API, meta veri, dışa aktarma, filtre ve sıralamada yer almaz. Anonim kampanyada yanıtın ve davetin yanıt zamanı güne yuvarlanır (K-045).
 - `PRF-AN-31` **[Risk]** Sinyalden risk açılırken iştah istekte yoksa 9 gönderilir; bu, risk modülünün kategori bazlı
   risk iştahı beyanını ve `risk.default_appetite` politikasını devre dışı bırakır (bkz. Bölüm 04). Öneri: iştahı
   istekte yoksa hiç göndermeyin.

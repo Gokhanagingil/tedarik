@@ -54,6 +54,10 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   `tdr_firm_relations` satırlarıdır. Tedarikçi durumu, kritiklik ve segment tedarikçi ilişkisine aittir; tedarikçi sayımları
   yalnızca tedarikçi ilişkisini kapsar. Müşteri şirketi (risk kapsamı, K-018) firmaya bağlıdır. Yeni kodlar FRM-, eski TED-
   kodları korunur (K-044).
+- Görünürlük kuralı (`row_filter`, `can_read`) her okuma yolunda aynı: liste, kayıt, arama, dışa aktarma, bağlam ucu, sabah
+  özeti. İçe aktarma hedefin yazma yetkisini ister. Tekrar koruması kullanıcıya bağlı 24 saatlik önbellek; `Resource.private`
+  alanı API'de yer almaz. Dış denetçi yalnızca Denetçi rolünde. Oturum ve zamanlanmış iş aynı kimliği kurar (K-045).
+  Atanan kişi işlemleri (RCSA yanıtı, veri talebi kararı) en az Yazma seviyesi ister (K-046).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -505,6 +509,26 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   noktalar. 141 Mermaid diyagramı (tamamı Mermaid 11 ile çizilerek denetlendi). Kaynak koddur; kılavuz veya karar metniyle
   çelişen yerler "Çelişki" açık noktası olarak yazıldı. 450 açık nokta (129 risk); 11'i doküman hazırlanırken giderildi
   (firma modeli düzeltmeleri, kılavuz 11 ve 20). Bölüm 11 `scripts/analiz_acik_noktalar.py` ile üretilir.
+- **Ö1 — yetki ve veri görünürlüğü açıkları kapatıldı (2026-12-07, K-045, K-046).** Analiz Bölüm 11.2'nin ilk grubundaki 15
+  kalemin tamamı giderildi:
+  - *Arama ve dışa aktarma* listedeki satır süzgecini ve kayıt okuma kuralını uygular (PLT-AN-40, PLT-AN-35). Toplu dışa
+    aktarma ve aktarım kataloğu yetkiye göre süzülür. İçe aktarma hedefin yazma yetkisini ister (FRM-AN-02).
+  - *Tekrar koruması* (PLT-AN-15): kullanıcıya bağlı, 24 saatlik önbellek, gizli alan saklanmaz. Göç 7 eski satırları ve
+    değiştirilemezlik tetikleyicisini kaldırır.
+  - *Denetim*: test sonucu bağlam ucu dış denetçi kapsamını uygular (DNT-AN-45). Dış denetçi işareti yalnızca Denetçi rolüne
+    verilir; rolü Denetçi olmayan işaretli hesap oturum açamaz (DNT-AN-47). Dışa verilen bütün CSV'ler ortak `files.SafeCsv`
+    ile formül enjeksiyonuna karşı korunur (DNT-AN-39).
+  - *Anonim anket*: kampanya tuzu `Resource.private` ile hiçbir yanıtta yok. Eşik hedef ve soru düzeyinde de uygulanır ve
+    açılmış kampanyada düşürülemez. Anonim yanıt ve davet zamanı güne yuvarlanır. Metin sorusu uyarısı gösterilir
+    (PRF-AN-29, PRF-AN-30).
+  - *Doküman*: dosya ve revizyon listeleri korunan dokümanı yalnızca Yöneticiye ve iç Denetçiye gösterir (SDV-AN-28).
+  - *KVKK*: veri talebi kararı en az yazma seviyesi ister (KVY-AN-15). Boşluk analizi kalemleri okuma yetkisine göre süzülür;
+    yetkisize yalnızca sayı gösterilir (KVY-AN-32).
+  - *Risk*: kayıp olayına birim kapsamı (olay birimi → risk → süreç; RSK-AN-41). RCSA yanıtı en az yazma seviyesi ister
+    (RSK-AN-37).
+  - *Sabah özeti* oturumla aynı kimlik hesabını kullanır (`auth.principal_of`; PLT-AN-28).
+  - Kılavuzlar 10, 13, 14, 20, 21 ve 26 güncellendi. Analiz bölümlerine "Giderildi" notları eklendi; Bölüm 11'in öncelik
+    tablolarına durum sütunu eklendi.
 
 ## Bilinen eksikler
 
@@ -569,8 +593,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · ~~7. Firma modeli (çoklu ilişki türü)~~ (K-044).
      ~~Süreç analiz dokümanı~~ (2026-12-07, `docs/analiz/`, aşağıda).
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
-     giderilir; ilk grup Ö1 (yetki ve veri görünürlüğü). Her grup test, kılavuz, analiz bölümündeki "Giderildi" notu,
-     Bölüm 11'in yeniden üretilmesi (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
+     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → **Ö2 (görev ayrılığı ve onay)** → Ö3 → Ö4 → Ö5. Her grup
+     test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
+     (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz
      niteliğinde bir doküman istendi (her süreç için süreç akışı, kabuller, varsayımlar ve analizde olması gereken bölümler).
 12. **Kaynak bulma.** Süreç tasarımı onaylanınca `workflow,sourcing` modüllerini aç, ekranlarını yap.

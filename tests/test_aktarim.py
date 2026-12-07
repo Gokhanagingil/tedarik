@@ -155,6 +155,13 @@ class Excel(Base):
         self.assertEqual(self.ok("POST", "/import/org_units", data)["create"], 1)    # CSV de aynı hattan
         catalog = self.ok("GET", "/transfer/catalog")
         self.assertIn("engagements", [i["resource"] for i in catalog["imports"]])
+        # içe aktarma hedef kaynağın yazma yetkisini ister: birimleri yalnızca Yönetici yazar (analiz FRM-AN-02)
+        manager = self.make(role="SUPPLIER_MANAGER", user="yonetici")
+        self.assertEqual(self.call("POST", "/import/org_units", data, app=manager)[0], 403)
+        imports = [i["resource"] for i in self.ok("GET", "/transfer/catalog", app=manager)["imports"]]
+        self.assertNotIn("org_units", imports)
+        self.assertIn("suppliers", imports)
+        self.assertIn("org_units", [i["resource"] for i in catalog["imports"]])
 
 
 if __name__ == "__main__":

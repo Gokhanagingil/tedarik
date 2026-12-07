@@ -14,6 +14,8 @@ HIDDEN = {"idempotency"}
 def describe(res, principal):
     fields = []
     for name, column in res.columns.items():
+        if name in res.private:
+            continue
         target = next((r.name for r in RESOURCES.values() if r.table == column.ref), None) if column.ref else None
         item = {"name": name, "label": field(name, res.name), "kind": column.kind, "required": name in res.required,
                 "readonly": name in res.readonly, "ref": target}

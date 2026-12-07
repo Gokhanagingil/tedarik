@@ -53,7 +53,7 @@ FIELDS = {
     "payload_json": "Satır verisi", "action": "İşlem", "message": "Mesaj", "occurred_at_log": "Zaman",
     "auth_type": "Kimlik türü", "method": "İşlem", "object_type": "Kayıt türü", "object_id": "Kayıt no",
     "changes_json": "Değişiklik", "idem_key": "İşlem anahtarı", "route": "Yol", "body_hash": "İçerik özeti",
-    "response_json": "Yanıt",
+    "response_json": "Yanıt", "principal": "İsteği yapan",
     # kimlik
     "user_id": "Kullanıcı", "assigned_by": "Atayan", "assigned_at": "Atama zamanı",
     # iş akışı ve kaynak bulma

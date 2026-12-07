@@ -44,7 +44,7 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 - **+ Kullanıcı** ile yerel hesap açın: kullanıcı adı, görünen ad, rol ve birimler. Oluşturunca **geçici parola bir kez gösterilir**; kopyalayıp güvenli bir kanalla iletin. Kullanıcı ilk girişte parolasını değiştirmek zorundadır.
 - Bir kullanıcıya tıklayıp rolünü, birimlerini ve e-posta adresini değiştirin. **Hesap aktif** işaretini kaldırmak açık oturumu hemen kapatır.
 - **Geçici parola ver:** unutulan parola için. Eski parola ve açık oturumlar geçersiz olur. Kendi hesabınıza veremezsiniz.
-- **Erişim süresi / dış denetçi:** hesaba bitiş tarihi verin. "Dış denetçi" işaretli hesap salt okunurdur ve yalnızca atandığı denetimleri görür.
+- **Erişim süresi / dış denetçi:** hesaba bitiş tarihi verin. "Dış denetçi" işaretli hesap salt okunurdur ve yalnızca atandığı denetimleri görür. İşaret yalnızca **Denetçi** rolündeki hesaba verilir; işaretli hesabın rolünü değiştirmek için önce işareti kaldırın. Kurumsal (Entra) hesapta rol Entra'dan gelir; Denetçi dışındaki bir uygulama rolüyle gelen dış denetçi hesabı oturum açamaz.
 
 **Kurumsal giriş (Entra ID) açıksa** kullanıcı ilk girişte otomatik açılır; rol Entra uygulama rolünden gelir (`KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Viewer`). Burada yalnızca birim ataması yapılır ve hesap devre dışı bırakılır.
 
@@ -56,6 +56,7 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 - **Kaynak matrisi:** "Yazar", "Birimine yazar", "Ekler" (değiştirilemez kayıt), "Okur" ve "—" (erişemez). "Yazma yolu" kaydın formla mı, yalnızca iş akışıyla mı değiştiğini gösterir.
 - **Görevler ayrılığı:** platformun zorunlu kıldığı dört göz kuralları ve dayanakları.
 - **Özel kimlikler:** dış denetçi, MCP anahtarı, veri toplayıcı anahtarı.
+- **Aynı kural her yolda:** bir kullanıcının listede göremediği kayıt (ör. kısıtlı kanıt, atanmadığı denetim, korunan doküman dosyası) hızlı aramada, dışa aktarmada, bağlam ekranlarında ve sabah özeti e-postasında da görünmez. İçe aktarma, hedef kayıt türünün yazma yetkisini ister (ör. birimleri yalnızca Yönetici aktarır). Sabah özeti, oturumdaki gibi erişim süresi, rol ve dış denetçi kapsamıyla hesaplanır; süresi dolmuş veya rolü olmayan hesaba gitmez.
 - **Rollere göre kullanıcılar** ve **CSV indir**: erişim gözden geçirmelerinde ve denetimde kanıt olarak kullanın.
 
 ## Platform erişim gözden geçirmesi

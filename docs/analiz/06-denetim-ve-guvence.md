@@ -941,7 +941,7 @@ flowchart TD
 ### Açık noktalar ve öneriler
 
 - `DNT-AN-38` **[Eksik]** SoA'nın onayı, sürümü ve dahil etme gerekçesi alanı yoktur (ISO/IEC 27001 md. 6.1.3 d). Öneri: SoA anlık görüntüsü, onaylayan ve tarih; madde için dahil etme gerekçesi.
-- `DNT-AN-39` **[Risk]** SoA CSV hücreleri formül enjeksiyonuna karşı korunmaz; izlenebilirlik CSV'si korunur (K-043). Öneri: aynı koruma işlevini kullanın.
+- `DNT-AN-39` **[Risk]** SoA CSV hücreleri formül enjeksiyonuna karşı korunmaz; izlenebilirlik CSV'si korunur (K-043). Öneri: aynı koruma işlevini kullanın. **Giderildi (2026-12-07):** SoA ve diğer bütün dışa verilen CSV'ler ortak `files.SafeCsv` yazıcısını kullanır.
 - `DNT-AN-40` **[Eksik]** Son sonucun yaşı dikkate alınmaz; test sıklığı geçmiş kontrol de "Uygulanıyor" sayılır. Öneri: sıklığa göre gecikmiş testte "Kısmen".
 - `DNT-AN-41` **[Karar bekliyor]** Dış denetçi SoA'yı göremez (yol listesinde yok); belgelendirme denetiminde SoA temel girdidir. Öneri: atanmış denetimin standartları için SoA yolunu açın.
 
@@ -1132,9 +1132,9 @@ flowchart TD
 
 ### Açık noktalar ve öneriler
 
-- `DNT-AN-45` **[Risk]** Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). Öneri: bağlam ucunda `can_read` denetimi.
+- `DNT-AN-45` **[Risk]** Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). Öneri: bağlam ucunda `can_read` denetimi. **Giderildi (2026-12-07):** Bağlam ucu kayıt okuma kuralını uygular; dış denetçi atanmadığı denetimin test sonucunda "bulunamadı" alır.
 - `DNT-AN-46` **[Çelişki]** K-026 (10) dış denetçinin göreceklerini sayar; kod ayrıca tüm sertifikaları ve kararda sayılmayan kontrol kütüphanesini (tüm kontroller) açar, çalışma alanındaki "Kapsamdaki diğer açık bulgular" başka denetimlerin bulgularını gösterir (doğrulandı). Denetçi kılavuzu "yalnızca atandığı denetimleri, kanıtlarını ve bulgularını görür" der. Öneri: sertifikaları ve diğer bulguları dış denetçide süzün veya kararı güncelleyin.
-- `DNT-AN-47` **[Risk]** Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). Rol ve yetki matrisi "Denetçi rolüyle açılır" der. Öneri: bayrakta rolü Denetçi'ye sabitleyin.
+- `DNT-AN-47` **[Risk]** Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). Rol ve yetki matrisi "Denetçi rolüyle açılır" der. Öneri: bayrakta rolü Denetçi'ye sabitleyin. **Giderildi (2026-12-07):** İşaret yalnızca Denetçi rolüne verilir ve işaretli hesabın rolü değiştirilemez. Rolü Denetçi olmayan dış denetçi hesabı oturum açamaz (K-045).
 - `DNT-AN-48` **[Eksik]** Dış denetçinin okuma işlemleri (indirme dışında) izlenmez; erişim sonu yaklaşırken hatırlatma yoktur. Öneri: dış denetçi için okuma izi ve süre bitimi bildirimi.
 - `DNT-AN-49` **[Eksik]** Arşivde tarih süzgeci yalnızca test sonuçlarına uygulanır; denetimler, bulgular ve kanıtlar süzülmez. Sınır aşımı yalnızca test sonuçları için bildirilir. Öneri: süzgeci tüm bölümlere uygulayın, her bölümde kesilme uyarısı.
 - `DNT-AN-50` **[Eksik]** Meta veri ucu dış denetçi bayrağını dikkate almaz: Denetçi rolündeki dış denetçiye kaynak menüleri (ör. Tedarikçiler, Riskler) ve yazma düğmeleri ("+ Yeni", "Düzenle") görünür, işlem sunucuda 403 ile reddedilir; arayüzdeki dış denetçi menü süzgeci yalnızca kaynak dışı ekranlara uygulanır. Öneri: meta veride dış denetçi için izinli kaynakları ve `can_write` yanlış değerini döndürün.
