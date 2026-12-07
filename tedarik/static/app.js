@@ -1908,6 +1908,22 @@ function transition(title, note, field, okText, apply, {required = true} = {}) {
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn(okText, async () => { if (required && !text.value.trim()) { text.focus(); throw new Error(field + ' gerekli'); } await apply(text.value.trim()); Modal.close(); })]);
 }
+/** Bulgu kapanışı (DNT-AN-24): yüksek/kritik bulguda doğrulanmış DÖF yoksa DÖF'süz kapanış gerekçesi zorunludur. */
+function closeFinding(f, patch) {
+  const note = h('textarea', {id: 'fcNote'}); const reason = h('textarea', {id: 'fcReason', placeholder: 'Neden düzeltici faaliyet gerekmedi? (ör. bulgu denetim sırasında giderildi ve yeniden test edildi)'});
+  const done = f.actions.filter(a => a.status === 'completed').length;
+  Modal.open('Bulguyu kapat: ' + f.code, h('div', {},
+    h('p', {class: 'intro', text: done ? `Kapanış, ${done} düzeltici faaliyetin etkinliğinin doğrulandığını gösterir.` : 'Bu bulgunun doğrulanmış (tamamlanmış) düzeltici faaliyeti yok.'}),
+    f.closure_needs_reason ? h('div', {class: 'notice warn', text: 'Yüksek ve kritik bulgular doğrulanmış bir DÖF ile kapatılır (politika: finding.closure_requires_action). DÖF açmadan kapatıyorsanız gerekçeyi yazın; gerekçe bulguda ve denetim izinde saklanır.'}) : null,
+    h('label', {class: 'field', for: 'fcNote'}, h('span', {}, 'Kapanış notu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note)),
+    f.closure_needs_reason ? h('label', {class: 'field', for: 'fcReason'}, h('span', {}, "DÖF'süz kapanış gerekçesi", h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reason)) : null), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Kapat', async () => {
+      if (!note.value.trim()) { note.focus(); throw new Error('Kapanış notu gerekli'); }
+      if (f.closure_needs_reason && reason.value.trim().length < 20) { reason.focus(); throw new Error("DÖF'süz kapanış gerekçesini yazın (en az 20 karakter)"); }
+      await patch({status: 'closed', closure_note: note.value.trim(), ...(f.closure_needs_reason ? {no_action_reason: reason.value.trim()} : {})}); Modal.close();
+    })]);
+}
 DETAILS.findings = async function findingDetail(id) {
   await Promise.all(['controls', 'audits', 'suppliers', 'processes', 'supplier_risks', 'companies'].map(r => list(r).catch(() => [])));
   let f; try { f = await api(`findings/${id}/context`); } catch (e) { toast(e.message, false); return; }
@@ -1926,7 +1942,7 @@ DETAILS.findings = async function findingDetail(id) {
       ['Süreç', f.process_id ? h('a', {href: '#/r/processes/' + f.process_id, text: titleOf(refRecord('processes', f.process_id)) || '#' + f.process_id}) : null],
       ['İlgili risk', f.risk_id ? h('a', {href: '#/r/supplier_risks/' + f.risk_id, text: titleOf(refRecord('supplier_risks', f.risk_id)) || '#' + f.risk_id}) : null],
       ['Şirket', display('findings', 'company_id', f.company_id)],
-      ['Son görülme', fmt.datetime(f.last_seen_at)], ['Kapanış / kabul notu', f.closure_note]])),
+      ['Son görülme', fmt.datetime(f.last_seen_at)], ['Kapanış / kabul notu', f.closure_note], ["DÖF'süz kapanış gerekçesi", f.no_action_reason]])),
     typeof responseSection === 'function' ? responseSection(f, reload) : null,
     typeof impactSection === 'function' ? impactSection(f.impact) : null,
     f.execution ? section('Kaynak test sonucu', h('div', {}, h('div', {class: 'chips'}, resultPill(f.execution.status), display('executions', 'source', f.execution.source), h('span', {class: 'chip', text: fmt.datetime(f.execution.executed_at)})),
@@ -1936,15 +1952,14 @@ DETAILS.findings = async function findingDetail(id) {
       : h('div', {class: 'muted small', text: open ? 'Henüz faaliyet yok. Bulguyu gidermek için DÖF açın.' : 'Faaliyet yok'}),
       open && META.def('grc_actions')?.can_write ? btn('+ DÖF', () => createRecord('grc_actions', {finding_id: id, owner: f.owner || '', due_date: f.due_date || today(30)}), 'ghost small') : null));
   const buttons = !can ? [] : open ? [
-    btn('Düzenle', () => recordForm('findings', f, {skip: ['code', 'status', 'closure_note'], onsaved: reload}), 'secondary'),
+    btn('Düzenle', () => recordForm('findings', f, {skip: ['code', 'status', 'closure_note', 'no_action_reason'], onsaved: reload}), 'secondary'),
     f.status === 'open' ? btn('Çalışmaya başla', () => patch({status: 'in_progress'}), 'secondary') : null,
     S.me.role === 'ADMIN' ? btn('Riski kabul et', () => transition('Bulgu riskini kabul et: ' + f.code, 'Kabul, bulgunun giderilmeyeceği anlamına gelir; gerekçe değiştirilemez denetim izine yazılır.', 'Kabul gerekçesi', 'Kabul et', note => patch({status: 'accepted', closure_note: note})), 'secondary') : null,
-    btn('Kapat', () => pendingActions ? toast(`${pendingActions} açık düzeltici faaliyet var; önce tamamlanmalı`, false) :
-      transition('Bulguyu kapat: ' + f.code, 'Kapanış, düzeltici faaliyetlerin etkinliğinin doğrulandığını gösterir.', 'Kapanış notu', 'Kapat', note => patch({status: 'closed', closure_note: note})))] :
+    btn('Kapat', () => pendingActions ? toast(`${pendingActions} açık düzeltici faaliyet var; önce tamamlanmalı`, false) : closeFinding(f, patch))] :
     [btn('Yeniden aç', () => transition('Bulguyu yeniden aç: ' + f.code, 'Yeniden açma gerekçesi kapanış notunun yerine yazılır.', 'Gerekçe', 'Yeniden aç', note => patch({status: 'open', closure_note: note})), 'secondary')];
   Drawer.open(f.code + ' · ' + f.title, body, buttons, 'Bulgu');
 };
-CREATE.findings = defaults => recordForm('findings', null, {skip: ['code', 'status', 'closure_note'], defaults: {severity: 'medium', due_date: today(60), ...defaults},
+CREATE.findings = defaults => recordForm('findings', null, {skip: ['code', 'status', 'closure_note', 'no_action_reason'], defaults: {severity: 'medium', due_date: today(60), ...defaults},
   onsaved: r => { refreshList('findings'); openRecord('findings', r.id); }});
 CREATE.grc_actions = defaults => recordForm('grc_actions', null, {skip: ['code', 'status', 'resolution', 'verification_note'], defaults: {priority: 'medium', ...defaults},
   extra: h('div', {class: 'notice wide', text: 'Faaliyet tamamlandığında sahibi "Doğrulamaya gönder" der; etkinliği sahibinden farklı bir Yönetici veya Denetçi doğrular.'}),

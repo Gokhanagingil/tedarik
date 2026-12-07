@@ -358,8 +358,9 @@ def my_work(c):
         if _readable(c, res):
             out[key] = rows(db, sql, params)
     take("risks", "supplier_risks", f"""SELECT id, code, title, status, risk_level, review_date, residual_score,
-        last_assessed_at FROM tdr_supplier_risks WHERE owner IN ({marks}) AND status IN ('open','in_treatment','accepted')
-        AND (review_date <= ? OR last_assessed_at IS NULL) ORDER BY review_date""", (*names, soon))
+        last_assessed_at, needs_reassessment FROM tdr_supplier_risks WHERE owner IN ({marks})
+        AND status IN ('open','in_treatment','accepted')
+        AND (review_date <= ? OR last_assessed_at IS NULL OR needs_reassessment=1) ORDER BY review_date""", (*names, soon))
     take("risk_actions", "risk_actions", f"""SELECT id, code, title, status, due_date FROM tdr_risk_actions WHERE owner IN
         ({marks}) AND status IN ('open','in_progress','validation') ORDER BY due_date""", names)
     take("capa", "grc_actions", f"""SELECT id, code, title, status, due_date FROM tdr_grc_actions WHERE owner IN ({marks})
@@ -551,6 +552,12 @@ def health(c):
                              "Tanımlanan risk analiz ve değerlendirme olmadan önceliklendirilemez (ISO 31000 6.4).",
                              "medium", rows(db, """SELECT id, code, title FROM tdr_supplier_risks WHERE status IN
                              ('open','in_treatment') AND last_assessed_at IS NULL ORDER BY code"""), "supplier_risks", population=_n(db, OPEN_RISKS)))
+        checks.append(_check("risks_reassessment", "Olasılık veya etkisi değerlendirmeden sonra değişen riskler",
+                             "Seviye ve artık risk eski değerlendirmeye dayanıyor; ısı haritası ile seviye dağılımı "
+                             "birbirini tutmaz (ISO 31000 6.4).", "medium",
+                             rows(db, """SELECT id, code, title FROM tdr_supplier_risks WHERE status IN
+                             ('open','in_treatment','accepted') AND needs_reassessment=1 ORDER BY code"""),
+                             "supplier_risks", population=_n(db, OPEN_RISKS)))
         checks.append(_check("risks_review_overdue", "Gözden geçirme tarihi geçmiş riskler",
                              "İzleme ve gözden geçirme ISO 31000 6.6'nın parçasıdır.", "medium",
                              rows(db, """SELECT id, code, title FROM tdr_supplier_risks WHERE status IN ('open','in_treatment',

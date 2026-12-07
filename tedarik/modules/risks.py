@@ -63,11 +63,11 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     "risk_type": "TEXT NOT NULL DEFAULT 'threat'", "source": "TEXT NOT NULL DEFAULT 'manual'", "impact_area": "TEXT",
     "target_likelihood": "INTEGER", "target_impact": "INTEGER", "consulted": "TEXT",
     "inherent_score": "INTEGER", "residual_score": "REAL", "risk_level": "TEXT", "last_assessed_at": "TIMESTAMP",
-    "ale": "DECIMAL", "quantified_at": "TIMESTAMP",
+    "needs_reassessment": "INTEGER NOT NULL DEFAULT 0", "ale": "DECIMAL", "quantified_at": "TIMESTAMP",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, write="write", api=("list", "get", "create"), search=("code", "title"), machine="r", code_prefix="RSK",
-    readonly=("origin_ref", "source", "inherent_score", "residual_score", "risk_level", "last_assessed_at", "ale",
-              "quantified_at"),
+    readonly=("origin_ref", "source", "inherent_score", "residual_score", "risk_level", "last_assessed_at",
+              "needs_reassessment", "ale", "quantified_at"),
     indexes=(("company_id", "status"),),
     enums={"category": CATEGORIES, "status": ("open", "in_treatment", "accepted", "closed"),
            "response_strategy": ("mitigate", "avoid", "transfer", "accept", "exploit"),
@@ -223,6 +223,11 @@ def _risk_scores(db, data, current, principal):
     data["inherent_score"] = merged.get("likelihood", 3) * merged.get("impact", 3)
     residual = merged.get("residual_score")
     data["risk_level"] = level_of(db, residual if residual is not None else data["inherent_score"])
+    # RSK-AN-19: değerlendirilmiş riskte olasılık/etki değişirse seviye eski artık puana dayanır; risk yeni
+    # değerlendirme kaydedilene kadar "yeniden değerlendirilmeli" işaretlenir
+    if current is not None and residual is not None and \
+            any(k in data and int(data[k]) != int(current[k]) for k in ("likelihood", "impact")):
+        data["needs_reassessment"] = 1
 
 
 RISKS.before_save = _risk_scores
@@ -383,8 +388,10 @@ def record_assessment(db, risk, assessor, rationale, total, credits, assessed_at
         (risk["id"], assessed_at, assessor, rationale, inherent, float(total * 100), residual,
          risk["appetite"], json.dumps(snapshot, ensure_ascii=False, default=str), cycle["id"] if cycle else None)).lastrowid
     newest = latest(db, risk["id"])               # geçmiş tarihli kayıt (ör. dönem aktarımı) özeti değiştirmez
-    db.execute("UPDATE tdr_supplier_risks SET residual_score=?, risk_level=?, last_assessed_at=? WHERE id=?",
-               (float(newest["residual"]), level_of(db, float(newest["residual"])), newest["assessed_at"], risk["id"]))
+    stale = int(newest["inherent"] != risk["likelihood"] * risk["impact"])  # geçmiş tarihli kayıt işareti kaldırmaz
+    db.execute("UPDATE tdr_supplier_risks SET residual_score=?, risk_level=?, last_assessed_at=?, needs_reassessment=? "
+               "WHERE id=?", (float(newest["residual"]), level_of(db, float(newest["residual"])), newest["assessed_at"],
+                             stale, risk["id"]))
     return record_id
 
 

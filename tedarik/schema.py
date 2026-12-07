@@ -67,7 +67,7 @@ class Resource:
     def __init__(self, name, label, fields, *, module, enums=None, unique=(), search=("code", "name"),
                  write="manage", api=("list", "get", "create", "update"), readonly=(), filters=None,
                  read_roles=None, machine="", immutable=False, indexes=(), write_roles=None, code_prefix=None,
-                 code_yearly=False, private=()):
+                 code_yearly=False, private=(), locked_when=None):
         self.name, self.label, self.fields, self.module = name, label, fields, module
         self.table = PREFIX + name
         self.columns = {f: Field(f, d) for f, d in fields.items()}
@@ -87,6 +87,9 @@ class Resource:
         self.write_roles = frozenset(write_roles) if write_roles else None   # verilirse seviye yerine bu roller yazar
         self.machine = machine          # MCP anahtarının erişimi: "", "r" veya "rw"
         self.immutable = immutable      # True: satır eklendikten sonra değiştirilemez, silinemez (tetikleyici)
+        # sonuçlanınca kilit (KVY-AN-12): eski satır (OLD) üzerinde SQL koşulu, ör. "OLD.status IN ('completed')".
+        # Koşul doğruysa güncelleme ve silme veritabanı tetikleyicisiyle reddedilir; sistem yolları da kapsanır.
+        self.locked_when = locked_when
         self.indexes = tuple(indexes)   # ek dizinler: sütun demetleri; yabancı anahtarlar kendiliğinden
         self.before_save = None         # kanca: (db, data, mevcut_kayıt, principal)
         self.scope = None               # birim kapsamı: (db, kayıt) -> kaydın ait olduğu birim kimlikleri

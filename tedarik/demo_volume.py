@@ -929,11 +929,15 @@ class VolumeSections:
                 data["subjects_notified_at"] = at(detected_h - (notified_h or 24) - 12)
             if title.startswith("Tedarikçi sisteminde"):
                 data["loss_event_id"] = self._by("loss_events", "title", "Kişisel veri ihlali nedeniyle idari para cezası")
-            breach_id = crud.insert(db, I.BREACHES, data, admin)
+            final = data.pop("status")       # kapalı kayıt kilitlenir (KVY-AN-25): önce geriye tarihlenir, sonra kapanır
+            breach_id = crud.insert(db, I.BREACHES, {**data, "status": "notified" if notified_h is not None else "open"},
+                                    admin)
             if decision != "pending":
                 db.execute("UPDATE tdr_privacy_breaches SET decided_by='selin.aydin', decided_at=? WHERE id=?",
                            (at(detected_h - 20), breach_id))
             db.execute("UPDATE tdr_privacy_breaches SET created_at=? WHERE id=?", (detected, breach_id))
+            if final == "closed":
+                db.execute("UPDATE tdr_privacy_breaches SET status='closed' WHERE id=?", (breach_id,))
         # öz değerlendirme (RCSA) kampanyaları
         # (süreç, şirket): kapsam; kalemler rcsa_launch ile aynı kuralla seçilir (süreç ve/veya şirket)
         campaigns = [

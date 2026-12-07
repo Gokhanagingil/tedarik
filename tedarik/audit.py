@@ -6,6 +6,9 @@ description, occurred_at); birleşmede iki tablo tek görünümde birleşir. Ted
 Karşılık: control@7720f4b, grc_plus.py `log()` ve `activity_log` tablosu.
 """
 import json
+from datetime import date, datetime
+from decimal import Decimal
+from types import SimpleNamespace
 
 from .db import utcnow
 from .schema import Resource
@@ -31,12 +34,47 @@ def _redact(changes):
     return changes
 
 
+def actor(username, auth_type):
+    """Oturumu olmayan olaylar (giriş denemesi) için iz sahibi."""
+    return SimpleNamespace(username=str(username)[:80], auth_type=auth_type)
+
+
+def _same(old, new):
+    """Veritabanı değeri ile gönderilen değer aynı mı (0/1 ile True/False, 5 ile 5.0, tarih ile metin)."""
+    if old is None or new is None:
+        return old is None and new is None
+    numeric = (bool, int, float, Decimal)
+    if isinstance(old, numeric) and isinstance(new, numeric):
+        return Decimal(str(int(old) if isinstance(old, bool) else old)) == \
+            Decimal(str(int(new) if isinstance(new, bool) else new))
+    if isinstance(old, (dict, list)) or isinstance(new, (dict, list)):
+        return json.dumps(old, sort_keys=True, default=str) == json.dumps(new, sort_keys=True, default=str)
+    if isinstance(old, (date, datetime)):
+        old = old.isoformat()
+    return str(old) == str(new)
+
+
+def update_changes(current, body, hidden=()):
+    """Güncelleme izi (PLT-AN-17): gönderilen yeni değerler ve değişen alanların önceki değerleri.
+
+    `{"önceki": {...}, "yeni": {...}}` biçimindedir; değeri değişmeyen alan "önceki"ye yazılmaz.
+    `hidden` (ör. `Resource.private`) alanlarının değeri ize hiç girmez."""
+    hidden = set(hidden or ())
+    new = {k: ("<gizlendi>" if k in hidden else v) for k, v in (body or {}).items()}
+    previous = {}
+    for key, value in (body or {}).items():
+        if key in (current or {}) and not _same(current[key], value):
+            previous[key] = "<gizlendi>" if key in hidden else current[key]
+    return {"önceki": previous, "yeni": new}
+
+
 def log(db, principal, method, object_type, object_id=None, changes=None, description=""):
     encoded = None
     if changes is not None:
-        encoded = json.dumps(_redact(changes), ensure_ascii=False)
+        encoded = json.dumps(_redact(changes), ensure_ascii=False, default=str)
         if len(encoded) > CHANGES_LIMIT:
-            keys = sorted(changes)[:200] if isinstance(changes, dict) else []
+            fields = changes.get("yeni", changes) if isinstance(changes, dict) else []
+            keys = sorted(fields)[:200] if isinstance(fields, dict) else []
             encoded = json.dumps({"kesildi": True, "alanlar": keys}, ensure_ascii=False)
     db.execute(
         "INSERT INTO tdr_audit_log (occurred_at, actor, auth_type, method, object_type, object_id, description, "

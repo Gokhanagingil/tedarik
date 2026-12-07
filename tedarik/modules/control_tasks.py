@@ -47,14 +47,16 @@ TASKS = Resource("control_tasks", "Kontrol Görevleri", {
     "reviewer": "TEXT", "org_unit_id": fk("org_units", False), "status": "TEXT NOT NULL DEFAULT 'open'",
     "result": "TEXT", "population": "INTEGER", "exceptions": "INTEGER", "notes": "TEXT",
     "raise_finding": "INTEGER NOT NULL DEFAULT 0", "finding_severity": "TEXT", "finding_id": fk("findings", False),
-    "performed_by": "TEXT", "performed_at": "TIMESTAMP", "reviewed_by": "TEXT", "reviewed_at": "TIMESTAMP",
-    "review_note": "TEXT", "review_on_behalf": "INTEGER NOT NULL DEFAULT 0", "status_note": "TEXT", "created_by": "TEXT",
+    "performed_by": "TEXT", "performed_at": "TIMESTAMP", "submitted_at": "TIMESTAMP", "reviewed_by": "TEXT",
+    "reviewed_at": "TIMESTAMP", "review_note": "TEXT", "review_on_behalf": "INTEGER NOT NULL DEFAULT 0",
+    "status_note": "TEXT", "cancelled_at": "TIMESTAMP", "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="KGR", code_yearly=True, api=("list", "get"), search=("code", "title", "assignee"),
     write_roles=CONTRIBUTORS, unique=(("control_id", "period_key"),), indexes=(("status", "due_date"), ("assignee",)),
     readonly=("trigger", "period_key", "period_start", "period_end", "reviewer", "status", "result", "population",
               "exceptions", "notes", "raise_finding", "finding_severity", "finding_id", "performed_by", "performed_at",
-              "reviewed_by", "reviewed_at", "review_note", "review_on_behalf", "status_note", "created_by"),
+              "submitted_at", "reviewed_by", "reviewed_at", "review_note", "review_on_behalf", "status_note",
+              "cancelled_at", "created_by"),
     enums={"trigger": ("schedule", "event"), "status": ("open", "submitted", "returned", "completed", "cancelled"),
            "result": RESULTS, "finding_severity": ("low", "medium", "high", "critical")})
 Resource("control_task_evidence", "Kontrol görevine bağlı kanıtlar", {
@@ -264,9 +266,9 @@ def people(db):
 
 def _waiting(task, today=None):
     """Onay bekleyen icranın gönderilmesinden bu yana geçen gün."""
-    if task["status"] != "submitted" or not task["performed_at"]:
+    if task["status"] != "submitted" or not recorded_on(task):
         return None
-    return ((today or date.today()) - date.fromisoformat(str(task["performed_at"])[:10])).days
+    return ((today or date.today()) - date.fromisoformat(recorded_on(task))).days
 
 
 def _decorate(db, principal, task, control=None, names=None):
@@ -281,8 +283,8 @@ def _decorate(db, principal, task, control=None, names=None):
     task.update({
         "control_code": control["code"] if control else None, "control_name": control["name"] if control else None,
         "control_owner": owner, "overdue": _late(task, today),
-        "late": task["status"] in ("completed", "submitted") and bool(task["performed_at"])
-                and str(task["performed_at"])[:10] > str(task["due_date"]),
+        "late": task["status"] in ("completed", "submitted") and bool(recorded_on(task))
+                and recorded_on(task) > str(task["due_date"]),
         "waiting_days": _waiting(task),
         **{f + "_name": names.get(task[f], task[f]) for f in ("assignee", "reviewer", "performed_by", "reviewed_by")},
         "can_perform": task["status"] in OPEN and (mine or _is(db, principal, owner)) and authz_human(principal),
@@ -298,24 +300,41 @@ def authz_human(principal):
     return principal.auth_type not in ("api_key", "collector") and not principal.external
 
 
+def recorded_on(task):
+    """Zamanında icra ölçüsü (KNT-AN-11): icranın sisteme kaydedildiği gün (sunucu saati). Beyan edilen icra tarihi
+    (`performed_at`) ayrıca gösterilir ama orana girmez. Bu alan eklenmeden önce kaydedilmiş görevde beyan kullanılır."""
+    value = task.get("submitted_at") or task.get("performed_at")
+    return str(value)[:10] if value else None
+
+
 def stats(db, control_id=None, since=None):
-    """Son 12 ayın (veya verilen tarihten bu yana) icra göstergeleri."""
+    """Son 12 ayın (veya verilen tarihten bu yana) icra göstergeleri.
+
+    KNT-AN-12: son tarihi geçtikten sonra iptal edilen görev paydada "zamanında yapılmadı" sayılır; son tarihten önce
+    iptal edilenler paydaya girmez ama iptal sayısı ve oranı ayrıca verilir."""
     since = since or (date.today() - timedelta(days=365)).isoformat()
     where, args = ["due_date >= ?"], [since]
     if control_id:
         where.append("control_id=?")
         args.append(control_id)
     today = date.today().isoformat()
-    data = rows(db, "SELECT id, status, result, due_date, performed_at FROM tdr_control_tasks WHERE " + " AND ".join(where),
-                args)
+    data = rows(db, "SELECT id, status, result, due_date, performed_at, submitted_at, cancelled_at "
+                    "FROM tdr_control_tasks WHERE " + " AND ".join(where), args)
     performed = [t for t in data if t["status"] in ("completed", "submitted")]
     ids = {t["id"] for t in performed}
-    # zamanında icra: son tarihi gelmiş veya icra edilmiş görevlerden son tarihe kadar icra edilenler (onay beklemesi sayılmaz)
-    due = [t for t in data if t["status"] != "cancelled" and (str(t["due_date"]) < today or t["id"] in ids)]
-    on_time = [t for t in performed if not t["performed_at"] or str(t["performed_at"])[:10] <= str(t["due_date"])]
+    cancelled = [t for t in data if t["status"] == "cancelled"]
+    cancelled_late = [t for t in cancelled if t["cancelled_at"] and str(t["cancelled_at"])[:10] > str(t["due_date"])]
+    late_ids = {t["id"] for t in cancelled_late}
+    # zamanında icra: son tarihi gelmiş veya icra edilmiş görevlerden son tarihe kadar sisteme kaydedilenler
+    # (onay beklemesi sayılmaz); son tarihten sonra iptal edilen görev paydada kalır
+    due = [t for t in data if (t["status"] != "cancelled" or t["id"] in late_ids)
+           and (str(t["due_date"]) < today or t["id"] in ids or t["id"] in late_ids)]
+    on_time = [t for t in performed if not recorded_on(t) or recorded_on(t) <= str(t["due_date"])]
     done = [t for t in data if t["status"] == "completed"]
     return {"due": len(due), "completed": len(done), "on_time": len(on_time),
             "on_time_pct": round(100 * len(on_time) / len(due), 1) if due else None,
+            "cancelled": len(cancelled), "cancelled_late": len(cancelled_late),
+            "cancelled_pct": round(100 * len(cancelled) / len(data), 1) if data else None,
             "exceptions": sum(1 for t in done if t["result"] in ("exceptions", "not_performed")),
             "overdue": sum(1 for t in data if _late(t, today)),
             "open": sum(1 for t in data if t["status"] in ACTIVE)}
@@ -517,9 +536,9 @@ def perform(c):
     now = utcnow()
     performed_at = now if performed_on == date.today().isoformat() else performed_on + "T12:00:00+00:00"
     c.db.execute("""UPDATE tdr_control_tasks SET status=?, result=?, population=?, exceptions=?, notes=?, raise_finding=?,
-        finding_severity=?, performed_by=?, performed_at=?, reviewed_by=?, reviewed_at=?, review_note=NULL, updated_at=?
-        WHERE id=?""", (status, result, population, exceptions, notes or None, int(raise_finding), severity,
-                        c.principal.username, performed_at, c.principal.username if owner_did else None,
+        finding_severity=?, performed_by=?, performed_at=?, submitted_at=?, reviewed_by=?, reviewed_at=?, review_note=NULL,
+        updated_at=? WHERE id=?""", (status, result, population, exceptions, notes or None, int(raise_finding), severity,
+                        c.principal.username, performed_at, now, c.principal.username if owner_did else None,
                         now if owner_did else None, now, task["id"]))
     audit.log(c.db, c.principal, "PERFORM", "control_tasks", task["id"],
               {"result": result, "status": status, "evidence": evidence, "exceptions": exceptions},
@@ -617,8 +636,9 @@ def cancel(c):
     note = str(c.body.get("note") or "").strip()
     if not note:
         raise crud.Invalid("İptal gerekçesi gerekli")
-    c.db.execute("UPDATE tdr_control_tasks SET status='cancelled', status_note=?, updated_at=? WHERE id=?",
-                 (note, utcnow(), task["id"]))
+    now = utcnow()
+    c.db.execute("UPDATE tdr_control_tasks SET status='cancelled', status_note=?, cancelled_at=?, updated_at=? WHERE id=?",
+                 (note, now, now, task["id"]))
     audit.log(c.db, c.principal, "CANCEL", "control_tasks", task["id"], {"note": note})
     return context_data(c, task["id"])
 
@@ -706,8 +726,8 @@ def my_work_items(db, principal, names):
         FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id WHERE t.status IN ('open','returned')
         AND t.assignee IN ({rmarks}) ORDER BY t.due_date""", resolved)
     review = []
-    for t in rows(db, """SELECT t.id, t.code, t.title, t.status, t.due_date, t.performed_by, t.performed_at, t.result,
-            t.reviewer, k.owner FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id
+    for t in rows(db, """SELECT t.id, t.code, t.title, t.status, t.due_date, t.performed_by, t.performed_at,
+            t.submitted_at, t.result, t.reviewer, k.owner FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id
             WHERE t.status='submitted' ORDER BY t.performed_at"""):
         if _is(db, principal, t["performed_by"]):
             continue
@@ -716,7 +736,7 @@ def my_work_items(db, principal, names):
             review.append(t)
     days, directory = int(policy(db, "control_task.review_days", 5)), people(db)
     for t in review:                     # sahibin tarihi: gönderimden itibaren onay süresi (görevin son tarihi değil)
-        sent = date.fromisoformat(str(t["performed_at"])[:10]) if t["performed_at"] else date.today()
+        sent = date.fromisoformat(recorded_on(t)) if recorded_on(t) else date.today()
         t.update({"due_date": (sent + timedelta(days=days)).isoformat(), "task_due_date": t["due_date"],
                   "performed_by_name": directory.get(t["performed_by"], t["performed_by"])})
     return {"control_tasks": mine, "control_tasks_to_review": review}
@@ -733,7 +753,8 @@ def stale_reviews(db, today=None):
     today = today or date.today()
     days = int(policy(db, "control_task.review_days", 5))
     out = []
-    for t in rows(db, "SELECT t.id, t.code, t.title, t.reviewer, t.performed_by, t.performed_at, t.status, k.owner "
+    for t in rows(db, "SELECT t.id, t.code, t.title, t.reviewer, t.performed_by, t.performed_at, t.submitted_at, "
+                      "t.status, k.owner "
                       "FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id WHERE t.status='submitted' "
                       "ORDER BY t.performed_at"):
         if (_waiting(t, today) or 0) > days:

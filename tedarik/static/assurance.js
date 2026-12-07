@@ -152,24 +152,35 @@ function respondDialog(f, done) {
 }
 
 // ------------------------------------------------------------------ denetim raporu
-PAGES['audit-report'] = async function auditReport(parts) {
+PAGES['audit-report'] = async function auditReport(parts, params) {
   const id = Number(parts[1]);
-  const d = await api(`audits/${id}/report`); const a = d.audit; const s = d.summary;
+  const d = await api(`audits/${id}/report` + (params && params.version ? `?version=${encodeURIComponent(params.version)}` : '')); const a = d.audit; const s = d.summary;
+  const editable = d.live && !['completed', 'closed', 'cancelled'].includes(a.status) && isAssurance();
   const summary = h('textarea', {class: 'report-summary', value: a.executive_summary || '', 'aria-label': 'Yönetici özeti'});
+  const latest = d.versions.length ? d.versions[0].version : null;
   setPage('Denetim raporu', `${a.code} · ${a.name}`, [btn('Yazdır / PDF', () => window.print(), 'secondary'),
+    d.seal && isAssurance() && canWrite('audits') ? btn('Düzeltme kaydet', () => correctAudit(a.id, () => Router.go('audit-report/' + id)), 'secondary') : null,
     btn('Çalışma alanına dön', () => Router.go('audit/' + id), 'ghost')], [['Denetimler', 'r/audits'], [a.code, 'audit/' + id]]);
+  const seal = d.seal ? h('div', {class: 'notice ' + (d.seal.verified ? '' : 'bad') + ' no-print-bg'},
+    h('strong', {text: `Mühürlü rapor · sürüm ${d.seal.version}${d.seal.version !== latest ? ' (güncel sürüm ' + latest + ')' : ''}`}),
+    h('div', {class: 'small', text: `${fmt.datetime(d.seal.created_at)} · ${d.seal.created_by} · ${d.seal.reason}`}),
+    h('div', {class: 'small mono', text: 'SHA-256: ' + d.seal.sha256}),
+    h('div', {class: 'small', text: d.seal.verified ? 'Bütünlük doğrulandı: içerik saklandığı andan beri değişmedi.' : 'UYARI: içerik özetle uyuşmuyor; rapor saklandıktan sonra değiştirilmiş olabilir.'}),
+    d.versions.length > 1 ? h('div', {class: 'toolbar no-print'}, h('span', {class: 'muted small', text: 'Sürümler:'}),
+      d.versions.map(v => btn(`${v.version}`, () => Router.go(`audit-report/${id}?version=${v.version}`), v.version === d.seal.version ? 'small' : 'ghost small', {title: `${fmt.datetime(v.created_at)} · ${v.reason}`}))) : null)
+    : h('div', {class: 'notice warn no-print', text: d.disclaimer});
   const sev = s.findings_by_severity || {};
-  const draftBtn = isAssurance() ? btn('Özet taslağı oluştur', async () => {
+  const draftBtn = editable ? btn('Özet taslağı oluştur', async () => {
     const r = await api(`audits/${id}/report-draft`, {method: 'POST', body: {}});
     summary.value = r.ai ? r.ai.summary + (r.ai.key_messages.length ? '\n\n' + r.ai.key_messages.map(m => '• ' + m).join('\n') : '') : r.rules.summary;
     toast(r.ai ? 'Model taslağı hazır; gözden geçirip kaydedin' : 'Kural tabanlı taslak hazır' + (r.ai_note ? ' (' + r.ai_note + ')' : ''));
   }, 'ghost small') : null;
-  content(h('article', {class: 'report'},
+  content(h('article', {class: 'report'}, seal,
     h('header', {class: 'report-head'}, h('div', {}, h('div', {class: 'muted small', text: `${a.kind_label} · ${a.status_label}`}), h('h2', {text: a.name}),
       h('div', {class: 'small', text: `${a.code} · ${fmt.date(a.actual_start || a.planned_start)} – ${fmt.date(a.actual_end || a.planned_end)}`})),
       a.opinion_label ? h('div', {class: 'opinion'}, h('span', {class: 'muted small', text: 'Genel görüş'}), h('strong', {text: a.opinion_label})) : null),
-    section('Yönetici özeti', h('div', {}, isAssurance() ? summary : h('p', {text: a.executive_summary || '—'}),
-      isAssurance() ? h('div', {class: 'toolbar no-print'}, draftBtn, btn('Özeti kaydet', async () => { await api(`audits/${id}`, {method: 'PATCH', body: {executive_summary: summary.value.trim() || null}}); toast('Özet kaydedildi'); }, 'small')) : null)),
+    section('Yönetici özeti', h('div', {}, editable ? summary : h('p', {class: 'clause-text', text: a.executive_summary || '—'}),
+      editable ? h('div', {class: 'toolbar no-print'}, draftBtn, btn('Özeti kaydet', async () => { await api(`audits/${id}`, {method: 'PATCH', body: {executive_summary: summary.value.trim() || null}}); toast('Özet kaydedildi'); }, 'small')) : null)),
     section('Amaç, kapsam ve ekip', kv([['Amaç', a.audit_objective], ['Kapsam', a.scope], ['Standartlar', d.standards.map(x => `${x.code} ${x.version || ''} (${x.clauses} madde)`).join(' · ')],
       ['Süreçler', d.processes.join(', ')], ['Baş denetçi', a.lead_auditor], ['Denetçiler', a.auditors], ['Denetlenenler', a.auditees]])),
     statStrip([['Test edilen kontrol', fmt.num(s.tests, 0)], ['Başarılı', fmt.num(s.pass, 0), 'good'], ['Başarısız', fmt.num(s.fail, 0), s.fail ? 'bad' : ''],
@@ -183,7 +194,7 @@ PAGES['audit-report'] = async function auditReport(parts) {
     section('Test sonuçları', h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kontrol', 'Sonuç'].map(t => h('th', {text: t})))),
       h('tbody', {}, d.tests.map(t => h('tr', {}, h('td', {text: `${t.code} · ${t.name}`}), h('td', {}, resultPill(t.result)))))))),
     a.conclusion ? section('Denetim sonucu', h('p', {text: a.conclusion})) : null,
-    h('footer', {class: 'muted small', text: `${d.disclaimer} Üretim: ${fmt.datetime(d.generated_at)}.`})));
+    h('footer', {class: 'muted small', text: `${d.disclaimer} Üretim: ${fmt.datetime(d.generated_at)}.${d.seal ? ' SHA-256: ' + d.seal.sha256 : ''}`})));
 };
 
 // ------------------------------------------------------------------ yıllık denetim planı

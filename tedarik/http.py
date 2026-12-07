@@ -197,7 +197,10 @@ class App:
             return 403, {"error": str(exc)}
         except crud.Conflict as exc:
             return 409, {"error": str(exc)}
-        except IntegrityError:
+        except IntegrityError as exc:
+            for message in (migrate.LOCKED_MESSAGE, migrate.IMMUTABLE_MESSAGE):   # tetikleyicinin Türkçe iletisi
+                if message in str(exc):
+                    return 409, {"error": message}
             return 409, {"error": "Kayıt çakışması veya geçersiz ilişki"}
         except KeyError as exc:
             return 400, {"error": f"Eksik veya geçersiz alan: {exc.args[0]}"}
@@ -289,10 +292,12 @@ def resource_routes(app, res):
     def update(c):
         authz.check(c.principal, res, "write")
         guard_readonly(res, c.body)
-        if res.can_read and not res.can_read(c.principal, crud.get(c.db, res, c.params["id"]), c.db):
+        current = crud.get(c.db, res, c.params["id"])
+        if res.can_read and not res.can_read(c.principal, current, c.db):
             raise crud.NotFound(f"{res.label}: kayıt bulunamadı")
         record = crud.update(c.db, res, c.params["id"], c.body, c.principal)
-        audit.log(c.db, c.principal, "UPDATE", res.name, c.params["id"], c.body)
+        audit.log(c.db, c.principal, "UPDATE", res.name, c.params["id"],
+                  audit.update_changes(current, c.body, res.private))     # önceki değerlerle (PLT-AN-17)
         return public_record(res, record)
 
     for action, method, pattern, fn in (("list", "GET", base, listing), ("get", "GET", base + "/{id}", get),

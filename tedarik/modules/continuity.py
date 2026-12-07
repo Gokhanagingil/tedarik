@@ -165,6 +165,13 @@ def _plan_child(db, data, current, principal):
         raise crud.Invalid("Hedef süre negatif olamaz")
 
 
+def plan_target_minutes(db, plan_id):
+    """Planın kapsadığı süreçlerin en kısa hedef kurtarma süresi (RTO, dakika); tanımlı değilse None."""
+    plan = one(db, """SELECT MIN(b.rto_hours) AS rto FROM tdr_bc_plan_bias pb JOIN tdr_bias b ON b.id=pb.bia_id
+        WHERE pb.plan_id=? AND b.rto_hours IS NOT NULL""", (plan_id,))
+    return int(plan["rto"] * 60) if plan and plan["rto"] is not None else None
+
+
 def _exercise_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     for key in ("planned_date", "actual_date"):
@@ -174,10 +181,10 @@ def _exercise_rules(db, data, current, principal):
             set(data) - {"report", "lessons_learned"}:
         raise crud.Conflict("Tamamlanmış veya iptal edilmiş tatbikat değiştirilmez")
     if current is None and merged.get("target_recovery_minutes") is None:
-        plan = one(db, """SELECT MIN(b.rto_hours) AS rto FROM tdr_bc_plan_bias pb JOIN tdr_bias b ON b.id=pb.bia_id
-            WHERE pb.plan_id=? AND b.rto_hours IS NOT NULL""", (merged["plan_id"],))
-        if plan and plan["rto"] is not None:
-            data["target_recovery_minutes"] = int(plan["rto"] * 60)
+        target = plan_target_minutes(db, merged["plan_id"])
+        if target is not None:
+            # BCM-AN-20: türetilen hedef aşağıdaki "hedef aşıldıysa başarılı olamaz" kuralına da girer
+            data["target_recovery_minutes"] = merged["target_recovery_minutes"] = target
     if merged.get("status") == "completed":
         if not merged.get("actual_date") or str(merged["actual_date"]) > date.today().isoformat():
             raise crud.Invalid("Tamamlanan tatbikatta gerçekleşen tarih gerekli ve gelecekte olamaz")

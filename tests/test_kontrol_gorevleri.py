@@ -270,8 +270,9 @@ class KontrolGorevleri(Base):
         past = date.today() - timedelta(days=3)
         sent = date.today() - timedelta(days=10)
         with self.db() as db:
-            db.execute("UPDATE tdr_control_tasks SET due_date=?, performed_at=? WHERE id=?",
-                       (past.isoformat(), sent.isoformat() + "T09:00:00+00:00", task["id"]))
+            db.execute("UPDATE tdr_control_tasks SET due_date=?, performed_at=?, submitted_at=? WHERE id=?",
+                       (past.isoformat(), sent.isoformat() + "T09:00:00+00:00", sent.isoformat() + "T09:05:00+00:00",
+                        task["id"]))
         ctx = self.ok("GET", f"/control_tasks/{task['id']}/context")
         self.assertEqual((ctx["status"], ctx["overdue"], ctx["late"], ctx["waiting_days"]), ("submitted", False, False, 10))
         self.assertEqual((ctx["assignee_name"], ctx["reviewer_name"], ctx["performed_by_name"]),
@@ -292,10 +293,12 @@ class KontrolGorevleri(Base):
                 "SELECT username FROM tdr_notifications WHERE event='control_task.review' AND subject LIKE ?",
                 ("Onayınızı bekleyen%",)).fetchall()]
         self.assertEqual(sent_to.count("ayse"), 2)                                       # gönderimdeki + günlük hatırlatma
-        # son tarihten sonra gönderilen icra "geç icra" olarak işaretlenir
+        # son tarihten sonra sisteme kaydedilen icra "geç icra" olarak işaretlenir; beyan edilen icra tarihi son
+        # tarihten önce olsa bile ölçü sunucunun kayıt zamanıdır (KNT-AN-11)
         with self.db() as db:
-            db.execute("UPDATE tdr_control_tasks SET performed_at=? WHERE id=?",
-                       ((past + timedelta(days=1)).isoformat() + "T09:00:00+00:00", task["id"]))
+            db.execute("UPDATE tdr_control_tasks SET performed_at=?, submitted_at=? WHERE id=?",
+                       ((past - timedelta(days=1)).isoformat() + "T12:00:00+00:00",
+                        (past + timedelta(days=1)).isoformat() + "T09:00:00+00:00", task["id"]))
         ctx = self.ok("GET", f"/control_tasks/{task['id']}/context")
         self.assertEqual((ctx["overdue"], ctx["late"]), (False, True))
         self.assertEqual(self.ok("GET", "/control_tasks/board?view=all")["summary"]["on_time_pct"], 0.0)

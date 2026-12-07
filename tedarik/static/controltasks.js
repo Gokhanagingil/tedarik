@@ -40,6 +40,7 @@ PAGES['control-tasks'] = async function controlTasksPage(parts, params) {
     ['Geciken', fmt.num(s.overdue, 0), s.overdue ? 'bad' : 'good'],
     ['Zamanında icra (12 ay)', s.on_time_pct === null ? '—' : '%' + fmt.num(s.on_time_pct), s.on_time_pct === null ? '' : s.on_time_pct >= 90 ? 'good' : s.on_time_pct >= 70 ? 'warn' : 'bad'],
     ['İstisnalı / yapılamayan (12 ay)', fmt.num(s.exceptions, 0), s.exceptions ? 'warn' : ''],
+    ['İptal edilen (12 ay)', fmt.num(s.cancelled || 0, 0) + (s.cancelled_late ? ` · ${fmt.num(s.cancelled_late, 0)} son tarihten sonra` : ''), s.cancelled_late ? 'warn' : ''],
     ['Görev üreten kontrol: ' + `${fmt.num(s.scheduled, 0)} dönemsel, ${fmt.num(s.event, 0)} olaya bağlı`, fmt.num((s.scheduled || 0) + (s.event || 0), 0)]]);
   const host = h('div');
   let current = first;
@@ -116,7 +117,7 @@ async function openTask(id) {
   const body = h('div', {}, kgSteps(t),
     t.overdue ? h('div', {class: 'notice bad', text: `Son tarih geçti (${dueText(t.due_date)}).`}) : null,
     t.status === 'submitted' ? h('div', {class: 'notice' + (t.waiting_days > t.review_days ? ' warn' : ''),
-      text: `İcra ${fmt.date(t.performed_at)} tarihinde ${t.late ? 'son tarihten sonra' : 'zamanında'} gönderildi; ${t.waiting_days ? t.waiting_days + ' gündür ' : ''}${t.approver ? (t.approver_name || t.approver) + ' onayını' : 'Yönetici onayını'} bekliyor` +
+      text: `İcra ${fmt.date(t.submitted_at || t.performed_at)} tarihinde ${t.late ? 'son tarihten sonra' : 'zamanında'} gönderildi; ${t.waiting_days ? t.waiting_days + ' gündür ' : ''}${t.approver ? (t.approver_name || t.approver) + ' onayını' : 'Yönetici onayını'} bekliyor` +
         (t.waiting_days > t.review_days ? ` (onay süresi ${t.review_days} gün).` : '.')}) : null,
     t.status === 'returned' ? h('div', {class: 'notice warn', text: 'İade edildi: ' + (t.status_note || '')}) : null,
     t.status === 'cancelled' ? h('div', {class: 'notice', text: 'İptal edildi: ' + (t.status_note || '')}) : null,
@@ -125,7 +126,8 @@ async function openTask(id) {
       t.trigger === 'event' ? ['Olay', t.trigger_note] : ['Dönem', kgPeriod(t)], k.task_condition ? ['Başlatma koşulu', k.task_condition] : null,
       ['Son tarih', kgDue(t)], ['Atanan', t.assignee_name || t.assignee], ['Onaylayacak', t.approver_name || t.reviewer_name || t.reviewer || (t.four_eyes ? 'Yönetici (kritik kontrolde dört göz; ikinci kişi tanımlı değil)' : 'Gerekmiyor (icrayı kontrol sahibi yapıyor)')]])),
     t.performed_at ? section('İcra kaydı', kv([['Sonuç', kgResult(t.result)], ['İncelenen / istisna', t.population === null && t.exceptions === null ? null : `${t.population ?? '—'} / ${t.exceptions ?? 0}`],
-      ['Not', t.notes ? h('div', {class: 'clause-text', text: t.notes}) : null], ['İcra eden', t.performed_by_name || t.performed_by], ['İcra zamanı', fmt.datetime(t.performed_at)],
+      ['Not', t.notes ? h('div', {class: 'clause-text', text: t.notes}) : null], ['İcra eden', t.performed_by_name || t.performed_by], ['İcra tarihi (beyan)', fmt.date(t.performed_at)],
+      ['Sisteme kayıt', t.submitted_at ? fmt.datetime(t.submitted_at) + (t.late ? ' · son tarihten sonra' : '') : null],
       ['Kanıtlar', t.evidence.length ? h('div', {class: 'chips'}, t.evidence.map(e => h('button', {type: 'button', class: 'chip link', text: e.code, title: e.title, onclick: () => openRecord('evidence', e.id)}))) : null],
       ['Bulgu', t.finding ? h('a', {href: '#/r/findings/' + t.finding.id, text: t.finding.code}) : t.raise_finding && t.status === 'submitted' ? 'Onaylanınca açılacak' : null]])) : null,
     t.reviewed_at && t.reviewed_by !== t.performed_by ? section((t.status === 'returned' ? 'İade' : 'Onay') + (t.review_on_behalf ? ' (Yönetici, vekâleten)' : ''), kv([[t.status === 'returned' ? 'İade eden' : 'Onaylayan', t.reviewed_by_name || t.reviewed_by], ['Zaman', fmt.datetime(t.reviewed_at)], [t.review_on_behalf ? 'Vekâlet gerekçesi' : 'Not', t.review_note]])) : null,

@@ -136,6 +136,31 @@ class YerelOturum(Base):
         self.assertEqual(self.request("POST", "/api/logout", {}, cookie=fresh)[0], 200)
         self.assertEqual(self.request("GET", "/api/tdr/suppliers", cookie=fresh)[0], 401)
 
+    def test_giris_cikis_ve_degisiklik_izi(self):
+        """PLT-AN-01: giriş, başarısız giriş ve çıkış ize yazılır; bilinmeyen kullanıcı adı ize girmez.
+        PLT-AN-17: güncelleme izi değişen alanların önceki değerlerini de tutar."""
+        self.request("POST", "/api/login", {"username": "tdradmin", "password": "yanlis-parola"})
+        self.request("POST", "/api/login", {"username": "Parola-yanlis-alana-yazildi", "password": "x"})
+        cookie = self.ready("tdradmin", self.admin_password)
+        self.assertEqual(self.request("POST", "/api/tdr/org_units", {"name": "Satın Alma"}, cookie=cookie)[0], 201)
+        unit = self.request("GET", "/api/tdr/org_units", cookie=cookie)[1][0]
+        self.request("PATCH", f"/api/tdr/org_units/{unit['id']}", {"name": "Satınalma Müdürlüğü",
+                                                                    "manager": None}, cookie=cookie)
+        self.assertEqual(self.request("POST", "/api/logout", {}, cookie=cookie)[0], 200)
+        with self.app.database.connect() as db:
+            trail = [dict(r) for r in db.execute(
+                "SELECT actor, method, object_id, description, changes_json FROM tdr_audit_log ORDER BY id")]
+        events = [(t["method"], t["actor"]) for t in trail if t["method"].startswith(("LOGIN", "LOGOUT"))]
+        self.assertEqual(events[:2], [("LOGIN_FAILED", "tdradmin"), ("LOGIN_FAILED", "(bilinmeyen kullanıcı)")])
+        self.assertIn(("LOGIN", "tdradmin"), events)
+        self.assertEqual(events[-1], ("LOGOUT", "tdradmin"))
+        self.assertNotIn("Parola-yanlis-alana-yazildi", json.dumps(trail, ensure_ascii=False))
+        self.assertIn("10.0.0.1", next(t for t in trail if t["method"] == "LOGIN")["description"])
+        update = next(t for t in trail if t["method"] == "UPDATE" and t["object_id"] == str(unit["id"]))
+        changes = json.loads(update["changes_json"])
+        self.assertEqual(changes["önceki"], {"name": "Satın Alma"})        # değişmeyen alan "önceki"de yok
+        self.assertEqual(changes["yeni"]["name"], "Satınalma Müdürlüğü")
+
     def test_giris_hiz_siniri(self):
         for _ in range(8):
             self.assertEqual(self.request("POST", "/api/login", {"username": "tdradmin", "password": "x"})[0], 401)

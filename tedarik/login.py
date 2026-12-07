@@ -105,13 +105,26 @@ def login(c):
         return 429, {"error": "Çok fazla giriş denemesi; daha sonra tekrar deneyin"}
     account = identity.authenticate(c.db, username, password)
     if not account or not c.db.execute("SELECT 1 FROM tdr_user_roles WHERE user_id=?", (account["id"],)).fetchone():
+        _login_failed(c, username, "rolü yok" if account else "parola yanlış veya hesap kapalı")
         return 401, {"error": "Kullanıcı adı veya parola yanlış"}
     if authz.access_of(c.db, account["id"])["expired"]:
+        _login_failed(c, username, "erişim süresi dolmuş")
         return 401, {"error": "Hesabınızın erişim süresi doldu; yöneticinize başvurun"}
     token = identity.new_session(c.db, account["id"])
+    audit.log(c.db, audit.actor(account["username"], "session"), "LOGIN", "users", account["id"],
+              description=f"Parola ile giriş ({c.client})")
     c.app.login_limiter.clear(key)
     return 200, Reply({"username": account["username"], "must_change_password": bool(account["must_change_password"])},
                       {"Set-Cookie": session.cookie(token, config)})
+
+
+def _login_failed(c, username, reason):
+    """Başarısız giriş izi (PLT-AN-01). Var olmayan kullanıcı adı ize yazılmaz: parola yanlışlıkla kullanıcı adı
+    alanına yazılmış olabilir."""
+    row = c.db.execute("SELECT id, username FROM users WHERE username=?", (username,)).fetchone()
+    audit.log(c.db, audit.actor(row["username"] if row else "(bilinmeyen kullanıcı)", "session"), "LOGIN_FAILED",
+              "users", row["id"] if row else None,
+              description=f"Başarısız giriş: {reason if row else 'kullanıcı adı yok'} ({c.client})")
 
 
 def entra_host_ok(c):
@@ -137,8 +150,13 @@ def entra_callback(c):
         if user_id is None:
             raise entra_auth.Denied("inactive_account")
         token = identity.new_session(c.db, user_id, scope=provider.config.session_scope, role=role, expires=expiry)
+        name = c.db.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()
+        audit.log(c.db, audit.actor(name["username"] if name else oid, "session"), "LOGIN", "users", user_id,
+                  description=f"Entra ID ile giriş ({c.client})")
     except entra_auth.Denied as exc:
         LOG.warning("Entra oturumu reddedildi (%s)", exc)      # neden kodu gizli bilgi içermez
+        audit.log(c.db, audit.actor("(entra)", "session"), "LOGIN_FAILED", "users", None,
+                  description=f"Entra oturumu reddedildi: {exc} ({c.client})")
         return page(ENTRA_DENIED, 403)
     except entra_auth.Unavailable as exc:
         LOG.warning("Entra kullanılamıyor (%s)", exc)
@@ -189,6 +207,7 @@ def logout(c):
     if c.principal.auth_type != "session":
         raise crud.Forbidden("Kullanıcı oturumu gerekli")
     identity.revoke(c.db, c.headers.get("Cookie", ""), enterprise=c.app.config.auth_mode == "entra")
+    audit.log(c.db, c.principal, "LOGOUT", "users", c.principal.user_id, description=f"Çıkış ({c.client})")
     return 200, Reply({"logged_out": True}, {"Set-Cookie": session.cookie("", c.app.config, clear=True)})
 
 
@@ -390,7 +409,7 @@ def update_user(c):
         _set_units(c, user_id, body["org_unit_ids"])
     if {"access_expires", "external", "audit_ids"} & set(body):
         _set_access(c, user_id, body)
-    audit.log(c.db, c.principal, "UPDATE", "users", user_id, body)
+    audit.log(c.db, c.principal, "UPDATE", "users", user_id, audit.update_changes(current, body))
     return _user(c, user_id)
 
 

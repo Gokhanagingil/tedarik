@@ -201,8 +201,12 @@ class SaklamaImha(KvkkBase):
         self.assertEqual(self.call("POST", f"/disposal_runs/{run}/complete", {"summary": "kısa"})[0], 400)
         done = self.ok("POST", f"/disposal_runs/{run}/complete", {"summary": "Süresi dolan 1250 kampanya kaydı yok edildi."})
         self.assertEqual(done["status"], "completed")
-        self.assertEqual(self.call("PATCH", f"/disposal_items/{item['id']}", {"record_count": 1})[0], 400)
-        self.assertEqual(self.call("PATCH", f"/disposal_runs/{run}", {"title": "x"})[0], 400)
+        self.assertEqual(self.call("PATCH", f"/disposal_items/{item['id']}", {"record_count": 1})[0], 409)
+        self.assertEqual(self.call("PATCH", f"/disposal_runs/{run}", {"title": "x"})[0], 409)
+        with self.assertRaises(Exception) as caught:      # KVY-AN-12: kancayı atlayan yol da veritabanında durur
+            with self.db() as db:
+                db.execute("UPDATE tdr_disposal_runs SET summary='sonradan' WHERE id=?", (run,))
+        self.assertIn("Sonuçlanmış kayıt", str(caught.exception))
         state = done["state"]
         self.assertFalse(state["overdue"])
         self.assertGreater(state["next_due"], day(150))

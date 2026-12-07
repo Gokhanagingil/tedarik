@@ -177,7 +177,7 @@ PAGES.home = async function overview() {
 const WORK_GROUPS = [
   ['control_tasks', 'Kontrol görevlerim (icra)', 'control_tasks', r => [display('control_tasks', 'status', r.status), h('span', {class: 'chip', text: r.control_code})], 'due_date'],
   ['control_tasks_to_review', 'Onayımı bekleyen kontrol icraları', 'control_tasks', r => [pill(META.option('control_tasks', 'result', r.result), r.result === 'effective' ? 'good' : 'warn'), h('span', {class: 'chip', text: 'İcra eden: ' + (r.performed_by_name || r.performed_by || '—')})], 'due_date'],
-  ['risks', 'Gözden geçirmem gereken riskler', 'supplier_risks', r => [levelPill(r.risk_level), r.last_assessed_at ? null : pill('Değerlendirilmedi', 'warn')], 'review_date'],
+  ['risks', 'Gözden geçirmem gereken riskler', 'supplier_risks', r => [levelPill(r.risk_level), r.last_assessed_at ? null : pill('Değerlendirilmedi', 'warn'), r.needs_reassessment ? pill('Yeniden değerlendirilmeli', 'warn') : null], 'review_date'],
   ['risk_actions', 'Risk işleme faaliyetlerim', 'risk_actions', r => [display('risk_actions', 'status', r.status)], 'due_date'],
   ['findings', 'Bana atanmış bulgular', 'findings', r => [display('findings', 'severity', r.severity), display('findings', 'status', r.status)], 'due_date'],
   ['capa', 'Düzeltici faaliyetlerim (DÖF)', 'grc_actions', r => [display('grc_actions', 'status', r.status)], 'due_date'],
@@ -409,6 +409,7 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
     ['Hedef', r.target_score ? `${r.target_score} · ${r.target_likelihood}×${r.target_impact}` : '—'], ['İştah / tolerans', `${r.appetite}${tol ? ' / ' + tol : ''}`]]);
   const summary = () => h('div', {},
     terminal ? h('div', {class: 'notice', text: 'Karar verilmiş risk değiştirilemez. Değişiklik için önce gerekçeyle yeniden açın.'}) : !last ? h('div', {class: 'notice warn', text: 'Bu risk henüz değerlendirilmedi: artık risk ve seviye içsel puana göre gösterilir.'}) : null,
+    r.needs_reassessment && !terminal ? h('div', {class: 'notice warn', text: `Olasılık veya etki son değerlendirmeden sonra değişti (içsel puan şimdi ${r.inherent_score}). Seviye ve artık risk eski değerlendirmeye dayanıyor; yeni değerlendirme kaydedin.`}) : null,
     above ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(last.residual)}) iştah eşiğinin (${last.appetite}) üstünde${tol && Number(last.residual) > tol ? ' ve toleransı da aşıyor' : ''}: işleme planı gerekli veya yetkili istisna kararı verilmeli.`}) : null,
     scores,
     section('Risk ifadesi', kv([['Neden', r.cause], ['Olay', r.risk_event], ['Sonuç / etki', r.consequence], ['Etki alanı', display('supplier_risks', 'impact_area', r.impact_area)]])),

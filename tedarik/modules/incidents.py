@@ -49,10 +49,12 @@ BREACHES = Resource("privacy_breaches", "Kişisel Veri İhlalleri", {
     "subject_groups": "TEXT", "consequences": "TEXT", "measures": "TEXT", "loss_event_id": fk("loss_events", False),
     "notify_decision": "TEXT NOT NULL DEFAULT 'pending'", "decision_rationale": "TEXT", "decided_by": "TEXT",
     "decided_at": "TIMESTAMP", "authority_notified_at": "TIMESTAMP", "authority_reference": "TEXT", "delay_reason": "TEXT",
-    "subjects_notified_at": "TIMESTAMP", "status": "TEXT NOT NULL DEFAULT 'open'", "created_by": "TEXT",
+    "subjects_notified_at": "TIMESTAMP", "status": "TEXT NOT NULL DEFAULT 'open'",
+    "detected_at_change_reason": "TEXT", "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="IHL", code_yearly=True, search=("code", "title"), write_roles=PRIVACY_ROLES,
     read_roles=PRIVACY_ROLES | {"AUDITOR"}, readonly=("decided_by", "decided_at", "created_by"),
+    locked_when="OLD.status = 'closed'",
     enums={"notify_decision": ("pending", "notify", "not_required"), "status": ("open", "notified", "closed")})
 
 RCSA_CAMPAIGNS = Resource("rcsa_campaigns", "Öz Değerlendirme (RCSA)", {
@@ -155,6 +157,18 @@ def deadline(db, breach):
 
 def _breach_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
+    if current is not None and current["status"] == "closed":
+        # KVY-AN-25: kapanmış ihlal kaydı yeniden açılmaz (veritabanı kilidi ayrıca); yeni bilgi yeni kayıttır
+        raise crud.Conflict("Kapatılmış ihlal kaydı değiştirilemez; yeni bilgi için yeni ihlal kaydı açın")
+    reason = str(data.pop("detected_at_change_reason", "") or "").strip()
+    utc = lambda v: (lambda t: t.replace(tzinfo=timezone.utc) if t and t.tzinfo is None else t)(_ts(v))  # noqa: E731
+    if current is not None and "detected_at" in data and utc(data["detected_at"]) != utc(current["detected_at"]):
+        # tespit zamanı 72 saatlik bildirim süresini başlatır: yalnızca Yönetici, gerekçeyle düzeltir
+        if not principal or principal.role != "ADMIN":
+            raise crud.Forbidden("Tespit zamanını yalnızca Yönetici gerekçeyle düzeltebilir (bildirim süresi buna bağlı)")
+        if len(reason) < 20:
+            raise crud.Invalid("Tespit zamanı düzeltmesinin gerekçesini yazın (en az 20 karakter)")
+        data["detected_at_change_reason"] = reason
     detected = _ts(merged.get("detected_at"))
     if detected and detected > datetime.now(timezone.utc) + timedelta(minutes=5):
         raise crud.Invalid("Tespit zamanı gelecekte olamaz")
@@ -166,6 +180,10 @@ def _breach_rules(db, data, current, principal):
             raise crud.Invalid("Verilen bildirim kararı geri alınamaz; gerekçeyle değiştirin")
         if not (merged.get("decision_rationale") or "").strip():
             raise crud.Invalid("Bildirim kararının gerekçesini yazın")
+        if current["notify_decision"] != "pending" and \
+                (data.get("decision_rationale") or "").strip() in ("", (current.get("decision_rationale") or "").strip()):
+            # KVY-AN-25: verilmiş karar değişirken eski gerekçe yeni kararı açıklamaz
+            raise crud.Invalid("Bildirim kararını değiştirirken yeni kararın gerekçesini yazın")
         data["decided_by"] = principal.username if principal else "system"
         data["decided_at"] = utcnow()
     if merged.get("authority_notified_at"):

@@ -429,7 +429,7 @@ class AssuranceSections:
                                                                    "exercise_type": "real_incident", "plan_id": plan["id"],
                                                                    "scenario": "Trafo arızası", "planned_date": day(-140), "actual_date": day(-140),
                                                                    "status": "completed", "facilitator": "Kerem Aksoy",
-                                                                   "achieved_recovery_minutes": 185, "outcome": "successful",
+                                                                   "achieved_recovery_minutes": 45, "outcome": "successful",
                                                                    "lessons_learned": "Jeneratör yakıt tedarik sözleşmesi 24 saate çıkarılmalı.",
                                                                    "report": "Kritik hizmetler 45 dakikada ikincil merkezden sürdürüldü."}, None)
                 db.execute("UPDATE tdr_bc_incidents SET closed_at=?, recovered_at=?, summary=?, lessons_learned=?, exercise_id=? WHERE id=?",

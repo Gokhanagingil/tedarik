@@ -22,6 +22,7 @@ from .db import FOLD_FROM, FOLD_TO, utcnow
 from .schema import RESOURCES
 
 IMMUTABLE_MESSAGE = "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)"
+LOCKED_MESSAGE = "Sonuçlanmış kayıt değiştirilemez ve silinemez"
 
 def _risk_supplier_optional(db):
     """K-015: tek risk kaydı; tedarikçi bağı isteğe bağlı. Yalnızca NOT NULL kısıtı kalkar, veri değişmez.
@@ -175,6 +176,22 @@ def _immutable_ddl(dialect, table):
             BEGIN SELECT RAISE(ABORT, '{IMMUTABLE_MESSAGE}'); END""" for op in ("UPDATE", "DELETE")]
 
 
+def _locked_ddl(dialect, table, condition):
+    """Koşullu kilit: eski satır koşulu sağlıyorsa güncelleme ve silme reddedilir (KVY-AN-12)."""
+    if dialect == "postgres":
+        return [f"""CREATE OR REPLACE FUNCTION {table}_locked() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN IF {condition} THEN RAISE EXCEPTION '{LOCKED_MESSAGE}' USING ERRCODE = '23000'; END IF;
+                IF TG_OP = 'DELETE' THEN RETURN OLD; END IF; RETURN NEW; END $$""",
+                f"""CREATE OR REPLACE TRIGGER {table}_locked BEFORE UPDATE OR DELETE ON {table}
+                FOR EACH ROW EXECUTE FUNCTION {table}_locked()"""]
+    out = []
+    for op in ("UPDATE", "DELETE"):
+        out += [f"DROP TRIGGER IF EXISTS {table}_locked_{op.lower()}",
+                f"""CREATE TRIGGER {table}_locked_{op.lower()} BEFORE {op} ON {table} WHEN {condition}
+                BEGIN SELECT RAISE(ABORT, '{LOCKED_MESSAGE}'); END"""]
+    return out
+
+
 def _ordered(resources):
     """Başvurulan tablo önce açılır (PostgreSQL ileri başvuruya izin vermez)."""
     by_table = {r.table: r for r in resources}
@@ -225,6 +242,8 @@ def fingerprint(dialect, active):
         parts += [_index_ddl(res, cols) for cols in res.index_columns()]
         if res.immutable:
             parts += _immutable_ddl(dialect, res.table)
+        if res.locked_when:
+            parts += _locked_ddl(dialect, res.table, res.locked_when)
     parts += [f"{version}:{description}" for version, description, _ in MIGRATIONS]
     digest = hashlib.sha256(dialect.encode())
     for part in parts:
@@ -270,6 +289,9 @@ def sync(database, modules):
                 db.execute(_index_ddl(res, cols))
             if res.immutable:
                 for statement in _immutable_ddl(db.dialect, res.table):
+                    db.execute(statement)
+            if res.locked_when:
+                for statement in _locked_ddl(db.dialect, res.table, res.locked_when):
                     db.execute(statement)
         done = {r["version"] for r in db.execute("SELECT version FROM tdr_schema_migrations").fetchall()}
         for version, description, step in MIGRATIONS:

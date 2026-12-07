@@ -115,7 +115,7 @@ DISPOSALS = Resource("disposal_runs", "Periyodik İmha", {
     "status": "TEXT NOT NULL DEFAULT 'planned'", "summary": "TEXT", "evidence_id": fk("evidence", False),
     "performed_by": "TEXT", "completed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="IMH", code_yearly=True, write="manage", search=("code", "title"),
-    readonly=("status", "performed_by", "completed_at"),
+    readonly=("status", "performed_by", "completed_at"), locked_when="OLD.status IN ('completed', 'cancelled')",
     enums={"status": ("planned", "in_progress", "completed", "cancelled")})
 DISPOSAL_ITEMS = Resource("disposal_items", "Periyodik imha kalemleri", {
     "run_id": fk("disposal_runs"), "table_id": fk("data_tables"), "rule_id": fk("retention_rules", False),
@@ -123,6 +123,7 @@ DISPOSAL_ITEMS = Resource("disposal_items", "Periyodik imha kalemleri", {
     "updated_by": "TEXT", "updated_at": "TIMESTAMP"},
     module=M, api=("list", "get", "update"), unique=(("run_id", "table_id"),), write="manage", search=("note",),
     readonly=("run_id", "table_id", "updated_by"),
+    locked_when="(SELECT status FROM tdr_disposal_runs WHERE id = OLD.run_id) IN ('completed', 'cancelled')",
     enums={"method": ("deletion", "destruction", "anonymization"), "outcome": ("pending", "done", "not_needed", "failed")})
 
 REQUESTS = Resource("data_requests", "Veri Talepleri", {
@@ -144,9 +145,10 @@ SUBJECT_REQUESTS = Resource("subject_requests", "İlgili Kişi Başvuruları", {
     "request_type": "TEXT NOT NULL", "subject_group_id": fk("data_subject_groups", False), "subject_reference": "TEXT",
     "identity_verified": "INTEGER NOT NULL DEFAULT 0", "description": "TEXT NOT NULL", "owner": "TEXT NOT NULL",
     "due_date": "DATE", "status": "TEXT NOT NULL DEFAULT 'received'", "response_date": "DATE", "response_summary": "TEXT",
-    "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "date_change_reason": "TEXT", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="IKB", code_yearly=True, write_roles=PRIVACY_ROLES, read_roles=PRIVACY_ROLES | {"AUDITOR"},
     search=("code", "subject_reference"), readonly=("due_date", "created_by"),
+    locked_when="OLD.status IN ('answered', 'rejected')",
     enums={"channel": ("email", "kep", "mail", "notary", "web", "in_person", "other"),
            "request_type": ("info", "access", "purpose", "recipients", "rectification", "erasure", "notify_third_parties",
                             "objection", "compensation", "other"),
@@ -824,14 +826,14 @@ def dpia_action(action):
 # ------------------------------------------------------------------ saklama ve periyodik imha
 
 def _disposal_rules(db, data, current, principal):
-    if current and principal is not None and current["status"] in ("completed", "cancelled"):
-        raise crud.Invalid("Tamamlanan veya iptal edilen imha kaydı değiştirilemez (en az 3 yıl saklanır)")
+    if current and current["status"] in ("completed", "cancelled"):   # sistem yolları da (veritabanı kilidi ayrıca)
+        raise crud.Conflict("Tamamlanan veya iptal edilen imha kaydı değiştirilemez (en az 3 yıl saklanır)")
 
 
 def _disposal_item_rules(db, data, current, principal):
     run = one(db, "SELECT status FROM tdr_disposal_runs WHERE id=?", ((current or data).get("run_id"),))
     if run and run["status"] in ("completed", "cancelled"):
-        raise crud.Invalid("Tamamlanan imha kaydının kalemleri değiştirilemez")
+        raise crud.Conflict("Tamamlanan imha kaydının kalemleri değiştirilemez")
     if principal is not None:
         data["updated_by"] = principal.username
     if data.get("record_count") is not None and data["record_count"] < 0:
@@ -1036,6 +1038,16 @@ def _subject_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     if current is None and principal is not None:
         data["created_by"] = principal.username
+    if current is not None and current["status"] in ("answered", "rejected"):
+        # KVY-AN-20: kapanmış başvuru yeniden açılmaz; yeni talep yeni başvuru olarak kaydedilir
+        raise crud.Conflict("Yanıtlanmış veya reddedilmiş başvuru değiştirilemez; yeni talep için yeni başvuru açın")
+    reason = str(data.pop("date_change_reason", "") or "").strip()
+    if current is not None and "received_on" in data and _day(data["received_on"]) != _day(current["received_on"]):
+        # başvuru tarihi yasal süreyi (30 gün) belirler; değişikliği gerekçeli ve izlidir
+        if len(reason) < 10:
+            raise crud.Invalid("Başvuru tarihini değiştirmenin gerekçesini yazın (en az 10 karakter); "
+                               "yasal yanıt süresi bu tarihten hesaplanır")
+        data["date_change_reason"] = reason
     if "received_on" in data or current is None:
         received = _day(merged.get("received_on"))
         if received and received > _today():

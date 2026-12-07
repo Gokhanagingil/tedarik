@@ -87,10 +87,24 @@ DETAILS.privacy_breaches = async function breachDetail(id) {
     h('span', {class: 'big', text: b.authority_notified_at ? 'Bildirildi' : b.notify_decision === 'not_required' ? 'Bildirim gerekmiyor' : hours >= 0 ? `${hours} saat` : `${-hours} saat gecikme`}),
     h('span', {text: `Kurula bildirim için son: ${fmt.datetime(b.deadline)} (tespitten itibaren 72 saat)`}));
   const decide = () => {
-    const sel = h('select', {id: 'pbDec'}, [['notify', 'Kurula bildirilecek'], ['not_required', 'Bildirim gerekmiyor (risk düşük)']].map(([v, l]) => h('option', {value: v, text: l})));
+    const change = b.notify_decision !== 'pending';
+    const sel = h('select', {id: 'pbDec'}, [['notify', 'Kurula bildirilecek'], ['not_required', 'Bildirim gerekmiyor (risk düşük)']].filter(([v]) => v !== b.notify_decision).map(([v, l]) => h('option', {value: v, text: l})));
     const why = h('textarea', {id: 'pbWhy', placeholder: 'Veri türü, kişi sayısı, olası sonuçlar ve alınan önlemlere göre değerlendirme'});
-    Modal.open('Bildirim kararı: ' + b.code, h('div', {}, h('label', {class: 'field', for: 'pbDec'}, 'Karar', h('div', {class: 'control'}, sel)), h('label', {class: 'field', for: 'pbWhy'}, 'Gerekçe', h('div', {class: 'control'}, why))),
-      [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => { await patch({notify_decision: sel.value, decision_rationale: why.value.trim()}); Modal.close(); })]);
+    Modal.open((change ? 'Bildirim kararını değiştir: ' : 'Bildirim kararı: ') + b.code, h('div', {},
+      change ? h('div', {class: 'notice warn', text: `Mevcut karar: ${META.option('privacy_breaches', 'notify_decision', b.notify_decision)}. Kararı değiştirirken yeni kararın gerekçesini yazın; eski gerekçe yeni kararı açıklamaz. Önceki karar ve gerekçe denetim izinde kalır.`}) : null,
+      h('label', {class: 'field', for: 'pbDec'}, 'Karar', h('div', {class: 'control'}, sel)), h('label', {class: 'field', for: 'pbWhy'}, h('span', {}, change ? 'Yeni gerekçe' : 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, why))),
+      [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => { if (!why.value.trim()) { why.focus(); throw new Error('Gerekçe gerekli'); } await patch({notify_decision: sel.value, decision_rationale: why.value.trim()}); Modal.close(); })]);
+  };
+  const fixDetected = () => {
+    const at = h('input', {type: 'datetime-local', id: 'pbDet'}); const why = h('textarea', {id: 'pbDetWhy', placeholder: 'Neden düzeltiliyor? Doğru tespit zamanının kaynağı (en az 20 karakter)'});
+    Modal.open('Tespit zamanını düzelt: ' + b.code, h('div', {},
+      h('div', {class: 'notice warn', text: `Kayıtlı tespit zamanı: ${fmt.datetime(b.detected_at)}. 72 saatlik bildirim süresi bu zamandan başlar; düzeltme yalnızca Yönetici tarafından, gerekçeyle yapılır ve önceki değer denetim izinde kalır.`}),
+      h('label', {class: 'field', for: 'pbDet'}, 'Doğru tespit zamanı', h('div', {class: 'control'}, at)),
+      h('label', {class: 'field', for: 'pbDetWhy'}, h('span', {}, 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, why))),
+      [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Düzelt', async () => {
+        if (!at.value) throw new Error('Tespit zamanı gerekli');
+        if (why.value.trim().length < 20) { why.focus(); throw new Error('Gerekçeyi yazın (en az 20 karakter)'); }
+        await patch({detected_at: new Date(at.value).toISOString(), detected_at_change_reason: why.value.trim()}); Modal.close(); })]);
   };
   const notified = () => {
     const at = h('input', {type: 'datetime-local', id: 'pbAt'}); const ref = h('input', {id: 'pbRef', placeholder: 'Kurul bildirim formu / VERBİS referansı'});
@@ -100,18 +114,20 @@ DETAILS.privacy_breaches = async function breachDetail(id) {
       [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => { if (!at.value) throw new Error('Zaman gerekli');
         await patch({authority_notified_at: new Date(at.value).toISOString(), authority_reference: ref.value.trim() || null, delay_reason: delay.value.trim() || null}); Modal.close(); })]);
   };
-  const body = h('div', {}, open ? clock : null,
+  const body = h('div', {}, open ? clock : h('div', {class: 'notice', text: 'Kapatılmış ihlal kaydı değiştirilemez; yeni bilgi için yeni ihlal kaydı açın.'}),
     h('div', {class: 'steps'}, [['Tespit', true], ['Karar', b.notify_decision !== 'pending'], ['Kurula bildirim', !!b.authority_notified_at || b.notify_decision === 'not_required'], ['Kapanış', b.status === 'closed']]
       .map(([t, done], i) => h('span', {class: 'step' + (done ? ' done' : '')}, h('b', {text: done ? '✓' : String(i + 1)}), t))),
-    section('İhlal', kv([['Açıklama', b.description], ['Tespit', fmt.datetime(b.detected_at)], ['İhlal zamanı', fmt.datetime(b.occurred_at)], ['Veri kategorileri', b.data_categories],
+    section('İhlal', kv([['Açıklama', b.description], ['Tespit', fmt.datetime(b.detected_at)], b.detected_at_change_reason ? ['Tespit zamanı düzeltmesi', b.detected_at_change_reason] : null, ['İhlal zamanı', fmt.datetime(b.occurred_at)], ['Veri kategorileri', b.data_categories],
       ['Özel nitelikli veri', b.special_categories ? pill('Var', 'bad') : 'Yok'], ['Etkilenen kişi', b.subjects_count], ['Kişi grupları', b.subject_groups], ['Olası sonuçlar', b.consequences],
       ['Alınan önlemler', b.measures], ['Sorumlu', b.owner], ['Şirket', display('privacy_breaches', 'company_id', b.company_id)]])),
     section('Karar ve bildirim', kv([['Karar', display('privacy_breaches', 'notify_decision', b.notify_decision)], ['Gerekçe', b.decision_rationale], ['Karar veren', b.decided_by],
       ['Kurula bildirim', fmt.datetime(b.authority_notified_at)], ['Referans', b.authority_reference], ['Gecikme gerekçesi', b.delay_reason], ['İlgili kişilere bildirim', fmt.datetime(b.subjects_notified_at)]])),
     typeof breachAssetsSection === 'function' && hasModule('datagov') ? breachAssetsSection(b, reload) : null);
   const buttons = !can || !open ? [] : [
-    btn('Düzenle', () => recordForm('privacy_breaches', b, {skip: ['code', 'notify_decision', 'decision_rationale', 'authority_notified_at', 'authority_reference', 'delay_reason', 'status'], onsaved: reload}), 'secondary'),
+    btn('Düzenle', () => recordForm('privacy_breaches', b, {skip: ['code', 'detected_at', 'detected_at_change_reason', 'notify_decision', 'decision_rationale', 'authority_notified_at', 'authority_reference', 'delay_reason', 'status'], onsaved: reload}), 'secondary'),
     b.notify_decision === 'pending' ? btn('Bildirim kararı', decide) : null,
+    b.notify_decision !== 'pending' && !b.authority_notified_at ? btn('Kararı değiştir', decide, 'ghost') : null,
+    S.me.role === 'ADMIN' ? btn('Tespit zamanını düzelt', fixDetected, 'ghost') : null,
     b.notify_decision === 'notify' && !b.authority_notified_at ? btn('Kurula bildirildi', notified) : null,
     b.notify_decision !== 'pending' && !b.subjects_notified_at ? btn('İlgililere bildirildi', () => patch({subjects_notified_at: new Date().toISOString()}), 'ghost') : null,
     b.notify_decision !== 'pending' ? btn('Kapat', () => transition('İhlal kaydını kapat: ' + b.code, 'Alınan önlemleri ve kalıcı iyileştirmeleri yazın.', 'Alınan önlemler', 'Kapat',

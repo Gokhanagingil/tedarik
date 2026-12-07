@@ -499,7 +499,50 @@ AUDIT_TABS.push(
     a.evidence.length ? h('ul', {class: 'mini'}, a.evidence.map(e => h('li', {class: 'link', onclick: () => Router.go('r/evidence/' + e.id)},
       h('strong', {text: e.code + ' · ' + e.title}), h('span', {class: 'cell-sub', text: [e.current_version ? 'Sürüm ' + e.current_version : null, e.expires_at ? 'geçerlilik ' + fmt.date(e.expires_at) : null].filter(Boolean).join(' · ')}),
       h('div', {class: 'chips'}, display('evidence', 'status', e.status), display('evidence', 'confidentiality', e.confidentiality))))) : h('div', {class: 'muted small', text: 'Bu denetime bağlı kanıt yok'}))},
+  {key: 'corrections', label: 'Düzeltmeler', count: a => a.corrections.length, visible: a => (a.corrections || []).length,
+    render: a => h('div', {class: 'panel'}, h('h3', {text: 'Sonuçlandırma sonrası düzeltmeler'}),
+      h('p', {class: 'muted small', text: 'Her düzeltme gerekçesi ve önceki değerleriyle değiştirilemez biçimde saklanır; rapor her düzeltmede yeni sürüm olarak mühürlenir.'}),
+      h('ul', {class: 'timeline'}, a.corrections.map(x => h('li', {},
+        h('strong', {text: `${fmt.datetime(x.corrected_at)} · ${x.corrected_by}`}), h('div', {text: x.reason}),
+        kv(Object.keys(x.changes.yeni || {}).map(k => [META.label('audits', k), `${auditValue(k, x.changes['önceki'][k])} → ${auditValue(k, x.changes.yeni[k])}`]))))))},
   {key: 'history', label: 'Geçmiş', render: a => auditHistoryPanel(a)});
+
+function auditValue(name, v) {
+  if (v === null || v === undefined || v === '') return '—';
+  return META.field('audits', name)?.options ? META.option('audits', name, v) : String(v);
+}
+/** Sonuçlandırılmış denetimde gerekçeli düzeltme (DNT-AN-08): önceki değerler ve gerekçe değişmez kayda yazılır,
+ * rapor yeni sürüm olarak mühürlenir. */
+async function correctAudit(auditId, done) {
+  const a = await api(`audits/${auditId}/context`);
+  const fields = a.correctable_fields || [];
+  const inputs = {};
+  const field = name => {
+    const def = META.field('audits', name) || {}; const id = 'acor_' + name; const value = a[name] ?? '';
+    const el = def.options ? h('select', {id}, def.options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === value})))
+      : ['actual_start', 'actual_end'].includes(name) ? h('input', {type: 'date', id, value: String(value).slice(0, 10), max: today()})
+      : ['conclusion', 'executive_summary', 'audit_objective'].includes(name) ? h('textarea', {id, value}) : h('input', {id, value});
+    inputs[name] = el;
+    return h('label', {class: 'field', for: id}, META.label('audits', name), h('div', {class: 'control'}, el));
+  };
+  const reason = h('textarea', {id: 'acorReason', placeholder: 'Ne yanlıştı, neden düzeltiliyor? (en az 20 karakter)'});
+  Modal.open('Düzeltme kaydet: ' + a.code, h('div', {},
+    h('p', {class: 'intro', text: 'Sonuçlandırılmış denetim doğrudan düzenlenmez. Yalnızca değiştirdiğiniz alanlar kaydedilir; önceki değerler ve gerekçe değiştirilemez düzeltme kaydına yazılır, rapor yeni sürüm olarak mühürlenir.'}),
+    ...fields.map(field),
+    h('label', {class: 'field', for: 'acorReason'}, h('span', {}, 'Düzeltme gerekçesi', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reason))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Düzeltmeyi kaydet', async () => {
+      const changed = {};
+      for (const name of fields) {
+        const v = inputs[name].value.trim(); const old = a[name] === null || a[name] === undefined ? '' : String(['actual_start', 'actual_end'].includes(name) ? String(a[name]).slice(0, 10) : a[name]);
+        if (v !== old) changed[name] = v === '' ? null : v;
+      }
+      if (!Object.keys(changed).length) throw new Error('Değiştirilen alan yok');
+      if (reason.value.trim().length < 20) { reason.focus(); throw new Error('Düzeltme gerekçesini yazın (en az 20 karakter)'); }
+      await api(`audits/${auditId}/correct`, {method: 'POST', body: {fields: changed, reason: reason.value.trim()}});
+      Modal.close(); toast('Düzeltme kaydedildi; rapor yeni sürüm olarak saklandı'); invalidate('audits'); done && done();
+    })], true);
+}
 
 PAGES.audit = async function auditWorkspace(parts, params) {
   const id = Number(parts[1]);
@@ -529,6 +572,7 @@ PAGES.audit = async function auditWorkspace(parts, params) {
     can && a.status === 'planned' ? btn('Denetimi başlat', () => patch({status: 'in_progress', actual_start: today()})) : null,
     can && a.status === 'in_progress' ? btn('Tamamla', finish) : null,
     can && a.status === 'completed' ? btn('Kapat', () => patch({status: 'closed'}), 'secondary') : null,
+    can && ['completed', 'closed'].includes(a.status) ? btn('Düzeltme kaydet', () => correctAudit(a.id, reload), 'ghost') : null,
     can && a.status === 'planned' ? btn('İptal et', async () => { if (await confirmDialog('Denetimi iptal et', 'İptal edilen denetim yeniden açılamaz.', 'İptal et', 'danger')) await patch({status: 'cancelled'}); }, 'secondary') : null],
     [['Denetimler', 'r/audits']]);
   const ctx = {testable: can && canExecute() && !closed && a.status !== 'planned', reload};

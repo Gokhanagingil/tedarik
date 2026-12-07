@@ -184,12 +184,15 @@ def transition(c):
         exercise_id = None
         plans = ctx["plans"]
         if plans:
+            from .continuity import plan_target_minutes
+            target, elapsed = plan_target_minutes(c.db, plans[0]["id"]), ctx["progress"]["elapsed_minutes"]
+            met = ctx["progress"]["pct"] in (None, 100.0) and (target is None or elapsed is None or elapsed <= target)
             exercise_id = crud.insert(c.db, RESOURCES["bc_exercises"], {
                 "title": f"Gerçek olay: {incident['title']}"[:300], "exercise_type": "real_incident",
                 "plan_id": plans[0]["id"], "scenario": incident["description"], "planned_date": str(incident["declared_at"])[:10],
                 "actual_date": now[:10], "status": "completed", "facilitator": incident["commander"],
                 "achieved_recovery_minutes": ctx["progress"]["elapsed_minutes"],
-                "outcome": "successful" if ctx["progress"]["pct"] in (None, 100.0) else "partially_successful",
+                "outcome": "successful" if met else "partially_successful",
                 "lessons_learned": lessons, "report": summary}, None)
         c.db.execute("UPDATE tdr_bc_incidents SET status='closed', closed_at=?, summary=?, lessons_learned=?, exercise_id=?, "
                      "updated_at=? WHERE id=?", (now, summary, lessons, exercise_id, now, incident["id"]))

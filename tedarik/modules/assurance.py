@@ -12,6 +12,7 @@
 - Sertifikalar: belgelendirme ve gözetim denetimi takibi; süresi yaklaşınca hatırlatma.
 - Dış denetçi: süreli hesap ve denetim kapsamı (auth.py, http.py).
 """
+import hashlib
 import json
 from datetime import date, timedelta
 
@@ -21,7 +22,7 @@ from ..http import API, MAX_UPLOAD_BODY
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
 from .core import policy
-from .grc import (ASSURANCE, AUDIT_COMPLETION_CHECKS, AUDIT_CONTEXT_EXTRAS, AUDITS, CONTRIBUTORS, EVIDENCE, FINDINGS,
+from .grc import (ASSURANCE, AUDIT_COMPLETION_CHECKS, AUDIT_CONTEXT_EXTRAS, AUDIT_SEALED_HOOKS, AUDITS, CONTRIBUTORS, EVIDENCE, FINDINGS,
                   RESULTS, _date, _evidence_links, audit_scoped, evidence_filter, evidence_visible, store_file)
 
 M = "grc"
@@ -412,6 +413,40 @@ def respond(c):
 
 # ------------------------------------------------------------------ denetim raporu
 
+# DNT-AN-35: sonuçlandırmada ve her düzeltmede rapor bu hâliyle değişmez sürüm olarak saklanır; içerik SHA-256 ile
+# mühürlenir ve her açılışta yeniden doğrulanır
+REPORT_VERSIONS = Resource("audit_report_versions", "Denetim raporu sürümleri", {
+    "audit_id": fk("audits"), "version": "INTEGER NOT NULL", "reason": "TEXT NOT NULL", "content": "TEXT NOT NULL",
+    "sha256": "TEXT NOT NULL", "created_by": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, api=(), search=(), immutable=True, unique=(("audit_id", "version"),))
+LIVE_NOTE = ("Taslak: rapor canlı kayıtlardan üretilir. Denetim sonuçlandırıldığında bu hâliyle sürüm olarak saklanır "
+             "ve SHA-256 özetiyle mühürlenir.")
+
+
+def _canonical(data):
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def seal_report(db, audit_id, principal, reason):
+    """Raporun o anki hâlini yeni sürüm olarak saklar (sonuçlandırma ve düzeltme kancası)."""
+    db.lock(f"audit-report:{audit_id}")
+    last = one(db, "SELECT MAX(version) AS v FROM tdr_audit_report_versions WHERE audit_id=?", (audit_id,))
+    version, now = (last["v"] or 0) + 1, utcnow()
+    data = report_data(db, audit_id, principal)
+    data["generated_at"] = now
+    data["disclaimer"] = (f"Bu rapor {version}. sürümdür; denetim sonuçlandırılırken veya gerekçeli düzeltmede "
+                          "saklanmış, içeriği SHA-256 özetiyle mühürlenmiştir. Sonraki değişiklikler yeni sürüm olur.")
+    content = _canonical(data)
+    db.execute("INSERT INTO tdr_audit_report_versions (audit_id, version, reason, content, sha256, created_by, "
+               "created_at) VALUES (?,?,?,?,?,?,?)", (audit_id, version, str(reason)[:2000], content,
+                                                      hashlib.sha256(content.encode("utf-8")).hexdigest(),
+                                                      principal.username, now))
+    return version
+
+
+AUDIT_SEALED_HOOKS.append(seal_report)
+
+
 def report_data(db, audit_id, principal):
     from .grc import audit_context_data
     from .grc_library import finding_impact_data
@@ -458,9 +493,32 @@ def report_data(db, audit_id, principal):
 
 
 def report(c):
+    """Sonuçlandırılmış denetimde saklanan sürümü (varsayılan en son, `?version=N`), açık denetimde canlı taslağı verir."""
     authz.check(c.principal, AUDITS, "read")
     authz.require_audit(c.principal, c.params["id"])
-    return report_data(c.db, c.params["id"], c.principal)
+    versions = rows(c.db, "SELECT version, reason, sha256, created_by, created_at FROM tdr_audit_report_versions "
+                          "WHERE audit_id=? ORDER BY version DESC", (c.params["id"],))
+    if not versions:
+        data = report_data(c.db, c.params["id"], c.principal)
+        sealed_status = data["audit"]["status"] in ("completed", "closed")
+        data.update({"live": True, "versions": [], "disclaimer": (
+            "Bu denetim rapor sürümü saklanmaya başlanmadan önce sonuçlandırıldı; rapor canlı kayıtlardan "
+            "üretilmiştir." if sealed_status else LIVE_NOTE)})
+        return data
+    wanted = c.query.get("version")
+    try:
+        wanted = int(wanted) if wanted else versions[0]["version"]
+    except ValueError:
+        raise crud.Invalid("Sürüm numarası geçersiz") from None
+    row = one(c.db, "SELECT * FROM tdr_audit_report_versions WHERE audit_id=? AND version=?", (c.params["id"], wanted))
+    if not row:
+        raise crud.NotFound("Rapor sürümü bulunamadı")
+    data = json.loads(row["content"])
+    data.update({"live": False, "versions": versions, "seal": {
+        "version": row["version"], "sha256": row["sha256"], "reason": row["reason"], "created_by": row["created_by"],
+        "created_at": row["created_at"],
+        "verified": hashlib.sha256(row["content"].encode("utf-8")).hexdigest() == row["sha256"]}})
+    return data
 
 
 def report_draft(c):
