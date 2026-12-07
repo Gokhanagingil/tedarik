@@ -83,11 +83,26 @@ def _document_lifecycle(db):
                     "Rev. 1" if published else doc["version"], doc["id"]))
 
 
+def _document_archive(db):
+    """K-040: geçersiz kılınmış dokümanlar arşive geçer (gerekçe, tarih ve saklama bitişiyle)."""
+    if "archived_at" not in db.columns("tdr_documents"):
+        return
+    for doc in db.execute("SELECT id, updated_at, created_at, retention_years FROM tdr_documents "
+                          "WHERE status IN ('obsolete','retired')").fetchall():
+        when = str(doc["updated_at"] or doc["created_at"])
+        year, rest = int(when[:4]), when[4:10]
+        until = f"{year + (doc['retention_years'] or 10)}{rest}".replace("-02-29", "-02-28")
+        db.execute("UPDATE tdr_documents SET status='archived', archived_at=?, archived_by=COALESCE(archived_by, ?), "
+                   "archive_note=COALESCE(archive_note, ?), retain_until=? WHERE id=?",
+                   (when, "system", "Geçersiz kılınmıştı (arşive geçişte aktarıldı)", until, doc["id"]))
+
+
 # (sıra, açıklama, işlev(db)). Tablo yapısı bildirimsel eşitlemeden gelir; burada yalnızca dönüşümler.
 MIGRATIONS = [
     (1, "Tek risk kaydı: supplier_risks.supplier_id isteğe bağlı (K-015)", _risk_supplier_optional),
     (2, "Kurumsal risk: şirket bağı ve özet puanlar (K-018)", _risk_company_and_scores),
     (3, "Doküman yaşam döngüsü ve ilk revizyonlar (K-020)", _document_lifecycle),
+    (4, "Geçersiz dokümanlar arşive (K-040)", _document_archive),
 ]
 
 

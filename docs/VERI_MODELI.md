@@ -123,7 +123,8 @@ companies (kendi şirketimiz / müşteri, hiyerarşik)
    │     └── bc_plan_bias ── bc_plans ── bc_plan_steps, bc_plan_applications, bc_exercises ── bc_exercise_findings ── findings
    ├── cmdb_cis (ServiceNow'dan senkron veya MCP ile itilir)
    └── findings (kaynak: denetim, kontrol testi, tatbikat, ...; clause_id, process_id, risk_id)
-documents ── document_revisions (değişmez), document_files + document_blobs (değişmez, SHA-256), document_clauses
+documents ── document_revisions (değişmez), document_files + document_blobs (değişmez, SHA-256), document_clauses,
+          document_events (değişmez), folder_id ── document_folders, parent_id ── documents (hiyerarşi), process_id ── processes (abbreviation)
 ```
 
 | Kaynak | Amaç | Önemli alanlar |
@@ -140,7 +141,9 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `bias`, `bia_impacts`, `bia_applications`, `bia_suppliers`, `bia_risks` | İş etki analizi (ISO 22301 8.2.2) | MTPD ve kritiklik etki matrisinden; RTO ≤ MTPD; onay dört göz |
 | `bc_plans`, `bc_plan_steps`, `bc_plan_applications`, `bc_plan_bias` | Süreklilik ve felaket kurtarma planları (8.4) | Onaylı plan değişmez, revizyonla sürüm artar |
 | `bc_exercises`, `bc_exercise_findings` | Tatbikatlar (8.5) | Tamamlanınca sonuç ve alınan dersler zorunlu; hedef aşıldıysa "başarılı" olamaz |
-| `documents`, `document_revisions`, `document_files`, `document_clauses` | Dokümante edilmiş bilgi (ISO 9001 7.5) | taslak → onayda → yayımlandı → geçersiz; her yayın değişmez bir revizyon |
+| `documents`, `document_revisions`, `document_files`, `document_clauses` | Dokümante edilmiş bilgi (ISO 9001 7.5, K-040) | taslak → kontrolde (`in_check`) → onayda → yayımlandı → arşivde; kod `{tür}-{süreç}-{sıra}`; `folder_id`, `parent_id` (süreç–prosedür–talimat–form), `reviewer`/`checked_by`, `revision_reason`, `superseded_by`, `retain_until`; her yayın değişmez bir revizyon (`checked_by`, `reason`) |
+| `document_folders` | Doküman klasörleri (K-040) | KLS-; `parent_id`, `category_id` (süreç kategorisi), `doc_types`, `position`, `active`; kurulumda önerilir |
+| `document_events` | Doküman yaşam döngüsü geçmişi (K-040) | değişmez; `event`: created, submitted, checked, returned, approved, revision_started, review_confirmed, archived |
 
 ## Standartlar, güvence, uyum, olay ve entegrasyon (K-023 – K-027)
 

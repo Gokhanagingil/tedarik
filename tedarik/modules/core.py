@@ -26,12 +26,19 @@ def policy(db, code, default=None):
     return json.loads(row["value_json"]) if row else default
 
 
+# Modüllerin kendi politika kodları için doğrulayıcılar: kod -> işlev(değer); geçersizse crud.Invalid fırlatır.
+POLICY_RULES = {}
+
+
 def _policy_rules(db, data, current, principal):
     if "value_json" in data:
         try:
-            json.loads(data["value_json"])
+            value = json.loads(data["value_json"])
         except (TypeError, ValueError):
             raise crud.Invalid("Değer geçerli JSON olmalı (ör. 3 veya {\"critical\": 6})") from None
+        rule = POLICY_RULES.get(data.get("code") or (current or {}).get("code"))
+        if rule:
+            rule(value)
 
 
 POLICIES.before_save = _policy_rules
@@ -60,8 +67,8 @@ PROCESSES = Resource("processes", "Süreçler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "process_type": "TEXT NOT NULL DEFAULT 'core'",
     "parent_id": fk("processes", False), "owner": "TEXT", "org_unit_id": fk("org_units", False),
     "position": "INTEGER", "inputs": "TEXT", "outputs": "TEXT", "description": "TEXT",
-    "active": ACTIVE, "category_id": fk("process_categories", False)},
-    module=M, write="admin", machine="r", code_prefix="SRC", search=("code", "name", "owner"),
+    "active": ACTIVE, "category_id": fk("process_categories", False), "abbreviation": "TEXT"},
+    module=M, write="admin", machine="r", code_prefix="SRC", search=("code", "name", "owner", "abbreviation"),
     enums={"process_type": ("management", "core", "support")})   # ISO 9001 4.4 süreç yaklaşımı
 
 # K-039: süreçler arası girdi/çıktı (SIPOC). Bir uç süreç olmak zorunda; öbür uç süreç veya dış taraf (müşteri,
@@ -121,8 +128,60 @@ def _flow_rules(db, data, current, principal):
         raise crud.Invalid(f"Aynı uçlar arasında bu ad zaten tanımlı ({dup['code']})")
 
 
+ABBR_STOP = {"VE", "ILE", "YONETIMI", "YONETIM", "SURECI", "SURECLERI", "VEYA", "ICIN"}
+
+
+def _abbr_text(value):
+    return "".join(ch for ch in fold(value or "").upper() if ch.isascii() and ch.isalnum())
+
+
+def _process_rules(db, data, current, principal):
+    """Süreç kısaltması doküman kodlarında kullanılır (K-040): 2–6 harf/rakam, tekil."""
+    if "abbreviation" not in data:
+        return
+    abbr = _abbr_text(data["abbreviation"]) if data["abbreviation"] else None
+    if data["abbreviation"] and (abbr != str(data["abbreviation"]).strip().upper() or not 2 <= len(abbr) <= 6):
+        raise crud.Invalid("Süreç kısaltması 2–6 karakter olmalı; yalnızca Latin harf (Türkçe karaktersiz) ve rakam")
+    if abbr and one(db, "SELECT id FROM tdr_processes WHERE abbreviation=? AND id<>?", (abbr, current["id"] if current else 0)):
+        raise crud.Invalid(f"{abbr} kısaltması başka bir süreçte kullanılıyor")
+    data["abbreviation"] = abbr
+
+
+def suggest_abbreviation(db, name, exclude=0):
+    """Süreç adından tekil kısaltma önerir: çok kelimede baş harfler (Hizmet Seviyesi → HS), tek kelimede ilk harf ve
+    sonraki iki ünsüz (Olay → OLY, Değişiklik → DGS); doluysa harf eklenir, yine doluysa rakam."""
+    words = [w for w in "".join(ch if ch.isalnum() else " " for ch in fold(name or "").upper()).split()
+             if w.isascii() and w not in ABBR_STOP] or ["GENEL"]
+    first = words[0]
+    consonants = first[0] + "".join(ch for ch in first[1:] if ch not in "AEIOU")
+    candidates = ["".join(w[0] for w in words[:3])] if len(words) > 1 else []
+    candidates += [consonants[:3], first[:3], first[0] + (words[1][:2] if len(words) > 1 else first[1:3]), consonants[:4]]
+    taken = {r["abbreviation"] for r in rows(db, "SELECT abbreviation FROM tdr_processes WHERE abbreviation IS NOT NULL "
+                                                "AND id<>?", (exclude,))}
+    for c in candidates:
+        if len(c) >= 2 and c not in taken:
+            return c
+    base = (candidates[0] if len(candidates[0]) >= 2 else first[:3])[:4]
+    return next(f"{base}{n}" for n in range(2, 1000) if f"{base}{n}" not in taken)
+
+
+def process_abbreviation(db, process_id, principal=None):
+    """Sürecin kısaltması; tanımlı değilse addan üretilir ve sürece yazılır (kod bir kez verildi mi sabit kalır)."""
+    process = one(db, "SELECT id, name, abbreviation FROM tdr_processes WHERE id=?", (process_id,))
+    if not process:
+        return None
+    if process["abbreviation"]:
+        return process["abbreviation"]
+    abbr = suggest_abbreviation(db, process["name"], process["id"])
+    db.execute("UPDATE tdr_processes SET abbreviation=? WHERE id=?", (abbr, process["id"]))
+    actor = principal or authz.Principal("system", "ADMIN", "system", "Doküman kodlama")
+    audit.log(db, actor, "UPDATE", "processes", process["id"], {"abbreviation": abbr, "auto": True})
+    return abbr
+
+
 PROCESS_CATEGORIES.before_save = _category_rules
 PROCESS_FLOWS.before_save = _flow_rules
+PROCESSES.before_save = _process_rules
 
 Resource("supplier_types", "Tedarikçi Tipleri", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "description": "TEXT", "active": ACTIVE},

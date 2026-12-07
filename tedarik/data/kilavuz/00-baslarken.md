@@ -92,7 +92,7 @@ Size bir iş atandığında, süre yaklaştığında veya onayınız gerektiğin
 
 **"Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz" iletisi aldım.** Birim Kullanıcısıysanız kayıttaki birim alanı sizin biriminiz olmalıdır. Birim atamanız eksikse yönetici Kullanıcılar ekranından ekler.
 
-**Kendi hazırladığım kaydı onaylayamıyorum.** Bu bilinçli bir kuraldır (dört göz ilkesi): doküman, BİA, VKED, sözlük terimi, veri talebi, politika istisnası ve denetim planını hazırlayan kişi onaylayamaz.
+**Kendi hazırladığım kaydı onaylayamıyorum.** Bu bilinçli bir kuraldır (dört göz ilkesi): doküman (hazırlayan, kontrol eden ve onaylayan üç ayrı kişidir), BİA, VKED, sözlük terimi, veri talebi, politika istisnası ve denetim planını hazırlayan kişi onaylayamaz.
 
 **Bir kaydı silmek istiyorum.** Platformda silme yoktur; kayıtlar "kullanım dışı", "iptal", "kapatıldı" gibi durumlara alınır. Böylece geçmiş ve denetim izi korunur.
 

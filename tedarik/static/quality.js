@@ -26,7 +26,7 @@ function dqParams(r) {
     default: return '';
   }
 }
-function sparkline(values, {width = 220, height = 40} = {}) {
+function dqSparkline(values, {width = 220, height = 40} = {}) {
   const pts = values.filter(v => v !== null && v !== undefined);
   if (pts.length < 2) return null;
   const lo = Math.min(...pts, 90), hi = 100; const span = Math.max(hi - lo, 1);
@@ -124,7 +124,7 @@ function resultDialog(r, reload) {
     Modal.close(); toast(`${META.option('dq_rules', 'last_result', res.result)}: ${res.message}${res.action_id ? ' · bulgu ve DÖF açıldı' : res.finding_id ? ' · açık bulgu güncellendi' : ''}`, res.result === 'pass'); reload();
   })]);
 }
-function acknowledgeDialog(a, reload) {
+function anomalyDialog(a, reload) {
   const note = h('textarea', {id: 'dqNote', placeholder: 'Ör. yıl sonu arşivleme işi eski kayıtları taşıdı; beklenen değişiklik.'});
   Modal.open('Anomaliyi değerlendir', h('div', {},
     h('p', {class: 'intro', text: `${dgPath(a.schema_name, a.table_name)}: satır sayısı ${fmt.num(a.measured)}, beklenen yaklaşık ${fmt.num(a.expected)} (sapma %${fmt.num(a.deviation_pct)}).`}),
@@ -151,7 +151,7 @@ PAGES.quality = async function qualityPage() {
   }
   const gauges = h('div', {class: 'gauges'}, gauge(sc.overall, 'Genel kalite skoru', {suffix: '', good: 95, mid: 85, sub: `${sc.rules} kuralın son sonucu`}),
     DQ.dims.filter(k => sc.dimensions[k] !== undefined).map(k => gauge(sc.dimensions[k], dqDim(k), {suffix: '', good: 95, mid: 85})));
-  const spark = sparkline(d.trend.map(x => x.pass_rate), {width: 320, height: 56});
+  const spark = dqSparkline(d.trend.map(x => x.pass_rate), {width: 320, height: 56});
   const groupTable = (items, link) => items.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Ad', 'Skor', 'Kural', 'Başarısız'].map(x => h('th', {text: x})))),
     h('tbody', {}, items.map(g => h('tr', {class: link ? 'link' : '', onclick: () => link && link(g)}, h('td', {}, h('strong', {text: g.name})),
       h('td', {}, pill(g.score === null ? '—' : fmt.num(g.score), g.score >= 95 ? 'good' : g.score >= 85 ? 'warn' : 'bad')), h('td', {class: 'num', text: g.rules}),
@@ -169,7 +169,7 @@ PAGES.quality = async function qualityPage() {
       panel('Hacim anomalileri', d.anomalies.length ? h('ul', {class: 'mini'}, d.anomalies.map(a => h('li', {},
         h('div', {class: 'chips'}, pill(`%${fmt.num(a.deviation_pct)} sapma`, 'warn'), h('a', {href: '#/catalog/table/' + a.table_id, text: `${a.source_name} / ${dgPath(a.schema_name, a.table_name)}`})),
         h('span', {class: 'cell-sub', text: `${fmt.num(a.measured)} satır; beklenen ~${fmt.num(a.expected)} · ${fmt.datetime(a.detected_at)}`}),
-        d.can_edit ? btn('Değerlendir', () => acknowledgeDialog(a, reload), 'ghost small') : null))) : h('div', {class: 'muted small', text: 'Açık anomali yok. İzlenen tablolar (kuralı olan veya onaylı veri seti) için her içe aktarımda satır sayısı karşılaştırılır.'})),
+        d.can_edit ? btn('Değerlendir', () => anomalyDialog(a, reload), 'ghost small') : null))) : h('div', {class: 'muted small', text: 'Açık anomali yok. İzlenen tablolar (kuralı olan veya onaylı veri seti) için her içe aktarımda satır sayısı karşılaştırılır.'})),
       panel('Son sonuçlar', d.recent.length ? h('ul', {class: 'mini'}, d.recent.map(x => h('li', {class: 'link', onclick: () => Router.go('dqrule/' + x.rule_id)},
         h('div', {class: 'chips'}, pill(META.option('dq_results', 'result', x.result), DQ.tone[x.result]), h('strong', {text: x.name})),
         h('span', {class: 'cell-sub', text: [x.code, x.table_name, x.message, META.option('dq_results', 'source', x.source), fmt.datetime(x.run_at)].filter(Boolean).join(' · ')})))) : h('div', {class: 'muted small', text: '—'}))),
@@ -200,7 +200,7 @@ PAGES.dqrule = async function dqRulePage(parts) {
       h('p', {class: 'small muted', text: r.mode === 'python' ? 'Bu kural değerleri yerelde doğrular (biçim veya düzenli ifade): sorgu değerleri getirir, toplayıcı yalnızca geçersiz sayısını gönderir. Elle girişte kontrol ettiğiniz ve geçersiz bulduğunuz sayıları yazın.' :
         r.mode === 'measured' ? 'Sorgu tek bir ölçüm döndürür; değerlendirme platformda yapılır.' : 'Sorgu yalnızca iki sayı döndürür: checked (kontrol edilen) ve failed (kuralı sağlamayan).'})) :
       h('div', {class: 'notice bad small', text: r.mode}));
-  const history = r.results.length ? h('div', {}, sparkline(r.results.slice().reverse().map(x => x.pass_rate)), h('ul', {class: 'mini'}, r.results.map(x => h('li', {},
+  const history = r.results.length ? h('div', {}, dqSparkline(r.results.slice().reverse().map(x => x.pass_rate)), h('ul', {class: 'mini'}, r.results.map(x => h('li', {},
     h('div', {class: 'chips'}, pill(META.option('dq_results', 'result', x.result), DQ.tone[x.result]), h('strong', {text: x.message || ''})),
     h('span', {class: 'cell-sub', text: [fmt.datetime(x.run_at), META.option('dq_results', 'source', x.source), x.created_by].filter(Boolean).join(' · ')}))))) :
     h('div', {class: 'muted small', text: 'Henüz sonuç yok.'});
@@ -229,9 +229,9 @@ TABLE_EXTRAS.push((t, reload) => {
     const anomalies = q.anomalies.filter(a => a.status === 'open');
     fillEl(host, h('div', {class: 'panel-title'}, title, h('div', {class: 'toolbar'}, q.can_edit ? btn('+ Kural', () => ruleDialog({table: {...t, source_name: t.source.name}}), 'ghost small') : null)),
       anomalies.length ? h('div', {class: 'notice warn small'}, h('strong', {text: 'Hacim anomalisi: '}), `${fmt.num(anomalies[0].measured)} satır, beklenen ~${fmt.num(anomalies[0].expected)} (sapma %${fmt.num(anomalies[0].deviation_pct)}). `,
-        q.can_edit ? btn('Değerlendir', () => acknowledgeDialog({...anomalies[0], table_name: t.name, schema_name: t.schema_name}, reload), 'ghost small') : null) : null,
+        q.can_edit ? btn('Değerlendir', () => anomalyDialog({...anomalies[0], table_name: t.name, schema_name: t.schema_name}, reload), 'ghost small') : null) : null,
       h('div', {class: 'grid two'}, h('div', {}, rulesList, sugg), h('div', {}, profile || h('div', {class: 'muted small', text: 'Profil yok. Toplayıcı ayarında "Profil satırı" açıkken her çalışmada boş, farklı değer ve uzunluk istatistiği gelir; değer listesi gelmez.'}),
-        q.volumes.length > 1 ? h('div', {class: 'small muted'}, `Satır sayısı (son ${q.volumes.length} ölçüm): `, sparkline(q.volumes.slice().reverse().map(v => v.row_count), {width: 180, height: 30})) : null)));
+        q.volumes.length > 1 ? h('div', {class: 'small muted'}, `Satır sayısı (son ${q.volumes.length} ölçüm): `, dqSparkline(q.volumes.slice().reverse().map(v => v.row_count), {width: 180, height: 30})) : null)));
   }).catch(() => host.remove());
   return host;
 });

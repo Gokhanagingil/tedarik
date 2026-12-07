@@ -457,7 +457,7 @@ const MENU = [
   ['Uyum', [['compliance', 'shield', 'Uyum Panosu'], ['library', 'book', 'Standart Kütüphanesi'], ['obligations', 'scale', 'Yükümlülükler'], ['r/controls', 'check'], ['control-tasks', 'clipboard', 'Kontrol Görevleri'], ['r/objectives', 'target'], ['r/policy_exceptions', 'flag'], ['r/attestation_campaigns', 'edit'], ['r/certifications', 'star'], ['r/access_reviews', 'users']]],
   ['Denetim', [['audit-plan', 'calendar', 'Denetim Planı'], ['r/audits', 'search'], ['r/evidence_requests', 'inbox'], ['r/findings', 'flag'], ['r/grc_actions', 'repeat'], ['r/evidence', 'paperclip'], ['archive', 'archive', 'Denetim Arşivi']]],
   ['İş sürekliliği', [['bcm', 'lifebuoy', 'Süreklilik Panosu'], ['crisis', 'zap', 'Kriz Yönetimi'], ['r/bias', 'layers'], ['r/bc_plans', 'clipboard'], ['r/bc_exercises', 'zap']]],
-  ['Dokümanlar', [['r/documents', 'file']]],
+  ['Dokümanlar', [['document-library', 'folder', 'Doküman Kütüphanesi'], ['r/documents', 'file'], ['r/document_folders', 'folder', null, 'admin']]],
   ['Varlıklar (CMDB)', [['cmdb', 'server', 'CMDB Panosu'], ['r/cmdb_cis', 'box'], ['r/ci_exposures', 'alert']]],
   ['Veri yönetişimi', [['datagov', 'database', 'Veri Yönetişimi Paneli'], ['glossary', 'book', 'İş Sözlüğü'], ['catalog', 'layers', 'Veri Kataloğu'],
     ['r/data_sources', 'server'], ['collectors', 'plug', 'Toplayıcılar'], ['lineage', 'flow', 'Soy Kütüğü'], ['quality', 'check', 'Veri Kalitesi'], ['ai', 'cpu', 'Yapay Zekâ Envanteri'], ['r/data_domains', 'grid'], ['stewardship', 'users', 'Sahiplik Matrisi']]],
@@ -486,7 +486,7 @@ const ICONS = {
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7', flow: 'M3 6h6v4H3zM15 14h6v4h-6zM9 8h3a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2', share: 'M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 9h4.5a2 2 0 0 1 0 4H9h5a2 2 0 0 1 0 4H9M11 7v2M11 17v-2', users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3',
   swap: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7', plug: 'M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5',
-  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0', scale: 'M12 3v18M5 21h14M4 7h16M7 7l-3 7h6zM17 7l-3 7h6z', archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0', scale: 'M12 3v18M5 21h14M4 7h16M7 7l-3 7h6zM17 7l-3 7h6z', folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
   database: 'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
   help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.5V14M12 17v.5',
   key: 'M15 3a6 6 0 0 0-5.6 8.2L3 18.6V21h3v-2h2v-2h2l1.8-1.8A6 6 0 1 0 15 3zM16.5 6.5h.01', cpu: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
@@ -546,7 +546,9 @@ const COLUMNS = {
   bc_incidents: ['code', 'title', 'severity', 'declared_at', 'status'],
   processes: ['code', 'name', 'process_type', 'category_id', 'parent_id', 'owner', 'active'],
   process_categories: ['clause', 'name', 'parent_id', 'standard', 'active'], process_flows: ['code', 'name', 'kind', 'source_id', 'source_party', 'target_id', 'target_party'], objectives: ['code', 'name', 'process_id', 'owner'],
-  documents: ['code', 'title', 'category', 'version', 'process_id', 'owner', 'status', 'effective_date', 'review_date'],
+  documents: ['code', 'title', 'category', 'version', 'process_id', 'folder_id', 'owner', 'status', 'review_date'],
+  document_folders: ['code', 'name', 'parent_id', 'category_id', 'doc_types', 'position', 'active'],
+  document_events: ['occurred_at', 'document_id', 'event', 'actor', 'note'],
   controls: ['code', 'name', 'execution_mode', 'frequency', 'criticality', 'owner', 'active'],
   audits: ['code', 'name', 'kind', 'status', 'planned_start', 'planned_end', 'lead_auditor'],
   findings: ['code', 'title', 'source', 'severity', 'status', 'owner', 'due_date', 'recurrence'],
@@ -584,7 +586,7 @@ const FILTERS = {
   policy_exceptions: ['status', 'risk_level'], attestation_campaigns: ['status'], notifications: ['channel', 'status'],
   loss_events: ['event_type', 'status', 'company_id'], privacy_breaches: ['status', 'notify_decision'], rcsa_campaigns: ['status'], access_reviews: ['status'], controls: ['execution_mode', 'frequency', 'criticality', 'active'], audits: ['kind', 'status'],
   findings: ['source', 'severity', 'status'], grc_actions: ['status', 'priority'], evidence: ['status', 'confidentiality', 'source'],
-  documents: ['category', 'status', 'process_id'], executions: ['status', 'source'], risk_catalog: ['category'],
+  documents: ['category', 'status', 'process_id', 'folder_id', 'confidentiality'], document_folders: ['parent_id', 'active'], document_events: ['event'], executions: ['status', 'source'], risk_catalog: ['category'],
   data_sources: ['platform', 'environment', 'domain_id', 'status'], data_domains: ['org_unit_id', 'active'], catalog_changes: ['source_id', 'change'],
   catalog_imports: ['source_id', 'kind'], roadmap_items: ['module', 'status'],
   processing_activities: ['status', 'legal_basis', 'org_unit_id'], data_requests: ['status', 'kind'], subject_requests: ['status', 'request_type', 'channel'],
@@ -631,7 +633,9 @@ const DESCRIPTIONS = {
   process_categories: 'Süreç kataloğunun kategorileri. Kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir (madde no + kısa başlık); kurumunuza göre ekleyin, adlandırın veya pasifleştirin.',
   process_flows: 'Süreçler arası girdi ve çıktılar: hangi süreç hangi sürece (veya dış tarafa) ne veriyor. Süreç Haritası → İlişki diyagramı buradan çizilir.',
   objectives: 'Kontrol hedefleri: hangi riski ele aldığı ve hangi kontrollerle karşılandığı izlenir.',
-  documents: 'Dokümante edilmiş bilgi (ISO 9001 7.5): taslak → onay → yayın; her yayın değiştirilemez bir revizyon ve dosya bütünlük özeti bırakır.',
+  documents: 'Dokümante edilmiş bilgi (ISO 9001 7.5): hazırlayan → kontrol eden → onaylayan → yayın; her yayın değiştirilemez bir revizyon (neden, özet, dosya bütünlük özeti) bırakır. Klasör ve hiyerarşi görünümü için Doküman Kütüphanesi.',
+  document_folders: 'Doküman klasörleri: yönetici düzenler. Klasörün türleri tanımlıysa o türden yeni doküman buraya yerleşir; süreç kategorisine bağlı alt klasör varsa süreçli doküman oraya.',
+  document_events: 'Doküman yaşam döngüsü olayları (gönderme, kontrol, iade, onay, revizyon, gözden geçirme, arşiv); değiştirilemez.',
   controls: 'Kontrol kütüphanesi. Manuel kontrolü sahibi dönem dönem icra eder (Kontrol Görevleri), denetçi bağımsız test eder; otomatik kontroller MCP veya portal verisiyle çalışır.',
   audits: 'Denetim planı, kapsamı ve yürütme durumu. Tamamlanan denetimin planı dondurulur.',
   findings: 'Denetim, kontrol testi, tatbikat ve diğer kaynaklardan doğan bulgular; DÖF ile kapatılır.',
@@ -663,6 +667,7 @@ const RELATED = {
   import_batches: [['import_rows', 'batch_id']], supplier_types: [], contracts: [],
   standards: [['clauses', 'standard_id']],
   process_categories: [['process_categories', 'parent_id'], ['processes', 'category_id']], process_flows: [],
+  document_folders: [['document_folders', 'parent_id'], ['documents', 'folder_id']],
   companies: [['supplier_risks', 'company_id'], ['bias', 'company_id'], ['bc_plans', 'company_id'], ['cmdb_cis', 'company_id'], ['risk_cycles', 'company_id']],
   risk_appetites: [], risk_criteria: [], cmdb_sync_runs: [], ci_exposures: [],
 };
@@ -678,7 +683,7 @@ function navVisible([key, , , need]) {
   if (key.startsWith('r/')) return !!META.def(key.slice(2));
   if (S.me && S.me.external && !EXTERNAL_NAV.has(key)) return false;
   const modules = {'my-surveys': 'surveys', compliance: 'grc', archive: 'grc', library: 'grc', obligations: 'grc', 'audit-plan': 'grc', crisis: 'continuity', risk: 'risks', bcm: 'continuity', cmdb: 'cmdb', schedule: 'dashboard',
-    calendar: 'insights', 'my-work': 'insights', health: 'insights', map: 'insights', 'process-map': 'insights',
+    calendar: 'insights', 'my-work': 'insights', health: 'insights', map: 'insights', 'process-map': 'insights', 'document-library': 'documents',
     datagov: 'datagov', glossary: 'datagov', catalog: 'datagov', stewardship: 'datagov', privacy: 'datagov', discovery: 'datagov', collectors: 'datagov', lineage: 'datagov', quality: 'datagov', regulation: 'datagov', ai: 'datagov'}[key];
   return !modules || S.meta.modules.includes(modules);
 }

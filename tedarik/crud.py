@@ -128,25 +128,32 @@ def next_code(db, res):
     """K-017: kaynağın bir sonraki kodu (ÖNEK-0001 veya ÖNEK-YIL-0001). Sayaç geri dönmez; ilk kullanımda var olan
     en büyük numaradan devam eder. Çağıran işlem içinde kilit altında çalışır."""
     prefix = res.code_prefix + (f"-{date.today().year}" if res.code_yearly else "")
-    db.lock("seq:" + prefix)
-    row = one(db, "SELECT value FROM tdr_sequences WHERE name=?", (prefix,))
+    return next_number(db, res.table, prefix + "-", 4, name=prefix)
+
+
+def next_number(db, table, prefix, digits, name=None):
+    """`prefix` ile başlayan kodların bir sonraki numarası (ör. PR-OLY- → PR-OLY-004). Sayaç geri dönmez; ilk
+    kullanımda tablodaki en büyük numaradan devam eder. Çağıran işlem içinde kilit altında çalışır."""
+    name = name or prefix
+    db.lock("seq:" + name)
+    row = one(db, "SELECT value FROM tdr_sequences WHERE name=?", (name,))
     if row is None:
         start = 0
-        for r in rows(db, f"SELECT code FROM {res.table} WHERE code LIKE ?", (prefix + "-%",)):
-            tail = str(r["code"])[len(prefix) + 1:]
+        for r in rows(db, f"SELECT code FROM {table} WHERE code LIKE ?", (prefix + "%",)):
+            tail = str(r["code"])[len(prefix):]
             if tail.isdigit():
                 start = max(start, int(tail))
         value = start + 1
-        db.execute("INSERT INTO tdr_sequences (name, value) VALUES (?,?)", (prefix, value))
+        db.execute("INSERT INTO tdr_sequences (name, value) VALUES (?,?)", (name, value))
     else:
         value = row["value"] + 1
-        db.execute("UPDATE tdr_sequences SET value=? WHERE name=?", (value, prefix))
-    return f"{prefix}-{value:04d}"
+        db.execute("UPDATE tdr_sequences SET value=? WHERE name=?", (value, name))
+    return f"{prefix}{value:0{digits}d}"
 
 
 def insert(db, res, payload, principal=None):
     data = clean(payload)
-    if res.code_prefix and not data.get("code"):
+    if res.code_prefix and not data.get("code") and not res.custom_code:
         data["code"] = next_code(db, res)
     validate(res, data)
     if res.before_save:

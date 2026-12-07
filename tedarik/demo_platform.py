@@ -29,6 +29,59 @@ def stamp(days_ago, hour=10):
     return moment.isoformat(timespec="seconds")
 
 
+# K-040 doküman kütüphanesi: süreç kısaltmaları (kodda kullanılır), kontrol edenler, hiyerarşi örnekleri
+PROCESS_ABBR = {"Olay Yönetimi": "OLY", "Değişiklik Yönetimi": "DEG", "Problem Yönetimi": "PRB", "Major Incident Yönetimi": "MIM",
+                "Hizmet Sürekliliği": "HSY", "Bilgi Güvenliği": "BGY", "Kimlik ve Erişim Yönetimi": "IAM",
+                "Zafiyet Yönetimi": "ZFY", "Kurumsal Risk Yönetimi": "KRY", "Tedarikçi Yönetimi": "TDR",
+                "Doküman Yönetimi": "DOK", "Uyum Yönetimi": "UYM", "İnsan Kaynakları": "IK"}
+CHECKERS = ("zeynep.demir", "kerem.aksoy", "okan.yildiz", "mehmet.kaya", "deniz.koc", "ayse.yilmaz")
+REVISION_REASONS = ("periodic_review", "process_change", "audit_finding", "improvement", "regulation_change")
+DOC_TREE = [  # başlık, tür, süreç, üst doküman, sahip/hazırlayan, onaylayan, durum, gizlilik, kaç gün önce yayımlandı
+    ("Bilgi Güvenliği Politikası", "policy", "Bilgi Güvenliği", None, "okan.yildiz", "selin.aydin", "published", "internal", 420),
+    ("Kimlik ve Erişim Yönetimi Süreç Tanımı", "process", "Kimlik ve Erişim Yönetimi", "Bilgi Güvenliği Politikası", "okan.yildiz",
+     "selin.aydin", "published", "internal", 300),
+    ("Kullanıcı Erişim Yönetimi Prosedürü", "procedure", "Kimlik ve Erişim Yönetimi", "Kimlik ve Erişim Yönetimi Süreç Tanımı",
+     "okan.yildiz", "selin.aydin", "published", "internal", 280),
+    ("Olay Yönetimi Süreç Tanımı", "process", "Olay Yönetimi", None, "zeynep.demir", "selin.aydin", "published", "internal", 260),
+    ("Olay Kayıt ve Sınıflandırma Talimatı", "instruction", "Olay Yönetimi", "Olay ve Problem Yönetimi Prosedürü", "zeynep.demir",
+     "kerem.aksoy", "published", "internal", 140),
+    ("Olay Kayıt Formu", "form", "Olay Yönetimi", "Olay Kayıt ve Sınıflandırma Talimatı", "zeynep.demir", "kerem.aksoy",
+     "published", "internal", 130),
+    ("Major Olay İletişim Talimatı", "instruction", "Major Incident Yönetimi", None, "kerem.aksoy", "selin.aydin", "published",
+     "confidential", 95),
+    ("Olay Sonrası Değerlendirme Formu", "form", "Major Incident Yönetimi", "Major Olay İletişim Talimatı", "mehmet.kaya",
+     "selin.aydin", "in_check", "internal", 0),
+]
+PARENT_LINKS = [  # alt doküman, üst doküman (var olan demo dokümanları)
+    ("Olay ve Problem Yönetimi Prosedürü", "Olay Yönetimi Süreç Tanımı"),
+    ("Tedarikçi Erişim Yönetimi Talimatı", "Kullanıcı Erişim Yönetimi Prosedürü"),
+    ("Erişim Gözden Geçirme Formu", "Tedarikçi Erişim Yönetimi Talimatı"),
+    ("Tedarikçi Bilgi Güvenliği Gereksinimleri Prosedürü", "Tedarikçi Yönetimi Politikası"),
+    ("Sözleşme Güvenlik ve Denetim Hakkı Maddeleri", "Tedarikçi Yönetimi Politikası"),
+    ("Risk Değerlendirme Prosedürü", "Kurumsal Risk Yönetimi Politikası"),
+    ("İş Etki Analizi Talimatı", "İş Sürekliliği ve Felaket Kurtarma Prosedürü"),
+    ("Kriz İletişim Planı Şablonu", "İş Sürekliliği ve Felaket Kurtarma Prosedürü"),
+    ("Tatbikat Kayıtları", "İş Sürekliliği ve Felaket Kurtarma Prosedürü"),
+    ("Bulut Hizmeti Kullanım Rehberi", "Bilgi Güvenliği Politikası"),
+]
+
+
+def _person_key(name):
+    """Kullanıcı adı ile görünen adı aynı kişi sayar (Emre Tan = emre.tan)."""
+    return str(name or "").translate(str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")).lower().replace(" ", ".")
+
+
+def _checker(*avoid, seed=0):
+    taken = {_person_key(a) for a in avoid if a}
+    pool = [p for p in CHECKERS if _person_key(p) not in taken]
+    return pool[seed % len(pool)]
+
+
+def _moment(value):
+    moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
 COMPANIES = [  # ad, tür, üst şirket, sektör, ServiceNow şirket adı
     ("Demo Holding A.Ş.", "own", None, "Holding", "Demo Holding"),
     ("Demo Teknoloji A.Ş.", "own", "Demo Holding A.Ş.", "Bilgi teknolojileri ve yönetilen hizmetler", "Demo Teknoloji"),
@@ -612,7 +665,8 @@ class PlatformSections:
         return file_id, digest
 
     def _publish(self, doc_id, history, months=12):
-        """history: [(özet, hazırlayan, onaylayan, kaç gün önce)] — revizyonlar ve dosyaları sırayla yazılır."""
+        """history: [(özet, hazırlayan, onaylayan, kaç gün önce)] — revizyonlar ve dosyaları sırayla yazılır. Kontrol eden
+        (K-040) hazırlayan ve onaylayandan farklı bir kişidir; revizyon nedeni ilk yayında "new"."""
         db = self.db
         doc = one(db, "SELECT * FROM tdr_documents WHERE id=?", (doc_id,))
         start = doc["current_revision"] or 0
@@ -620,9 +674,12 @@ class PlatformSections:
             name = "".join(ch if ch.isalnum() else "-" for ch in doc["title"].lower())[:50].strip("-") + f"-rev{k}.pdf"
             content = (f"%PDF-1.4\n% {TAG}: {doc['title']} — Rev. {k}\n% {summary}\n%%EOF\n").encode("utf-8")
             file_id, digest = self._file(doc_id, name, content, prepared, ago + 2)
+            checker = doc["reviewer"] if doc.get("reviewer") not in (None, prepared, approved) else _checker(prepared, approved, seed=doc_id + k)
+            reason = "new" if k == 1 else REVISION_REASONS[k % len(REVISION_REASONS)]
             db.execute("INSERT INTO tdr_document_revisions (document_id, revision, change_summary, prepared_by, approved_by, approved_at, "
-                       "effective_date, file_id, file_name, sha256) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                       (doc_id, k, summary, prepared, approved, stamp(ago), day(-ago), file_id, name, digest))
+                       "effective_date, file_id, file_name, sha256, checked_by, checked_at, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (doc_id, k, summary, prepared, approved, stamp(ago), day(-ago), file_id, name, digest, checker,
+                        stamp(ago + 1, 15), reason))
             last = (k, approved, ago)
         k, approved, ago = last
         db.execute("UPDATE tdr_documents SET status='published', current_revision=?, version=?, effective_date=?, approved_by=?, "
@@ -632,6 +689,7 @@ class PlatformSections:
 
     def documents(self):
         db = self.db
+        self._abbreviations()
         owners = {"Tedarikçi Yönetimi Politikası": ("Tedarikçi Yönetimi", "ayse.yilmaz", "selin.aydin"),
                   "Tedarikçi Bilgi Güvenliği Gereksinimleri Prosedürü": ("Bilgi Güvenliği", "okan.yildiz", "selin.aydin"),
                   "Değişiklik Yönetimi Prosedürü": ("Değişiklik Yönetimi", "mehmet.kaya", "selin.aydin"),
@@ -701,6 +759,117 @@ class PlatformSections:
                         if doc_id:
                             db.execute("INSERT INTO tdr_document_clauses (document_id, clause_id) VALUES (?,?) ON CONFLICT DO NOTHING",
                                        (doc_id, clause["id"]))
+
+    # -------------------------------------------------------------- doküman kütüphanesi (K-040)
+    def document_library(self):
+        """Klasörler, tür + süreç kısaltmalı kodlar, hiyerarşi (politika → süreç tanımı → prosedür → talimat → form),
+        kontrol eden atamaları, kontrolde / onayda / revizyonda / arşivde örnekler ve yaşam döngüsü geçmişi."""
+        from .modules import documents as DM
+        db = self.db
+        DM.seed_folders(db)
+        self._abbreviations()
+        demo = lambda: rows(db, "SELECT * FROM tdr_documents WHERE description=? ORDER BY id", (TAG,))
+        # tedarik demosundan kalan, hiç yayımlanmamış taslak: hazırlayanı sahibidir, serbest sürüm metni taşımaz
+        db.execute("UPDATE tdr_documents SET prepared_by=owner, version=NULL WHERE description=? AND status='draft' "
+                   "AND COALESCE(current_revision, 0)=0 AND prepared_by='system' AND owner IS NOT NULL", (TAG,))
+        db.execute("UPDATE tdr_documents SET prepared_by=(SELECT r.prepared_by FROM tdr_document_revisions r WHERE "
+                   "r.document_id=tdr_documents.id ORDER BY r.revision DESC LIMIT 1) WHERE description=? AND "
+                   "prepared_by='system' AND current_revision > 0", (TAG,))
+        for doc in demo():                                 # kontrol eden: hazırlayan ve onaylayandan farklı kişi
+            if not doc["reviewer"] and doc["status"] not in DM.ENDED:
+                db.execute("UPDATE tdr_documents SET reviewer=? WHERE id=?",
+                           (_checker(doc["prepared_by"], doc["owner"], doc["approver"], seed=doc["id"]), doc["id"]))
+        for title, category, process, parent, owner, approver, status, conf, ago in DOC_TREE:
+            if one(db, "SELECT id FROM tdr_documents WHERE title=?", (title,)):
+                continue
+            parent_id = self._by("documents", "title", parent) if parent else None
+            doc_id = self.add("documents", {
+                "title": title, "category": category, "process_id": self._process(process) if process else None,
+                "parent_id": parent_id, "owner": owner, "approver": approver, "reviewer": _checker(owner, approver, seed=len(title)),
+                "confidentiality": conf, "review_period_months": 12, "description": TAG,
+                "retention_years": 10 if category == "record" else None}, created_days_ago=ago + 10)
+            db.execute("UPDATE tdr_documents SET prepared_by=? WHERE id=?", (owner, doc_id))
+            if status == "published":
+                self._publish(doc_id, [("İlk yayın", owner, approver, ago)])
+            elif status == "in_check":
+                file_id, _ = self._file(doc_id, "olay-sonrasi-degerlendirme-formu-taslak.pdf",
+                                        f"%PDF-1.4\n% {TAG}: {title} taslak\n%%EOF\n".encode(), owner, 2)
+                db.execute("UPDATE tdr_documents SET status='in_check', pending_change=?, draft_file_id=? WHERE id=?",
+                           ("Major olay sonrası değerlendirme alanları ve aksiyon takibi eklendi", file_id, doc_id))
+        for child, parent in PARENT_LINKS:                 # var olan dokümanları hiyerarşiye bağla
+            child_id, parent_id = self._by("documents", "title", child), self._by("documents", "title", parent)
+            doc = one(db, "SELECT status, parent_id FROM tdr_documents WHERE id=?", (child_id,)) if child_id else None
+            if doc and parent_id and not doc["parent_id"] and doc["status"] not in DM.ENDED:
+                try:
+                    crud.update(db, DM.DOCUMENTS, child_id, {"parent_id": parent_id}, None)
+                except (crud.Invalid, crud.Conflict):
+                    pass
+        # eski kodlar (DOK-0001 veya süreç bağlanmadan verilmiş GNL) tür + süreç kısaltmasıyla yenilenir: yalnızca demo
+        for doc in sorted(demo(), key=lambda d: (DM.TYPES.index(d["category"]), d["id"])):
+            legacy = str(doc["code"]).startswith("DOK-") or ("-GNL-" in str(doc["code"]) and doc["process_id"])
+            if legacy:
+                db.execute("UPDATE tdr_documents SET code=? WHERE id=?",
+                           (DM.assign_code(db, doc["category"], doc["process_id"]), doc["id"]))
+            # klasörsüz veya türün kök klasöründe kalmış (süreç kategorisi sonradan atanmış) demo dokümanı alt klasöre iner
+            target = DM.suggest_folder(db, doc["category"], doc["process_id"])
+            current = one(db, "SELECT parent_id FROM tdr_document_folders WHERE id=?", (doc["folder_id"],)) \
+                if doc["folder_id"] else None
+            if target and target != doc["folder_id"] and (not doc["folder_id"] or (current and current["parent_id"] is None)):
+                db.execute("UPDATE tdr_documents SET folder_id=? WHERE id=?", (target, doc["id"]))
+        # durum örnekleri: onayda (kontrol edilmiş), revizyonda (nedenle), arşivde (yerine geçenle)
+        doc = one(db, "SELECT * FROM tdr_documents WHERE title=? AND status='in_review'", ("Yama Yönetimi Prosedürü",))
+        if doc and not doc["checked_by"]:
+            db.execute("UPDATE tdr_documents SET checked_by=?, checked_at=? WHERE id=?", (doc["reviewer"], stamp(1, 14), doc["id"]))
+        doc = one(db, "SELECT * FROM tdr_documents WHERE title=? AND status='published'", ("Değişiklik Yönetimi Prosedürü",))
+        if doc:
+            db.execute("UPDATE tdr_documents SET status='draft', prepared_by=?, draft_file_id=NULL, revision_reason=? WHERE id=?",
+                       ("mehmet.kaya", "audit_finding", doc["id"]))
+            self._event(doc["id"], "revision_started", "mehmet.kaya", 4, doc["current_revision"],
+                        "Denetim bulgusu / DÖF: acil değişikliklerde CAB onay kaydı eksik bulundu")
+        old = one(db, "SELECT * FROM tdr_documents WHERE title=? AND status IN ('obsolete','retired','archived')", ("Eski Yedekleme Talimatı",))
+        successor = self._by("documents", "title", "İş Sürekliliği ve Felaket Kurtarma Prosedürü")
+        if old and not old["archived_by"] or (old and old["archived_by"] == "system"):
+            db.execute("UPDATE tdr_documents SET status='archived', archived_at=?, archived_by=?, archive_note=?, superseded_by=?, "
+                       "retain_until=? WHERE id=?", (stamp(200), "selin.aydin", "Yedekleme adımları İş Sürekliliği ve Felaket "
+                                                    "Kurtarma Prosedürü'ne taşındı; ayrı talimat kaldırıldı.", successor,
+                                                    day(-200 + 3652), old["id"]))
+        # yaşam döngüsü geçmişi: oluşturma, gönderme, kontrol, onay (revizyon kayıtlarından), güncel durum
+        for doc in demo():
+            if one(db, "SELECT id FROM tdr_document_events WHERE document_id=? AND event='created'", (doc["id"],)):
+                continue
+            revisions = rows(db, "SELECT * FROM tdr_document_revisions WHERE document_id=? ORDER BY revision", (doc["id"],))
+            created = _moment(doc["created_at"])
+            if revisions:                                  # geçişte kaydedilen eski dokümanlar ilk yayından önce açılmıştır
+                created = min(created, _moment(revisions[0]["approved_at"]) - timedelta(days=10))
+            self._event(doc["id"], "created", (revisions[0]["prepared_by"] if revisions else None) or doc["prepared_by"]
+                        or doc["owner"] or "demo", None, None, f"Kod: {doc['code']}", when=created)
+            for r in revisions:
+                at = _moment(r["approved_at"])
+                self._event(doc["id"], "submitted", r["prepared_by"], None, r["revision"] - 1 or None, r["change_summary"],
+                            when=at - timedelta(days=3))
+                if r["checked_by"]:
+                    self._event(doc["id"], "checked", r["checked_by"], None, r["revision"] - 1 or None, None, when=at - timedelta(days=1))
+                self._event(doc["id"], "approved", r["approved_by"], None, r["revision"], None, when=at)
+            if doc["status"] in ("in_check", "in_review"):
+                self._event(doc["id"], "submitted", doc["prepared_by"] or doc["owner"], 2, doc["current_revision"] or None,
+                            doc["pending_change"])
+                if doc["status"] == "in_review" and doc["checked_by"]:
+                    self._event(doc["id"], "checked", doc["checked_by"], 1, doc["current_revision"] or None, None)
+            if doc["status"] == "archived":
+                self._event(doc["id"], "archived", doc["archived_by"] or "selin.aydin", None, doc["current_revision"] or None,
+                            doc["archive_note"], when=_moment(doc["archived_at"]))
+
+    def _abbreviations(self):
+        """Demo süreç kısaltmaları; doküman kodundan önce atanır, yöneticinin verdiği kısaltmaya dokunulmaz."""
+        for name, abbr in PROCESS_ABBR.items():
+            pid = self._process(name)
+            if pid and not one(self.db, "SELECT id FROM tdr_processes WHERE abbreviation=?", (abbr,)):
+                self.db.execute("UPDATE tdr_processes SET abbreviation=? WHERE id=? AND abbreviation IS NULL", (abbr, pid))
+
+    def _event(self, doc_id, event, actor, days_ago, revision, note, when=None):
+        moment = _moment(when) if when is not None else _moment(stamp(days_ago or 0, 11))
+        self.db.execute("INSERT INTO tdr_document_events (document_id, event, revision, actor, occurred_at, note) VALUES (?,?,?,?,?,?)",
+                        (doc_id, event, revision, actor, moment.isoformat(timespec="seconds"), note))
 
     # -------------------------------------------------------------- CMDB (K-019)
     def cmdb(self):
@@ -960,4 +1129,4 @@ class PlatformSections:
 
 SECTIONS = (("companies", "core"), ("architecture", "core"), ("erm", "risks"), ("documents", "documents"),
             ("cmdb", "cmdb"), ("continuity", "continuity"), ("audit_scope", "grc"), ("audit_archive", "grc"),
-            ("process_flows", "core"))
+            ("process_flows", "core"), ("document_library", "documents"))

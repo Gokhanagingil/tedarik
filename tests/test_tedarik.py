@@ -265,13 +265,21 @@ class Arayuz(Base):
         self.assertIn('<script src="/static/lineage.js"', page.content)
         self.assertIn('<script src="/static/quality.js"', page.content)
         self.assertIn('<script src="/static/aisystems.js"', page.content)
-        for name in ("app.js", "pages.js", "grc.js", "admin.js", "assurance.js", "ops.js", "datagov.js", "privacy.js", "collect.js", "lineage.js", "quality.js", "regulation.js", "aisystems.js", "help.js"):
+        scripts = re.findall(r'<script src="/static/([\w.-]+\.js)"', page.content)
+        self.assertIn("documents.js", scripts)
+        self.assertIn("controltasks.js", scripts)
+        defined = {}
+        for name in scripts:
             status, js = self.app.dispatch("GET", "/static/" + name, {})
             self.assertEqual(status, 200)
+            # betikler aynı genel kapsamı paylaşır: sonra yüklenen aynı adlı işlev öncekini sessizce ezer
+            for m in re.finditer(r"^(?:async\s+)?(?:function\s+(\w+)|(?:const|let|var|class)\s+(\w+))", js.content, re.M):
+                defined.setdefault(m.group(1) or m.group(2), []).append(name)
             self.assertNotIn("innerHTML", js.content)              # sunucu verisi HTML olarak yorumlanmaz
             self.assertNotIn("style=", js.content)                # satır içi stil yok (style-src-attr 'none')
             urls = set(re.findall(r"https?://[^\s'\"`)]+", js.content)) - {"http://www.w3.org/2000/svg"}
             self.assertEqual(urls, set())                         # dış kaynak (CDN, yazı tipi, betik) yok
+        self.assertEqual({k: v for k, v in defined.items() if len(v) > 1}, {})
         self.assertEqual(self.app.dispatch("GET", "/static/app.css", {})[0], 200)
         self.assertEqual(self.app.dispatch("GET", "/static/yok.js", {})[0], 404)
         local = self.make(TEDARIK_AUTH_MODE="local")

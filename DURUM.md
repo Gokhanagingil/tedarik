@@ -44,6 +44,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   kayıtlarını örnekler (K-038).
 - Süreç kategorileri ISO/IEC 20000-1 madde yapısıyla önerilir, yönetici düzenler; süreçler arası girdi/çıktı kayıt olarak
   tutulur, Süreç Haritası'nda ilişki diyagramı ve kategori görünümü (K-039).
+- Doküman yaşam döngüsü: klasörler, tür–süreç kodu (PR-OLY-001), hazırlayan–kontrol eden–onaylayan, revizyon nedeni,
+  arşiv (yerine geçen, saklama bitişi), süreç–prosedür–talimat–form hiyerarşisi, süreç bazlı erişim (K-040).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -363,6 +365,21 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   ekrana sığdırma, seçime göre girdi/çıktı paneli, liste), kategoriler (ISO/IEC 20000 karşılanma oranı, kategorisiz süreçler).
   Süreç kartında SIPOC biçiminde girdi/çıktı ve "+ Girdi / + Çıktı / Diyagramda göster". Menü: Mimari → Süreç Kategorileri.
   Demo bölümü `process_flows` (28 sürecin kategorisi, 45 akış). Kılavuz: Başlarken → Haritalar, Yönetici → Süreç kataloğu.
+- **GRC geri bildirimi — Adım 3: Doküman yaşam döngüsü (2026-12-07, K-040).** Dokümanlar → Doküman Kütüphanesi: klasör ağacı,
+  süreçlere göre doküman ağacı (süreç–prosedür–talimat–form), onay akışı panosu (hazırlıkta / kontrolde / onayda, gözden
+  geçirmesi geçen), arşiv (yerine geçen, saklama bitişi), kodlama ve hiyerarşi kuralları (Yönetici düzenler; süreç kısaltmaları).
+  `document_folders` (KLS-, kurulumda 7 kök klasör, süreç dokümanları altında ISO/IEC 20000 kategorileri), `document_events`
+  (değişmez geçmiş), `processes.abbreviation`; dokümanda `folder_id`, `parent_id`, `reviewer`, `checked_by`, `revision_reason`,
+  `superseded_by`, `retain_until`; durumlar `in_check` ve `archived` (eski geçersizler göç 4 ile arşive). Yeni doküman formunda
+  canlı kod önizlemesi ve klasör önerisi; doküman kartında yaşam döngüsü adımları, Hiyerarşi / Revizyonlar / Geçmiş sekmeleri,
+  Gözden geçirildi, revizyon nedeni, Arşivle. Gizli/çok gizli dokümanda süreç bazlı erişim (dosya yalnızca kişiler, süreç sahibi,
+  süreç veya doküman birimi, beyan kampanyası, Yönetici, iç denetçi). İşlerim'de "kontrolümü bekleyen dokümanlar", günlük özette
+  bölüm. Demo bölümü `document_library` (17 klasör, 8 yeni hiyerarşik doküman, kodlar tür–süreç biçimine geçer, kontrol edenler,
+  bir arşiv ve bir açık revizyon). Kılavuzlar: Dokümanlar ve varlıklar, Yönetici, Birim kullanıcısı, Başlarken.
+  Ekranlarda kişiler görünen adla. Bu adımda bulunan eski hata: betikler aynı genel kapsamı paylaştığı için `quality.js`
+  içindeki `sparkline` ve `acknowledgeDialog` aynı adlı işlevleri eziyordu (İşlerim'de okundu beyanı satırı anomali
+  penceresini açıyordu, KRİ eğiliminde eşik çizgileri yoktu); adlar ayrıldı, aynı adın iki betikte tanımlanmasını test
+  engelliyor. Testler: 212 (SQLite ve PostgreSQL 16); tarayıcı duman testine doküman akışı eklendi, geçti.
 
 ## Bilinen eksikler
 
@@ -420,8 +437,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 11. ~~**Yol haritası Faz 1–4** (`docs/YOL_HARITASI.md`).~~ Büyük ölçüde tamamlandı (2026-11-15, K-023 – K-027); kalanlar yol haritası belgesinde. Ayrıca konteyner imajı taraması (trivy).
 11a. **GRC geri bildirimi (2026-12-07'de başlandı, sırayla; her adımdan sonra 30 dakika dönüş beklenir):**
      ~~1. Kontrol görevleri~~ (K-038) · ~~2. Süreç kategorileri (ISO/IEC 20000 süreç kataloğuyla paralel, düzenlenebilir) ve
-     süreçler arası girdi/çıktı bağları ile diyagram~~ (K-039) · 3. Doküman klasörleri, tür/süreç bazlı kodlama, gözden geçiren adımı, arşiv,
-     doküman hiyerarşisi · 4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
+     süreçler arası girdi/çıktı bağları ile diyagram~~ (K-039) · ~~3. Doküman klasörleri, tür/süreç bazlı kodlama, gözden geçiren adımı, arşiv,
+     doküman hiyerarşisi~~ (K-040) · 4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
      bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı ·
      5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi · 6. Görünürlük: ilişki
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları · 7. Firma modeli (çoklu ilişki türü).

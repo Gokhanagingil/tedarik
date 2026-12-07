@@ -1,4 +1,4 @@
-"""Doküman yönetimi (ISO 9001 7.5, K-020): onay akışı, dört göz, revizyonlar, dosya bütünlüğü, geçersiz kılma."""
+"""Doküman yönetimi (ISO 9001 7.5, K-020, K-040): onay akışı, görev ayrılığı, revizyonlar, dosya bütünlüğü, arşiv."""
 import base64
 import unittest
 from datetime import date
@@ -13,7 +13,12 @@ class Dokuman(Base):
         super().setUp()
         self.author = self.make(role="SUPPLIER_MANAGER", user="ayse")
         self.doc = self.ok("POST", "/documents", {"title": "Tedarikçi Yönetimi Prosedürü", "category": "procedure",
-                                                  "owner": "ayse", "approver": "selin"}, app=self.author)["id"]
+                                                  "owner": "ayse", "approver": "selin", "reviewer": "deniz"},
+                           app=self.author)["id"]
+        self.deniz = self.make(role="SUPPLIER_MANAGER", user="deniz")
+
+    def check(self):
+        return self.ok("POST", f"/documents/{self.doc}/transition", {"action": "check"}, app=self.deniz)
 
     def upload(self, content=PDF, app=None):
         return self.call("POST", f"/documents/{self.doc}/files", {"file_name": "prosedur.pdf",
@@ -26,8 +31,11 @@ class Dokuman(Base):
         self.assertEqual(self.upload(b"MZ")[0], 400)                                  # PDF imzası
         self.assertEqual(self.upload()[0], 201)
         self.assertEqual(self.call("POST", f"/documents/{self.doc}/transition", {"action": "submit"}, app=self.author)[0], 400)
-        self.ok("POST", f"/documents/{self.doc}/transition", {"action": "submit", "change_summary": "İlk yayın"}, app=self.author)
+        sent = self.ok("POST", f"/documents/{self.doc}/transition", {"action": "submit", "change_summary": "İlk yayın"}, app=self.author)
+        self.assertEqual(sent["status"], "in_check")                                 # önce kontrol eden
         self.assertEqual(self.call("PATCH", f"/documents/{self.doc}", {"title": "Değişti"}, app=self.author)[0], 409)
+        self.assertEqual(self.call("POST", f"/documents/{self.doc}/transition", {"action": "approve"}, app=self.author)[0], 409)
+        self.assertEqual(self.check()["status"], "in_review")
         self.assertEqual(self.call("POST", f"/documents/{self.doc}/transition", {"action": "approve"}, app=self.author)[0], 403)
         other = self.make(role="SUPPLIER_MANAGER", user="mehmet")
         self.assertEqual(self.call("POST", f"/documents/{self.doc}/transition", {"action": "approve"}, app=other)[0], 403)
@@ -40,32 +48,38 @@ class Dokuman(Base):
         self.assertEqual(published["current_file"]["file_name"], "prosedur.pdf")
         self.ok("PATCH", f"/documents/{self.doc}", {"owner": "deniz"}, app=self.author)       # üst veri değişebilir
         self.assertEqual(self.upload()[0], 409)                                      # yayımlanmış dokümana dosya yok
-        self.ok("POST", f"/documents/{self.doc}/transition", {"action": "revise"}, app=self.author)
+        self.assertEqual(self.call("POST", f"/documents/{self.doc}/transition", {"action": "revise"}, app=self.author)[0], 400)
+        self.ok("POST", f"/documents/{self.doc}/transition", {"action": "revise", "reason": "process_change"}, app=self.author)
         self.ok("PATCH", f"/documents/{self.doc}", {"title": "Tedarikçi Yönetimi Prosedürü (rev.)"}, app=self.author)
         self.upload(PDF + b"rev2")
         self.ok("POST", f"/documents/{self.doc}/transition", {"action": "submit", "change_summary": "Risk adımı eklendi"},
                 app=self.author)
+        self.check()
         self.assertEqual(self.call("POST", f"/documents/{self.doc}/transition", {"action": "reject"}, app=selin)[0], 400)
         self.ok("POST", f"/documents/{self.doc}/transition", {"action": "reject", "note": "Kapsam eksik"}, app=selin)
         self.ok("POST", f"/documents/{self.doc}/transition", {"action": "submit", "change_summary": "Kapsam tamamlandı"},
                 app=self.author)
+        self.check()
         second = self.ok("POST", f"/documents/{self.doc}/transition", {"action": "approve"})        # Yönetici de onaylar
         self.assertEqual([r["revision"] for r in second["revisions"]], [2, 1])
         self.assertEqual(second["revisions"][0]["change_summary"], "Kapsam tamamlandı")
+        self.assertEqual((second["revisions"][0]["reason"], second["revisions"][0]["checked_by"]), ("process_change", "deniz"))
+        self.assertEqual(second["revisions"][1]["reason"], "new")
         with self.db() as db, self.assertRaises(Exception):
             db.execute("UPDATE tdr_document_revisions SET change_summary='x'")
         status, raw = self.call("GET", f"/documents/{self.doc}/files/{second['current_file']['file_id']}")
         self.assertEqual((status, raw.content), (200, PDF + b"rev2"))
 
-    def test_gecersiz_kilma_ve_kayit_saklama(self):
+    def test_arsiv_ve_kayit_saklama(self):
         self.assertEqual(self.call("POST", "/documents", {"title": "Eğitim kayıtları", "category": "record"})[0], 400)
         self.ok("POST", "/documents", {"title": "Eğitim kayıtları", "category": "record", "retention_years": 10})
         self.assertEqual(self.call("POST", f"/documents/{self.doc}/transition", {"action": "obsolete"})[0], 400)
-        self.ok("POST", f"/documents/{self.doc}/transition", {"action": "obsolete", "note": "Yeni prosedürle birleşti"})
+        done = self.ok("POST", f"/documents/{self.doc}/transition", {"action": "obsolete", "note": "Yeni prosedürle birleşti"})
+        self.assertEqual((done["status"], done["archive_note"]), ("archived", "Yeni prosedürle birleşti"))
         self.assertEqual(self.call("PATCH", f"/documents/{self.doc}", {"owner": "x"})[0], 409)
         unit_user = self.make(role="UNIT_USER", user="birim", units="")
         self.assertEqual(self.call("POST", "/documents", {"title": "x"}, app=unit_user)[0], 403)
-        self.assertTrue(self.ok("GET", f"/documents/{self.doc}")["code"].startswith("DOK-"))
+        self.assertEqual(self.ok("GET", f"/documents/{self.doc}")["code"], "PR-GNL-001")         # tür + süreçsiz
 
     def test_madde_eslemesi(self):
         standard = self.ok("POST", "/standards", {"code": "ISO 9001", "name": "Kalite yönetim sistemi", "version": "2015"})["id"]

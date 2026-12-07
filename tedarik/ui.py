@@ -14,7 +14,7 @@ TYPES = {"app.js": "application/javascript; charset=utf-8", "pages.js": "applica
          "collect.js": "application/javascript; charset=utf-8", "lineage.js": "application/javascript; charset=utf-8",
          "quality.js": "application/javascript; charset=utf-8", "regulation.js": "application/javascript; charset=utf-8",
          "aisystems.js": "application/javascript; charset=utf-8", "help.js": "application/javascript; charset=utf-8",
-         "controltasks.js": "application/javascript; charset=utf-8",
+         "controltasks.js": "application/javascript; charset=utf-8", "documents.js": "application/javascript; charset=utf-8",
          "app.css": "text/css; charset=utf-8"}
 
 SHELL = """<!doctype html>
@@ -56,6 +56,7 @@ SHELL = """<!doctype html>
 <script src="/static/admin.js" defer></script>
 <script src="/static/assurance.js" defer></script>
 <script src="/static/controltasks.js" defer></script>
+<script src="/static/documents.js" defer></script>
 <script src="/static/ops.js" defer></script>
 <script src="/static/datagov.js" defer></script>
 <script src="/static/privacy.js" defer></script>

@@ -14,6 +14,7 @@ Birim Kullanıcısı platformdaki kayıtların çoğunu **okur**, ancak **yalnı
 - Sizden istenen kanıtlar (kanıt talepleri),
 - Yönetim yanıtı beklenen bulgular,
 - Öz değerlendirme (RCSA) yanıtları, erişim gözden geçirmeleri, okundu beyanı bekleyen politikalar,
+- Kontrolünüzü veya onayınızı bekleyen dokümanlar,
 - Yanıt bekleyen anketler, gözden geçirme zamanı gelen kayıtlar.
 
 Tarihi geçenler kırmızıdır. Bir satıra tıklayınca kayıt açılır.
@@ -60,6 +61,12 @@ Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz
 
 **[Anketlerim](#/my-surveys)** ekranında anketi açın. Yanıtlarınız taslak olarak kendiliğinden kaydedilir; **Gönder** dedikten sonra değiştirilemez.
 
+### Dokümanı kontrol etmek veya onaylamak
+
+Bir dokümanda **kontrol eden** olarak atandıysanız doküman kontrole gönderildiğinde İşlerim listenize düşer. Dosyayı ve değişiklik özetini inceleyin; uygunsa **Kontrol edildi, onaya gönder**, değilse gerekçe yazarak **İade et**. Onaylayan olarak atandığınız doküman kontrolden sonra size gelir: **Onayla ve yayımla** veya **İade et**. Dokümanı kontrol eden kişi aynı dokümanı onaylayamaz.
+
+Sahibi olduğunuz dokümanın gözden geçirme zamanı geldiğinde dokümanı açın: değişiklik gerekmiyorsa **Gözden geçirildi**, gerekiyorsa **Yeni revizyon başlat** ve revizyon nedenini seçin. Ayrıntılar "Dokümanlar ve varlıklar" kılavuzundadır.
+
 ### Okundu beyanı
 
 Politika okundu beyanı istendiğinde dokümanı okuyup **Beyan ver**. Verilen beyan değiştirilemez.
@@ -74,4 +81,4 @@ Risk, risk işleme faaliyeti, KRİ, angajman, SLA ölçümü, performans olayı 
 
 ## Dört göz kuralları
 
-Hazırladığınız dokümanı, BİA'yı, veri talebini veya politika istisnasını siz onaylayamazsınız; onay başka bir yetkiliye gider. Bu bir hata değil, denetim gereğidir.
+Hazırladığınız dokümanı kontrol edemez ve onaylayamazsınız; kontrol ettiğiniz dokümanı da onaylayamazsınız. Hazırladığınız BİA'yı, veri talebini veya politika istisnasını siz onaylayamazsınız; onay başka bir yetkiliye gider. Bu bir hata değil, denetim gereğidir.

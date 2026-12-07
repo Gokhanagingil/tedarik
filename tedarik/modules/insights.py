@@ -65,7 +65,7 @@ def document_clauses(c):
     from .. import audit
     audit.log(c.db, c.principal, "LINK", "documents", document["id"], {"clause_ids": sorted(set(ids))})
     from .documents import context_data
-    return context_data(c.db, c.app, document["id"])
+    return context_data(c.db, c.app, document["id"], c.principal)
 
 
 def objective_risks(c):
@@ -141,8 +141,8 @@ def process_context(c):
         item["findings"] = rows(c.db, "SELECT id, code, title, severity, status FROM tdr_findings WHERE process_id=? "
                                       "ORDER BY id DESC", (pid,))
     if _enabled(c, "documents"):
-        item["documents"] = rows(c.db, "SELECT id, code, title, category, status, version FROM tdr_documents WHERE "
-                                       "process_id=? ORDER BY code", (pid,))
+        item["documents"] = rows(c.db, "SELECT id, code, title, category, status, version, parent_id, confidentiality "
+                                       "FROM tdr_documents WHERE process_id=? ORDER BY code", (pid,))
     if _enabled(c, "continuity"):
         item["bias"] = rows(c.db, "SELECT id, code, title, status, criticality, rto_hours, mtpd_hours FROM tdr_bias "
                                   "WHERE process_id=? ORDER BY code", (pid,))
@@ -366,9 +366,11 @@ def my_work(c):
             WHERE status='validation' AND owner NOT IN ({marks}) ORDER BY due_date""", names)
     take("findings", "findings", f"""SELECT id, code, title, status, severity, due_date FROM tdr_findings WHERE owner IN
         ({marks}) AND status IN ('open','in_progress') ORDER BY due_date""", names)
-    take("documents_to_approve", "documents", f"""SELECT id, code, title, prepared_by FROM tdr_documents WHERE
+    take("documents_to_check", "documents", f"""SELECT id, code, title, prepared_by FROM tdr_documents WHERE
+        status='in_check' AND reviewer IN ({marks}) AND COALESCE(prepared_by,'') NOT IN ({marks})""", (*names, *names))
+    take("documents_to_approve", "documents", f"""SELECT id, code, title, prepared_by, checked_by FROM tdr_documents WHERE
         status='in_review' AND (approver IN ({marks}) OR (approver IS NULL AND ?)) AND COALESCE(prepared_by,'') NOT IN
-        ({marks})""", (*names, c.principal.can("manage"), *names))
+        ({marks}) AND COALESCE(checked_by,'') NOT IN ({marks})""", (*names, c.principal.can("manage"), *names, *names))
     take("documents_to_review", "documents", f"""SELECT id, code, title, review_date FROM tdr_documents WHERE owner IN
         ({marks}) AND status IN ('published','active') AND review_date <= ? ORDER BY review_date""", (*names, soon))
     if c.principal.can("manage"):

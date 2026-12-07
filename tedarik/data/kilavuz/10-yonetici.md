@@ -23,6 +23,20 @@ Her sürecin kartında **Düzenle** ile **Süreç kategorisi (ISO/IEC 20000)** s
 
 **Girdi ve çıktılar** (Süreç Haritası → **+ Girdi/çıktı**, süreç kartında **+ Girdi** / **+ Çıktı**) süreçler arasında neyin aktığını tanımlar: kaynak, akan şey (ör. "Değişiklik talebi (RFC)"), tür (bilgi/kayıt, talep/tetikleyici, doküman/rapor, hizmet/ürün, karar/onay) ve hedef. Uçlardan biri mutlaka süreçtir; öbür uç kurum dışındaysa süreç seçmeden dış tarafı yazın (ör. Müşteri, Tedarikçi, Düzenleyici kurum). Aynı uçlar arasında aynı ad iki kez tanımlanamaz. Artık geçerli olmayan bağın **Aktif** işaretini kaldırın; diyagramdan çıkar, geçmişi denetim izinde kalır. Kartın eski serbest metin girdi/çıktı alanları "Diğer girdiler / Diğer çıktılar" olarak durur; yapılandırılmış bağ tanımladıkça boşaltabilirsiniz.
 
+## Doküman kütüphanesi kuralları
+
+Dokümanlar → **[Doküman Kütüphanesi](#/document-library)** → **Kodlama ve hiyerarşi** sekmesinde **Kuralları düzenle** ile:
+
+- **Kod şeması:** `{type}` (tür kısaltması), `{process}` (süreç kısaltması) ve `{seq}` (sıra numarası) parçalarından oluşur; varsayılanı `{type}-{process}-{seq}`, sıra numarası 3 hanedir. Sürece bağlı olmayan dokümanda süreç yerine "GNL" yazılır. Şema değişikliği yalnızca yeni dokümanlara uygulanır.
+- **Doküman türleri:** her türün adı, kod kısaltması ve hangi üst türlere bağlanabileceği (süreç – prosedür – talimat – form hiyerarşisi).
+- **Kontrol eden zorunlu:** açıkken doküman onaydan önce kontrol edenden geçer (hazırlayan – kontrol eden – onaylayan).
+- **Süreç bazlı erişim uygulanan gizlilik düzeyleri:** varsayılan Gizli ve Kısıtlı.
+- **Arşiv saklama süresi (yıl):** arşivlenen dokümanın saklama bitiş tarihini belirler.
+
+Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç kartında **Düzenle** ile değiştirin (2–6 Latin büyük harf veya rakam, tekil). Yayımlanmış dokümanların kodu kısaltma değişince değişmez.
+
+**Klasörler** sekmesinde **+ Klasör**, **+ Alt klasör** ve **Klasörü düzenle** ile klasör yapısını kurumunuza uyarlayın: klasörün kabul ettiği doküman türleri, bağlı süreç kategorisi ve sırası. İçinde doküman olan klasör pasifleştirilemez. Klasörler liste hâlinde Dokümanlar menüsünde (yalnızca Yönetici) de açılır.
+
 ## Kullanıcı yönetimi
 
 **Yönetim → Kullanıcılar** ekranında:

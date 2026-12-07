@@ -143,7 +143,7 @@ PAGES.home = async function overview() {
   const docCount = docs ? Object.fromEntries(docs.by_status.map(x => [x.key, x.count])) : {};
   const exposures = cmdb ? cmdb.exposures.reduce((a, x) => a + x.count, 0) : 0;
   domain('Doküman ve varlık', [
-    docs ? metric('Yürürlükteki doküman', fmt.num(docCount.published || 0, 0), `${docCount.draft || 0} taslak · ${docCount.in_review || 0} onayda`, '', () => Router.go('r/documents?status=published')) : null,
+    docs ? metric('Yürürlükteki doküman', fmt.num(docCount.published || 0, 0), `${docCount.draft || 0} taslak · ${(docCount.in_check || 0) + (docCount.in_review || 0)} kontrol / onayda`, '', () => Router.go('r/documents?status=published')) : null,
     docs ? metric('Gözden geçirmesi geçen', fmt.num(docs.review_overdue.length, 0), 'ISO 9001 7.5.2 gözden geçirme', docs.review_overdue.length ? 'warn' : 'good', () => Router.go(`r/documents?status=published&review_date__lte=${today(-1)}`)) : null,
     cmdb ? metric('Konfigürasyon öğesi', fmt.num(cmdb.total, 0), cmdb.servicenow.configured ? 'ServiceNow bağlı' : 'ServiceNow bağlantısı yapılandırılmadı', '', () => Router.go('cmdb')) : null,
     cmdb ? metric('Açık CI maruziyeti', fmt.num(exposures, 0), 'Destek dışı, yama, yeniden başlatma', exposures ? 'bad' : 'good', () => Router.go('r/ci_exposures?status=open')) : null]);
@@ -182,7 +182,8 @@ const WORK_GROUPS = [
   ['findings', 'Bana atanmış bulgular', 'findings', r => [display('findings', 'severity', r.severity), display('findings', 'status', r.status)], 'due_date'],
   ['capa', 'Düzeltici faaliyetlerim (DÖF)', 'grc_actions', r => [display('grc_actions', 'status', r.status)], 'due_date'],
   ['capa_validation', 'Etkinlik doğrulaması bekleyen DÖF', 'grc_actions', r => [h('span', {class: 'chip', text: 'Sahibi: ' + r.owner})], 'due_date'],
-  ['documents_to_approve', 'Onayımı bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.prepared_by || '—')})], null],
+  ['documents_to_check', 'Kontrolümü bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.prepared_by || '—')})], null],
+  ['documents_to_approve', 'Onayımı bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.prepared_by || '—')}), r.checked_by ? h('span', {class: 'chip', text: 'Kontrol eden: ' + r.checked_by}) : null], null],
   ['documents_to_review', 'Gözden geçirme zamanı gelen dokümanlarım', 'documents', () => [], 'review_date'],
   ['bias_to_approve', 'Onay bekleyen İş Etki Analizleri', 'bias', r => [h('span', {class: 'chip', text: 'Sahibi: ' + r.owner})], null],
   ['bias_to_review', 'Gözden geçirme zamanı gelen BİA\'larım', 'bias', () => [], 'review_date'],
@@ -217,7 +218,7 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
     ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
@@ -689,67 +690,7 @@ function completeExercise(x, done) {
     })], true);
 }
 
-// ------------------------------------------------------------------ doküman yönetimi (ISO 9001 7.5)
-DETAILS.documents = async function documentDetail(id, tab) {
-  await Promise.all(['processes', 'org_units'].map(r => list(r).catch(() => [])));
-  let d; try { d = await api(`documents/${id}/context`); } catch (e) { toast(e.message, false); return; }
-  const can = canWrite('documents'); const reload = t => { refreshList('documents'); DETAILS.documents(id, t); };
-  const act = body => api(`documents/${id}/transition`, {method: 'POST', body}).then(() => { toast('Kaydedildi'); reload(); });
-  const status = d.status === 'active' ? 'published' : d.status;
-  const isApprover = d.approver ? d.approver === S.me.username || S.me.role === 'ADMIN' : META.can('manage');
-  const fileRow = f => h('li', {class: 'file-row'}, h('span', {}, h('strong', {text: f.file_name}), h('span', {class: 'cell-sub mono', text: `${sizeText(f.file_size)} · SHA-256 ${String(f.sha256).slice(0, 16)}…`})),
-    btn('İndir', () => download(`documents/${id}/files/${f.id || f.file_id}`, f.file_name), 'ghost small'));
-  const summary = () => h('div', {},
-    statStrip([['Revizyon', d.current_revision ? 'Rev. ' + d.current_revision : 'Yayımlanmadı'], ['Yürürlük', fmt.date(d.effective_date)],
-      ['Gözden geçirme', fmt.date(d.review_date), late(d.review_date) && status === 'published' ? 'bad' : ''], ['Gizlilik', META.option('documents', 'confidentiality', d.confidentiality)]]),
-    status === 'in_review' ? h('div', {class: 'notice warn', text: `Onay bekliyor: ${d.pending_change || ''} (onaylayan: ${d.approver || 'Yönetici'})`}) : null,
-    status === 'draft' && d.current_revision ? h('div', {class: 'notice', text: `Yeni revizyon hazırlanıyor. Yürürlükteki sürüm Rev. ${d.current_revision} olarak kalır.`}) : null,
-    d.current_file ? section('Yürürlükteki dosya', h('ul', {class: 'mini'}, fileRow({...d.current_file, id: d.current_file.file_id}))) : null,
-    section('Doküman', kv([['Kategori', display('documents', 'category', d.category)], ['Süreç', d.process_id ? h('a', {href: '#/r/processes/' + d.process_id, text: titleOf(refRecord('processes', d.process_id))}) : null],
-      ['Birim', display('documents', 'org_unit_id', d.org_unit_id)], ['Sahip', d.owner], ['Onaylayan (atanmış)', d.approver], ['Hazırlayan', d.prepared_by],
-      ['Gözden geçirme sıklığı', d.review_period_months ? d.review_period_months + ' ay' : null], ['Saklama süresi', d.retention_years ? d.retention_years + ' yıl' : null],
-      ['Referans bağlantı', extLink(d.reference_url)], ['Açıklama', d.description]])));
-  const revisions = () => d.revisions.length ? h('ul', {class: 'timeline'}, d.revisions.map(r => h('li', {},
-    h('strong', {text: `Rev. ${r.revision} · ${fmt.date(r.effective_date)}`}), h('div', {text: r.change_summary}),
-    h('div', {class: 'muted small', text: `Hazırlayan ${r.prepared_by} · onaylayan ${r.approved_by} · ${fmt.datetime(r.approved_at)}`}),
-    r.file_id ? btn('Dosya: ' + r.file_name, () => download(`documents/${id}/files/${r.file_id}`, r.file_name), 'ghost small') : null)))
-    : empty('Revizyon yok', 'İlk onayla Rev. 1 oluşur. Revizyon kayıtları değiştirilemez.');
-  const files = () => h('div', {}, d.files.length ? h('ul', {class: 'mini'}, d.files.map(fileRow)) : h('div', {class: 'muted small', text: 'Dosya yok'}),
-    can && status === 'draft' ? h('p', {}, uploadButton()) : null);
-  const relations = () => h('div', {},
-    hasModule('grc') ? section(`Karşıladığı standart maddeleri (${d.clauses.length})`, recordList('clauses', d.clauses.map(c => ({...c, title: `${c.title} (${c.standard})`})), {none: 'Madde eşlemesi yok'}),
-      can ? btn('Maddeleri seç', async () => {
-        const ids = await pickClauses('Dokümanın karşıladığı maddeler', d.clauses.map(c => ({id: c.id, standard_id: c.standard_id})), {intro: 'Dokümanın karşıladığı standart maddelerini seçin.'});
-        if (ids) { await api(`documents/${id}/clauses`, {method: 'POST', body: {clause_ids: ids}}); toast('Madde eşlemesi kaydedildi'); reload('relations'); }
-      }, 'ghost small') : null) : null,
-    hasModule('grc') ? section(`Bağlı kontroller (${d.controls.length})`, recordList('controls', d.controls, {none: 'Kontrol yok. Kontrol eşlemesi kontrol ekranından yapılır.'})) : null,
-    hasModule('continuity') ? section(`Süreklilik planları (${d.plans.length})`, recordList('bc_plans', d.plans, {none: 'Plan yok'})) : null);
-  function uploadButton() {
-    const input = h('input', {type: 'file', accept: '.pdf,.docx,.xlsx,.pptx,.txt,.md,.png,.jpg', class: 'hidden'});
-    input.addEventListener('change', async () => {
-      const file = input.files[0]; if (!file) return;
-      if (file.size > 12 * 1024 * 1024) { toast('Dosya 12 MB sınırını aşıyor', false); return; }
-      try { await api(`documents/${id}/files`, {method: 'POST', body: {file_name: file.name, content_base64: await fileToBase64(file)}}); toast('Dosya yüklendi'); reload('files'); }
-      catch (e) { toast(e.message, false); }
-    });
-    return h('span', {}, input, btn('Dosya yükle', () => input.click(), 'secondary small'));
-  }
-  const buttons = [];
-  if (can && status === 'draft') buttons.push(btn('Düzenle', () => recordForm('documents', d, {onsaved: () => reload()}), 'secondary'), uploadButton(),
-    btn('Onaya gönder', () => transition('Onaya gönder: ' + d.code, 'Değişiklik özetini yazın (ne değişti, neden). Onaylayan kişi dokümanı inceleyip yayımlar; hazırlayan kendi dokümanını onaylayamaz.',
-      'Değişiklik özeti', 'Gönder', note => act({action: 'submit', change_summary: note}))));
-  if (status === 'in_review' && isApprover && d.prepared_by !== S.me.username) buttons.push(
-    btn('Reddet', () => transition('Reddet: ' + d.code, 'Doküman taslağa döner; gerekçe hazırlayana iletilir.', 'Ret gerekçesi', 'Reddet', note => act({action: 'reject', note})), 'secondary'),
-    btn('Onayla ve yayımla', () => confirmDialog('Doküman yayımlansın mı?', 'Yeni revizyon bugünden itibaren yürürlüğe girer; önceki revizyon geçmişte kalır.', 'Yayımla').then(ok => ok && act({action: 'approve'}))));
-  if (can && status === 'published') buttons.push(btn('Düzenle', () => recordForm('documents', d, {only: ['owner', 'approver', 'process_id', 'org_unit_id', 'confidentiality', 'review_period_months', 'retention_years', 'review_date', 'description'],
-    onsaved: () => reload()}), 'secondary'), btn('Yeni revizyon başlat', () => act({action: 'revise'})));
-  if (META.can('manage') && ['published', 'draft', 'in_review'].includes(status)) buttons.push(btn('Geçersiz kıl', () => transition('Geçersiz kıl: ' + d.code,
-    'Geçersiz kılınan doküman kullanımdan kalkar; revizyon geçmişi saklanır (ISO 9001 7.5.3).', 'Gerekçe', 'Geçersiz kıl', note => act({action: 'obsolete', note})), 'ghost'));
-  Drawer.open(d.code + ' · ' + d.title, h('div', {}, h('div', {class: 'chips'}, display('documents', 'status', status), display('documents', 'category', d.category),
-    d.version ? h('span', {class: 'chip', text: d.version}) : null), h('br'),
-  tabs([{key: 'summary', label: 'Özet', render: summary}, {key: 'revisions', label: 'Revizyonlar', count: d.revisions.length, render: revisions},
-    {key: 'files', label: 'Dosyalar', count: d.files.length, render: files}, {key: 'relations', label: 'İlişkiler', render: relations}], tab)), buttons, 'Doküman');
-};
+// Doküman yönetimi (ISO 9001 7.5): kütüphane ekranı ve doküman çekmecesi documents.js içinde (K-040).
 
 // ------------------------------------------------------------------ CMDB
 const RULE_INFO = {os_eos: 'İşletim sistemi destek süresi bitti', app_eos: 'Uygulama / ürün destek süresi bitti', patch: 'Kritik yama eksik veya gecikmiş', uptime: 'Uzun süredir yeniden başlatılmadı'};
@@ -1208,7 +1149,9 @@ DETAILS.processes = async function processDetail(id) {
       canWrite('supplier_risks') ? btn('+ Risk', () => createRecord('supplier_risks', {process_id: id, entity_name: p.name}), 'ghost small') : null),
     hasModule('continuity') ? section(`İş etki analizleri (${p.bias.length})`, recordList('bias', p.bias, {chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, display('bias', 'status', b.status)],
       none: p.process_type === 'core' ? 'Ana süreç için BİA yapılmadı (ISO 22301 8.2.2)' : 'BİA yok'}), canWrite('bias') ? btn('+ BİA', () => createRecord('bias', {process_id: id, title: p.name + ' BİA'}), 'ghost small') : null) : null,
-    section(`Dokümanlar (${p.documents.length})`, recordList('documents', p.documents, {chips: d => [display('documents', 'status', d.status)], none: 'Doküman yok'})),
+    section(`Dokümanlar (${p.documents.filter(d => !['archived', 'obsolete', 'retired'].includes(d.status)).length})`, processDocTree(p.documents), h('span', {class: 'section-actions'},
+      btn('Kütüphanede göster', () => { Drawer.close(); Router.go('document-library?v=process&q=' + encodeURIComponent(p.name)); }, 'ghost small'),
+      canWrite('documents') ? btn('+ Doküman', () => newDocument({process_id: id}), 'ghost small') : null)),
     hasModule('grc') ? section(`Denetimler (${p.audits.length})`, recordList('audits', p.audits, {sub: a => fmt.date(a.planned_start), chips: a => [display('audits', 'status', a.status)],
       open: a => Router.go('audit/' + a.id), none: p.process_type === 'core' ? 'Bu ana süreç henüz bir denetimin kapsamında değil (ISO 9001 9.2)' : 'Denetim yok'})) : null,
     p.findings.length ? section(`Bulgular (${p.findings.length})`, recordList('findings', p.findings, {chips: f => [display('findings', 'severity', f.severity), display('findings', 'status', f.status)]})) : null,
