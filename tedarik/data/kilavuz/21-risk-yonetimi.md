@@ -27,11 +27,18 @@ Kurumun tüm riskleri — operasyonel, bilgi güvenliği, tedarikçi, uyum, CMDB
 
 ## Değerlendirmek
 
-**Değerlendirme gir**: olasılık ve etkiyi (1–5) işaretleyin. Sistem içsel riski, bağlı kontrollerin katkısını ve artık riski hesaplar; artık riski kategorinin iştahıyla karşılaştırır. Her değerlendirme **değiştirilemez** bir kayıttır ve o anki iştahı da saklar; risk değiştikçe yeniden değerlendirilir.
+**Değerlendir**: risk ayrıntısındaki olasılık ve etki (1–5) içsel riski verir. Riski azaltan önlemleri ekleyin: her önlem için katkı ağırlığı (düşük %20, orta %40, yüksek %60) ve etkinlik (etkili, kısmen etkili = yarısı) seçin. Sistem artık riski hesaplar ve kategorinin iştahıyla karşılaştırır. Her değerlendirme **değiştirilemez** bir kayıttır ve o anki iştahı da saklar; risk değiştikçe yeniden değerlendirilir.
 
-Değerlendirilmiş bir riskte olasılık veya etki sonradan değiştirilirse risk **Yeniden değerlendirilmeli** olarak işaretlenir: seviye hâlâ eski artık puana dayanır. Risk kartında uyarı, İşlerim'de "Yeniden değerlendirilmeli" etiketi ve GRC Sağlık Kontrolü'nde ayrı satır görünür. Yeni **Değerlendirme gir** işareti kaldırır.
+- **Önlemin dayandığı kontrol:** Uyum modülü açıksa önlem satırında kontrol seçebilirsiniz (önce riske bağlı kontroller ve son test sonucu listelenir). Kontrol **pasifse** ya da **son testi başarısızsa** o önlemin katkısı sayılmaz; değerlendirme kaydında önlem gerekçesiyle işaretlenir. Kontrole dayanmayan önlem beyan olarak sayılır.
+- **Katkının üst sınırı:** önlemlerin toplam katkısı en çok **%80** sayılır (Yönetici `risk.max_mitigation_pct` politikasıyla değiştirebilir). Artık risk önlem beyanıyla sıfırlanamaz. Önizleme sınıra takıldığınızı ve sayılmayan önlemleri gösterir.
+
+Değerlendirilmiş bir riskte olasılık, etki veya iştah eşiği sonradan değiştirilirse risk **Yeniden değerlendirilmeli** olarak işaretlenir: seviye hâlâ eski artık puana dayanır. Risk kartında uyarı, İşlerim'de "Yeniden değerlendirilmeli" etiketi ve GRC Sağlık Kontrolü'nde ayrı satır görünür. Yeni değerlendirme işareti kaldırır.
 
 **İştah eşiği** riskin kategorisine ait iştah beyanından gelir (beyan yoksa kurum politikasındaki varsayılan). Eşiği yalnızca **Yönetici** değiştirebilir; diğer roller risk formunda bu alanı görmez. Böylece kişi kendi riskini iştah içine çekemez.
+
+- **Kategori değişirse** eşik yeni kategorinin beyanından gelir; Yönetici aynı kayıtta farklı eşik girerse onunki geçerlidir.
+- **İştah beyanı değişirse** mevcut riskler kendiliğinden değişmez. İştah beyanı kaydındaki **Risklere uygula** (Yönetici; diğer roller için **Etkilenen riskler**) eşiği beyandan farklı olan riskleri listeler. Yönetici seçtiği açık ve işlemdeki risklere yeni eşiği uygular: değerlendirilmiş riskler yeniden değerlendirilmeli işaretlenir, sahiplerine bildirim gider, her değişiklik denetim izine yazılır. Kabul edilmiş risk karar kaydıyla kilitlidir; listede görünür, yeniden açıldığında uygulanabilir. Risk ayrıntısı da eşik beyandan farklıysa uyarır.
+- **Seviye sınırları** (`risk.levels`: düşük, orta, yüksek, kritik üst puanları) değiştirilince bütün risklerin seviyesi yeni sınırlarla yeniden hesaplanır ve denetim izine yazılır. Sınırlar artan sırada olmalı, kritik 25'te bitmelidir.
 
 Ölçeklerin kurumunuzdaki anlamı **Risk Kriterleri** ekranındadır (ör. etki 4 için "bir günü aşan kesinti" gibi bir tanım). Değerlendirmeyi kişisel yoruma değil bu tanımlara göre yapın; böylece farklı kişilerin puanları karşılaştırılabilir olur.
 
@@ -55,13 +62,15 @@ Değerlendirilmiş bir riskte olasılık veya etki sonradan değiştirilirse ris
 1. **Öz Değerlendirme (RCSA) → + Yeni**: kapsam (süreç, birim, şirket), son tarih, talimat.
 2. **Kampanyayı aç**: kapsamdaki açık riskler ve manuel kontroller sahiplerine atanır.
 3. Sahipler riskin olasılık/etkisini ve kontrolün işleyişini değerlendirir. Yanıt vermek en az **Birim Kullanıcısı** rolü ister; Görüntüleyici veya Denetçi rolündeki sahip yanıt veremez (sahibi değiştirin veya rolünü yükseltin).
-4. Öz değerlendirme resmî değerlendirmeyle karşılaştırılır; 6 puan ve üzeri sapma işaretlenir. "Etkin değil" denilen kontrol tek adımda bulguya dönüştürülür.
+4. Öz değerlendirme resmî değerlendirmeyle karşılaştırılır; 6 puan ve üzeri sapma işaretlenir. "Etkin değil" denilen kontrol **Bulgu aç** ile tek adımda bulguya dönüştürülür. Her kalemden **bir bulgu** açılır; açıldıktan sonra kalemde düğme yerine bulgunun kodu ve durumu görünür (tıklayınca bulgu açılır).
 5. **Kampanyayı kapat**.
 
 ## Kayıp olayları ve nicel risk
 
-- **Kayıp Olayları:** gerçekleşen operasyonel olaylar (Basel II olay türleri), brüt kayıp, geri kazanım; net kayıp sistemce hesaplanır. Olayı ilgili riske bağlayın. Birim Kullanıcısı yalnızca kendi biriminin olayını açar ve değiştirir: olayın birimi; birim seçilmemişse bağlı riskin birimi, o da yoksa sürecin birimi esas alınır.
-- **Nicel analiz** (risk ekranında "Nicel ve kayıplar" sekmesi): yıllık olay sıklığı ve olay başı kayıp için en az / en olası / en çok tahmin girin, **Hesapla**. Platform FAIR yaklaşımıyla 10.000 senaryoluk Monte Carlo benzetimi yapar ve beklenen yıllık kaybı ile yüzdelikleri (ör. %95) gösterir. Sonuç değiştirilemez kayıttır; aynı girdi aynı sonucu verir. Risk Panosu'nda en yüksek 25 riskin birleşik (portföy) dağılımı görünür.
+- **Kayıp Olayları:** gerçekleşen operasyonel olaylar (Basel II olay türleri), brüt kayıp, geri kazanım; net kayıp sistemce hesaplanır. Olayı ilgili riske bağlayın.
+- **Döviz cinsinden kayıp:** para birimini (TL, ABD doları, euro, sterlin, İsviçre frangı) seçin ve **olay tarihindeki kuru** (1 birim kaç TL) girin; döviz cinsinden kayıpta kur zorunludur. Sistem **Net kayıp (TL karşılığı)** alanını hesaplar. Toplamlar (risk ayrıntısı, Risk Panosu'ndaki son 12 ay gerçekleşen kayıp) TL karşılığıyla yapılır; listede tutar kendi para biriminde ve TL karşılığıyla görünür. Birim Kullanıcısı yalnızca kendi biriminin olayını açar ve değiştirir: olayın birimi; birim seçilmemişse bağlı riskin birimi, o da yoksa sürecin birimi esas alınır.
+- **Nicel analiz** (risk ekranında "Nicel ve kayıplar" sekmesi): yıllık olay sıklığı ve olay başı kayıp için en az / en olası / en çok tahmin girin, **Hesapla**. Platform FAIR yaklaşımıyla 10.000 senaryoluk Monte Carlo benzetimi yapar ve beklenen yıllık kaybı ile yüzdelikleri (ör. %95) gösterir. Sonuç değiştirilemez kayıttır; aynı girdi aynı sonucu verir. Senaryo sayısını Yönetici `quant.iterations` politikasıyla 1.000–50.000 arasında değiştirebilir.
+- **Portföy** (Risk Panosu → TL cinsinden risk): beklenen yıllık kaybı en yüksek riskler (varsayılan 25, `quant.portfolio_max`) birleştirilir. İki varsayım gösterilir: **bağımsız** (riskler birbirinden bağımsız gerçekleşir) ve **ortak neden** (aynı tedarikçiyi, süreci veya yapılandırma öğesini paylaşan riskler aynı yıllarda birlikte kötüleşir). Beklenen kayıp iki varsayımda aynıdır; fark %90 ve %95 kuyruğundadır. Panodaki **Kapsam** satırı portföye giren, sınır nedeniyle dışarıda kalan (ve beklenen kayıpları) ve henüz nicelleştirilmemiş açık risk sayısını gösterir: portföy rakamını yönetime sunarken bu satırı da verin.
 
 ## Risk Panosu
 
@@ -72,4 +81,4 @@ Değerlendirilmiş bir riskte olasılık veya etki sonradan değiştirilirse ris
 - **CMDB:** destek dışı yazılım, eksik kritik yama ve uzun süre yeniden başlatılmayan sunucular şirket bazında risk açar; etkilenen CI'lar riske bağlanır. Riskin sahibi `cmdb.rules` politikasındaki `risk_owner` kullanıcısıdır; politika boşsa veya kullanıcı etkin değilse risk ilk etkin Yöneticiye atanır, açıklamasına not düşülür ve sağlık kontrolü politikayı listeler. Riski açınca sahibini doğru kişiye devredin.
 - **Anketler:** risk amaçlı anketlerin düşük puanları riske aktarılabilir.
 - **Kapatılmış risk yeniden kullanılmaz.** CMDB kuralı, risk kapatıldıktan sonra yeniden tetiklenirse (giderilen sorun tekrar oluşursa) yeni risk açılır ve CI'lar ona bağlanır. Kapanış sırasında süren ve hâlâ devam eden maruziyet yeni risk açmaz; kapalı riskin CI listesi olduğu gibi kalır. Anket sinyalinin riski kapatılmışsa sinyal yeniden seçilebilir ve yeni risk açılır. Her iki durumda eski riskin sahibine bildirim gider ve eski riskin geçmişine işlenir.
-- **Veri yönetişimi:** veri varlığının risk puanı **Risk kaydına aktar** ile riske dönüşür.
+- **Veri yönetişimi:** veri varlığının risk puanı **Risk kaydına aktar** ile riske dönüşür. Risk işlemi yapan kişinin adıyla açılır; Birim Kullanıcısı yalnızca kendi biriminin veri varlığı için aktarabilir. Risk sahibi veri sahibidir (kullanıcıya eşlenemiyorsa aktaran kişi).

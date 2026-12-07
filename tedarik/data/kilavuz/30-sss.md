@@ -78,6 +78,21 @@ Sinyal için tedarikçi başına en az `survey.signal_min_responses` (varsayıla
 **Şablonu kullanımdan kaldırdım; taslak kampanyamı başlatamıyorum.**
 Kaldırılan şablonla taslak kampanya başlatılmaz. Kampanyanın **Ayarlar**'ında şablonun yeni sürümünü seçin. Açık kampanyalar etkilenmez.
 
+**Önlemlerim güçlü ama artık risk sıfıra inmiyor.**
+Önlemlerin toplam katkısı en çok %80 sayılır (Yönetici `risk.max_mitigation_pct` ile değiştirir). Artık risk yalnızca önlem beyanıyla sıfırlanamaz; riski ortadan kaldıran bir değişiklik olduysa olasılık veya etkiyi düşürün ya da riski kapatın.
+
+**Değerlendirmede bir önlemin katkısı "sayılmadı" görünüyor.**
+Önlemin dayandığı kontrol pasif ya da son testi başarısız. Kontrolü düzeltip yeniden test edin, sonra yeniden değerlendirin; o zamana kadar önlemi kontrole bağlamadan beyan olarak girmek artık riski olduğundan düşük gösterir.
+
+**İştah beyanını değiştirdim, risklerin eşiği değişmedi.**
+Beyan değişikliği mevcut risklere kendiliğinden yansımaz. İştah beyanı kaydında **Risklere uygula** ile farklı eşikli riskleri görün ve seçtiklerinize uygulayın. Kabul edilmiş risk yeniden açılmadan değişmez.
+
+**Döviz cinsinden kayıp girerken "kuru girin" iletisi alıyorum.**
+Döviz cinsinden kayıpta olay tarihindeki kur (1 birim kaç TL) zorunludur; toplamlar TL karşılığıyla yapılır.
+
+**Öz değerlendirme kaleminde "Bulgu aç" düğmesi yok.**
+Bu kalemden bulgu zaten açılmış; kalemde bulgunun kodu görünür, tıklayınca bulgu açılır. Her kalemden bir bulgu açılır.
+
 **Dosya yükleyemiyorum.**
 En büyük dosya 12 MB'tır. Kabul edilen türler: PDF, Word, Excel, PowerPoint, resim (PNG, JPG, WEBP), metin, CSV, JSON, XML, e-posta (.eml) ve ZIP. Uzantısı içeriğiyle uyuşmayan dosya reddedilir. Büyük belgeleri PDF olarak küçültün veya ZIP'leyin.
 

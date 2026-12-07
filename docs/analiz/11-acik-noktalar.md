@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 82 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 92 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -9,14 +9,14 @@
 | [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 17 |
 | [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 15 |
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 14 |
-| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 7 |
+| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 17 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 5 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 10 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 1 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **83** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **93** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -302,8 +302,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | --- | --- | --- | --- |
 | [RSK-AN-01](04-risk-yonetimi.md) | Eksik | İştah beyanının onayı serbest metindir; dört göz ve sürüm yoktur, tek bir Yönetici beyanı değiştirebilir. | Açık |
 | [RSK-AN-02](04-risk-yonetimi.md) | Eksik | Tolerans hiçbir kuralda kullanılmaz. | Açık |
-| [RSK-AN-03](04-risk-yonetimi.md) | Risk | Beyan değişikliği ve kategori değişikliği mevcut risklerin iştahına yansımaz. | Açık |
-| [RSK-AN-04](04-risk-yonetimi.md) | Risk | `risk.levels` için doğrulama yoktur (sıralama, aralık, dört anahtar); değişiklik kayıtlı seviyeleri yeniden hesaplamaz, panolarda eski ve yeni sınırlarla hesaplanmış seviyeler bir arada kalır (yeniden açmaya etkisi için RSK-AN-21). | Açık |
+| [RSK-AN-03](04-risk-yonetimi.md) | Risk | Beyan değişikliği ve kategori değişikliği mevcut risklerin iştahına yansımaz. | Giderildi |
+| [RSK-AN-04](04-risk-yonetimi.md) | Risk | `risk.levels` için doğrulama yoktur (sıralama, aralık, dört anahtar); değişiklik kayıtlı seviyeleri yeniden hesaplamaz, panolarda eski ve yeni sınırlarla hesaplanmış seviyeler bir arada kalır (yeniden açmaya etkisi için RSK-AN-21). | Giderildi |
 | [RSK-AN-05](04-risk-yonetimi.md) | Eksik | Senaryonun olasılık ve etkisi ile kriter seviye numarası 1–5 aralığında denetlenmez; aralık dışı senaryodan açılan risk kayıtta reddedilir. | Açık |
 | [RSK-AN-06](04-risk-yonetimi.md) | Eksik | İştah beyanının gözden geçirme tarihi takvimde, İşlerim'de veya sağlık kontrolünde yer almaz. | Açık |
 | [RSK-AN-07](04-risk-yonetimi.md) | Karar bekliyor | Kategori listesi kodda sabittir; kurumun risk taksonomisine göre düzenlenemez. | Açık |
@@ -311,16 +311,16 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-09](04-risk-yonetimi.md) | Eksik | Risk Kaydı dosyadan içe aktarılamaz (yalnızca dışa aktarılır); K-015'in öngördüğü KS GRC Excel aktarımı yapılmamıştır. | Açık |
 | [RSK-AN-10](04-risk-yonetimi.md) | Çelişki | Kaynak listesinde "Denetim bulgusu" ve "İş etki analizi" vardır ama hiçbir yol bu değeri üretmez; veri varlığından aktarılan risk ise "Elle" görünür. | Açık |
 | [RSK-AN-11](04-risk-yonetimi.md) | Çelişki | Anket sinyalinden açılan risk iştahı istekte verilmezse 9 alır; kategorinin iştah beyanı ve `risk.default_appetite` atlanır. | Açık |
-| [RSK-AN-12](04-risk-yonetimi.md) | Risk | Veri varlığı aktarımı riski kullanıcı bilgisi olmadan kaydeder; Birim Kullanıcısı için birim kapsamı denetlenmez (bkz. | Açık |
+| [RSK-AN-12](04-risk-yonetimi.md) | Risk | Veri varlığı aktarımı riski kullanıcı bilgisi olmadan kaydeder; Birim Kullanıcısı için birim kapsamı denetlenmez (bkz. | Giderildi |
 | [RSK-AN-13](04-risk-yonetimi.md) | Risk | Anket ve CMDB kökenli risk kapatılmış olsa bile aynı köken başvurusuyla yeniden kullanılır: sinyal tekrar oluştuğunda yeni risk açılmaz, CMDB kuralı CI'ları kapalı riske bağlamayı sürdürür. | Giderildi |
 | [RSK-AN-14](04-risk-yonetimi.md) | Karar bekliyor | "KS GRC risk kodu" alanı K-016 sonrası işlevsizdir. | Açık |
-| [RSK-AN-15](04-risk-yonetimi.md) | Risk | Azaltıcı önlemler beyandır: bağlı kontrollerin son test sonucu, kanıt veya kontrol kodu istenmez; katkı %100'e kadar çıkabilir. | Açık |
+| [RSK-AN-15](04-risk-yonetimi.md) | Risk | Azaltıcı önlemler beyandır: bağlı kontrollerin son test sonucu, kanıt veya kontrol kodu istenmez; katkı %100'e kadar çıkabilir. | Giderildi |
 | [RSK-AN-16](04-risk-yonetimi.md) | Eksik | Ağırlıklar ve kısmen etkili oranı kodda sabittir (CLAUDE.md "süreç kuralını koda gömme"). | Açık |
-| [RSK-AN-17](04-risk-yonetimi.md) | Risk | Dönem seçimindeki "şirkete özgü önce" sıralaması boş şirket değerini motorlar farklı sıralar: PostgreSQL'de azalan sırada boş değer başa geldiği için üretimde genel dönem, SQLite'ta şirkete özgü dönem seçilir. | Açık |
+| [RSK-AN-17](04-risk-yonetimi.md) | Risk | Dönem seçimindeki "şirkete özgü önce" sıralaması boş şirket değerini motorlar farklı sıralar: PostgreSQL'de azalan sırada boş değer başa geldiği için üretimde genel dönem, SQLite'ta şirkete özgü dönem seçilir. | Giderildi |
 | [RSK-AN-18](04-risk-yonetimi.md) | Eksik | Dönem ilerlemesi canlı risk listesinden hesaplanır; kapanmış dönemin sonucu sonradan açılan veya kapatılan risklerle değişir ve `cycle_id` kullanılmaz. | Açık |
 | [RSK-AN-19](04-risk-yonetimi.md) | Risk | Değerlendirmeden sonra olasılık veya etki değişirse içsel puan güncellenir ama seviye eski artık puana göre kalır; ısı haritası (içsel) ile seviye dağılımı (artık) birbirini tutmaz. | Giderildi |
 | [RSK-AN-20](04-risk-yonetimi.md) | Eksik | Kırmızı KRİ, başarısız kontrol testi, yeni kayıp olayı veya RCSA sapması değerlendirme gerekliliği doğurmaz. | Açık |
-| [RSK-AN-21](04-risk-yonetimi.md) | Risk | Kod okumasına göre `risk.levels` değiştirildikten sonra kayıtlı seviyesi yeni sınırlarla hesaplanandan farklı olan kabul edilmiş veya kapalı risk yeniden açılamaz: sunucu seviyeyi yeniden hesaplayıp alan değişikliği sayar ve "Önce yalnızca risk durumunu Açık olarak değiştirin" iletisiyle reddeder. | Açık |
+| [RSK-AN-21](04-risk-yonetimi.md) | Risk | Kod okumasına göre `risk.levels` değiştirildikten sonra kayıtlı seviyesi yeni sınırlarla hesaplanandan farklı olan kabul edilmiş veya kapalı risk yeniden açılamaz: sunucu seviyeyi yeniden hesaplayıp alan değişikliği sayar ve "Önce yalnızca risk durumunu Açık olarak değiştirin" iletisiyle reddeder. | Giderildi |
 | [RSK-AN-22](04-risk-yonetimi.md) | Risk | İştah üstü risk "Kapat" kararıyla, Yönetici onayı ve istisna gerekçesi olmadan sonlandırılabilir. | Giderildi |
 | [RSK-AN-23](04-risk-yonetimi.md) | Risk | Riskin "Risk iştahı eşiği" alanı yazma yetkisi olan herkesçe (Birim Kullanıcısı dahil) değiştirilebilir; iştah yükseltilip yeniden değerlendirilen risk iştah içi sayılır ve Yönetici onayı gerekmez. | Giderildi |
 | [RSK-AN-24](04-risk-yonetimi.md) | Eksik | "Etkinlik doğrulaması" durumunun doğrulayanı, görev ayrılığı ve çözüm zorunluluğu yoktur (DÖF'te vardır, K-015 4b). | Açık |
@@ -335,20 +335,20 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-33](04-risk-yonetimi.md) | Eksik | Gözden geçirme tarihi için olay bildirimi yoktur; yalnızca günlük özet vardır. | Açık |
 | [RSK-AN-34](04-risk-yonetimi.md) | Eksik | Öz değerlendirme sonucu riske aktarılmaz; sapan risk için değerlendirme talebi, faaliyet veya bildirim oluşmaz. | Açık |
 | [RSK-AN-35](04-risk-yonetimi.md) | Eksik | Sapma eşiği (6) ve bulgu hedef süresi (60 gün) kodda sabittir. | Açık |
-| [RSK-AN-36](04-risk-yonetimi.md) | Risk | Aynı kalemden birden çok bulgu açılabilir; tekrar denetimi yoktur. | Açık |
+| [RSK-AN-36](04-risk-yonetimi.md) | Risk | Aynı kalemden birden çok bulgu açılabilir; tekrar denetimi yoktur. | Giderildi |
 | [RSK-AN-37](04-risk-yonetimi.md) | Karar bekliyor | Yanıt uç noktası rol denetimi yapmaz (CLAUDE.md her uç noktada `authz.check` ister); Görüntüleyici yanıt yazabilir. | Giderildi |
 | [RSK-AN-38](04-risk-yonetimi.md) | Çelişki | Kampanyanın şirket alanı kontrol kalemlerine uygulanmaz; yalnızca şirket seçilen kampanya tüm şirketlerin manuel kontrollerini kapsar. | Açık |
 | [RSK-AN-39](04-risk-yonetimi.md) | Çelişki | Kılavuz "Kampanyayı aç" ve "Kampanyayı kapat" der; RCSA ekranında düğmeler "Başlat" ve "Kapat"tır. | Açık |
 | [RSK-AN-40](04-risk-yonetimi.md) | Eksik | Son tarih yaklaşınca veya geçince hatırlatma yoktur; kapanışta yanıtsız kalemler raporlanmaz ve yanıt yanıtlanmışken değiştirilebilir. | Açık |
 | [RSK-AN-41](04-risk-yonetimi.md) | Risk | Kayıp olaylarında birim kapsamı tanımlı değildir; Birim Kullanıcısı tüm birimlerin olaylarını değiştirebilir (CLAUDE.md: Birim Kullanıcısının yazdığı her kaynak `scope` tanımlar). | Giderildi |
 | [RSK-AN-42](04-risk-yonetimi.md) | Çelişki | Kaynak alanı salt okunur değildir: kullanıcı "ServiceNow" veya "MCP" seçebilir; "ServiceNow" değerini üreten bir yol da yoktur. | Açık |
-| [RSK-AN-43](04-risk-yonetimi.md) | Risk | Para birimi farklı tutarlar dönüşümsüz toplanır. | Açık |
+| [RSK-AN-43](04-risk-yonetimi.md) | Risk | Para birimi farklı tutarlar dönüşümsüz toplanır. | Giderildi |
 | [RSK-AN-44](04-risk-yonetimi.md) | Eksik | Modül açıklaması kayıp olayının "risk değerlendirmesini gerçek veriyle beslediğini" söyler; kodda yalnızca yan yana gösterim vardır, nicel girdiye, değerlendirmeye veya KRİ'ye aktarım yoktur. | Açık |
 | [RSK-AN-45](04-risk-yonetimi.md) | Eksik | Kapalı olay düzenlenebilir ve yeniden açılabilir; tutarlar kapanıştan sonra değişebilir (yalnızca denetim izi kalır). | Açık |
 | [RSK-AN-46](04-risk-yonetimi.md) | Eksik | Eşik üstü kayıpta bildirim, olay için takvim veya sağlık kontrolü maddesi yoktur; olayın şirketi ile bağlı riskin şirketi tutarlılık açısından denetlenmez. | Açık |
 | [RSK-AN-47](04-risk-yonetimi.md) | Eksik | Nicel sonuç nitel puan, seviye veya iştahla bağlantılı değildir; iştah TL cinsinden tanımlanamaz. | Açık |
-| [RSK-AN-48](04-risk-yonetimi.md) | Risk | Portföy bağımsızlık varsayar ve yalnızca 25 riski toplar; bunun yönetime sunulan rakamı düşük gösterme etkisi ekranda tek satırla belirtilir. | Açık |
-| [RSK-AN-49](04-risk-yonetimi.md) | Risk | `quant.iterations` doğrulanmaz; 0 veya negatif değer "Beklenmeyen işlem hatası" (500) üretir. | Açık |
+| [RSK-AN-48](04-risk-yonetimi.md) | Risk | Portföy bağımsızlık varsayar ve yalnızca 25 riski toplar; bunun yönetime sunulan rakamı düşük gösterme etkisi ekranda tek satırla belirtilir. | Giderildi |
+| [RSK-AN-49](04-risk-yonetimi.md) | Risk | `quant.iterations` doğrulanmaz; 0 veya negatif değer "Beklenmeyen işlem hatası" (500) üretir. | Giderildi |
 | [RSK-AN-50](04-risk-yonetimi.md) | Eksik | Kabul edilmiş veya kapalı riskte çalıştırma engellenmez ve riskin nicel alanları kilitli kayıtta değişir. | Açık |
 | [RSK-AN-51](04-risk-yonetimi.md) | Eksik | Girdiler için gerekçe ve dayanak (kayıp verisi, uzman) alanı yoktur; kayıp olaylarıyla kalibrasyon yapılmaz. | Açık |
 | [RSK-AN-52](04-risk-yonetimi.md) | Çelişki | Risk Panosu'ndaki "Geciken faaliyet" kartı, KRİ paneli, dönem paneli ve nicel panel şirket ve kategori süzgecini uygulamaz; müşteri seçildiğinde de tüm kurumun değerlerini gösterir. | Açık |

@@ -330,7 +330,7 @@ class PlatformSections:
         risk = crud.get(self.db, RESOURCES["supplier_risks"], risk_id)
         weight = "high" if mitigation >= 0.5 else "medium" if mitigation >= 0.3 else "low"
         mitigations = [{"title": "Mevcut kontroller", "weight": weight, "effectiveness": "effective"}] if mitigation else []
-        total, credits = R.contribution(mitigations)
+        total, credits = R.contribution(mitigations, self.db)
         return R.record_assessment(self.db, risk, assessor, rationale + " " + TAG, total, credits, stamp(days_ago))
 
     # -------------------------------------------------------------- şirketler (K-018)

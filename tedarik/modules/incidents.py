@@ -22,25 +22,29 @@ from ..db import one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
-from .core import policy
+from .core import POLICY_RULES, policy
 
 M = "risks"
 PRIVACY_ROLES = {"ADMIN", "SUPPLIER_MANAGER"}
 BASEL = ("internal_fraud", "external_fraud", "employment", "clients_products", "physical_assets", "systems",
          "execution_process")
+CURRENCIES = ("TRY", "USD", "EUR", "GBP", "CHF")
+PORTFOLIO_MAX = 25          # portföy benzetimine giren en çok risk (varsayılan; `quant.portfolio_max`)
 
 LOSS_EVENTS = Resource("loss_events", "Kayıp Olayları", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "event_type": "TEXT NOT NULL DEFAULT 'systems'",
     "occurred_on": "DATE NOT NULL", "discovered_on": "DATE", "company_id": fk("companies", False),
     "org_unit_id": fk("org_units", False), "process_id": fk("processes", False), "risk_id": fk("supplier_risks", False),
     "supplier_id": fk("suppliers", False), "gross_loss": "DECIMAL NOT NULL DEFAULT 0", "recovery": "DECIMAL NOT NULL DEFAULT 0",
-    "net_loss": "DECIMAL", "currency": "TEXT NOT NULL DEFAULT 'TRY'", "near_miss": "INTEGER NOT NULL DEFAULT 0",
+    "net_loss": "DECIMAL", "currency": "TEXT NOT NULL DEFAULT 'TRY'", "fx_rate": "DECIMAL", "net_loss_try": "DECIMAL",
+    "near_miss": "INTEGER NOT NULL DEFAULT 0",
     "description": "TEXT", "root_cause": "TEXT", "status": "TEXT NOT NULL DEFAULT 'open'",
     "source": "TEXT NOT NULL DEFAULT 'manual'", "external_ref": "TEXT", "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="OLY", code_yearly=True, search=("code", "title", "external_ref"), write="write", machine="rw",
-    readonly=("net_loss", "created_by"),
-    enums={"event_type": BASEL, "status": ("open", "analysis", "closed"), "source": ("manual", "servicenow", "mcp")})
+    readonly=("net_loss", "net_loss_try", "created_by"),
+    enums={"event_type": BASEL, "status": ("open", "analysis", "closed"), "source": ("manual", "servicenow", "mcp"),
+           "currency": CURRENCIES})
 
 BREACHES = Resource("privacy_breaches", "Kişisel Veri İhlalleri", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "company_id": fk("companies", False), "owner": "TEXT NOT NULL",
@@ -69,7 +73,7 @@ RCSA_ITEMS = Resource("rcsa_items", "Öz Değerlendirme Kalemleri", {
     "campaign_id": fk("rcsa_campaigns"), "item_type": "TEXT NOT NULL", "risk_id": fk("supplier_risks", False),
     "control_id": "INTEGER", "respondent": "TEXT NOT NULL", "status": "TEXT NOT NULL DEFAULT 'pending'",
     "likelihood": "INTEGER", "impact": "INTEGER", "effectiveness": "TEXT", "comment": "TEXT", "submitted_at": "TIMESTAMP",
-    "created_at": "TIMESTAMP NOT NULL"},
+    "finding_id": "INTEGER", "created_at": "TIMESTAMP NOT NULL"},
     module=M, api=("list", "get"), search=("respondent", "comment"), write="manage",
     enums={"item_type": ("risk", "control"), "status": ("pending", "submitted"),
            "effectiveness": ("effective", "partially_effective", "ineffective", "not_operating")})
@@ -83,8 +87,21 @@ QUANT_RUNS = Resource("risk_quant_runs", "Nicel Risk Analizleri", {
 
 DEFAULT_POLICIES = {
     "privacy.notification_hours": (72, "Kişisel veri ihlalinin Kurula bildirim süresi (saat, KVKK Kurul kararı 2019/10)."),
-    "quant.iterations": (10000, "Nicel risk analizinde Monte Carlo benzetim sayısı."),
+    "quant.iterations": (10000, "Nicel risk analizinde Monte Carlo benzetim sayısı (1.000–50.000)."),
+    "quant.portfolio_max": (PORTFOLIO_MAX, "Risk Panosu portföy benzetimine giren en çok risk (beklenen yıllık kayba göre "
+                                           "en yüksekler, 1–100); dışarıda kalan risk sayısı ve kaybı panoda gösterilir."),
 }
+
+
+def _range_rule(low, high, label):
+    def check(value):
+        if type(value) is not int or not low <= value <= high:
+            raise crud.Invalid(f"{label} {low:,}–{high:,} arasında tamsayı olmalı".replace(",", "."))
+    return check
+
+
+POLICY_RULES.update({"quant.iterations": _range_rule(1000, 50000, "Benzetim sayısı"),       # RSK-AN-49
+                     "quant.portfolio_max": _range_rule(1, 100, "Portföydeki en çok risk")})
 
 
 def _notify(db, *args, **kw):
@@ -114,6 +131,19 @@ def _loss_rules(db, data, current, principal):
     if float(merged.get("recovery") or 0) > float(merged.get("gross_loss") or 0):
         raise crud.Invalid("Geri kazanım brüt kayıptan büyük olamaz")
     data["net_loss"] = round(float(merged.get("gross_loss") or 0) - float(merged.get("recovery") or 0), 2)
+    # RSK-AN-43: döviz cinsinden kayıp olay tarihindeki kurla TL karşılığına çevrilir; toplamlar TL karşılığından alınır
+    if (merged.get("currency") or "TRY") == "TRY":
+        data["fx_rate"] = 1
+    else:
+        switched = current is not None and "currency" in data and data["currency"] != current.get("currency")
+        try:
+            rate = float(data.get("fx_rate") if switched else merged.get("fx_rate"))
+        except (TypeError, ValueError):
+            rate = 0
+        if not rate > 0:                    # para birimi değişince eski kur (ör. TL için 1) kullanılmaz
+            raise crud.Invalid("Döviz cinsinden kayıpta olay tarihindeki kuru girin (1 birim kaç TL)")
+        data["fx_rate"] = rate
+    data["net_loss_try"] = round(data["net_loss"] * float(data["fx_rate"]), 2)
     if merged.get("discovered_on") and merged.get("occurred_on") and str(merged["discovered_on"]) < str(merged["occurred_on"]):
         raise crud.Invalid("Fark edilme tarihi olay tarihinden önce olamaz")
     if merged.get("status") == "closed" and not (merged.get("root_cause") or "").strip():
@@ -366,9 +396,13 @@ def rcsa_context_data(db, app, campaign_id):
         WHERE i.campaign_id=? ORDER BY i.item_type DESC, i.id""", (campaign_id,))
     if app.enabled("grc"):
         names = {k["id"]: k for k in rows(db, "SELECT id, code, name FROM tdr_controls")}
+        found = {f["id"]: f for f in rows(db, "SELECT f.id, f.code, f.status FROM tdr_findings f JOIN tdr_rcsa_items i "
+                                              "ON i.finding_id=f.id WHERE i.campaign_id=?", (campaign_id,))}
         for i in items:
             if i["control_id"] in names:
                 i["control_code"], i["control_name"] = names[i["control_id"]]["code"], names[i["control_id"]]["name"]
+            if i["finding_id"] in found:
+                i["finding_code"], i["finding_status"] = found[i["finding_id"]]["code"], found[i["finding_id"]]["status"]
     for i in items:
         if i["item_type"] == "risk" and i["status"] == "submitted":
             self_score, official = i["likelihood"] * i["impact"], (i["official_likelihood"] or 3) * (i["official_impact"] or 3)
@@ -401,11 +435,15 @@ def rcsa_close(c):
 def rcsa_finding(c):
     """Öz değerlendirmede etkin olmadığı belirtilen kontrol için bulgu (kaynak: öz değerlendirme)."""
     authz.require_human(c.principal)
-    item = crud.get(c.db, RCSA_ITEMS, c.params["id"])
     if not c.app.enabled("grc"):
         raise crud.Conflict("Uyum modülü kapalı")
     findings = RESOURCES["findings"]
     authz.check(c.principal, findings, "write")
+    c.db.lock(f"rcsa_item:{c.params['id']}")               # eşzamanlı ikinci istek ikinci bulgu açmaz
+    item = crud.get(c.db, RCSA_ITEMS, c.params["id"])
+    if item["finding_id"]:                                   # kalemden tek bulgu (RSK-AN-36)
+        prior = one(c.db, "SELECT code FROM tdr_findings WHERE id=?", (item["finding_id"],))
+        raise crud.Conflict(f"Bu kalem için bulgu zaten açıldı: {prior['code'] if prior else item['finding_id']}")
     if item["item_type"] != "control" or item["effectiveness"] not in ("ineffective", "partially_effective", "not_operating"):
         raise crud.Invalid("Bulgu yalnızca etkin olmayan kontrol için açılır")
     control = crud.get(c.db, RESOURCES["controls"], item["control_id"])
@@ -414,6 +452,7 @@ def rcsa_finding(c):
                                        "description": item["comment"], "owner": item["respondent"],
                                        "severity": "high" if item["effectiveness"] != "partially_effective" else "medium",
                                        "due_date": (date.today() + timedelta(days=60)).isoformat()}, c.principal)
+    c.db.execute("UPDATE tdr_rcsa_items SET finding_id=? WHERE id=?", (fid, item["id"]))
     audit.log(c.db, c.principal, "CREATE", "findings", fid, {"rcsa_item": item["id"]})
     return 201, {"finding_id": fid}
 
@@ -484,7 +523,7 @@ def quantify(c):
     risk = crud.get(c.db, risks, c.params["id"])
     crud.check_scope(c.db, risks, c.principal, risk)
     inputs = _inputs(c.body)
-    iterations = min(int(policy(c.db, "quant.iterations", 10000)), 50000)
+    iterations = iterations_of(c.db)
     seed = int(hashlib.sha256(json.dumps([risk["id"], inputs], sort_keys=True).encode()).hexdigest()[:12], 16)
     losses = simulate(inputs, iterations, seed)
     mean = sum(losses) / len(losses)
@@ -507,6 +546,15 @@ def quantify(c):
     return 201, {"id": run_id, "risk_id": risk["id"], "inputs": inputs, "iterations": iterations, **result, "curve": curve}
 
 
+def iterations_of(db):
+    """Benzetim sayısı; geçersiz veya eski kayıtlı değer 500 üretmez, 1.000–50.000 aralığına çekilir (RSK-AN-49)."""
+    try:
+        value = int(policy(db, "quant.iterations", 10000))
+    except (TypeError, ValueError):
+        value = 10000
+    return max(1000, min(value, 50000))
+
+
 def quant_latest(c):
     authz.check(c.principal, RESOURCES["supplier_risks"], "read")
     run = one(c.db, "SELECT * FROM tdr_risk_quant_runs WHERE risk_id=? ORDER BY id DESC LIMIT 1", (c.params["id"],))
@@ -517,27 +565,89 @@ def quant_latest(c):
     return {"run": run}
 
 
+def _cause_groups(db, app, risks):
+    """Ortak nedeni paylaşan riskleri gruplar: aynı tedarikçi, aynı süreç veya (CMDB açıksa) aynı CI. Dönüş: grup no listesi."""
+    parent = list(range(len(risks)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    keys = {}
+    cis = {}
+    if app.enabled("cmdb") and risks:
+        marks = ",".join("?" * len(risks))
+        for row in rows(db, f"SELECT risk_id, ci_id FROM tdr_risk_cis WHERE risk_id IN ({marks})", [r["risk_id"] for r in risks]):
+            cis.setdefault(row["risk_id"], []).append(row["ci_id"])
+    for i, r in enumerate(risks):
+        causes = [("supplier", r["supplier_id"]), ("process", r["process_id"])] + [("ci", ci) for ci in cis.get(r["risk_id"], [])]
+        for key in causes:
+            if key[1] is None:
+                continue
+            if key in keys:
+                parent[find(i)] = find(keys[key])
+            else:
+                keys[key] = i
+    return [find(i) for i in range(len(risks))]
+
+
 def quant_summary(c):
-    """Nicelleştirilmiş riskler: en yüksek beklenen yıllık kayıp ve portföy benzetimi (bağımsızlık varsayımı)."""
+    """Nicelleştirilmiş riskler: en yüksek beklenen yıllık kayıp ve portföy benzetimi.
+
+    Portföy iki varsayımla verilir (RSK-AN-48): bağımsız (riskler birbirinden bağımsız gerçekleşir) ve ortak neden
+    (aynı tedarikçi, süreç veya CI'ı paylaşan riskler aynı yıllarda birlikte kötüleşir; gruplar kendi aralarında
+    bağımsız). Ortalama iki varsayımda aynıdır; kuyruk (%90, %95) ortak neden varsayımında yükselir. Kapsam: portföye
+    giren, nicel analizi olup dışarıda kalan ve nicel analizi olmayan açık risk sayıları."""
     authz.check(c.principal, RESOURCES["supplier_risks"], "read")
-    latest = rows(c.db, """SELECT q.* , r.code, r.title, r.company_id, r.risk_level FROM tdr_risk_quant_runs q
-        JOIN tdr_supplier_risks r ON r.id=q.risk_id WHERE r.status IN ('open','in_treatment','accepted')
-        AND q.id=(SELECT MAX(id) FROM tdr_risk_quant_runs q2 WHERE q2.risk_id=q.risk_id) ORDER BY q.mean_loss DESC""")
+    latest = rows(c.db, """SELECT q.* , r.code, r.title, r.company_id, r.risk_level, r.supplier_id, r.process_id
+        FROM tdr_risk_quant_runs q JOIN tdr_supplier_risks r ON r.id=q.risk_id WHERE r.status IN ('open','in_treatment','accepted')
+        AND q.id=(SELECT MAX(id) FROM tdr_risk_quant_runs q2 WHERE q2.risk_id=q.risk_id) ORDER BY q.mean_loss DESC, q.risk_id""")
+    open_risks = one(c.db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment','accepted')")["n"]
+    try:
+        limit = max(1, min(int(policy(c.db, "quant.portfolio_max", PORTFOLIO_MAX)), 100))
+    except (TypeError, ValueError):
+        limit = PORTFOLIO_MAX
+    chosen, rest = latest[:limit], latest[limit:]
+    coverage = {"open_risks": open_risks, "quantified": len(latest), "included": len(chosen), "limit": limit,
+                "excluded_quantified": len(rest), "excluded_mean_loss": round(sum(float(r["mean_loss"]) for r in rest), 2),
+                "unquantified": max(0, open_risks - len(latest))}
     if not latest:
-        return {"risks": [], "portfolio": None}
-    totals = [0.0] * 4000
-    for i, run in enumerate(latest[:25]):
-        losses = simulate(json.loads(run["inputs_json"]), 4000, 7919 * (i + 1))
-        random.Random(i).shuffle(losses)   # nosec B311 - bağımsız riskleri birleştirmek için karıştırma
-        totals = [a + b for a, b in zip(totals, losses)]
-    totals.sort()
-    portfolio = {"mean": round(sum(totals) / len(totals), 2), "p50": round(_percentile(totals, 50), 2),
-                 "p90": round(_percentile(totals, 90), 2), "p95": round(_percentile(totals, 95), 2),
-                 "risks": min(len(latest), 25)}
-    losses_actual = one(c.db, "SELECT COALESCE(SUM(net_loss),0) AS s FROM tdr_loss_events WHERE occurred_on >= ?",
+        return {"risks": [], "portfolio": None, "coverage": coverage}
+    years = 4000
+    independent, common = [0.0] * years, [0.0] * years
+    groups = _cause_groups(c.db, c.app, chosen)
+    orders = {}
+    for i, run in enumerate(chosen):
+        losses = simulate(json.loads(run["inputs_json"]), years, 7919 * (i + 1))      # sıralı yıllık kayıplar
+        shuffled = list(losses)
+        random.Random(i).shuffle(shuffled)   # nosec B311 - bağımsız riskleri birleştirmek için karıştırma
+        independent = [a + b for a, b in zip(independent, shuffled)]
+        if groups[i] not in orders:          # grubun ortak "kötü yıl" sırası: aynı gruptaki riskler aynı sıradan çekilir
+            order = list(range(years))
+            random.Random(100003 + groups[i]).shuffle(order)      # nosec B311
+            orders[groups[i]] = order
+        order = orders[groups[i]]
+        common = [a + losses[order[k]] for k, a in enumerate(common)]
+    independent.sort()
+    common.sort()
+    sizes = {}
+    for g in groups:
+        sizes[g] = sizes.get(g, 0) + 1
+    portfolio = {"mean": round(sum(independent) / years, 2), "p50": round(_percentile(independent, 50), 2),
+                 "p90": round(_percentile(independent, 90), 2), "p95": round(_percentile(independent, 95), 2),
+                 "risks": len(chosen),
+                 "common_cause": {"mean": round(sum(common) / years, 2), "p50": round(_percentile(common, 50), 2),
+                                  "p90": round(_percentile(common, 90), 2), "p95": round(_percentile(common, 95), 2),
+                                  "groups": sum(1 for n in sizes.values() if n > 1),
+                                  "linked_risks": sum(n for n in sizes.values() if n > 1)}}
+    losses_actual = one(c.db, "SELECT COALESCE(SUM(net_loss_try),0) AS s FROM tdr_loss_events WHERE occurred_on >= ?",
                         ((date.today() - timedelta(days=365)).isoformat(),))["s"]
+    missing_rate = one(c.db, "SELECT COUNT(*) AS n FROM tdr_loss_events WHERE net_loss_try IS NULL AND occurred_on >= ?",
+                       ((date.today() - timedelta(days=365)).isoformat(),))["n"]
     return {"risks": [{k: r[k] for k in ("risk_id", "code", "title", "risk_level", "mean_loss", "p90", "p95", "created_at")}
-                      for r in latest[:10]], "portfolio": portfolio, "actual_losses_12m": float(losses_actual or 0)}
+                      for r in latest[:10]], "portfolio": portfolio, "coverage": coverage,
+            "actual_losses_12m": float(losses_actual or 0), "losses_without_rate": missing_rate}
 
 
 def register(app):
@@ -557,3 +667,16 @@ def seed(db):
     for code, (value, description) in DEFAULT_POLICIES.items():
         db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                    (code, json.dumps(value), description))
+    # RSK-AN-43 öncesi TL kayıtların TL karşılığı (kur 1); döviz cinsinden eski kayıt kur girilene kadar toplama girmez
+    db.execute("UPDATE tdr_loss_events SET fx_rate=1, net_loss_try=net_loss WHERE net_loss_try IS NULL AND currency='TRY' "
+               "AND net_loss IS NOT NULL")
+    # RSK-AN-36 öncesi kalemden açılan bulgu, denetim izinden kaleme bağlanır (ilk bulgu)
+    for row in rows(db, "SELECT object_id, changes_json FROM tdr_audit_log WHERE object_type='findings' AND method='CREATE' "
+                        "AND changes_json LIKE ? ORDER BY id", ('%"rcsa_item"%',)):
+        try:
+            item = json.loads(row["changes_json"]).get("rcsa_item")
+            finding = int(row["object_id"])
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if type(item) is int:
+            db.execute("UPDATE tdr_rcsa_items SET finding_id=? WHERE id=? AND finding_id IS NULL", (finding, item))

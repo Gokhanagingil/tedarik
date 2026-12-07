@@ -75,7 +75,7 @@ Model ve kurallar KS GRC ile aynıdır (ayrıntı: `UYUM_SOZLESMESI.md`).
 | Kaynak | Amaç |
 | --- | --- |
 | `supplier_risks` | Risk kaydı: tedarikçi ve isteğe bağlı angajman; risk ifadesi `cause`, `risk_event`, `consequence`; `likelihood`, `impact` (1-5), `appetite` (1-25), `owner`, `status` (open, in_treatment, accepted, closed), `response_strategy` (mitigate, avoid, transfer, accept), `treatment`, `review_date`, `control_risk_ref` (KS GRC `risks.code`) |
-| `risk_assessments` | Değiştirilemez değerlendirme: `assessor`, `rationale`, `inherent`, `mitigation_pct`, `residual`, o anki `appetite` ve riskin anlık görüntüsü (`snapshot`, azaltıcı önlemler dahil) |
+| `risk_assessments` | Değiştirilemez değerlendirme: `assessor`, `rationale`, `inherent`, `mitigation_pct`, `residual`, o anki `appetite` ve riskin anlık görüntüsü (`snapshot`, azaltıcı önlemler dahil: dayandığı kontrol, son test sonucu, sayılmadıysa gerekçesi). Toplam katkı `risk.max_mitigation_pct` ile sınırlı (K-053) |
 | `risk_decisions` | Değiştirilemez karar: kabul, kapanış, yeniden açma; kim, hangi rolle, hangi değerlendirmeye dayanarak, gerekçe ve iştah istisnası gerekçesi |
 | `risk_actions` | İşleme faaliyeti: `code`, sahip, hedef tarih, öncelik, durum (open, in_progress, validation, completed, cancelled), çözüm, kapanış zamanı |
 
@@ -134,7 +134,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `process_categories` | Süreç kataloğu kategorileri (K-039) | SKT-; `parent_id`, `standard`, `clause`; kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir, yönetici düzenler |
 | `process_flows` | Süreçler arası girdi/çıktı (K-039) | SGC-; `source_id`/`source_party`, `target_id`/`target_party` (bir uç süreç), `name`, `kind`: information, request, document, service, approval; `active` |
 | `supplier_risks` | Kurumsal risk kaydı (ISO 31000) | `company_id` (zorunlu; seçilmezse `core.default_company`), `process_id`, `org_unit_id`, `risk_type`: threat/opportunity, `source`, `impact_area`, `target_likelihood/impact`, `consulted`; özet: `inherent_score`, `residual_score`, `risk_level`, `last_assessed_at` |
-| `risk_criteria`, `risk_appetites`, `risk_cycles` | Risk kriterleri, kategori iştahı ve toleransı, değerlendirme dönemleri | Dönem ilerlemesi dönem içindeki değerlendirmelerden hesaplanır |
+| `risk_criteria`, `risk_appetites`, `risk_cycles` | Risk kriterleri, kategori iştahı ve toleransı, değerlendirme dönemleri | Dönem ilerlemesi dönem içindeki değerlendirmelerden hesaplanır; beyan eşiği risklere Yönetici uygulamasıyla yansır (`/risk_appetites/{id}/apply`); değerlendirme şirkete özgü açık döneme, yoksa genel döneme bağlanır (K-053) |
 | `kris`, `kri_values` | Anahtar risk göstergeleri ve ölçümleri | Durum eşiklerle sunucuda hesaplanır; MCP ölçüm yazar |
 | `cmdb_cis`, `cmdb_relations`, `cmdb_sync_runs` | Konfigürasyon öğeleri, bağımlılıklar, değişmez senkron kayıtları | Kaynaktan gelen alanlar senkronla güncellenir; `company_id`, `supplier_id`, `description` yereldir |
 | `ci_exposures`, `risk_cis` | Kural maruziyetleri (os_eos, app_eos, patch, uptime) ve riskten etkilenen CI'lar | Kural riskleri (rule × şirket) `origin_ref = cmdb:{kural}:{şirket}` ile tekildir |
@@ -159,9 +159,9 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `policy_exceptions` | Politika istisnaları | Tek gereksinim (`subject_type`: kontrol/yükümlülük/doküman); risk bağı (`risk_link`), yüksek/kritikte zorunlu; telafi edici kontrol; süreli (`exceptions.max_days`), dört göz, kapanış (`closed_at`), yenileme zinciri (`renewal_of`, en çok `exceptions.max_renewals`) (K-042) |
 | `attestation_campaigns`, `attestation_units`, `attestations` | Okundu beyanı | Beyanı kişi verir, değişmez; kapanışta kanıt üretilir |
 | `user_access`, `user_audits` | Süreli hesap ve dış denetçi kapsamı | Süresi dolan oturum açamaz |
-| `loss_events` | Kayıp olayları | Net kayıp sunucuda hesaplanır |
+| `loss_events` | Kayıp olayları | Net kayıp sunucuda hesaplanır; para birimi TRY, USD, EUR, GBP, CHF; dövizde olay tarihindeki kur (`fx_rate`) zorunlu, TL karşılığı (`net_loss_try`) sunucuda hesaplanır ve toplamlarda kullanılır (K-053) |
 | `privacy_breaches` | Kişisel veri ihlalleri | 72 saat; karar gerekçeli; gecikmede gerekçe zorunlu |
-| `rcsa_campaigns`, `rcsa_items` | Risk ve kontrol öz değerlendirmesi | Yanıtı atanan kişi verir |
+| `rcsa_campaigns`, `rcsa_items` | Risk ve kontrol öz değerlendirmesi | Yanıtı atanan kişi verir; kalemden tek bulgu (`finding_id`, K-053) |
 | `risk_quant_runs` | Nicel risk analizleri (Monte Carlo) | Değiştirilemez |
 | `access_reviews`, `access_review_items` | Erişim gözden geçirme (diğer sistemler) | Kişi kendi erişimine karar veremez |
 | `platform_access_reviews` (PEG-), `platform_access_items` | Platform erişim gözden geçirmesi (çekirdek, Yönetim) | Kapsamdaki hesapların erişimi başlatınca donar; kişi kendi hesabına karar veremez; Yönetici uygular (devre dışı, değişiklik); tamamlanınca kanıt (K-042) |

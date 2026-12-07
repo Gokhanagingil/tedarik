@@ -536,8 +536,8 @@ class Risk(Base):
         self.assertEqual(self.call("PATCH", f"/supplier_risks/{risk}", {"status": "accepted"})[0], 400)
         result = self.assess(risk, [{"weight": "medium"}, {"weight": "low", "effectiveness": "partial"}])
         self.assertEqual((result["inherent"], result["residual"], result["above_appetite"]), (20, 10.0, True))
-        full = self.assess(risk, [{"weight": "high"}, {"weight": "high"}])     # katkı %100 ile sınırlı
-        self.assertEqual(full["residual"], 0.0)
+        full = self.assess(risk, [{"weight": "high"}, {"weight": "high"}])     # katkı %80 ile sınırlı (K-053)
+        self.assertEqual((full["residual"], full["mitigation_pct"], full["capped"]), (4.0, 80.0, True))
         self.assertEqual(self.call("PATCH", f"/supplier_risks/{risk}", {"likelihood": 6})[0], 400)
         self.assertEqual(self.call("POST", "/supplier_risks", {"title": "t", "supplier_id": supplier,
                                                                "category": "exit", "owner": "a", "appetite": 30})[0], 400)

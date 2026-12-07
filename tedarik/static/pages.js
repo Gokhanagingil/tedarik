@@ -410,7 +410,9 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
     ['Hedef', r.target_score ? `${r.target_score} · ${r.target_likelihood}×${r.target_impact}` : '—'], ['İştah / tolerans', `${r.appetite}${tol ? ' / ' + tol : ''}`]]);
   const summary = () => h('div', {},
     terminal ? h('div', {class: 'notice', text: 'Karar verilmiş risk değiştirilemez. Değişiklik için önce gerekçeyle yeniden açın.'}) : !last ? h('div', {class: 'notice warn', text: 'Bu risk henüz değerlendirilmedi: artık risk ve seviye içsel puana göre gösterilir.'}) : null,
-    r.needs_reassessment && !terminal ? h('div', {class: 'notice warn', text: `Olasılık veya etki son değerlendirmeden sonra değişti (içsel puan şimdi ${r.inherent_score}). Seviye ve artık risk eski değerlendirmeye dayanıyor; yeni değerlendirme kaydedin.`}) : null,
+    r.needs_reassessment && !terminal ? h('div', {class: 'notice warn', text: last && Number(last.appetite) !== Number(r.appetite) && last.inherent === r.inherent_score
+      ? `İştah eşiği son değerlendirmeden sonra değişti (${last.appetite} → ${r.appetite}). İştah karşılaştırması eski eşiğe dayanıyor; kabul veya kapanıştan önce yeni değerlendirme kaydedin.`
+      : `Olasılık, etki veya iştah eşiği son değerlendirmeden sonra değişti (içsel puan şimdi ${r.inherent_score}, eşik ${r.appetite}). Seviye ve artık risk eski değerlendirmeye dayanıyor; yeni değerlendirme kaydedin.`}) : null,
     above ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(last.residual)}) iştah eşiğinin (${last.appetite}) üstünde${tol && Number(last.residual) > tol ? ' ve toleransı da aşıyor' : ''}: işleme planı gerekli veya yetkili istisna kararı verilmeli.`}) : null,
     scores,
     section('Risk ifadesi', kv([['Neden', r.cause], ['Olay', r.risk_event], ['Sonuç / etki', r.consequence], ['Etki alanı', display('supplier_risks', 'impact_area', r.impact_area)]])),
@@ -422,11 +424,14 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
     section('İşleme (ISO 31000 6.5)', kv([['Yanıt stratejisi', display('supplier_risks', 'response_strategy', r.response_strategy)], ['İşleme planı', r.treatment],
       ['Gözden geçirme', r.review_date ? h('span', {}, fmt.date(r.review_date), late(r.review_date) && !terminal ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null],
       ['Son değerlendirme', fmt.datetime(r.last_assessed_at)], ['Kaynak', display('supplier_risks', 'source', r.source)], ['Açıklama', r.description]])),
-    r.appetite_statement ? section('İştah beyanı', h('div', {class: 'notice', text: `${r.appetite_statement.code} · ${r.appetite_statement.statement} (iştah ${r.appetite_statement.appetite}, tolerans ${r.appetite_statement.tolerance})`})) : null);
+    r.appetite_statement ? section('İştah beyanı', h('div', {}, h('div', {class: 'notice', text: `${r.appetite_statement.code} · ${r.appetite_statement.statement} (iştah ${r.appetite_statement.appetite}, tolerans ${r.appetite_statement.tolerance})`}),
+      Number(r.appetite) !== Number(r.appetite_statement.appetite) && !terminal ? h('div', {class: 'notice warn', text: `Bu riskin iştah eşiği (${r.appetite}) kategorinin güncel beyanından (${r.appetite_statement.appetite}) farklı. Yönetici, iştah beyanı kaydındaki "Risklere uygula" ile eşiği beyana çekebilir; değerlendirilmiş risk yeniden değerlendirilir.`}) : null)) : null);
   const assessments = () => r.assessments.length ? h('ul', {class: 'timeline'}, r.assessments.map(a => h('li', {},
     h('strong', {text: `${fmt.datetime(a.assessed_at)} · ${a.assessor}`}), h('div', {text: `İçsel ${a.inherent} → artık ${fmt.num(a.residual)} (iştah ${a.appetite}) · azaltım %${fmt.num(a.mitigation_pct)}`}),
-    h('div', {class: 'muted', text: a.rationale}), (a.snapshot.mitigations || []).length ? h('div', {class: 'chips'}, a.snapshot.mitigations.map(m =>
-      h('span', {class: 'chip', text: `${m.title || 'Önlem'} · ${{low: 'düşük', medium: 'orta', high: 'yüksek'}[m.weight] || m.weight} katkı${m.effectiveness === 'partial' ? ' · kısmen etkili' : ''}`}))) : null)))
+    h('div', {class: 'muted', text: a.rationale}), (a.snapshot.mitigations || []).length ? h('div', {class: 'chips'}, a.snapshot.mitigations.map(m => m.excluded
+      ? pill(`${m.title || 'Önlem'}${m.control_ref ? ' · ' + m.control_ref : ''} · ${m.excluded}`, 'bad')
+      : h('span', {class: 'chip', title: m.control_ref ? `Kontrol ${m.control_ref}${m.control_last_status ? ' · son test: ' + META.option('executions', 'status', m.control_last_status) : ' · test sonucu yok'}` : '',
+        text: `${m.title || 'Önlem'} · ${{low: 'düşük', medium: 'orta', high: 'yüksek'}[m.weight] || m.weight} katkı${m.effectiveness === 'partial' ? ' · kısmen etkili' : ''}${m.control_ref ? ' · ' + m.control_ref : ''}`}))) : null)))
     : empty('Değerlendirme yok', 'Olasılık ve etkiyi azaltan önlemlerle artık riski hesaplayın.', can && !terminal ? btn('Değerlendir', () => assessRisk(r, () => reload('assess'))) : null);
   const decisions = () => r.decisions.length ? h('ul', {class: 'timeline'}, r.decisions.map(d => h('li', {},
     h('strong', {text: `${META.option('supplier_risks', 'status', d.from_status)} → ${META.option('supplier_risks', 'status', d.to_status)}`}),

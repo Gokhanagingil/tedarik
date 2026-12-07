@@ -73,6 +73,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - SLA ölçümü değişmez, gerekçeli düzeltme satırıyla düzeltilir; ölçüm ve olay kaynağı sunucuda yazılır; anket koşulu
   önce gösterilen etkin soruya bağlanır; kaldırılan şablon yalnızca yeni kampanyayı durdurur; süresi geçen kampanya sabah
   kapanır; risk sinyali için en az yanıt `survey.signal_min_responses` (K-052).
+- Risk: iştah beyanı risklere Yönetici uygulamasıyla yansır; `risk.levels` doğrulanır ve değişince seviyeler yeniden
+  hesaplanır; önlem katkısı %80 ile sınırlı, başarısız/pasif kontrole dayanan önlem sayılmaz; dövizli kayıp olay
+  tarihindeki kurla TL karşılığından toplanır; RCSA kaleminden tek bulgu; portföy kapsamı ve ortak neden (K-053).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -705,6 +708,44 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Bundan sonra kabul başarısız olursa iş akışı sunucu günlüğünden yalnızca uç nokta kalıbını ve hata sınıfı adını
     sayar (ileti, SQL ve veri basılmaz; depo herkese açık). Böylece geçici 500'lerin nedeni görülebilir.
     *İzlenecek:* SLA ölçüm listesi demo büyüdükçe yavaşlıyor (1,5 sn sınırına yaklaşıyor).
+- **Ö8 — Bölüm 04 risk açık noktaları (2026-12-07, K-053).** 11.3'te kurum kararı bekleyenler (RSK-AN-07, 14, 26, 31,
+  56) dışındaki 10 kalemin tamamı giderildi:
+  - *İştah beyanı* (RSK-AN-03): `GET /risk_appetites/{id}/affected`, `POST /risk_appetites/{id}/apply` (Yönetici,
+    oturum; `risk_ids` seçimi; pasif beyan 409). Değerlendirilmiş risk yeniden değerlendirilmeli; risk başına `UPDATE`
+    izi, beyana `APPLY` izi; sahibine `risk.appetite_applied`. Kabul edilmiş risk listede, uygulanmaz. Kategori değişince
+    eşik yeni beyandan (`risks.derived_appetite`); iştah değişikliği de yeniden değerlendirme işareti koyar. Arayüz:
+    iştah beyanı kaydında **Risklere uygula** / **Etkilenen riskler** penceresi; risk ayrıntısında eşik farkı uyarısı.
+  - *Seviye sınırları* (RSK-AN-04, 21): `risk.levels` doğrulayıcısı; çekirdekte yeni `core.POLICY_EFFECTS` kancası
+    (politika yazıldıktan sonra modül işlevi) ile `risks.relevel` bütün riskleri yeniden seviyelendirir (`RELEVEL` izi).
+    Durum kararında sunucu alanları (`SERVER_FIELDS`) karşılaştırılmaz; sınır değişince kabul/kapalı risk yeniden açılır.
+  - *Veri varlığı riski* (RSK-AN-12): `privacy.raise_risk` `crud.insert` ile işlemi yapanın kimliğiyle ve birim
+    kapsamıyla; sahip `people.lookup` ile (eşleşmezse yerel geliştirme kimliğinde ham ad, aksi halde işlemi yapan).
+  - *Önlem katkısı* (RSK-AN-15): `risk.max_mitigation_pct` (varsayılan 80); `risks.contribution(mitigations, db, app)`
+    kontrol (`control_id`/`control_ref`) çözer, pasif veya son testi `fail` kontrolün katkısını sıfırlar ve gerekçe yazar;
+    değerlendirme yanıtında `max_mitigation_pct`, `capped`, `excluded`. Arayüz: önlem satırında kontrol seçimi
+    (riske bağlı kontroller son test durumuyla, sonra diğer etkin kontroller), sınır ve sayılmayan önlem önizlemesi;
+    değerlendirme geçmişinde önlem çipinde kontrol kodu ve sayılmama gerekçesi. Kılavuzdaki "bağlı kontrollerin katkısı"
+    ifadesi düzeltildi.
+  - *Dönem seçimi* (RSK-AN-17): `CASE WHEN company_id IS NULL THEN 1 ELSE 0 END` sıralaması (iki motorda test).
+  - *RCSA tek bulgu* (RSK-AN-36): `rcsa_items.finding_id`; kalem kilidi; ikinci istek 409 (ilk bulgunun koduyla);
+    açılışta izden geri doldurma; kampanya ekranında bulgu kodu ve durumu.
+  - *Dövizli kayıp* (RSK-AN-43): `loss_events.fx_rate`, `net_loss_try` (salt okunur); para birimi listesi; dövizde kur
+    zorunlu (para birimi değişirse aynı istekte yeni kur). Toplamlar `net_loss_try`; TRY kayıtları açılışta doldurulur.
+    Liste ve risk ayrıntısı tutarı kendi para biriminde ve TL karşılığıyla gösterir.
+  - *Portföy* (RSK-AN-48, 49): `quant.portfolio_max` (25), kapsam alanları, ortak neden portföyü
+    (`incidents._cause_groups`: tedarikçi, süreç, CMDB açıkken CI birleşim kümeleri; grup içi eş sıralı benzetim);
+    `quant.iterations` doğrulayıcısı ve `incidents.iterations_of` (1.000–50.000, yoksa 10.000). Panoda kapsam satırı ve
+    ortak neden %95.
+  - Kılavuzlar 10, 21 ve 30 ile `docs/VERI_MODELI.md` güncellendi; analiz notları eklendi, Bölüm 11'de giderilen 93.
+  - Demo: `volume_risk_assurance` (siber güvenlik iştahı 8→6 ve beyanı izleyen risklere uygulama, Yöneticinin bilinçli
+    farklı eşikleri listede kalır; başarısız kontrole dayanan önlemli ve %80 sınırına takılan değerlendirmeler; grup
+    geneli dönem; USD, EUR, GBP kayıplar; üç RCSA kaleminden bulgu; Birim Kullanıcısının açtığı iki veri varlığı riski;
+    aynı tedarikçiyi paylaşan üç riskin nicel analizi). Demo değerlendirmeleri de %80 sınırıyla hesaplanır.
+    Testler: `tests/test_bolum04_riskler.py`; `test_demo` bölümü denetler; `test_tedarik` puanlama testi %80 sınırına
+    güncellendi.
+  - Kabul betiğine `risk_rules` denetimi (veri yazmaz: geçersiz seviye sınırı, benzetim sayısı ve katkı sınırı 400;
+    beyan farkları; uygulanamaz risk kimliği 400; kursuz dövizli kayıp 400; dövizli kayıpların TL karşılığı; ikinci RCSA
+    bulgusu 409; portföy kapsamı).
 
 ## Bilinen eksikler
 
@@ -771,8 +812,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
      giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
      grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
-     ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052). Sırada: Ö8 Bölüm 04 [Risk] maddeleri,
-     sonra Bölüm 05 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053).
+     Sırada: Ö9 Bölüm 05 (kontrol ve uyum) [Risk] maddeleri, sonra Bölüm 06 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

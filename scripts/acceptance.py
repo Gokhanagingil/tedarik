@@ -515,6 +515,44 @@ def main():
                 f"{sum(interim)}")
     check("SLA düzeltmesi izli, kaynak sunucuda, anket yaşam döngüsü (K-052)", performance_rules)
 
+    def risk_rules():
+        """Veri yazmayan denetimler (K-053): geçersiz politika, kursuz dövizli kayıp, ikinci RCSA bulgusu reddedilir;
+        iştah farkları, dövizli kayıpların TL karşılığı ve portföy kapsamı okunur."""
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        expect_status(admin, "PATCH", f"policies/{policies['risk.levels']['id']}", 400,
+                      {"value_json": json.dumps({"low": 9, "medium": 4, "high": 16, "critical": 25})})
+        expect_status(admin, "PATCH", f"policies/{policies['quant.iterations']['id']}", 400, {"value_json": "0"})
+        expect_status(admin, "PATCH", f"policies/{policies['risk.max_mitigation_pct']['id']}", 400,
+                      {"value_json": "0"})
+        statements = [a for a in admin.ok("GET", "risk_appetites?limit=200") if a["active"]]
+        gaps = 0
+        for a in statements:
+            affected = admin.ok("GET", f"risk_appetites/{a['id']}/affected")
+            assert all(r["appetite"] != a["appetite"] for r in affected["risks"]), a["code"]
+            gaps += len(affected["risks"])
+        if statements:
+            expect_status(admin, "POST", f"risk_appetites/{statements[0]['id']}/apply", 400, {"risk_ids": [999999999]})
+        status, reply = admin.request("POST", "loss_events", {"title": "Kabul testi (yazılmaz)", "occurred_on": "2099-01-01",
+                                                              "currency": "USD", "gross_loss": 1, "risk_id": 999999999})[:2]
+        assert status == 400 and "kur" in reply.get("error", ""), (status, reply)     # kursuz dövizli kayıp yazılmaz
+        losses = admin.ok("GET", "loss_events?limit=1000", timed="Kayıp olayları")
+        foreign = [x for x in losses if x["currency"] != "TRY"]
+        for x in foreign:
+            assert x["net_loss_try"] is not None and abs(float(x["net_loss_try"]) - round(float(x["net_loss"])
+                                                          * float(x["fx_rate"]), 2)) < 0.01, x["code"]
+        linked = [i for i in admin.ok("GET", "rcsa_items?limit=1000") if i.get("finding_id")]
+        if linked:
+            expect_status(admin, "POST", f"rcsa_items/{linked[0]['id']}/finding", 409, {})
+        quant = admin.ok("GET", "risks/quant-summary", timed="Nicel risk özeti")
+        cov = quant["coverage"]
+        assert cov["included"] <= cov["limit"] and cov["included"] + cov["excluded_quantified"] == cov["quantified"], cov
+        common = (quant.get("portfolio") or {}).get("common_cause") or {}
+        return (f"geçersiz seviye sınırı, benzetim sayısı ve katkı sınırı reddedildi; {len(statements)} iştah beyanında "
+                f"{gaps} farklı eşikli risk; kursuz dövizli kayıp reddedildi, {len(foreign)} dövizli kayıp TL karşılığıyla; "
+                f"{len(linked)} RCSA kaleminde ikinci bulgu reddedildi; portföy {cov['included']}/{cov['quantified']} nicel "
+                f"risk, {cov['unquantified']} nicelleştirilmemiş, ortak neden grubu {common.get('groups', 0)}")
+    check("İştah beyanı, seviye sınırı, dövizli kayıp, tek bulgu, portföy kapsamı (K-053)", risk_rules)
+
     def compliance():
         data = admin.ok("GET", "grc/overview", timed="GRC genel bakış")
         assert len(data["standards"]) >= 3 and data["controls"]["total_controls"] >= 30

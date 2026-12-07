@@ -578,7 +578,7 @@ const COLUMNS = {
   attestation_campaigns: ['code', 'title', 'document_id', 'due_date', 'status'], attestations: ['campaign_id', 'display_name', 'status', 'acknowledged_at'],
   notifications: ['created_at', 'channel', 'recipient', 'subject', 'status'],
   job_runs: ['finished_at', 'job', 'status', 'summary'],
-  loss_events: ['code', 'title', 'event_type', 'occurred_on', 'net_loss', 'status'], privacy_breaches: ['code', 'title', 'detected_at', 'notify_decision', 'status', 'owner'],
+  loss_events: ['code', 'title', 'event_type', 'occurred_on', 'net_loss', 'currency', 'net_loss_try', 'status'], privacy_breaches: ['code', 'title', 'detected_at', 'notify_decision', 'status', 'owner'],
   rcsa_campaigns: ['code', 'title', 'period', 'due_date', 'status'], access_reviews: ['code', 'title', 'system', 'reviewer', 'due_date', 'status'], platform_access_reviews: ['code', 'title', 'scope', 'reviewer', 'due_date', 'status'],
   bc_incidents: ['code', 'title', 'severity', 'declared_at', 'status'],
   processes: ['code', 'name', 'process_type', 'category_id', 'parent_id', 'owner', 'active'],
@@ -1076,34 +1076,57 @@ const RISK_FIELDS = ['title', 'company_id', 'risk_type', 'category', 'process_id
 CREATE.supplier_risks = defaults => recordForm('supplier_risks', null, {only: RISK_FIELDS, defaults: {likelihood: 3, impact: 3, owner: S.me.username, ...defaults},
   onsaved: r => { refreshList('supplier_risks'); openRecord('supplier_risks', r.id); },
   extra: h('div', {class: 'notice wide', text: 'Risk ifadesi KS GRC ile aynıdır: "… nedeniyle (neden), … olabilir (olay), bu da … sonucunu doğurur (etki)". Tedarikçi riski değilse etkilenen varlık / hizmeti yazın. Kabul ve kapanış için önce değerlendirme yapılır.'})});
-function assessRisk(risk, done) {
+async function assessRisk(risk, done) {
   const rows = h('div'); const preview = h('div', {class: 'score-preview'}); const rationale = h('textarea', {id: 'assessRationale', placeholder: 'Değerlendirmenin dayanağı: gözlem, kanıt, görüşme…'});
   const missing = ['owner', 'cause', 'risk_event', 'consequence', 'review_date'].filter(k => !risk[k]);
+  const cap = (risk.max_mitigation_pct ?? 80) / 100;
+  // RSK-AN-15: önlem bir kontrole dayanabilir; bağlı kontrol pasifse ya da son testi başarısızsa katkısı sayılmaz
+  const linked = risk.controls || []; const byId = new Map(linked.map(k => [k.id, k]));
+  const others = META.def('controls') ? (await list('controls')).filter(k => k.active && !byId.has(k.id)) : [];
+  const grc = linked.length > 0 || others.length > 0;
+  const statusText = k => !k.active ? 'pasif' : k.last_status ? META.option('executions', 'status', k.last_status) : 'test yok';
+  const unusable = k => k && (!k.active || k.last_status === 'fail');
+  const controlSelect = m => h('select', {'aria-label': 'Dayandığı kontrol'}, h('option', {value: '', text: 'Kontrole dayanmıyor'}),
+    linked.length ? h('optgroup', {label: 'Riske bağlı kontroller'}, linked.map(k => h('option', {value: k.id, text: `${k.code} · ${k.name} (${statusText(k)})`, selected: m.control_id === k.id}))) : null,
+    others.length ? h('optgroup', {label: 'Diğer kontroller'}, others.map(k => h('option', {value: k.id, text: `${k.code} · ${k.name}`, selected: m.control_id === k.id}))) : null);
   const addRow = (m = {}) => {
-    const row = h('div', {class: 'mitigation-row'},
+    const row = h('div', {class: 'mitigation-row' + (grc ? ' with-control' : '')},
       h('input', {placeholder: 'Önlem (ör. yedek tedarikçi sözleşmesi)', value: m.title || '', 'aria-label': 'Önlem'}),
       h('select', {'aria-label': 'Katkı ağırlığı'}, [['low', 'Düşük katkı (%20)'], ['medium', 'Orta katkı (%40)'], ['high', 'Yüksek katkı (%60)']].map(([v, l]) => h('option', {value: v, text: l, selected: v === (m.weight || 'medium')}))),
       h('select', {'aria-label': 'Etkinlik'}, h('option', {value: 'effective', text: 'Etkili'}), h('option', {value: 'partial', text: 'Kısmen etkili (yarısı)'})),
+      grc ? controlSelect(m) : null,
       h('button', {type: 'button', class: 'btn ghost', 'aria-label': 'Önlemi kaldır', text: '✕', onclick: () => { row.remove(); update(); }}));
     row.addEventListener('input', update); rows.append(row); update();
   };
-  const read = () => [...rows.children].map(row => { const [t, w, e] = row.querySelectorAll('input,select'); return {title: t.value.trim(), weight: w.value, effectiveness: e.value}; });
+  const read = () => [...rows.children].map(row => {
+    const [t, w, e, k] = row.querySelectorAll('input,select');
+    const item = {title: t.value.trim(), weight: w.value, effectiveness: e.value};
+    if (k && k.value) item.control_id = Number(k.value);
+    return item;
+  });
   function update() {
-    const total = Math.min(1, read().reduce((a, m) => a + WEIGHT[m.weight] * (m.effectiveness === 'partial' ? 0.5 : 1), 0));
+    const items = read(); const excluded = items.filter(m => unusable(byId.get(m.control_id)));
+    const claimed = items.reduce((a, m) => a + (unusable(byId.get(m.control_id)) ? 0 : WEIGHT[m.weight] * (m.effectiveness === 'partial' ? 0.5 : 1)), 0);
+    const total = Math.min(cap, claimed);
     const inherent = risk.likelihood * risk.impact; const residual = inherent * (1 - total);
-    preview.replaceChildren(h('span', {}, 'İçsel ', h('b', {text: inherent})), h('span', {}, 'Azaltım ', h('b', {text: '%' + Math.round(total * 100)})),
-      h('span', {}, 'Artık ', h('b', {text: fmt.num(residual, 2)})), residual > risk.appetite ? pill('İştah eşiğinin (' + risk.appetite + ') üstünde', 'bad') : pill('İştah içinde', 'good'));
+    preview.replaceChildren(...[h('span', {}, 'İçsel ', h('b', {text: inherent})), h('span', {}, 'Azaltım ', h('b', {text: '%' + Math.round(total * 100)})),
+      h('span', {}, 'Artık ', h('b', {text: fmt.num(residual, 2)})), residual > risk.appetite ? pill('İştah eşiğinin (' + risk.appetite + ') üstünde', 'bad') : pill('İştah içinde', 'good'),
+      claimed > cap + 1e-9 ? pill(`Toplam katkı %${Math.round(cap * 100)} ile sınırlı`, 'warn') : null,
+      excluded.length ? pill(`${excluded.length} önlemin kontrolü pasif ya da son testi başarısız; katkı sayılmaz`, 'bad') : null].filter(Boolean));
   }
   Modal.open('Riski değerlendir: ' + risk.code, h('div', {},
     missing.length ? h('div', {class: 'notice bad', text: 'Önce riski düzenleyip şu alanları doldurun: ' + missing.map(k => META.label('supplier_risks', k)).join(', ')}) : null,
-    h('p', {class: 'intro', text: `Olasılık ${risk.likelihood} × etki ${risk.impact}. Riski azaltan önlemleri ekleyin; artık risk KS GRC formülüyle hesaplanır. Değerlendirme kaydı sonradan değiştirilemez.`}),
+    h('p', {class: 'intro', text: `Olasılık ${risk.likelihood} × etki ${risk.impact}. Riski azaltan önlemleri ekleyin; önlemlerin toplam katkısı en çok %${Math.round(cap * 100)} sayılır, artık risk sıfırlanmaz.` +
+      (grc ? ' Önlem bir kontrole dayanıyorsa seçin: kontrol pasifse ya da son testi başarısızsa önlemin katkısı sayılmaz.' : '') + ' Değerlendirme kaydı sonradan değiştirilemez.'}),
     h('div', {class: 'field'}, 'Azaltıcı önlemler', h('div', {class: 'control'}, rows), btn('+ Önlem ekle', () => addRow(), 'ghost small')), preview, h('br'),
     h('label', {class: 'field', for: 'assessRationale'}, h('span', {}, 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, rationale))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Değerlendirmeyi kaydet', async () => {
       if (!rationale.value.trim()) { rationale.focus(); throw new Error('Gerekçe gerekli'); }
       const result = await api(`supplier_risks/${risk.id}/assessments`, {method: 'POST', body: {rationale: rationale.value.trim(), mitigations: read()}});
-      Modal.close(); toast(`Değerlendirildi: artık risk ${fmt.num(result.residual)}${result.above_appetite ? ' (iştah üstünde)' : ''}`); done();
+      const notes = [result.above_appetite ? 'iştah üstünde' : '', result.capped ? `katkı %${fmt.num(result.max_mitigation_pct, 0)} ile sınırlandı` : '',
+        (result.excluded || []).length ? `${result.excluded.length} önlemin katkısı sayılmadı` : ''].filter(Boolean);
+      Modal.close(); toast(`Değerlendirildi: artık risk ${fmt.num(result.residual)}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`); done();
     }, '', {disabled: missing.length > 0})], true);
   update();
 }
@@ -2098,6 +2121,40 @@ DETAILS.grc_actions = async function actionDetail(id) {
 // risk kataloğundan risk
 EXTRA_ACTIONS.risk_catalog = r => META.def('supplier_risks')?.can_write ? [btn('Bu senaryodan risk aç', () => createRecord('supplier_risks', {catalog_id: r.id, title: r.title,
   category: r.category, cause: r.cause, risk_event: r.risk_event, consequence: r.consequence, likelihood: r.likelihood, impact: r.impact}), 'secondary')] : [];
+
+// RSK-AN-03: iştah beyanının eşiği kategorideki risklerden farklıysa liste ve (Yönetici) tek tek ya da toplu uygulama
+async function appetiteAffected(a) {
+  const [result] = await Promise.all([api(`risk_appetites/${a.id}/affected`), ensurePeople()]);
+  const admin = S.me?.role === 'ADMIN' && META.def('risk_appetites')?.can_write && a.active;
+  const boxes = new Map();
+  const body = h('div', {},
+    h('p', {class: 'intro', text: `${META.option('risk_appetites', 'category', a.category)} kategorisinde iştah eşiği beyandan (${a.appetite}) farklı olan riskler. ` +
+      'Uygulanan riskin eşiği beyanınkiyle değişir; değerlendirilmiş risk yeniden değerlendirilmeli işaretlenir ve sahibine bildirim gider.'}),
+    !a.active ? h('div', {class: 'notice warn', text: 'Beyan pasif; risklere uygulanamaz.'}) : null,
+    result.accepted ? h('div', {class: 'notice', text: `${result.accepted} kabul edilmiş risk karar kaydıyla kilitli; yeniden açıldığında eşik buradan uygulanabilir.`}) : null,
+    result.risks.length ? h('div', {class: 'tablewrap plain'}, h('table', {},
+      h('thead', {}, h('tr', {}, admin ? h('th', {}, '') : null, h('th', {text: 'Risk'}), h('th', {text: 'Durum'}), h('th', {text: 'Sahibi'}),
+        h('th', {class: 'num', text: 'Eşik'}), h('th', {class: 'num', text: 'Artık'}))),
+      h('tbody', {}, result.risks.map(r => {
+        const box = admin && r.applicable ? h('input', {type: 'checkbox', checked: true, 'aria-label': r.code + ' riskine uygula'}) : null;
+        if (box) boxes.set(r.id, box);
+        return h('tr', {}, admin ? h('td', {}, box) : null,
+          h('td', {}, h('a', {href: '#', text: r.code + ' · ' + r.title, onclick: e => { e.preventDefault(); Modal.close(); DETAILS.supplier_risks(r.id); }})),
+          h('td', {}, pill(META.option('supplier_risks', 'status', r.status), r.applicable ? 'neutral' : 'warn')), h('td', {text: r.owner ? personName(r.owner) : '—'}),
+          h('td', {class: 'num'}, h('s', {text: r.appetite}), ' → ', h('b', {text: a.appetite})),
+          h('td', {class: 'num', text: r.residual_score === null || r.residual_score === undefined ? '—' : fmt.num(r.residual_score, 2)}));
+      }))))
+      : h('div', {class: 'empty', text: 'Bu kategorideki tüm açık risklerin eşiği beyanla aynı.'}));
+  Modal.open('Etkilenen riskler: ' + a.code, body, [btn('Kapat', () => Modal.close(), 'secondary'),
+    admin && boxes.size ? btn('Seçilenlere uygula', async () => {
+      const ids = [...boxes].filter(([, b]) => b.checked).map(([id]) => id);
+      if (!ids.length) throw new Error('En az bir risk seçin');
+      const out = await api(`risk_appetites/${a.id}/apply`, {method: 'POST', body: {risk_ids: ids}});
+      invalidate('supplier_risks'); Modal.close();
+      toast(`${out.applied} riske uygulandı${out.needs_reassessment ? `; ${out.needs_reassessment} risk yeniden değerlendirilmeli` : ''}`);
+    }) : null].filter(Boolean), true);
+}
+EXTRA_ACTIONS.risk_appetites = a => META.def('supplier_risks') ? [btn(S.me?.role === 'ADMIN' && a.active ? 'Risklere uygula' : 'Etkilenen riskler', () => appetiteAffected(a), 'secondary')] : [];
 
 // denetim
 const AUDIT_FIELDS = ['name', 'kind', 'supplier_id', 'audit_objective', 'scope', 'planned_start', 'planned_end', 'lead_auditor', 'auditors', 'auditees'];

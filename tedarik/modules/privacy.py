@@ -23,7 +23,7 @@ import re
 from collections import Counter, OrderedDict
 from datetime import date, datetime, timedelta, timezone
 
-from .. import audit, auth as authz, crud
+from .. import audit, auth as authz, crud, people
 from ..db import fold, one, rows, utcnow
 from ..http import API, Raw
 from ..labels import CHOICES
@@ -1235,13 +1235,19 @@ def raise_risk(c):
     domain = eff["domain"]
     unit = domain["org_unit_id"] if domain else None
     name = _qualified(t["schema_name"], t["name"])
-    risk_id = crud.insert(c.db, risks, {
+    owner, _problem = people.lookup(c.db, eff["owner"]) if eff["owner"] else (None, None)
+    if not owner and eff["owner"] and c.principal.auth_type not in people.STRICT_AUTH:
+        owner = eff["owner"]           # yerel geliştirme kimliği: eşleşmeyen ad korunur (sağlık kontrolü listeler)
+    record = {
         "title": f"Veri varlığı riski: {source['name']} / {name}", "category": "privacy",
-        "owner": eff["owner"] or c.principal.username, "likelihood": score["likelihood"], "impact": score["impact"],
+        "owner": owner or c.principal.username, "likelihood": score["likelihood"], "impact": score["impact"],
         "cause": "Yönetişim açıkları: " + (", ".join(score["gaps"]) or "yok"),
         "risk_event": f"{name} tablosundaki verinin yetkisiz erişim, ifşa veya mevzuata aykırı işlenmesi",
-        "consequence": "; ".join(score["factors"]), "org_unit_id": unit, "entity_name": source["name"]}, None)
+        "consequence": "; ".join(score["factors"]), "org_unit_id": unit, "entity_name": source["name"]}
+    # RSK-AN-12: risk işlemi yapan kişiyle açılır; Birim Kullanıcısının birim kapsamı denetlenir (crud.check_scope)
+    risk_id = crud.insert(c.db, risks, record, c.principal)
     c.db.execute("INSERT INTO tdr_risk_data_tables (risk_id, table_id, created_at) VALUES (?,?,?)", (risk_id, t["id"], utcnow()))
+    audit.log(c.db, c.principal, "CREATE", risks.name, risk_id, {**record, "veri_varlığı": t["id"]})
     audit.log(c.db, c.principal, "RAISE_RISK", "data_tables", t["id"], {"risk_id": risk_id, "score": score["score"]})
     return {"risk_id": risk_id, "code": crud.get(c.db, risks, risk_id)["code"]}
 

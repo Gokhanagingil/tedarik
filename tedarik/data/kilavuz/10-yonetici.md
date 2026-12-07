@@ -167,6 +167,13 @@ Kişi alanlarının yalnızca platform kullanıcısı kabul etmesi `people.requi
 
 Tedarikçi değerlendirme ve anket sıklıkları `review.cadence_months` ve `survey.cadence_months` parametrelerindedir. Değer kritiklik seviyesi → ay eşlemesidir (ör. `{"critical": 6, "important": 12, "standard": 24}`): seviyeler `critical`, `important`, `standard`; ay 1–60 arası tamsayı. Yazılmayan seviye takvime girmez; boş eşleme, bilinmeyen seviye veya geçersiz ay kaydedilmez. Yaklaşan iş penceresi `schedule.warning_days` (1–365 gün) parametresindedir. Anket sonucunda bir tedarikçi için risk sinyali oluşması için gereken en az yanıt `survey.signal_min_responses` (1–100; varsayılan 3) parametresindedir.
 
+Risk parametreleri:
+- `risk.levels`: seviye sınırları, ör. `{"low": 4, "medium": 9, "high": 16, "critical": 25}`. Dört anahtar da olmalı; değerler 1'den başlayıp kesin artmalı, kritik 25 olmalıdır. Kaydedince bütün risklerin seviyesi yeni sınırlarla yeniden hesaplanır ve denetim izine `RELEVEL` yazılır.
+- `risk.default_appetite`: iştah beyanı olmayan kategorideki yeni riskin iştah eşiği (1–25; varsayılan 9). Beyan değişikliğini mevcut risklere **İştah Beyanları → Risklere uygula** ile siz uygularsınız.
+- `risk.max_mitigation_pct`: değerlendirmede önlemlerin toplam katkısının üst sınırı (%1–100; varsayılan 80).
+- `quant.iterations`: nicel analizde benzetim sayısı (1.000–50.000; varsayılan 10.000).
+- `quant.portfolio_max`: Risk Panosu portföyüne giren en çok risk (1–100; varsayılan 25).
+
 Veri yönetişimi göstergelerinin hedefleri `datagov.kpi_targets`, kataloglanma oranında sayılan CMDB sınıfları `datagov.catalog_ci_classes` parametresindedir. Kritiklik seviyeleri ve gizlilik sınıflarının tanımları ise parametre değil, **İş Sözlüğü → [Kritiklik ve gizlilik tanımları](#/glossary/levels)** ekranında düzenlenir ve kurumun veri politikası dokümanına bağlanır.
 
 ## Ana veri ekranları

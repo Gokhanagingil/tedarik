@@ -33,6 +33,9 @@ def policy(db, code, default=None):
 POLICY_RULES = {}
 # Veritabanına bakması gereken doğrulayıcılar (ör. değer bir kullanıcıyı gösteriyor mu): kod -> işlev(db, değer)
 POLICY_DB_RULES = {}
+# Değer kaydedildikten sonra aynı işlemde çalışan etkiler (ör. risk seviyesi sınırları değişince kayıtlı seviyeler
+# yeniden hesaplanır, RSK-AN-04): kod -> işlev(db, değer, principal)
+POLICY_EFFECTS = {}
 
 
 # Modül dışında yazılan bilinen kodlar (ör. Bildirimler ekranı); modüllerin DEFAULT_POLICIES kodları ayrıca okunur.
@@ -73,6 +76,19 @@ def _policy_rules(db, data, current, principal):
 
 
 POLICIES.before_save = _policy_rules
+
+
+def _policy_effect(db, record_id, data, principal):
+    if "value_json" not in data:
+        return
+    row = one(db, "SELECT code, value_json FROM tdr_policies WHERE id=?", (record_id,))
+    effect = POLICY_EFFECTS.get(row["code"]) if row else None
+    if effect:
+        effect(db, json.loads(row["value_json"]), principal)
+
+
+POLICIES.after_insert = _policy_effect
+POLICIES.after_update = lambda db, record_id, data, current, principal: _policy_effect(db, record_id, data, principal)
 
 COMPANIES = Resource("companies", "Şirketler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "kind": "TEXT NOT NULL DEFAULT 'own'",

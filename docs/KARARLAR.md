@@ -556,3 +556,56 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Yanıtlayanın göremeyeceği koşullu soru oluşmaz. Kaldırılan şablon açık işi kilitlemez.
 - Süresi geçen davet kullanıcının iş listesini kirletmez. Tek yanıt risk kaydı doğurmaz.
 - Yeni tablo `tdr_sla_measurement_corrections` (değişmez), yeni bildirim olayı `survey.closed`, yeni politika `survey.signal_min_responses`. Yeni bağımlılık yok.
+
+## K-053 Risk kuralları: iştah beyanı uygulanır, seviye sınırları doğrulanır, önlem katkısı sınırlı ve kontrole dayalı, dövizli kayıp TL karşılığıyla (analiz Ö8)
+**Bağlam.** Analizin Bölüm 04'ündeki açık [Risk] maddeleri (RSK-AN-03, 04, 12, 15, 17, 21, 36, 43, 48, 49):
+- İştah beyanı değiştiğinde ve riskin kategorisi değiştiğinde mevcut risklerin iştah eşiği aynı kalıyordu.
+- `risk.levels` doğrulanmıyordu; değişiklik kayıtlı seviyeleri yeniden hesaplamıyordu. Sınırlar değişince seviyesi yeni sınırlarla farklı çıkan kabul edilmiş veya kapalı risk yeniden açılamıyordu: sunucunun hesapladığı seviye "alan değişikliği" sayılıyordu.
+- Veri varlığından risk aktarımı kaydı kullanıcı bilgisi olmadan açıyor, Birim Kullanıcısının birim kapsamını denetlemiyordu.
+- Azaltıcı önlemler yalnızca beyandı: kontrol ve son test sonucu sorulmuyor, toplam katkı %100'e çıkabiliyordu. Kılavuz "bağlı kontrollerin katkısını" hesapladığını söylüyordu.
+- Dönem seçimindeki "şirkete özgü önce" sıralaması boş şirket değerini PostgreSQL ve SQLite'ta farklı sıralıyordu.
+- Öz değerlendirmede aynı kalemden birden çok bulgu açılabiliyordu.
+- Farklı para birimli kayıplar dönüşümsüz toplanıyordu.
+- Nicel portföy bağımsızlık varsayıyor, yalnızca 25 riski topluyor; dışarıda kalanlar görünmüyordu. `quant.iterations` doğrulanmıyordu; 0 değeri 500 hatası veriyordu.
+
+**Karar.**
+1. **İştah beyanı risklere uygulanır (RSK-AN-03).**
+   - `GET /risk_appetites/{id}/affected` kategorideki açık, işlemdeki ve kabul edilmiş riskler arasından eşiği beyandan farklı olanları listeler.
+   - `POST /risk_appetites/{id}/apply` (yalnızca Yönetici, oturumla) beyanın eşiğini açık ve işlemdeki risklere uygular; `risk_ids` ile seçim yapılabilir. Pasif beyan uygulanamaz (409).
+   - Değerlendirilmiş risk "yeniden değerlendirilmeli" işaretlenir. Her risk için denetim izine eski ve yeni eşik yazılır, sahibine `risk.appetite_applied` bildirimi gider.
+   - Kabul edilmiş risk karar kaydıyla kilitli kalır; listede görünür, yeniden açıldığında uygulanabilir.
+   - Riskin kategorisi değişince eşik yeni kategorinin beyanından (yoksa `risk.default_appetite`) gelir. Yönetici aynı istekte farklı eşik verirse onunki geçerlidir.
+   - İştah eşiğini değiştirmek değerlendirilmiş riski yeniden değerlendirilmeli işaretler.
+   - Arayüz: iştah beyanı kaydında **Risklere uygula** (Yönetici) veya **Etkilenen riskler** düğmesi. Risk ayrıntısı eşik beyandan farklıysa uyarır.
+2. **Seviye sınırları doğrulanır ve kayıtlı seviyeler yeniden hesaplanır (RSK-AN-04, RSK-AN-21).**
+   - `risk.levels` tam olarak `low`, `medium`, `high`, `critical` anahtarlarını taşır. Değerler 1'den başlayan, kesin artan tamsayılardır; `critical` 25 olur.
+   - Politika kaydedilince bütün risklerin seviyesi yeni sınırlarla yeniden hesaplanır (artık puan, yoksa içsel puan). Denetim izine `RELEVEL` yazılır: sınırlar, değişen risk sayısı ve kodları.
+   - Politika değişikliğinin yan etkisi için çekirdekte `POLICY_EFFECTS` kancası eklenir: politika kaydı yazıldıktan sonra modülün işlevi çalışır.
+   - Durum kararında (terminal kayıt düzenleme ve yeniden açma denetimi) sunucunun hesapladığı alanlar karşılaştırmaya girmez.
+3. **Veri varlığı riski işlemi yapan kişiyle açılır (RSK-AN-12).** Kayıt genel kayıt yoluyla (`crud.insert`) ve işlemi yapanın kimliğiyle açılır. Birim Kullanıcısının birim kapsamı denetlenir. Risk sahibi veri sahibidir; kullanıcıya eşlenemiyorsa işlemi yapan kişi olur. Denetim izine `CREATE` (risk) ve `RAISE_RISK` (veri varlığı) yazılır.
+4. **Önlem katkısı sınırlı ve kontrole dayanabilir (RSK-AN-15).**
+   - Toplam önlem katkısı `risk.max_mitigation_pct` ile sınırlıdır (varsayılan %80, 1–100). Artık risk önlem beyanıyla sıfırlanamaz.
+   - Uyum modülü açıkken önlem bir kontrole dayanabilir (`control_id` veya `control_ref`). Kontrol bulunmalıdır (yoksa 400).
+   - Pasif kontrolün ve son testi başarısız kontrolün katkısı sayılmaz. Önlem değerlendirme kaydında gerekçesiyle işaretlenir; kayıtta kontrol kodu ve son test sonucu saklanır.
+   - Değerlendirme yanıtı uygulanan üst sınırı, sınıra takılıp takılmadığını ve sayılmayan önlemleri döner.
+   - Arayüz: önlem satırında kontrol seçimi (önce riske bağlı kontroller ve son test durumu); önizleme üst sınırı ve sayılmayan önlemleri gösterir.
+5. **Dönem seçimi iki motorda aynıdır (RSK-AN-17).** Sıralama `CASE WHEN company_id IS NULL THEN 1 ELSE 0 END` koşuluyla yazılır: şirkete özgü dönem önce, genel dönem sonra.
+6. **Öz değerlendirme kaleminden tek bulgu (RSK-AN-36).**
+   - Kalemde `finding_id` saklanır. İkinci istek 409 döner ve iletide ilk bulgunun kodu yer alır; eşzamanlı istekler kalem kilidiyle sıralanır.
+   - Önceki sürümde açılmış bulgular açılışta denetim izinden kaleme bağlanır.
+   - Kampanya ekranı düğme yerine bulgunun kodunu ve durumunu gösterir.
+7. **Dövizli kayıp TL karşılığıyla toplanır (RSK-AN-43).**
+   - Para birimi TRY, USD, EUR, GBP veya CHF'dir. Döviz cinsinden kayıpta olay tarihindeki kur (`fx_rate`, 1 birim kaç TL) zorunludur. TRY için kur 1'dir.
+   - Sunucu `net_loss_try` alanını hesaplar (salt okunur). Toplamlar, risk ayrıntısındaki kayıp listesi ve son 12 ay gerçekleşen kayıp bu alanı kullanır.
+   - Var olan TRY kayıtları açılışta doldurulur. Kuru olmayan kayıt toplama girmez ve ekranda belirtilir.
+8. **Portföy kapsamı ve ortak neden (RSK-AN-48).**
+   - Portföye giren risk sayısı `quant.portfolio_max` politikasıyla belirlenir (varsayılan 25, 1–100).
+   - Özet kapsamı döner: açık risk, nicel analizi olan, portföye giren, sınır nedeniyle dışarıda kalan (ve beklenen kayıpları) ve nicel analizi olmayan risk sayısı.
+   - Bağımsız portföyün yanında ortak neden portföyü hesaplanır. Aynı tedarikçiyi, süreci veya (CMDB açıkken) yapılandırma öğesini paylaşan riskler aynı yıllarda birlikte kötüleşir; gruplar kendi aralarında bağımsızdır. Beklenen kayıp iki varsayımda aynıdır, fark kuyruktadır (%90, %95).
+9. **Benzetim sayısı doğrulanır (RSK-AN-49).** `quant.iterations` 1.000–50.000 tamsayıdır. Geçersiz kayıtlı değer hesapta sınırlara çekilir; değer yoksa 10.000 kullanılır.
+
+**Sonuç.**
+- İştah beyanı ve seviye sınırları risk kaydına tutarlı yansır. Değişiklik izli ve bildirimlidir.
+- Artık risk, önlem beyanıyla sıfırlanamaz ve başarısız kontrolün güvencesine dayanmaz.
+- Kayıp toplamları para birimleri karışmadan TL cinsinden verilir. Portföy rakamının kapsamı ve varsayımı görünür.
+- Yeni alanlar `loss_events.fx_rate`, `loss_events.net_loss_try`, `rcsa_items.finding_id`. Yeni politikalar `risk.max_mitigation_pct`, `quant.portfolio_max`. Yeni bildirim olayı `risk.appetite_applied`. Yeni bağımlılık yok.

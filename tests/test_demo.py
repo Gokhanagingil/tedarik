@@ -1,4 +1,5 @@
 """Demo verisi: boş veritabanına bir kez yüklenir, iş kurallarıyla tutarlıdır, ekranların uç noktaları çalışır."""
+import json
 import unittest
 from datetime import date
 
@@ -170,7 +171,11 @@ class Demo(Base):
             self.assertEqual(len(rows(db, "SELECT id FROM tdr_performance_reviews WHERE status='draft'")), 1)
             self.assertEqual(len(rows(db, "SELECT id FROM tdr_performance_reviews WHERE supersedes_id IS NOT NULL "
                                           "AND status='completed'")), 1)
-            self.assertEqual(len(rows(db, "SELECT id FROM tdr_supplier_risks WHERE needs_reassessment=1")), 2)
+            applied_codes = json.loads(one(db, "SELECT changes_json FROM tdr_audit_log WHERE method='APPLY' AND "
+                                               "object_type='risk_appetites'")["changes_json"])["risks"]
+            flagged = [r["code"] for r in rows(db, "SELECT code FROM tdr_supplier_risks WHERE needs_reassessment=1")]
+            self.assertEqual(len([c for c in flagged if c not in applied_codes]), 2)
+            self.assertTrue([c for c in flagged if c in applied_codes])   # K-053: eşiği değişip henüz değerlendirilmeyen
             self.assertFalse(rows(db, "SELECT id FROM tdr_control_tasks WHERE status='completed' AND submitted_at IS NULL"))
             # K-049: zamanlanmış işlerin geçmişi; bir hata, sunucu dışı kopya yapılandırılmamış (atlandı)
             jobs = {r["job"] for r in rows(db, "SELECT DISTINCT job FROM tdr_job_runs")}
@@ -204,6 +209,44 @@ class Demo(Base):
             interim = rows(db, "SELECT appetite, owner FROM tdr_supplier_risks WHERE description LIKE ?",
                            ("%Ara sonuç: kampanya açıkken%",))
             self.assertEqual([(r["owner"], r["appetite"]) for r in interim], [("ayse.yilmaz", interim[0]["appetite"])])
+            # K-053: iştah beyanı uygulandı (bilinçli farklı eşikler listede kalır), kontrole dayanan önlemler, katkı
+            # üst sınırı, grup geneli dönem, dövizli kayıp, kalem başına tek bulgu, birim kullanıcısının veri varlığı riski
+            security = one(db, "SELECT * FROM tdr_risk_appetites WHERE category='security'")
+            self.assertEqual(security["appetite"], 6)
+            applied = json.loads(one(db, "SELECT changes_json FROM tdr_audit_log WHERE method='APPLY' "
+                                         "AND object_type='risk_appetites'")["changes_json"])["risks"]
+            self.assertTrue(applied)
+            self.assertEqual({r["appetite"] for r in rows(db, "SELECT appetite FROM tdr_supplier_risks WHERE code IN (%s)"
+                                                          % ",".join("?" * len(applied)), applied)}, {6})
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_notifications WHERE event='risk.appetite_applied'")),
+                             len(applied))
+            self.assertTrue(rows(db, "SELECT id FROM tdr_supplier_risks WHERE category='security' AND appetite<>6 "
+                                     "AND status IN ('open','in_treatment')"))
+            today = rows(db, "SELECT mitigation_pct, snapshot, cycle_id, risk_id FROM tdr_risk_assessments "
+                             "WHERE assessor='ayse.yilmaz' AND assessed_at >= ?", (date.today().isoformat(),))
+            credits = [m for a in today for m in json.loads(a["snapshot"])["mitigations"]]
+            self.assertTrue(any(m.get("excluded") and m.get("control_ref") for m in credits))
+            self.assertTrue(any(m.get("control_id") and not m.get("excluded") for m in credits))
+            self.assertEqual(max(a["mitigation_pct"] for a in today), 80.0)
+            group = one(db, "SELECT id FROM tdr_risk_cycles WHERE company_id IS NULL AND status='open'")
+            own = {r["id"] for r in rows(db, "SELECT id FROM tdr_risk_cycles WHERE company_id IS NOT NULL")}
+            self.assertTrue(any(a["cycle_id"] == group["id"] for a in today))
+            self.assertTrue(any(a["cycle_id"] in own for a in today))
+            fx = rows(db, "SELECT * FROM tdr_loss_events WHERE currency<>'TRY'")
+            self.assertGreaterEqual(len({x["currency"] for x in fx}), 3)
+            for x in fx:
+                self.assertAlmostEqual(x["net_loss_try"], round(x["net_loss"] * x["fx_rate"], 2), places=2)
+            linked = rows(db, "SELECT i.finding_id, f.source FROM tdr_rcsa_items i JOIN tdr_findings f ON f.id=i.finding_id")
+            self.assertEqual(len(linked), 3)
+            self.assertEqual({x["source"] for x in linked}, {"self_assessment"})
+            raised = rows(db, """SELECT l.actor FROM tdr_risk_data_tables m JOIN tdr_audit_log l ON l.object_id=m.risk_id
+                AND l.object_type='supplier_risks' AND l.method='CREATE' JOIN users u ON u.username=l.actor
+                JOIN tdr_user_roles g ON g.user_id=u.id WHERE g.role='UNIT_USER'""")
+            self.assertGreaterEqual(len(raised), 1)
+        quant = self.ok("GET", "/risks/quant-summary")                # K-053: kapsam ve ortak neden grubu
+        self.assertGreaterEqual(quant["portfolio"]["common_cause"]["groups"], 1)
+        self.assertEqual(quant["coverage"]["included"], quant["coverage"]["quantified"])
+        self.assertGreaterEqual(quant["portfolio"]["common_cause"]["p95"], quant["portfolio"]["p95"] * 0.9)
         state = {j["job"]: j["state"] for j in self.ok("GET", "/jobs/status")["jobs"]}
         self.assertEqual((state["notify.deliver"], state["backup.offsite"]), ("ok", "skipped"))
         retired_campaign = next(k for k in self.ok("GET", "/survey_campaigns?status=open")

@@ -2106,6 +2106,170 @@ class VolumeSections:
         audit.log(db, system, "MIGRATE", "platform_access_items", None, {"demo": done},
                   description="Demo: erişim kararlarının doğrulanmış uygulaması (K-051)")
 
+    def volume_risk_assurance(self):
+        """Risk güvencesi (K-053, Bölüm 04 risk maddeleri). Uygulamanın kendi işlevleriyle:
+        - Risk komitesi siber güvenlik iştahını 8'den 6'ya indirir; Yönetici beyanı beyanı izleyen (eşiği 8 olan) açık
+          risklere uygular; Yöneticinin daha önce bilinçli olarak farklı verdiği eşikler "Etkilenen riskler" listesinde
+          kalır. Değerlendirilmiş riskler yeniden değerlendirilmeli işaretlenir, sahiplerine bildirim gider.
+        - Kontrole dayanan önlemlerle değerlendirmeler: son testi başarısız kontrolün katkısı sayılmaz; önlem toplamı
+          %80 üst sınırına takılan bir değerlendirme; iştahı değişen risklerin yeniden değerlendirmesi.
+        - Grup geneli (şirketsiz) değerlendirme dönemi: kendi dönemi olan şirketin değerlendirmesi kendi dönemine,
+          dönemi olmayan şirketinki grup dönemine bağlanır.
+        - Döviz cinsinden kayıp olayları (olay tarihindeki kurla TL karşılığı).
+        - Öz değerlendirmede etkin olmayan kontroller için kalem başına tek bulgu.
+        - Birim Kullanıcısı kendi biriminin veri varlığı için risk açar (risk sahibi veri sahibi, kayıt onun adına).
+        - Aynı tedarikçiyi paylaşan riskler için nicel analiz (portföyde ortak neden grubu)."""
+        from types import SimpleNamespace
+        from . import audit, crud
+        from .demo_platform import TAG, day
+        from .modules import incidents as I
+        from .modules import risks as RK
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261209)
+        admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+
+        def ctx(principal, record_id, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+        tech = self._company("Demo Teknoloji A.Ş.")
+        # önceki bölümlerin "yeniden değerlendirilmeli" bıraktığı riskler bu bölümde değerlendirilmez (hikâye korunur)
+        flagged = {x["id"] for x in rows(db, "SELECT id FROM tdr_supplier_risks WHERE needs_reassessment=1")}
+        # 1) grup geneli dönem (önce açılır ki aşağıdaki değerlendirmeler doğru döneme bağlansın)
+        cycles = RESOURCES["risk_cycles"]
+        group_cycle = crud.insert(db, cycles, {
+            "name": "Grup geneli tedarik zinciri risk taraması", "period_start": day(-30), "period_end": day(60),
+            "status": "open", "owner": "selin.aydin",
+            "scope": "Kendi değerlendirme dönemi olmayan grup şirketlerinin tüm riskleri",
+            "description": TAG + ". Şirkete özgü dönemi olan şirketlerin değerlendirmeleri kendi dönemlerine bağlanır."}, admin)
+        audit.log(db, admin, "CREATE", cycles.name, group_cycle, {"company_id": None})
+        self._backdate("risk_cycles", group_cycle, 31)
+        # 2) iştah beyanı değişikliği ve uygulama
+        appetites = RESOURCES["risk_appetites"]
+        security = one(db, "SELECT * FROM tdr_risk_appetites WHERE category='security' AND active=1")
+        applied = []
+        if security:
+            old = security["appetite"]
+            new = max(1, old - 2)
+            crud.update(db, appetites, security["id"], {
+                "appetite": new, "approved_on": day(-3), "review_date": day(180),
+                "statement": (security["statement"] or "") + " Risk komitesi kararıyla eşik sıkılaştırıldı (sentetik)."}, admin)
+            audit.log(db, admin, "UPDATE", appetites.name, security["id"], {"appetite": {"eski": old, "yeni": new}})
+            follow = [x["id"] for x in rows(db, "SELECT id FROM tdr_supplier_risks WHERE category='security' AND appetite=? "
+                                                "AND status IN ('open','in_treatment') ORDER BY id", (old,))]
+            if follow:
+                applied = RK.apply_appetite(ctx(admin, security["id"], {"risk_ids": follow}))["risks"]
+        # 3) kontrole dayanan önlemlerle değerlendirmeler
+        ready = ("status IN ('open','in_treatment') AND owner IS NOT NULL AND cause IS NOT NULL AND risk_event IS NOT NULL "
+                 "AND consequence IS NOT NULL AND review_date IS NOT NULL")
+        linked = rows(db, f"""SELECT m.risk_id, k.id AS control_id, k.code, (SELECT x.status FROM tdr_executions x
+            WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC LIMIT 1) AS last_status
+            FROM tdr_control_risks m JOIN tdr_controls k ON k.id=m.control_id JOIN tdr_supplier_risks s ON s.id=m.risk_id
+            WHERE k.active=1 AND s.{ready.replace(' AND ', ' AND s.')} ORDER BY m.risk_id, k.code""") \
+            if self.enabled("grc") else []
+        by_risk = {}
+        for row in linked:
+            if row["risk_id"] not in flagged:
+                by_risk.setdefault(row["risk_id"], []).append(row)
+        mixed = [rid for rid, ks in by_risk.items() if {k["last_status"] for k in ks} >= {"fail", "pass"}][:3]
+        passing = [rid for rid, ks in by_risk.items() if rid not in mixed and any(k["last_status"] == "pass" for k in ks)][:2]
+        assess = lambda rid, rationale, mitigations: RK.assess(ctx(manager, rid, {"rationale": rationale,
+                                                                                  "mitigations": mitigations}))
+        for rid in mixed:
+            good = next(k for k in by_risk[rid] if k["last_status"] == "pass")
+            bad = next(k for k in by_risk[rid] if k["last_status"] == "fail")
+            assess(rid, "Çeyrek sonu değerlendirmesi: kontrol testleri sonuçlarına göre önlem katkıları yeniden "
+                        "hesaplandı; son testi başarısız kontrolün katkısı sayılmadı (sentetik).", [
+                {"title": f"{good['code']} kontrolü (son test başarılı)", "weight": "high", "effectiveness": "effective",
+                 "control_id": good["control_id"]},
+                {"title": f"{bad['code']} kontrolü (son test başarısız)", "weight": "medium", "effectiveness": "effective",
+                 "control_id": bad["control_id"]},
+                {"title": "Yedek tedarikçi ile ön anlaşma", "weight": "low", "effectiveness": "partial"}])
+        for rid in passing:
+            good = next(k for k in by_risk[rid] if k["last_status"] == "pass")
+            assess(rid, "Önlemler güçlü görünse de toplam katkı politika üst sınırında (%80) sayıldı; artık risk "
+                        "sıfırlanmaz (sentetik).", [
+                {"title": f"{good['code']} kontrolü", "weight": "high", "effectiveness": "effective",
+                 "control_id": good["control_id"]},
+                {"title": "Çift veri merkezi mimarisi", "weight": "high", "effectiveness": "effective"},
+                {"title": "Yıllık tatbikat", "weight": "medium", "effectiveness": "effective"}])
+        for code in applied:
+            risk = one(db, f"SELECT id FROM tdr_supplier_risks WHERE code=? AND needs_reassessment=1 AND {ready}", (code,))
+            if risk and risk["id"] not in set(mixed + passing) | flagged and r.random() < 0.6:
+                assess(risk["id"], "Siber güvenlik iştahı sıkılaştırıldıktan sonra yeniden değerlendirme (sentetik).", [
+                    {"title": "Ayrıcalıklı erişim yönetimi", "weight": "medium", "effectiveness": "effective"},
+                    {"title": "Güvenlik olay izleme", "weight": "medium", "effectiveness": "partial"}])
+        # dönemi olmayan şirketin riski grup dönemine bağlanır
+        other = one(db, f"""SELECT s.id FROM tdr_supplier_risks s WHERE s.{ready.replace(' AND ', ' AND s.')}
+            AND s.company_id IS NOT NULL AND s.company_id<>? AND NOT EXISTS (SELECT 1 FROM tdr_risk_cycles k
+            WHERE k.company_id=s.company_id AND k.status='open') AND s.needs_reassessment=0 ORDER BY s.id LIMIT 1""",
+                    (tech or 0,))
+        if other:
+            assess(other["id"], "Grup geneli tedarik zinciri taramasında değerlendirildi (sentetik).", [
+                {"title": "Sözleşmedeki hizmet seviyesi cezaları", "weight": "medium", "effectiveness": "effective"}])
+        # 4) döviz cinsinden kayıplar
+        loss_risk = {row["category"]: row["id"] for row in rows(
+            db, "SELECT category, MIN(id) AS id FROM tdr_supplier_risks WHERE status IN ('open','in_treatment') "
+                "AND supplier_id IS NOT NULL GROUP BY category")}
+        for title, kind, ago, currency, gross, recovery, rate, category in (
+                ("Yurt dışı bulut bölgesinde kesinti: geçici ek kapasite bedeli", "systems", 41, "USD", 18500, 4000,
+                 34.85, "technology"),
+                ("AB veri merkezi tedarikçisinin geç teslimi: proje gecikme cezası", "execution_process", 67, "EUR",
+                 9200, 0, 37.4, "continuity"),
+                ("Lisans uyum denetimi: geriye dönük lisans bedeli", "clients_products", 105, "USD", 42000, 6500, 34.1,
+                 "compliance"),
+                ("Yurt dışı danışmanlık sözleşmesinde çift faturalama (geri alındı)", "execution_process", 18, "GBP",
+                 3100, 3100, 44.2, "financial")):
+            if one(db, "SELECT id FROM tdr_loss_events WHERE title=?", (title,)):
+                continue
+            loss_id = crud.insert(db, I.LOSS_EVENTS, {
+                "code": self._vcode(I.LOSS_EVENTS, day(-ago)), "title": title, "event_type": kind,
+                "occurred_on": day(-ago), "discovered_on": day(-ago + 2), "gross_loss": gross, "recovery": recovery,
+                "currency": currency, "fx_rate": rate, "risk_id": loss_risk.get(category), "company_id": tech,
+                "status": "closed" if ago > 90 else "analysis",
+                "root_cause": "Lisans envanteri sözleşme kapsamıyla düzenli karşılaştırılmıyordu" if ago > 90 else None,
+                "description": TAG + f". Tutar {currency}; kur olay tarihindeki TCMB döviz satış kuru (sentetik)."}, admin)
+            audit.log(db, admin, "CREATE", I.LOSS_EVENTS.name, loss_id, {"currency": currency, "fx_rate": rate})
+            self._backdate("loss_events", loss_id, max(ago - 2, 0))
+        # 5) öz değerlendirmeden kalem başına tek bulgu
+        if self.enabled("grc"):
+            for item in rows(db, "SELECT id FROM tdr_rcsa_items WHERE item_type='control' AND finding_id IS NULL AND "
+                                 "effectiveness IN ('ineffective','not_operating') ORDER BY id LIMIT 3"):
+                I.rcsa_finding(ctx(admin, item["id"]))
+        # 6) Birim Kullanıcısı kendi biriminin veri varlığı için risk açar
+        if self.enabled("datagov"):
+            from .modules import privacy as PV
+            from .modules.datagov import _effective
+            users = {}
+            for u in rows(db, "SELECT u.username, u.display_name, m.org_unit_id FROM users u JOIN tdr_user_units m "
+                              "ON m.user_id=u.id JOIN tdr_user_roles g ON g.user_id=u.id WHERE g.role='UNIT_USER' "
+                              "AND u.is_active=1 ORDER BY u.username"):
+                users.setdefault(u["org_unit_id"], u)
+            raised = 0
+            for t in rows(db, "SELECT t.* FROM tdr_data_tables t WHERE NOT EXISTS (SELECT 1 FROM tdr_risk_data_tables m "
+                              "WHERE m.table_id=t.id) ORDER BY t.row_count DESC, t.id"):
+                domain = _effective(db, t)[1]["domain"]
+                user = users.get(domain["org_unit_id"]) if domain else None
+                if not user:
+                    continue
+                person = Principal(user["username"], "UNIT_USER", "session", user["display_name"],
+                                   units=frozenset({user["org_unit_id"]}))
+                PV.raise_risk(ctx(person, t["id"]))
+                raised += 1
+                if raised == 2:
+                    break
+        # 7) aynı tedarikçiyi paylaşan riskler için nicel analiz
+        shared = one(db, """SELECT supplier_id FROM tdr_supplier_risks s WHERE status IN ('open','in_treatment')
+            AND supplier_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tdr_risk_quant_runs q WHERE q.risk_id=s.id)
+            GROUP BY supplier_id HAVING COUNT(*) >= 2 ORDER BY COUNT(*) DESC, supplier_id LIMIT 1""")
+        if shared:
+            for k, risk in enumerate(rows(db, "SELECT id FROM tdr_supplier_risks s WHERE supplier_id=? AND status IN "
+                                              "('open','in_treatment') AND NOT EXISTS (SELECT 1 FROM tdr_risk_quant_runs q "
+                                              "WHERE q.risk_id=s.id) ORDER BY id LIMIT 3", (shared["supplier_id"],))):
+                I.quantify(ctx(manager, risk["id"], {
+                    "freq_min": 0.1, "freq_likely": 0.4 + 0.2 * k, "freq_max": 1.5,
+                    "loss_min": 150000, "loss_likely": 600000 + 250000 * k, "loss_max": 4000000 + 1000000 * k}))
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -2126,4 +2290,4 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"),
                    ("volume_operations", "core"), ("volume_people", "core"), ("volume_access_apply", "core"),
                    ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
-                   ("volume_survey_lifecycle", "surveys"))
+                   ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"))

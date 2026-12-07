@@ -59,6 +59,7 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "job.failed": ("Zamanlanmış iş hata verdi (Yöneticilere)", True, True),
     "risk.signal_recurred": ("Kapatılmış riskin sinyali yeniden oluştu, yeni risk açıldı (eski riskin sahibine)", True, False),
     "survey.closed": ("Anket kampanyası kapanış tarihi geçtiği için kendiliğinden kapandı (sahibine)", True, False),
+    "risk.appetite_applied": ("Kategori iştah beyanı riske uygulandı; risk yeniden değerlendirilmeli (sahibine)", True, False),
 }
 
 

@@ -50,11 +50,15 @@ const RISK_TABS = [{key: 'quant', label: 'Nicel (TL)', render: (r, reload) => {
   }).catch(e => box.replaceChildren(h('div', {class: 'notice bad', text: e.message})));
   return box;
 }}];
+// RSK-AN-43: döviz cinsinden kayıp kendi para biriminde ve olay tarihindeki kurla TL karşılığıyla gösterilir
+const lossAmount = x => !x.currency || x.currency === 'TRY' ? TL(x.net_loss)
+  : `${fmt.num(x.net_loss, 2)} ${x.currency}` + (x.net_loss_try === null || x.net_loss_try === undefined ? ' (kur yok)' : ` ≈ ${TL(x.net_loss_try)}`);
 const lossesOf = r => {
   const box = h('div', {}, h('div', {class: 'muted small', text: 'Yükleniyor…'}));
   api(`loss_events?risk_id=${r.id}&order=-occurred_on`).then(items => box.replaceChildren(
-    items.length ? h('div', {}, statStrip([['Olay', String(items.length)], ['Toplam net kayıp', TL_SHORT(items.reduce((n, x) => n + Number(x.net_loss || 0), 0)), 'bad']]),
-      recordList('loss_events', items, {sub: x => `${fmt.date(x.occurred_on)} · ${TL(x.net_loss)}`, chips: x => [display('loss_events', 'event_type', x.event_type)]})) : h('div', {class: 'muted small', text: 'Bu riske bağlı kayıp olayı yok.'}),
+    items.length ? h('div', {}, statStrip([['Olay', String(items.length)], ['Toplam net kayıp (TL karşılığı)', TL_SHORT(items.reduce((n, x) => n + Number(x.net_loss_try || 0), 0)), 'bad']]),
+      items.some(x => x.net_loss_try === null || x.net_loss_try === undefined) ? h('div', {class: 'notice warn', text: 'Kuru girilmemiş döviz cinsinden kayıp toplama katılmadı; kaydı düzenleyip kuru girin.'}) : null,
+      recordList('loss_events', items, {sub: x => `${fmt.date(x.occurred_on)} · ${lossAmount(x)}`, chips: x => [display('loss_events', 'event_type', x.event_type)]})) : h('div', {class: 'muted small', text: 'Bu riske bağlı kayıp olayı yok.'}),
     META.def('loss_events')?.can_write ? btn('+ Kayıp olayı', () => createRecord('loss_events', {risk_id: r.id, company_id: r.company_id, process_id: r.process_id, occurred_on: today()}), 'ghost small') : null))
     .catch(e => box.replaceChildren(h('div', {class: 'notice bad', text: e.message})));
   return box;
@@ -66,13 +70,21 @@ RISK_TABS[0].render = (r, reload) => h('div', {}, quantOnly(r, reload), section(
 async function quantPanel() {
   const d = await maybe(api('risks/quant-summary'));
   if (!d || !d.risks.length) return null;
+  const cov = d.coverage || {}; const cc = d.portfolio.common_cause;
   return panel('TL cinsinden risk (nicel analiz)', h('div', {},
-    statStrip([['Portföy beklenen yıllık kayıp', TL_SHORT(d.portfolio.mean), 'bad'], ['Portföy %90', TL_SHORT(d.portfolio.p90)], ['Portföy %95', TL_SHORT(d.portfolio.p95)],
+    statStrip([['Portföy beklenen yıllık kayıp', TL_SHORT(d.portfolio.mean), 'bad'], ['Portföy %95 (bağımsız)', TL_SHORT(d.portfolio.p95)],
+      cc ? ['Portföy %95 (ortak neden)', TL_SHORT(cc.p95), cc.p95 > d.portfolio.p95 ? 'warn' : ''] : ['Portföy %90', TL_SHORT(d.portfolio.p90)],
       ['Son 12 ay gerçekleşen kayıp', TL_SHORT(d.actual_losses_12m)]]),
+    // RSK-AN-48: portföyün kapsamı; dışarıda kalan nicel riskler ve nicel analizi olmayan açık riskler görünür
+    h('div', {class: 'notice' + (cov.excluded_quantified || cov.unquantified ? ' warn' : ''), text: `Kapsam: ${cov.open_risks} açık riskin ${cov.quantified} tanesinin nicel analizi var; portföye en yüksek beklenen kayıplı ${cov.included} risk girdi (sınır ${cov.limit}).` +
+      (cov.excluded_quantified ? ` Sınır nedeniyle dışarıda kalan ${cov.excluded_quantified} riskin beklenen yıllık kaybı ${TL_SHORT(cov.excluded_mean_loss)}.` : '') +
+      (cov.unquantified ? ` ${cov.unquantified} açık risk henüz nicelleştirilmedi; portföy rakamına girmez.` : '') +
+      (d.losses_without_rate ? ` Kuru girilmemiş ${d.losses_without_rate} döviz cinsinden kayıp gerçekleşen kayba katılmadı.` : '')}),
     h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Risk', 'Seviye', 'Beklenen yıllık', '%95'].map((t, i) => h('th', {class: i > 1 ? 'num' : '', text: t})))),
       h('tbody', {}, d.risks.map(r => h('tr', {class: 'clickable', onclick: () => DETAILS.supplier_risks(r.risk_id, 'quant')}, h('td', {class: 'cell-primary'}, r.code, h('span', {class: 'cell-sub', text: r.title})),
         h('td', {}, levelPill(r.risk_level)), h('td', {class: 'num', text: TL_SHORT(r.mean_loss)}), h('td', {class: 'num', text: TL_SHORT(r.p95)})))))),
-    h('p', {class: 'muted small', text: `Portföy: en yüksek ${d.portfolio.risks} riskin bağımsız olduğu varsayımıyla birleşik benzetim.`})));
+    h('p', {class: 'muted small', text: `Portföy, en yüksek ${d.portfolio.risks} riskin birleşik benzetimidir. Bağımsız varsayım: riskler birbirinden bağımsız gerçekleşir (%90 ${TL_SHORT(d.portfolio.p90)}).` +
+      (cc ? ` Ortak neden varsayımı: aynı tedarikçi, süreç veya yapılandırma öğesini paylaşan riskler aynı yıllarda birlikte kötüleşir (${cc.groups} grup, ${cc.linked_risks} risk; %90 ${TL_SHORT(cc.p90)}, %95 ${TL_SHORT(cc.p95)}). Beklenen kayıp iki varsayımda aynıdır; fark kuyruktadır.` : '')})));
 }
 
 // ------------------------------------------------------------------ KVKK ihlali
@@ -169,7 +181,10 @@ DETAILS.rcsa_campaigns = async function rcsaDetail(id) {
         i.item_type === 'risk' && i.status === 'submitted' ? pill(`Öz: ${i.likelihood}×${i.impact} · resmî ${i.official_likelihood}×${i.official_impact}`, Math.abs(i.gap || 0) >= 6 ? 'warn' : 'neutral') : null,
         i.effectiveness ? pill(META.option('rcsa_items', 'effectiveness', i.effectiveness), EFF[i.effectiveness]) : null,
         i.status === 'pending' && k.status === 'open' && (i.respondent === S.me.username || S.me.role === 'ADMIN') ? btn('Yanıtla', () => rcsaRespond({...i, title: i.risk_title || i.control_name}, reload), 'ghost small') : null,
-        ['ineffective', 'not_operating', 'partially_effective'].includes(i.effectiveness) && canWrite('findings') ? btn('Bulgu aç', async () => {
+        // RSK-AN-36: kalem başına tek bulgu; açılmışsa düğme yerine bulgunun kodu ve durumu görünür
+        i.finding_id ? h('button', {type: 'button', class: 'chip', title: 'Bulguyu aç', onclick: () => openRecord('findings', i.finding_id)},
+          `Bulgu ${i.finding_code || '#' + i.finding_id}` + (i.finding_status ? ' · ' + META.option('findings', 'status', i.finding_status) : '')) : null,
+        !i.finding_id && ['ineffective', 'not_operating', 'partially_effective'].includes(i.effectiveness) && canWrite('findings') ? btn('Bulgu aç', async () => {
           const r = await api(`rcsa_items/${i.id}/finding`, {method: 'POST', body: {}}); toast('Bulgu açıldı'); openRecord('findings', r.finding_id); }, 'ghost small') : null))))) : null);
   const buttons = !can ? [] : [k.status === 'draft' ? btn('Düzenle', () => recordForm('rcsa_campaigns', k, {onsaved: reload}), 'secondary') : null,
     k.status === 'draft' ? btn('Başlat', async () => { await api(`rcsa_campaigns/${id}/launch`, {method: 'POST', body: {}}); toast('Öz değerlendirme başladı'); reload(); }) : null,

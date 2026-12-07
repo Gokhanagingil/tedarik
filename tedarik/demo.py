@@ -368,7 +368,7 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
                                for t in r.sample(["Yedek tedarikçiyle çerçeve sözleşme", "Yıllık yerinde denetim",
                                                   "Sözleşmeye çıkış maddesi eklenmesi", "Erişim gözden geçirme süreci",
                                                   "Teminat mektubu", "Aylık hizmet gözden geçirme toplantısı"], r.randint(0, 2))]
-                total, credits = R.contribution(mitigations)
+                total, credits = R.contribution(mitigations, self.db)
                 inherent = likelihood * impact
                 residual = float(inherent * (1 - total))
                 assessor = r.choice(assessors)
@@ -659,7 +659,7 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
             self._link_many("control_risks", "risk_id", risk_id, [ctl[c] for c in ctl_codes if c in ctl])
             risk = crud.get(db, RESOURCES["supplier_risks"], risk_id)
             mitigations = [{"title": f"{c} kontrolü", "weight": "medium", "effectiveness": "effective", "control_ref": c} for c in ctl_codes]
-            total, credits = RK.contribution(mitigations)
+            total, credits = RK.contribution(mitigations, db)
             snapshot = {k: risk.get(k) for k in RK.SNAPSHOT}
             snapshot.update({"method": "weighted-v1", "mitigations": credits})
             db.execute("INSERT INTO tdr_risk_assessments (risk_id, assessed_at, assessor, rationale, inherent, mitigation_pct, "
