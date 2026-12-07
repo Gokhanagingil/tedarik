@@ -628,6 +628,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Demo: `volume_people` bölümü üç birim yöneticisine hesap açar (ayla.cetin, nazli.er, emre.tan), ekip adlı sahipleri
     kullanıcıya atar (iki süreç ekip adıyla kalır), `cmdb.rules.risk_owner` → okan.yildiz, ayrılan personelin
     (eski.personel) üzerinde üç açık iş bırakır, angajmanlara gözden geçirme takvimi verir. Testler: `tests/test_kisiler.py`.
+  - Test sunucusu (2026-12-07): `volume_people` bölümü yüklü demoya eklendi (parolalar değişmedi); kabul 28/28
+    (22 kişi; kullanıcıya bağlı olmayan 2, pasif kullanıcıya atanmış 3 açık kayıt; eşleşmeyen ad reddedildi). En yavaş
+    yanıt sağlık kontrolü 1090 ms (sınır 1,5 sn; diğer uçlar da ~1050 ms, uzak istemci gecikmesi baskın).
 
 ## Bilinen eksikler
 
