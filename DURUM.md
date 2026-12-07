@@ -696,6 +696,15 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     kampanya ara sonuç). Yerel kabul 30/30.
   - Arayüz: ilgili kayıt listesinde düzeltme satırı "eski → yeni · düzelten · zaman · kaynak" olarak görünür
     (`RELATED_TITLE`); kaldırılmış şablonun notu ne anlama geldiğini yazar.
+  - Test sunucusu (dağıtım 47901121860, `seed_demo` + `acceptance`): iki yeni demo bölümü yüklendi. Kabulün ilk
+    denemesi 29/30 oldu: denetçinin `supplier.owner` otomatik kontrolünü çalıştırması bir kez 500 verdi. Yalnızca
+    kabul işi yeniden çalıştırılınca 30/30 geçti (otomatik kontrol: 40 kayıt, 3 istisna; K-052 denetimi: 6 düzeltme,
+    1 kaldırılmış şablon, süresi geçmiş açık kampanya 0, sinyal eşiği 3; en yavaş yanıt SLA ölçümleri 1291 ms).
+    Hata yerel PostgreSQL demosunda yeniden üretilemedi. Olası nedenler eşzamanlı bir işin kilidi, havuz veya
+    sorgu zaman aşımıdır; doğrulanmadı.
+  - Bundan sonra kabul başarısız olursa iş akışı sunucu günlüğünden yalnızca uç nokta kalıbını ve hata sınıfı adını
+    sayar (ileti, SQL ve veri basılmaz; depo herkese açık). Böylece geçici 500'lerin nedeni görülebilir.
+    *İzlenecek:* SLA ölçüm listesi demo büyüdükçe yavaşlıyor (1,5 sn sınırına yaklaşıyor).
 
 ## Bilinen eksikler
 

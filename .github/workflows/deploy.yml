@@ -181,6 +181,17 @@ jobs:
         run: |
           export TDR_BASE="https://${DOMAIN%%,*}"
           python scripts/acceptance.py kabul
+      - name: Server error summary on failure (endpoint pattern and exception class only; no message, SQL or data)
+        # Depo herkese açık: hata izi günlüğe basılmaz, yalnızca hangi uç noktada hangi hata sınıfının oluştuğu sayılır.
+        if: failure()
+        env:
+          HOST: ${{ secrets.TEDARIK_SSH_HOST }}
+          USER: ${{ secrets.TEDARIK_SSH_USER }}
+        run: |
+          OPTS="-i $HOME/.ssh/id_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15"
+          ssh $OPTS "$USER@$HOST" "sudo -n docker logs --since 30m tedarik-app-1 2>&1" \
+            | grep -oE 'Beklenmeyen hata: [A-Z]+ /api/tdr/[A-Za-z0-9_/-]+|^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception|Timeout|Canceled|Cancelled)\b' \
+            | sed -E 's#/[0-9]+#/{id}#g' | sort | uniq -c | sort -rn | head -20 || true
       - name: Lock the acceptance administrator (random password nobody knows)
         if: always()
         env:
