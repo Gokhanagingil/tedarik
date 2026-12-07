@@ -270,7 +270,7 @@ def main():
         page.screenshot(path=str(out / "05-kontrol-sonucu.png"), full_page=True)
         page.keyboard.press("Escape")
         open_list("r/survey_campaigns", "Anket Kampanyaları")
-        page.locator("[data-row]", has_text="ilk yarı").click()
+        page.locator("[data-row]", has_text="ilk yarı").filter(has_text="MEM-").first.click()   # yanıtları olan demo kampanyası
         expect(page.locator("#content")).to_contain_text("Genel puan", timeout=20000)
         page.screenshot(path=str(out / "06-anket-sonuc.png"), full_page=True)
         # GRC platformu: risk panosu, süreklilik, CMDB, takvim, sağlık, süreç ve ilişki haritası, komut paleti
@@ -384,9 +384,13 @@ def main():
     # ------------------------------------------------------------ denetim → test → bulgu → DÖF → doğrulama
     def audit_flow():
         audits = auditor.ok("GET", "audits?limit=100")
-        audit = next(a for a in audits if a["status"] == "in_progress")
-        context = auditor.ok("GET", f"audits/{audit['id']}/context", timed="denetim bağlamı")
-        manual = [c for c in context["controls"] if c["planned"] and c["execution_mode"] == "manual" and c["active"] and not c["automation"]]
+        for audit in (a for a in audits if a["status"] == "in_progress"):     # süreç denetimlerinde kontrol planı olmayabilir
+            context = auditor.ok("GET", f"audits/{audit['id']}/context", timed="denetim bağlamı")
+            manual = [c for c in context["controls"] if c["planned"] and c["execution_mode"] == "manual" and c["active"] and not c["automation"]]
+            if manual:
+                break
+        else:
+            raise AssertionError("Planlı manuel kontrolü olan sürmekte denetim yok")
         control = next((c for c in manual if c["result"] == "untested"), manual[0])
         expect_status(auditor, "POST", "executions", 400, {"control_id": control["id"], "audit_id": audit["id"], "status": "fail"})
         result = auditor.ok("POST", "executions", {"control_id": control["id"], "audit_id": audit["id"], "status": "fail",
