@@ -446,6 +446,12 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   durumlar (taslak, açık, kapalı, iptal, gecikmiş, reddedilmiş) vardır; canlı kriz yoktur (kriz bandı çıkmaz). Geçmiş yıla
   tarihli kayıtlar o yılın kod serisini alır (ör. `DNT-2025-000x`). Testler: `test_demo` yeni asgari sayılar, yaşam döngüsü
   denetimleri ve eski demoya hacim bölümlerinin eklenmesi.
+- **Test sunucusuna dağıtım (2026-12-07).** GRC geri bildirimi Adım 1–5 (commit `6dff212`, çalışma 47805368541): demoya
+  `process_flows, document_library, control_tasks, exception_lifecycle, platform_access, data_standards` eklendi; kabul testi
+  geçti. Adım 6 ve demo zenginleştirme (commit `745d0ff`, çalışma 47808613442): altı hacim bölümü eklendi; kabul testi zengin
+  veride üç senaryoda kaldı (çok eşleşen anket satırı, kontrol planı olmayan sürmekte denetim). `scripts/acceptance.py`
+  veriye dayanıklı yapıldı, yerel provada (yerel giriş, taze zengin demo) 25/25; yeniden dağıtım (commit `15f42f1`, çalışma
+  47810198990) demo zaten yüklü, canlı kabul testi 25/25.
 
 ## Bilinen eksikler
 
