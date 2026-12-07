@@ -1,0 +1,1496 @@
+"""Demo verisinin hacim bölümleri: liste, pano, takvim ve eğilim grafiklerinin dolu görünmesi için 12–18 aya yayılan
+geçmiş kayıtlar (denetim geçmişi ve planları, yükümlülükler, sertifikalar, okundu beyanları, erişim gözden geçirmeleri,
+kayıp olayları, kişisel veri ihlalleri, öz değerlendirmeler, KRİ geçmişi, işleme faaliyetleri, VKED, ilgili kişi
+başvuruları, tatbikat ve kriz geçmişi, anket kampanyaları).
+
+demo_platform.py ile aynı ilkeler: her bölüm boş veritabanında (diğer bölümlerden sonra) ve önceki sürümle yüklenmiş
+demoda çalışır; başvurduğu kayıtları adla veya kodla bulur, bulamadığını atlar; bir kez yüklenir. Kayıtlar mümkün olduğunca
+kaynağın kurallarından (before_save) geçirilerek yazılır; iş akışı geçişleri mevcut demo bölümlerindeki gibi doğrudan
+güncellenir. Kodları sunucu üretir (K-017); geçmiş yıla ait kayıt o yılın sayacından numara alır. Tüm veriler sentetiktir;
+kişi ve kurum adları kurgudur.
+"""
+import json
+import random
+from datetime import date, timedelta
+
+from .auth import Principal
+from .db import one, rows
+
+PEOPLE = ["okan.yildiz", "mehmet.kaya", "kerem.aksoy", "zeynep.demir", "deniz.koc", "ayse.yilmaz"]
+UNIT_OF = {"okan.yildiz": "Bilgi Güvenliği", "mehmet.kaya": "BT Altyapı ve Operasyon", "kerem.aksoy": "Operasyon",
+           "zeynep.demir": "Müşteri Hizmetleri", "deniz.koc": "Uygulama Geliştirme", "ayse.yilmaz": "Satın Alma"}
+
+PASS_DETAILS = ["Örneklemdeki 25 kayıtta istisna bulunmadı; onay ve zaman damgaları tutarlı.",
+                "Kontrol tasarımı ve işleyişi örneklemde doğrulandı; kanıt dosyası incelendi.",
+                "Dönem boyunca kontrol çıktıları eksiksiz; sahibiyle görüşülerek doğrulandı.",
+                "Sistem raporu ile kaynak kayıtlar mutabık; sapma yok."]
+FAIL_DETAILS = ["Örneklemdeki kayıtların bir kısmında onay adımı atlanmış.",
+                "Kontrol çıktısı iki dönem üretilmemiş; telafi edici kayıt bulunamadı.",
+                "Eşik aşımlarında eskalasyon süresi hedefin üzerinde.",
+                "Kayıtların bir kısmında sorumlu ataması yok; kapanış kanıtı eksik.",
+                "Prosedürdeki adım ile uygulama arasında fark var; kayıtlar prosedürü yansıtmıyor."]
+WORKPAPERS = [
+    ("Kontrol tasarımının değerlendirilmesi", "Kontrolün riski karşılayacak biçimde tasarlandığını doğrulamak.",
+     "1. Prosedür ve süreç tanımı incelendi.\n2. Kontrol sahibiyle yürüyüş testi yapıldı.\n3. Tasarım boşlukları not edildi.",
+     "Süreç tanımı ve son revizyon", 1),
+    ("Dönemsel işleyiş testi", "Kontrolün dönem boyunca tutarlı işlediğini doğrulamak.",
+     "1. Dönem kayıtlarından rastgele örnek seçildi.\n2. Her örnekte onay, zaman damgası ve kanıt incelendi.\n"
+     "3. Sapmalar sahibiyle doğrulandı.", "Son iki çeyreğin kayıtları", 25),
+    ("Yeniden uygulama (re-performance)", "Kontrolü denetçi olarak yeniden uygulayıp sonucu karşılaştırmak.",
+     "1. Kaynak sistemden bağımsız rapor alındı.\n2. Kontrol adımları denetçi tarafından yeniden uygulandı.\n"
+     "3. Sonuçlar kontrol çıktısıyla karşılaştırıldı.", "Bağımsız sistem raporu", 15),
+    ("Önceki bulguların izlenmesi", "Önceki denetim bulgularına ait düzeltici faaliyetlerin etkinliğini doğrulamak.",
+     "1. Önceki bulgu ve DÖF listesi alındı.\n2. Kapanış kanıtları incelendi.\n3. Yeniden test yapıldı.",
+     "Önceki denetimin bulguları", 8),
+]
+
+# anahtar, ad, tür, [(standart, [madde])], [süreç], başlangıç (gün önce; eksi = gelecekte), bitiş, durum, görüş,
+# hata oranı, denetim evrenindeki karşılığı, ek
+AUDITS = [
+    ("iso20000", "ISO/IEC 20000-1:2018 hizmet yönetim sistemi iç denetimi", "internal",
+     [("ISO/IEC 20000-1", ["8.1", "8.2.4", "8.2.5", "8.3.3", "8.6.1", "8.6.3", "9.1", "9.2", "10.1"])],
+     ["Olay Yönetimi", "Problem Yönetimi", "Hizmet Seviyesi Yönetimi"], 560, 548, "closed", "effective", 0.12,
+     "Olay Yönetimi", {}),
+    ("cis", "CIS Controls v8.1 güvenlik kontrol değerlendirmesi", "internal",
+     [("CIS Controls", ["1.1", "1.2", "2.1", "4.1", "4.8", "5.1", "6.1", "6.3", "8.1", "8.2"])],
+     ["Bilgi Güvenliği", "Varlık Yönetimi"], 470, 458, "closed", "partially_effective", 0.3,
+     "Demo Teknoloji A.Ş. — genel BT kontrolleri", {}),
+    ("kvkk", "KVKK ve GDPR kişisel veri güvenliği denetimi", "internal",
+     [("KVKK", ["md. 9", "md. 12"]), ("GDPR", ["Art. 28", "Art. 32", "Art. 33", "Art. 46"])], ["Bilgi Güvenliği"],
+     420, 409, "closed", "partially_effective", 0.35, "KVKK uyum programı", {}),
+    ("cert", "ISO/IEC 27001 gözetim denetimi (belgelendirme kuruluşu)", "certification",
+     [("ISO/IEC 27001", ["A.5.19", "A.5.20", "A.5.21", "A.5.22", "A.5.23", "A.5.31", "A.5.34"])], ["Bilgi Güvenliği"],
+     380, 377, "closed", "effective", 0.0, "Bilgi güvenliği yönetim sistemi (ISO/IEC 27001)",
+     {"lead": "Örnek Belgelendirme A.Ş. (baş denetçi)"}),
+    ("change", "Değişiklik ve sürüm yönetimi süreç denetimi", "internal",
+     [("ISO/IEC 20000-1", ["8.5.1", "8.5.1.1", "8.5.1.2", "8.5.1.3", "8.5.2", "8.5.3"])],
+     ["Değişiklik Yönetimi", "Sürüm ve Dağıtım Yönetimi"], 250, 238, "closed", "partially_effective", 0.3,
+     "Değişiklik Yönetimi", {}),
+    ("access", "Erişim yönetimi denetimi", "internal", [("CIS Controls", ["5.1", "6.1", "6.3", "6.5"])],
+     ["Kimlik ve Erişim Yönetimi"], 200, 190, "cancelled", None, 0, "Kimlik ve Erişim Yönetimi", {}),
+    ("bcm", "Hizmet sürekliliği ve yedekleme denetimi", "internal",
+     [("ISO/IEC 20000-1", ["8.7.2", "8.7.3.2", "8.7.3.3"]), ("CIS Controls", ["11.1", "11.2", "11.3", "11.5"])],
+     ["Hizmet Sürekliliği", "Kapasite Yönetimi"], 150, 138, "completed", "partially_effective", 0.4,
+     "Hizmet Sürekliliği", {}),
+    ("supplier", "uzaktan tedarikçi denetimi", "supplier",
+     [("ISO/IEC 27001", ["A.5.19", "A.5.20", "A.5.21", "A.5.22"])], ["Tedarikçi Yönetimi"], 105, 101, "completed",
+     "partially_effective", 0.25, None, {"supplier": 1}),
+    ("external", "Bağımsız dış denetim: BT genel kontrolleri", "external",
+     [("ISO/IEC 20000-1", ["8.6.1", "8.6.3"]), ("CIS Controls", ["5.1", "6.1", "6.3", "6.5"])],
+     ["Kimlik ve Erişim Yönetimi", "Olay Yönetimi"], 75, 62, "completed", "effective", 0.1,
+     "Demo Ödeme Hizmetleri A.Ş. — genel BT kontrolleri",
+     {"company": "Demo Ödeme Hizmetleri A.Ş.", "lead": "Kurgu Bağımsız Denetim A.Ş. (sorumlu denetçi)"}),
+    ("vuln", "Zafiyet ve yama yönetimi denetimi", "internal", [("CIS Controls", ["7.1", "7.2", "7.3", "7.5"])],
+     ["Zafiyet Yönetimi"], 9, -12, "in_progress", None, 0.35, "Zafiyet Yönetimi", {}),
+    ("incident", "Olay ve problem yönetimi süreç denetimi", "internal",
+     [("ISO/IEC 20000-1", ["8.6.1", "8.6.3"]), ("CIS Controls", ["17.1", "17.2"])],
+     ["Olay Yönetimi", "Problem Yönetimi", "Major Incident Yönetimi"], -35, -48, "planned", None, 0, "Problem Yönetimi", {}),
+    ("onsite", "yerinde tedarikçi denetimi", "supplier", [("ISO/IEC 27001", ["A.5.19", "A.5.20", "A.5.22"])],
+     ["Tedarikçi Yönetimi"], -62, -64, "planned", None, 0, None, {"supplier": 2}),
+    ("recert", "ISO/IEC 27001 yeniden belgelendirme denetimi", "certification",
+     [("ISO/IEC 27001", ["A.5.19", "A.5.20", "A.5.21", "A.5.22", "A.5.23", "A.5.31", "A.5.34"])], ["Bilgi Güvenliği"],
+     -40, -44, "planned", None, 0, "Bilgi güvenliği yönetim sistemi (ISO/IEC 27001)",
+     {"lead": "Örnek Belgelendirme A.Ş. (baş denetçi)"}),
+]
+
+# ad, tür, süreç adı, şirket adı, birim adı, doğal puan, sıklık (ay)
+UNIVERSE = [
+    ("Kimlik ve Erişim Yönetimi", "process", "Kimlik ve Erişim Yönetimi", None, None, 5, 12),
+    ("Zafiyet Yönetimi", "process", "Zafiyet Yönetimi", None, None, 4, 12),
+    ("Hizmet Sürekliliği", "process", "Hizmet Sürekliliği", None, None, 4, 12),
+    ("Problem Yönetimi", "process", "Problem Yönetimi", None, None, 3, 24),
+    ("Sürüm ve Dağıtım Yönetimi", "process", "Sürüm ve Dağıtım Yönetimi", None, None, 3, 24),
+    ("Uyum Yönetimi", "process", "Uyum Yönetimi", None, None, 3, 24),
+    ("Finans ve Muhasebe", "process", "Finans ve Muhasebe", None, None, 4, 12),
+    ("KVKK uyum programı", "other", None, None, "Hukuk ve Uyum", 4, 12),
+    ("SAP S/4HANA (ERP) uygulama kontrolleri", "application", None, "Demo Teknoloji A.Ş.", None, 4, 12),
+    ("Ödeme ağ geçidi uygulama kontrolleri", "application", None, "Demo Ödeme Hizmetleri A.Ş.", None, 5, 12),
+    ("Satın Alma birimi", "org_unit", None, None, "Satın Alma", 3, 24),
+]
+
+# başlık, kaynak türü, kaynak, madde, düzenleyici, kritiklik, özet, [kontrol adı parçası], [(standart, madde)], süreç,
+# uygulanabilirlik, durum, yürürlük (gün önce), gözden geçirme (gün sonra; eksi = gecikmiş), yaptırım
+OBLIGATIONS = [
+    ("Kişisel veri işleme envanterinin hazırlanması", "law", "6698 sayılı KVKK ve Veri Sorumluları Sicili Yönetmeliği",
+     "Madde 16 ve Yönetmelik md. 5", "kvkk", "high", "Veri sorumlusu kişisel veri işleme envanterini hazırlar ve sicile "
+     "kayıtlı bilgilerle tutarlı tutar (özet).", [], [("KVKK", "md. 12")], "Uyum Yönetimi", "applicable", "active", 900, 40,
+     "İdari para cezası (Kanun md. 18)"),
+    ("Aydınlatma yükümlülüğü", "law", "6698 sayılı KVKK ve Aydınlatma Yükümlülüğü Tebliği", "Madde 10", "kvkk", "high",
+     "Kişisel veri elde edilirken veri sorumlusunun kimliği, işleme amacı, aktarım ve hukuki sebep bildirilir (özet).", [],
+     [], "Satış ve Sipariş Yönetimi", "applicable", "active", 900, 75, "İdari para cezası (Kanun md. 18)"),
+    ("İlgili kişi başvurularının 30 gün içinde yanıtlanması", "law", "6698 sayılı KVKK ve Başvuru Usul Tebliği", "Madde 13",
+     "kvkk", "high", "Başvurular en geç 30 gün içinde ücretsiz sonuçlandırılır; ret gerekçeli bildirilir (özet).", [],
+     [], "Uyum Yönetimi", "applicable", "active", 900, 20, None),
+    ("Kişisel verilerin silinmesi, yok edilmesi veya anonim hâle getirilmesi", "regulation",
+     "Kişisel Verilerin Silinmesi, Yok Edilmesi veya Anonim Hale Getirilmesi Hakkında Yönetmelik", "Madde 11",
+     "kvkk", "medium", "Saklama ve imha politikası hazırlanır; periyodik imha en geç 6 ayda bir yapılır (özet).",
+     ["Merkezi log saklama"], [], "Bilgi Güvenliği", "applicable", "active", 900, -12, None),
+    ("Bilgi sistemlerinde kimlik doğrulama ve erişim yönetimi", "regulation",
+     "Bankaların Bilgi Sistemleri ve Elektronik Bankacılık Hizmetleri Hakkında Yönetmelik", "Kimlik doğrulama hükümleri",
+     "bddk", "critical", "Ayrıcalıklı erişimler sınırlandırılır, çok faktörlü doğrulama ve periyodik gözden geçirme "
+     "uygulanır (Demo Banka A.Ş. sözleşmesiyle üstlenilen) (özet).",
+     ["İmtiyazlı hesaplarda MFA", "Yönetici hesaplarına erişim"], [("ISO/IEC 27001", "A.5.22")], "Kimlik ve Erişim Yönetimi",
+     "applicable", "active", 700, 60, "Sözleşmesel cezai şart ve hizmet sözleşmesinin feshi"),
+    ("Bilgi sistemleri iş sürekliliği ve felaket kurtarma", "regulation",
+     "Bankaların Bilgi Sistemleri ve Elektronik Bankacılık Hizmetleri Hakkında Yönetmelik", "İş sürekliliği hükümleri",
+     "bddk", "high", "Kritik hizmetler için felaket kurtarma merkezi, yıllık test ve RTO/RPO hedefleri (özet).",
+     ["geri yükleme testi", "Yedekleme başarısız"], [("ISO/IEC 20000-1", "8.7.2")], "Hizmet Sürekliliği", "applicable",
+     "active", 700, 35, None),
+    ("Ödeme hizmetlerinde olay bildirimi", "regulation",
+     "Ödeme ve Elektronik Para Kuruluşlarının Bilgi Sistemleri Yönetimine İlişkin Yönetmelik", "Olay yönetimi hükümleri",
+     "tcmb", "high", "Önemli bilgi güvenliği olayları belirlenen süre içinde Merkez Bankasına bildirilir (özet).",
+     ["Güvenlik olayı bildirim", "P1/P2 olaylarında"], [], "Ödeme İşlemleri", "applicable", "active", 600, 90, None),
+    ("Ödeme sistemlerinde dış hizmet alımı bildirimi", "regulation",
+     "Ödeme ve Elektronik Para Kuruluşlarının Bilgi Sistemleri Yönetimine İlişkin Yönetmelik", "Dış hizmet hükümleri",
+     "tcmb", "medium", "Kritik dış hizmet alımı öncesi risk değerlendirmesi yapılır ve kayıt altına alınır (özet).",
+     ["Kritik tedarikçi sözleşmelerinde"], [("ISO/IEC 27001", "A.5.19")], "Tedarikçi Yönetimi", "applicable", "active",
+     600, 150, None),
+    ("Bilgi sistemleri bağımsız denetimi", "communique", "SPK Bilgi Sistemleri Yönetimi Tebliği (VII-128.9)",
+     "Bağımsız denetim hükümleri", "spk", "medium", "Grup şirketinin halka açık iştiraki için bilgi sistemleri "
+     "denetimi yapılır; bulgular yönetim kuruluna raporlanır (özet).", ["İç denetim bağımsızlığı"], [],
+     "İç Denetim ve İyileştirme", "under_review", "active", 500, 25, None),
+    ("Elektronik haberleşme sektöründe ağ ve bilgi güvenliği", "regulation",
+     "Elektronik Haberleşme Sektöründe Ağ ve Bilgi Güvenliği Yönetmeliği", "Genel hükümler", "btk", "low",
+     "Yalnızca işletmeci lisansı olan grup şirketleri için geçerlidir; mevcut yapıda kapsam dışıdır (özet).", [], [],
+     None, "not_applicable", "active", 800, 300, None),
+    ("Şüpheli işlem bildirimi ve kayıtların saklanması", "law", "5549 sayılı Kanun ve ilgili yönetmelik",
+     "Madde 4 ve 8", "masak", "critical", "Şüpheli işlemler bildirilir; işlem belgeleri 8 yıl saklanır (özet).",
+     ["Dynamics sipariş dönüşümlerinin"], [], "Ödeme İşlemleri", "applicable", "active", 900, 110,
+     "İdari para cezası ve adli yaptırım"),
+    ("İşyerinde iş sağlığı ve güvenliği risk değerlendirmesi", "law", "6331 sayılı İş Sağlığı ve Güvenliği Kanunu",
+     "Madde 10", "sgk", "medium", "İşveren risk değerlendirmesi yapar veya yaptırır; tehlike sınıfına göre yenilenir (özet).",
+     [], [], "İnsan Kaynakları", "applicable", "active", 900, 140, None),
+    ("Elektronik defter ve belge saklama", "communique", "Vergi Usul Kanunu Genel Tebliği (e-Defter)", "İlgili hükümler",
+     "other", "medium", "e-Defter ve e-Fatura kayıtları mevzuattaki süre boyunca bütünlüğü korunarak saklanır (özet).",
+     ["Merkezi log saklama"], [], "Finans ve Muhasebe", "applicable", "active", 900, 200, None),
+    ("Müşteri verilerinin Türkiye'de barındırılması", "contract", "Demo Banka A.Ş. hizmet sözleşmesi", "Ek-4 madde 2",
+     "customer", "critical", "Müşteri verileri ve yedekleri yalnızca Türkiye'deki veri merkezlerinde tutulur "
+     "(sentetik sözleşme).", ["Bulut tedarikçilerinde veri yerleşimi"], [("ISO/IEC 27001", "A.5.23")],
+     "Tedarikçi Yönetimi", "applicable", "active", 450, 45, "Sözleşmesel cezai şart"),
+    ("Kritik olayların 1 saat içinde bildirilmesi", "contract", "Örnek Sigorta A.Ş. çerçeve sözleşmesi", "Madde 7.2",
+     "customer", "high", "P1 olaylar 1 saat içinde müşteri irtibat kişisine bildirilir (sentetik sözleşme).",
+     ["Major Incident paydaş iletişimi", "P1/P2 olaylarında"], [], "Major Incident Yönetimi", "applicable", "active",
+     400, 80, "Hizmet kredisi"),
+    ("Mağaza sistemlerinde yama ve destek süresi", "contract", "Kurgu Perakende A.Ş. işletim sözleşmesi", "Ek-1 madde 3",
+     "customer", "medium", "Desteklenen işletim sistemi sürümleri kullanılır; kritik yamalar 30 günde uygulanır "
+     "(sentetik sözleşme).", ["Kritik güvenlik yamalarının"], [], "Zafiyet Yönetimi", "applicable", "active", 300, -5,
+     None),
+    ("ISO/IEC 27001 belgesinin geçerliliğinin sürdürülmesi", "standard", "ISO/IEC 27001:2022", "Madde 9.2 ve 9.3",
+     "other", "high", "Yıllık iç denetim ve yönetim gözden geçirmesi yapılır; gözetim denetimleri zamanında tamamlanır.",
+     ["İç denetim bağımsızlığı"], [("ISO/IEC 27001", "A.5.31")], "İç Denetim ve İyileştirme", "applicable", "active",
+     1000, 70, None),
+    ("Bilgi güvenliği politikasının yıllık gözden geçirilmesi", "internal", "Bilgi Güvenliği Politikası", "Bölüm 9",
+     "other", "medium", "Politika yılda en az bir kez gözden geçirilir ve tüm çalışanlardan okundu beyanı alınır.",
+     [], [], "Bilgi Güvenliği", "applicable", "active", 420, 15, None),
+    ("Tedarikçi performans değerlendirmelerinin yıllık yapılması", "internal", "Tedarikçi Yönetimi Politikası", "Bölüm 6",
+     "other", "medium", "Kritik ve önemli tedarikçiler yılda en az bir kez değerlendirilir.",
+     ["Kritik tedarikçi performans değerlendirmeleri"], [], "Tedarikçi Yönetimi", "applicable", "active", 500, 120, None),
+    ("Kâğıt ortamdaki müşteri formlarının 10 yıl saklanması", "internal", "Eski Kayıt Saklama Talimatı (2019)", "Madde 4",
+     "other", "low", "Dijital arşive geçişle yürürlükten kaldırıldı; yerine Saklama ve İmha Politikası geçerlidir.", [], [],
+     None, "applicable", "retired", 2000, -400, None),
+]
+
+LOSSES = [
+    ("Kart işlem sisteminde 45 dakikalık kesinti", "systems", 520, 185000, 0, "Ödeme İşlemleri", "BT Altyapı ve Operasyon", True),
+    ("Hatalı kur tablosuyla fiyatlandırılan siparişler", "execution_process", 505, 42000, 15000, "Satış ve Sipariş Yönetimi", "Finans", False),
+    ("Çalışan tarafından yetkisiz indirim tanımlanması", "internal_fraud", 490, 67000, 40000, "Satış ve Sipariş Yönetimi", "Operasyon", False),
+    ("Kimlik avı e-postasıyla ele geçirilen kullanıcı hesabı (önlendi)", "external_fraud", 470, 0, 0, "Bilgi Güvenliği", "Bilgi Güvenliği", False),
+    ("Veri merkezi UPS arızası", "physical_assets", 455, 38000, 30000, "Hizmet Sürekliliği", "BT Altyapı ve Operasyon", True),
+    ("Müşteri sözleşmesindeki SLA taahhüdü nedeniyle cezai şart", "clients_products", 430, 120000, 0, "Hizmet Seviyesi Yönetimi", "Müşteri Hizmetleri", False),
+    ("İş sağlığı ve güvenliği denetiminde idari para cezası", "employment", 410, 28500, 0, "İnsan Kaynakları", "İnsan Kaynakları", False),
+    ("Yanlış hesaba yapılan tedarikçi ödemesi", "execution_process", 395, 215000, 215000, "Finans ve Muhasebe", "Finans", False),
+    ("DDoS saldırısı nedeniyle müşteri portalına erişilememesi", "external_fraud", 372, 76000, 0, "Bilgi Güvenliği", "Bilgi Güvenliği", True),
+    ("Lisans uyumsuzluğu nedeniyle üretici denetim bedeli", "execution_process", 350, 310000, 0, "Varlık Yönetimi", "Satın Alma", False),
+    ("Yedeği alınmayan veritabanında kayıt kaybı", "systems", 330, 54000, 0, "Hizmet Sürekliliği", "BT Altyapı ve Operasyon", True),
+    ("Çağrı merkezinde yetkisiz müşteri bilgisi sorgulama", "internal_fraud", 315, 12000, 0, "Satış ve Sipariş Yönetimi", "Müşteri Hizmetleri", False),
+    ("Toplu e-postada yanlış ek gönderimi (önlendi)", "execution_process", 300, 0, 0, "Bilgi Güvenliği", "Müşteri Hizmetleri", False),
+    ("Tedarikçinin iflası nedeniyle yarım kalan entegrasyon projesi", "execution_process", 288, 450000, 90000, "Tedarikçi Yönetimi", "Satın Alma", False),
+    ("Depremde Ankara ofisinde hasar", "physical_assets", 270, 95000, 80000, "Hizmet Sürekliliği", "Operasyon", False),
+    ("Hatalı yapılandırma değişikliğiyle kapanan ödeme kanalı", "systems", 255, 132000, 0, "Değişiklik Yönetimi", "Uygulama Geliştirme", True),
+    ("Sahte fatura ile ödeme girişimi (önlendi)", "external_fraud", 240, 0, 0, "Finans ve Muhasebe", "Finans", False),
+    ("Eski çalışanın açtığı işe iade davası tazminatı", "employment", 228, 84000, 0, "İnsan Kaynakları", "İnsan Kaynakları", False),
+    ("Kişisel veri ihlali nedeniyle idari para cezası", "clients_products", 212, 175000, 0, "Bilgi Güvenliği", "Hukuk ve Uyum", False),
+    ("Bulut sağlayıcının bölgesel kesintisi", "systems", 196, 98000, 45000, "Hizmet Sürekliliği", "BT Altyapı ve Operasyon", True),
+    ("Gece işleminde mükerrer çalışan toplu ödeme dosyası", "execution_process", 180, 64000, 64000, "Ödeme İşlemleri", "Operasyon", True),
+    ("Sunucu odasında su sızıntısı", "physical_assets", 165, 22000, 0, "Hizmet Sürekliliği", "BT Altyapı ve Operasyon", False),
+    ("Müşteri verisi içeren raporun yanlış kişiye gönderilmesi", "clients_products", 150, 15000, 0, "Satış ve Sipariş Yönetimi", "Müşteri Hizmetleri", False),
+    ("Zararlı yazılım bulaşmış dizüstü bilgisayar (karantinaya alındı)", "external_fraud", 138, 0, 0, "Bilgi Güvenliği", "Bilgi Güvenliği", True),
+    ("Sertifika süresinin dolmasıyla API kesintisi", "systems", 125, 47000, 0, "Değişiklik Yönetimi", "Uygulama Geliştirme", True),
+    ("Kampanya kurgusundaki hata nedeniyle fazla indirim", "execution_process", 110, 58000, 0, "Satış ve Sipariş Yönetimi", "Operasyon", False),
+    ("Tedarikçi çalışanının yetkisiz veri kopyalaması", "external_fraud", 88, 35000, 35000, "Tedarikçi Yönetimi", "Bilgi Güvenliği", False),
+    ("Kampanya gününde kapasite yetersizliğinden yavaşlama", "systems", 52, 72000, 0, "Kapasite Yönetimi", "BT Altyapı ve Operasyon", True),
+    ("Yanlış teslim adresi nedeniyle iade maliyeti", "execution_process", 33, 9500, 0, "Satış ve Sipariş Yönetimi", "Operasyon", False),
+    ("Yetkisiz kişinin veri merkezine girişi (önlendi)", "physical_assets", 21, 0, 0, "Bilgi Güvenliği", "Bilgi Güvenliği", False),
+    ("Hatalı vergi beyannamesi nedeniyle gecikme faizi", "execution_process", 12, 18700, 0, "Finans ve Muhasebe", "Finans", False),
+    ("Kritik tedarikçide grev nedeniyle hizmet aksaması", "employment", 6, 41000, 0, "Tedarikçi Yönetimi", "Satın Alma", False),
+]
+ROOT_CAUSES = {
+    "systems": "Değişiklik öncesi etki analizi ve izleme eşikleri yetersizdi; otomatik geri dönüş kuruldu.",
+    "execution_process": "Süreç adımında ikinci göz kontrolü yoktu; onay adımı eklendi ve eğitim verildi.",
+    "internal_fraud": "Yetki matrisi görevler ayrılığını sağlamıyordu; roller ayrıştırıldı ve izleme raporu eklendi.",
+    "external_fraud": "Farkındalık ve teknik filtreleme birlikte çalıştı; kural seti güncellendi.",
+    "physical_assets": "Bakım sözleşmesi ve sensör kapsamı yetersizdi; önleyici bakım takvimi güncellendi.",
+    "clients_products": "Sözleşme ve iletişim adımlarında kontrol listesi kullanılmıyordu; şablon güncellendi.",
+    "employment": "İK süreçlerinde mevzuat takibi zayıftı; hukuk birimiyle aylık gözden geçirme başladı.",
+}
+
+# ad, risk başlığı, birim, yön, sarı, kırmızı, sahip, başlangıç değeri, aylık eğilim, gürültü, ondalık, sıklık, MCP
+KRIS = [
+    ("Kritik yamaların ortalama uygulanma süresi", "Kritik yamaları geçilmemiş sistemler — Demo Teknoloji A.Ş.", "gün",
+     "higher_worse", 20, 30, "okan.yildiz", 14, 0.8, 2.5, 0, "monthly", True),
+    ("Destek dışı işletim sistemli sunucu sayısı", "İşletim sistemi destek süresi bitmiş sunucular — Demo Teknoloji A.Ş.",
+     "adet", "higher_worse", 10, 20, "okan.yildiz", 27, -1.2, 1.5, 0, "monthly", True),
+    ("Acil değişikliklerin toplam değişikliğe oranı", "Yetkisiz üretim değişikliği", "%", "higher_worse", 8, 12,
+     "mehmet.kaya", 6.5, 0.15, 1.4, 1, "monthly", True),
+    ("P1 olayların ortalama çözüm süresi", "Yapay zekâ destekli olay sınıflandırma ile çözüm süresinin kısalması", "saat",
+     "higher_worse", 4, 6, "zeynep.demir", 5.2, -0.12, 0.5, 1, "monthly", True),
+    ("Gecikmiş düzenleyici rapor sayısı", "Düzenleyici raporların gecikmesi", "adet", "higher_worse", 1, 2, "selin.aydin",
+     0, 0.15, 0.9, 0, "quarterly", False),
+    ("Kilit BT personeli yıllık devir oranı", "Bulut dönüşümünde yetkin personel eksikliği", "%", "higher_worse", 12, 18,
+     "selin.aydin", 9, 0.45, 1.2, 1, "monthly", False),
+    ("Lisans bütçesinde kur kaynaklı sapma", "Kur artışının lisans maliyetlerine etkisi", "%", "higher_worse", 10, 20,
+     "ayse.yilmaz", 4, 0.9, 2.0, 1, "monthly", False),
+    ("Saklama süresi aşılmış kayıt sayısı", "Kişisel verilerin saklama süresinin aşılması", "bin kayıt", "higher_worse",
+     50, 100, "okan.yildiz", 120, -6.5, 9, 0, "monthly", True),
+    ("Kart işlem sistemi aylık kullanılabilirlik", "Kart işlem sisteminde sözleşmesel RTO'nun aşılması", "%",
+     "lower_worse", 99.9, 99.5, "kerem.aksoy", 99.95, -0.01, 0.06, 2, "monthly", True),
+    ("Poliçe veritabanı doluluk oranı", "Poliçe sistemi veritabanı kapasite yetersizliği", "%", "higher_worse", 80, 90,
+     "mehmet.kaya", 66, 1.3, 1.5, 1, "monthly", True),
+    ("İmzasız yazılım bileşeniyle yayımlanan sürüm sayısı", "Tedarik zincirinde yazılım bileşeni bütünlüğünün bozulması",
+     "adet", "higher_worse", 2, 4, "deniz.koc", 4, -0.25, 1.0, 0, "monthly", False),
+    ("Geri yükleme testi başarı oranı", "Yedekten geri dönüş", "%", "lower_worse", 95, 90, "mehmet.kaya", 93, 0.35, 2.0,
+     1, "monthly", True),
+    ("Destek dışı mağaza sistemi oranı", "Mağaza sistemlerinde destek dışı işletim sistemi", "%", "higher_worse", 15, 25,
+     "mehmet.kaya", 31, -0.9, 1.8, 1, "monthly", False),
+    ("Dolandırıcılık nedeniyle iade edilen işlem tutarı", "Ödeme işlemlerinde dolandırıcılık artışı", "bin TL",
+     "higher_worse", 250, 400, "ayse.yilmaz", 180, 9, 35, 0, "monthly", True),
+]
+
+# başlık, sistem, kontrol adı parçası, gözden geçiren, son tarih (gün; eksi = geçmiş), durum, başlatma (gün önce),
+# tamamlanma (gün önce), hesap havuzu
+ACCESS_REVIEWS = [
+    ("SAP S/4HANA kritik roller — birinci yarıyıl", "SAP S/4HANA Üretim (kritik roller)", "Yönetici hesaplarına erişim",
+     "okan.yildiz", -170, "completed", 200, 172, "sap"),
+    ("Oracle veritabanları DBA hesapları — üçüncü çeyrek", "Oracle veritabanları (DBA yetkileri)",
+     "Yönetici hesaplarına erişim", "mehmet.kaya", -75, "completed", 95, 78, "oracle"),
+    ("Tedarikçi VPN hesapları — üçüncü çeyrek", "Uzak erişim VPN (tedarikçi hesapları)",
+     "Tedarikçi personeli erişimlerinin", "okan.yildiz", -60, "completed", 80, 64, "vpn"),
+    ("ServiceNow yönetici rolleri — yıllık", "ServiceNow ITSM (admin ve itil_admin rolleri)",
+     "Yönetici hesaplarına erişim", "zeynep.demir", -6, "open", 25, None, "snow"),
+    ("Güvenlik duvarı yönetim konsolu — dördüncü çeyrek", "Güvenlik duvarı yönetim konsolu", "Yönetici hesaplarına erişim",
+     "okan.yildiz", 12, "open", 4, None, "firewall"),
+    ("Bulut abonelikleri sahip ve katkıda bulunan rolleri", "Bulut abonelikleri (Owner/Contributor)",
+     "Yönetici hesaplarına erişim", "kerem.aksoy", 30, "draft", None, None, "cloud"),
+    ("Ödeme ağ geçidi operasyon paneli — dördüncü çeyrek", "Ödeme ağ geçidi operasyon paneli",
+     "Yönetici hesaplarına erişim", "kerem.aksoy", 20, "open", 7, None, "payment"),
+]
+# hesap, kişi, yetki, son giriş (gün önce), tamamlanmış gözden geçirmedeki karar, açıklama
+ACCOUNTS = {
+    "sap": [("SAP_BASIS01", "Murat Ergin", "SAP_ALL (sistem yönetimi)", 2, "keep", None),
+            ("FI_ONAY_02", "Ayla Çetin", "Muhasebe kaydı onayı (F_BKPF_BUK)", 1, "keep", None),
+            ("MM_SATIN_05", "Ayşe Yılmaz", "Satın alma siparişi (ME21N)", 3, "keep", None),
+            ("SD_SATIS_11", "Burak Aydemir", "Sipariş girişi (VA01)", 1, "keep", None),
+            ("HR_BORDRO_03", "Nazlı Er", "Özlük bilgisi bakımı (PA30)", 4, "keep", None),
+            ("RFC_ENTEG", "Entegrasyon hizmet hesabı", "Sistemler arası çağrı (S_RFC)", 0, "modify",
+             "Yalnızca gerekli fonksiyon gruplarıyla sınırlansın"),
+            ("FIREFIGHTER1", "Acil durum hesabı", "SAP_ALL (acil durum)", 46, "keep", "Kasada; her kullanım kayıt altında"),
+            ("DEV_TEST04", "Gizem Önal", "Üretimde program çalıştırma (SE38)", 12, "revoke", "Geliştiriciye üretimde gerek yok"),
+            ("ESKI_DANISMAN7", "Ayrılan danışman", "SAP_ALL", 140, "revoke", "Proje bitti; hesap kapatılmalı"),
+            ("FI_RAPOR_09", "Tuncay Bilgin", "Mali rapor görüntüleme", 9, "keep", None)],
+    "oracle": [("SYS", "Sistem hesabı (parola kasasında)", "SYSDBA", 30, "keep", "Kasadan kontrollü kullanım"),
+               ("A_YALCIN_DBA", "Ahmet Yalçın", "DBA", 1, "keep", None),
+               ("M_KAYA_DBA", "Mehmet Kaya", "DBA", 5, "keep", None),
+               ("APP_RAPOR_RO", "Raporlama hizmet hesabı", "SELECT ANY TABLE", 0, "modify", "Yalnızca rapor şemasına okuma"),
+               ("CEYHAN_DBA", "Ceyhan Bilişim bakım ekibi", "DBA (süreli)", 63, "revoke", "Bakım sözleşmesi dönemi bitti"),
+               ("YEDEK_SVC", "Yedekleme hizmet hesabı", "SYSBACKUP", 0, "keep", None),
+               ("T_ESKI_DBA", "Ayrılan çalışan", "DBA", 180, "revoke", "İşten ayrılmış")],
+    "vpn": [("vpn-ceyhan-01", "Ceyhan Bilişim bakım mühendisi", "Sunucu ağına tam erişim", 3, "modify",
+             "Yalnızca bakım penceresinde etkin olsun"),
+            ("vpn-munzur-02", "Munzur Siber güvenlik analisti", "SOC izleme ağı", 1, "keep", None),
+            ("vpn-palandoken-03", "Palandöken Dijital destek uzmanı", "Bulut yönetim ağı", 22, "keep", None),
+            ("vpn-karadeniz-04", "Karadeniz Veri Merkezi teknisyeni", "Veri merkezi yönetim ağı", 95, "revoke",
+             "90 günden uzun süredir kullanılmıyor"),
+            ("vpn-uludag-05", "Uludağ İK dış kaynak personeli", "İK uygulama ağı", 8, "keep", None),
+            ("vpn-suphan-06", "Süphan Bilişim proje ekibi", "Geliştirme ağı", 40, "revoke", "Proje tamamlandı")],
+    "snow": [("snow.admin.zeynep", "Zeynep Demir", "admin", 1, None, None),
+             ("snow.admin.kerem", "Kerem Aksoy", "admin", 3, None, None),
+             ("itil.admin.murat", "Murat Ergin", "itil_admin", 2, None, None),
+             ("snow.entegrasyon", "MCP entegrasyon hesabı", "rest_api_explorer, itil", 0, None, None),
+             ("itil.admin.eski", "Ayrılan ekip lideri", "itil_admin", 120, None, None),
+             ("snow.admin.tedarikci", "Süphan Bilişim geliştirici", "admin", 15, None, None)],
+    "firewall": [("fw-okan", "Okan Yıldız", "Süper yönetici", 0, None, None),
+                 ("fw-munzur-soc", "Munzur Siber SOC ekibi", "Salt okunur izleme", 1, None, None),
+                 ("fw-net-ops", "Ağ operasyon ekibi (ortak hesap)", "Kural yönetimi", 2, None, None),
+                 ("fw-yedek", "Yapılandırma yedekleme hesabı", "Yapılandırma okuma", 0, None, None),
+                 ("fw-eski-danisman", "Eski ağ danışmanı", "Süper yönetici", 210, None, None)],
+    "cloud": [("kerem.aksoy (bulut)", "Kerem Aksoy", "Owner — üretim aboneliği", 1, None, None),
+              ("mehmet.kaya (bulut)", "Mehmet Kaya", "Contributor — üretim aboneliği", 2, None, None),
+              ("pipeline-sp", "Dağıtım hizmet sorumlusu", "Contributor — üretim aboneliği", 0, None, None),
+              ("palandoken-destek", "Palandöken Dijital destek", "Owner — test aboneliği", 18, None, None),
+              ("deniz.koc (bulut)", "Deniz Koç", "Owner — geliştirme aboneliği", 4, None, None)],
+    "payment": [("op.ayla", "Ayla Çetin", "İade onayı", 1, None, None),
+                ("op.burak", "Burak Aydemir", "İşlem sorgulama", 2, None, None),
+                ("op.tuncay", "Tuncay Bilgin", "Limit tanımlama", 6, None, None),
+                ("op.vardiya1", "Gece vardiyası (ortak hesap)", "İşlem sorgulama, iade başlatma", 0, None, None),
+                ("op.eski", "Ayrılan operasyon uzmanı", "İade onayı", 75, None, None),
+                ("op.kerem", "Kerem Aksoy", "Yönetici", 3, None, None)],
+}
+
+# doküman, başlık, beyan, hedef birimler (boşsa herkes), başlatma (gün önce; None taslak), son tarih (gün; eksi geçmiş),
+# kapanış (gün önce), beyan oranı
+ATTESTATIONS = [
+    ("Bilgi Güvenliği Politikası", "Bilgi Güvenliği Politikası — yıllık okundu beyanı (geçen yıl)",
+     "Bilgi Güvenliği Politikasını okudum, anladım; kurallara uyacağımı beyan ederim.", [], 400, -370, 365, 0.95),
+    ("Kurumsal Risk Yönetimi Politikası", "Kurumsal Risk Yönetimi Politikası — yönetici beyanı",
+     "Politikadaki rol ve sorumluluklarımı okudum ve anladım.", ["BT Altyapı ve Operasyon", "Bilgi Güvenliği", "Finans",
+                                                                 "Satın Alma", "Operasyon", "Müşteri Hizmetleri"],
+     240, -215, 210, 1.0),
+    ("İş Sürekliliği ve Felaket Kurtarma Prosedürü", "İş sürekliliği prosedürü — kriz ekibi beyanı",
+     "Kriz ve kurtarma ekibindeki rolümü okudum; tatbikatlara katılacağım.", ["BT Altyapı ve Operasyon", "Operasyon",
+                                                                               "Bilgi Güvenliği", "Uygulama Geliştirme"],
+     130, -110, 100, 0.85),
+    ("Tedarikçi Erişim Yönetimi Talimatı", "Tedarikçi Erişim Yönetimi Talimatı — ilgili birimler",
+     "Tedarikçi erişimlerinin talep, onay ve kapatma adımlarını okudum.", ["Satın Alma", "Bilgi Güvenliği",
+                                                                          "BT Altyapı ve Operasyon"], 20, -2, None, 0.6),
+    ("Veri Yönetişimi Politikası", "Veri Yönetişimi Politikası — veri sahipleri ve sorumluları",
+     "Veri sahibi ve veri sorumlusu rollerini ve yükümlülüklerimi okudum.", [], 6, 21, None, 0.35),
+    ("Kullanıcı Erişim Yönetimi Prosedürü", "Kullanıcı Erişim Yönetimi Prosedürü — yıllık beyan",
+     "Prosedürü okudum ve uygulayacağım.", [], None, 45, None, 0),
+]
+
+# başlık, standart kodu, şirket, kuruluş, numara, veriliş (gün), bitiş (gün), gözetim (gün), durum, kapsam
+CERTIFICATIONS = [
+    ("ISO 9001:2015 kalite yönetim sistemi", None, "Demo Teknoloji A.Ş.", "Kurgu Sertifikasyon Ltd.", "DEMO-9001-112",
+     -700, 395, 30, "active", "Yazılım geliştirme ve BT hizmetleri"),
+    ("ISO/IEC 27701:2019 kişisel veri yönetim sistemi", None, "Demo Teknoloji A.Ş.", "Örnek Belgelendirme A.Ş.",
+     "DEMO-27701-021", -300, 795, 65, "active", "Müşteri ve çalışan verisi işleme faaliyetleri"),
+    ("PCI DSS v4.0 uyum belgesi (AoC)", None, "Demo Ödeme Hizmetleri A.Ş.", "Kurgu QSA Danışmanlık A.Ş.",
+     "DEMO-PCI-2026", -330, 35, None, "active", "Kart verisi işleyen ödeme ağ geçidi ortamı"),
+    ("ISO/IEC 27001:2022 sertifikası", "ISO/IEC 27001", "Demo Ödeme Hizmetleri A.Ş.", "Örnek Belgelendirme A.Ş.",
+     "DEMO-27001-088", -500, 595, 140, "active", "Ödeme hizmetleri ve destek süreçleri"),
+    ("ISO 22301:2019 sertifikası", None, "Demo Ödeme Hizmetleri A.Ş.", "Kurgu Sertifikasyon Ltd.", "DEMO-22301-031",
+     -1150, -55, None, "expired", "Ödeme hizmetleri iş sürekliliği"),
+    ("ISO/IEC 20000-1:2018 sertifikası", "ISO/IEC 20000-1", "Demo Holding A.Ş.", "Örnek Belgelendirme A.Ş.",
+     "DEMO-20000-040", -600, 495, 20, "suspended", "Grup paylaşılan hizmet merkezi"),
+    ("ISO 14001:2015 çevre yönetim sistemi", None, "Demo Holding A.Ş.", "Kurgu Sertifikasyon Ltd.", "DEMO-14001-007",
+     -1400, -300, None, "withdrawn", "Merkez yerleşke (kapsam daraltıldı)"),
+    ("CSA STAR Seviye 2 belgesi", None, "Demo Teknoloji A.Ş.", "Örnek Belgelendirme A.Ş.", "DEMO-STAR-005", -120, 975,
+     245, "active", "Yönetilen bulut hizmetleri"),
+    ("ISO 45001:2018 iş sağlığı ve güvenliği", None, "Demo Teknoloji A.Ş.", "Kurgu Sertifikasyon Ltd.", "DEMO-45001-019",
+     -1080, 18, 5, "active", "Merkez ofis ve veri merkezi operasyonları"),
+]
+
+
+def _month_start(months_ago):
+    year, month = date.today().year, date.today().month - months_ago
+    while month <= 0:
+        month += 12
+        year -= 1
+    return date(year, month, 1).isoformat()
+
+
+class VolumeSections:
+    """Seeder'a karışan hacim bölümleri (demo.py). self.db, self.add ve demo_platform yardımcıları kullanılır."""
+
+    # -------------------------------------------------------------- yardımcılar
+    def _vcode(self, res, when):
+        """K-017: kodu sunucu sayacı üretir; yıllık kodlu kaynakta kaydın tarihindeki yılın sayacı kullanılır."""
+        from . import crud
+        prefix = res.code_prefix + (f"-{str(when)[:4]}" if res.code_yearly else "")
+        return crud.next_number(self.db, res.table, prefix + "-", 4, name=prefix)
+
+    def _backdate(self, table, record_id, days_ago, hour=10):
+        from .demo_platform import stamp
+        self.db.execute(f"UPDATE tdr_{table} SET created_at=? WHERE id=?", (stamp(days_ago, hour), record_id))
+
+    def _vol_evidence(self, title, filename, content, by, days_ago, controls=(), audits=(), conf="internal",
+                      period_days=90):
+        from . import crud
+        from .demo_platform import TAG, day, stamp
+        from .modules.grc import store_file
+        from .schema import RESOURCES
+        db = self.db
+        evidence_id = crud.insert(db, RESOURCES["evidence"], {
+            "title": title[:300], "description": TAG, "created_by": by, "confidentiality": conf,
+            "period_start": day(-days_ago - period_days), "period_end": day(-days_ago)}, None)
+        db.execute("UPDATE tdr_evidence SET created_at=? WHERE id=?", (stamp(days_ago), evidence_id))
+        store_file(db, evidence_id, filename, content, by, stamp(days_ago))
+        for control_id in dict.fromkeys(c for c in controls if c):
+            db.execute("INSERT INTO tdr_evidence_controls (evidence_id, control_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                       (evidence_id, control_id))
+        for audit_id in dict.fromkeys(a for a in audits if a):
+            db.execute("INSERT INTO tdr_evidence_audits (evidence_id, audit_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                       (evidence_id, audit_id))
+        return evidence_id
+
+    def _control_like(self, fragment):
+        row = one(self.db, "SELECT id FROM tdr_controls WHERE name LIKE ? ORDER BY id LIMIT 1", (f"%{fragment}%",))
+        return row["id"] if row else None
+
+    # -------------------------------------------------------------- denetim geçmişi, kanıt talepleri, çalışma kâğıtları
+    def volume_audits(self):
+        from . import crud
+        from .demo_platform import MACHINE, TAG, TODAY, day, stamp
+        from .modules import assurance as A, grc as G
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261201)
+        auditor = Principal("can.ozturk", "AUDITOR", "system", "Can Öztürk")
+        admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
+        suppliers = rows(db, "SELECT id, name FROM tdr_suppliers WHERE tier='critical' AND status='active' ORDER BY id")
+        # denetim evreni: eksik süreç, uygulama ve birim kalemleri
+        for name, kind, process, company, unit, rating, freq in UNIVERSE:
+            if not one(db, "SELECT id FROM tdr_audit_universe WHERE name=?", (name,)):
+                crud.insert(db, A.UNIVERSE, {"name": name, "entity_type": kind, "process_id": self._process(process),
+                                             "company_id": self._company(company), "org_unit_id": self._unit(unit),
+                                             "inherent_rating": rating, "frequency_months": freq, "owner": "Can Öztürk",
+                                             "description": TAG}, auditor)
+        universe = {u["name"]: u["id"] for u in rows(db, "SELECT id, name FROM tdr_audit_universe")}
+        # önceki yılların kapanmış planları (geçmiş denetimler aşağıda bu planlara bağlanır)
+        plans = {p["year"]: p["id"] for p in rows(db, "SELECT id, year FROM tdr_audit_plans")}
+        for back, capacity in ((2, 190), (1, 205)):
+            year = TODAY.year - back
+            if year in plans:
+                continue
+            plans[year] = crud.insert(db, A.PLANS, {"year": year, "title": f"{year} yılı iç denetim planı",
+                                                    "capacity_days": capacity, "notes": TAG}, auditor)
+            db.execute("UPDATE tdr_audit_plans SET status='closed', approved_by='selin.aydin', approved_at=?, created_at=? "
+                       "WHERE id=?", (f"{year - 1}-12-18T10:00:00+00:00", f"{year - 1}-11-20T10:00:00+00:00", plans[year]))
+            if back == 2:            # platform öncesi yıl: kalemler kayıtlı, raporlar doküman arşivinde
+                for i, uname in enumerate(["Olay Yönetimi", "Değişiklik Yönetimi", "Ödeme İşlemleri", "Kimlik ve Erişim Yönetimi",
+                                           "Finans ve Muhasebe", "Satın Alma birimi"]):
+                    if uname in universe:
+                        db.execute("INSERT INTO tdr_audit_plan_items (plan_id, universe_id, quarter, status, priority_score, "
+                                   "planned_days, rationale, created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                                   (plans[year], universe[uname], ("Q1", "Q2", "Q3", "Q4")[i % 4],
+                                    "deferred" if i == 5 else "planned", 75 - 5 * i, 12,
+                                    "Denetim platform öncesinde yürütüldü; rapor doküman arşivinde." if i != 5 else
+                                    "Kaynak yetersizliği nedeniyle sonraki yıla ertelendi.", f"{year - 1}-11-20T10:00:00+00:00"))
+        people = list(PEOPLE)
+
+        def clause_ids(scope):
+            out = []
+            for std_code, codes in scope:
+                std_id = self._by("standards", "code", std_code)
+                ids = [c for c in (self._clause(std_code, code) for code in codes) if c]
+                if std_id and ids:
+                    out.append((std_id, ids))
+            return out
+
+        def make_requests(audit_id, controls, states, base_ago):
+            for i, (cid, state) in enumerate(zip(controls, states)):
+                k = crud.get(db, RESOURCES["controls"], cid)
+                who = people[(cid + i) % len(people)]
+                due = -base_ago + 8 + i if state != "overdue" else -4
+                rid = crud.insert(db, A.REQUESTS, {
+                    "code": self._vcode(A.REQUESTS, day(-base_ago)), "title": f"Kanıt: {k['name']}"[:300],
+                    "description": A._request_text(db, k, audit_id), "audit_id": audit_id, "control_id": cid,
+                    "assignee": who, "org_unit_id": self._unit(UNIT_OF[who]), "due_date": day(due)}, auditor)
+                self._backdate("evidence_requests", rid, base_ago)
+                if state in ("requested", "overdue"):
+                    continue
+                if state == "cancelled":
+                    db.execute("UPDATE tdr_evidence_requests SET status='cancelled', review_note=?, reviewed_by='can.ozturk', "
+                               "reviewed_at=? WHERE id=?", ("Kapsam daraltıldı; bu kontrol örnekleme alınmadı.",
+                                                            stamp(max(base_ago - 3, 0)), rid))
+                    continue
+                answered = max(base_ago - 5 - i, 0)
+                evidence_id = self._vol_evidence(f"{k['name']} — dönem kayıtları", f"kanit-{k['code'].lower()}-{rid}.txt",
+                                                 f"Sentetik kanit: {k['code']} {TAG}\n".encode("utf-8"), who, answered,
+                                                 controls=[cid], audits=[audit_id])
+                reviewed = state != "submitted"
+                db.execute("UPDATE tdr_evidence_requests SET status=?, evidence_id=?, response_note=?, submitted_at=?, "
+                           "reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?",
+                           (state, evidence_id, r.choice(["Dönem kayıtları ektedir.", "Sistem raporu ve onay kayıtları ekte.",
+                                                          "Talep edilen örneklem listesi ve kanıtlar yüklendi."]),
+                            stamp(answered), "can.ozturk" if reviewed else None,
+                            stamp(max(answered - 1, 0)) if reviewed else None,
+                            "Dönemin son ayı eksik; tam dönemi ekleyin." if state == "rejected" else
+                            ("Yeterli." if state == "accepted" else None), rid))
+
+        def make_workpapers(audit_id, controls, states, base_ago, has_fail):
+            for i, state in enumerate(states):
+                title, objective, procedure, sample, size = WORKPAPERS[i % len(WORKPAPERS)]
+                result = None if state == "draft" else ("fail" if has_fail and i == 1 else "pass")
+                exceptions = 0 if result != "fail" else min(size, r.randint(1, 4))
+                wid = crud.insert(db, A.WORKPAPERS, {
+                    "code": self._vcode(A.WORKPAPERS, day(-base_ago)), "audit_id": audit_id,
+                    "control_id": controls[i % len(controls)] if controls else None, "title": title,
+                    "objective": objective, "procedure": procedure, "sample": sample, "sample_size": size,
+                    "exceptions_found": exceptions if result else None, "result": result,
+                    "conclusion": None if not result else ("Kontrol etkin." if result == "pass" else
+                                                           f"{exceptions} örnekte sapma bulundu; bulgu açıldı.")}, auditor)
+                self._backdate("workpapers", wid, base_ago)
+                if state == "draft":
+                    continue
+                prepared = max(base_ago - 4 - i, 0)
+                db.execute("UPDATE tdr_workpapers SET status=?, prepared_at=?, reviewer=?, reviewed_at=?, review_note=? "
+                           "WHERE id=?", (state, stamp(prepared), "selin.aydin" if state in ("reviewed", "returned") else None,
+                                          stamp(max(prepared - 1, 0)) if state in ("reviewed", "returned") else None,
+                                          {"reviewed": "Örneklem ve sonuç yeterli.",
+                                           "returned": "Örneklem seçim yöntemi açıklanmalı; sapmaların kök nedeni eklenmeli."}
+                                          .get(state), wid))
+
+        def run_tests(audit_id, fail_rate, base_ago, coverage):
+            findings = []
+            for n, link in enumerate(sorted({p["control_id"] for p in G.planned_controls(db, audit_id)})):
+                control = crud.get(db, RESOURCES["controls"], link)
+                if not control["active"] or r.random() > coverage:
+                    continue
+                failed = r.random() < fail_rate
+                body = {"control_id": link, "audit_id": audit_id, "status": "fail" if failed else "pass",
+                        "executed_at": stamp(max(base_ago - 2 - n % 7, 0), 9 + n % 8), "sample_size": 25,
+                        "exceptions": r.randint(1, 4) if failed else 0,
+                        "details": r.choice(FAIL_DETAILS) if failed else r.choice(PASS_DETAILS)}
+                if failed:
+                    body["severity"] = r.choice(["low", "medium", "medium", "high"])
+                if control["execution_mode"] == "automatic" and not control["automation"]:
+                    body.update(source="mcp", provenance={"collection_status": "complete",
+                                                          "query": "approved-query:" + control["code"].lower() + ":v1"})
+                    result = G.record_execution(db, MACHINE, body)
+                else:
+                    result = G.record_execution(db, auditor, body)
+                if result["finding_id"] and not result["finding_repeated"]:
+                    findings.append(result["finding_id"])
+            return findings
+
+        created = {}
+        for (key, name, kind, scope, processes, start, end, status, opinion, fail_rate, universe_name, extra) in AUDITS:
+            supplier = None
+            if "supplier" in extra:
+                if len(suppliers) <= extra["supplier"]:
+                    continue
+                supplier = suppliers[extra["supplier"]]
+                universe_name = supplier["name"]
+                full_name = f"{supplier['name']} — {name}"
+            else:
+                full_name = f"{name} — {day(-start)[:4]}"
+            scope_ids = clause_ids(scope)
+            if not scope_ids or one(db, "SELECT id FROM tdr_audits WHERE name=?", (full_name,)):
+                continue
+            auditees = ", ".join(processes)
+            data = {"code": self._vcode(G.AUDITS, day(-start)), "name": full_name, "kind": kind,
+                    "supplier_id": supplier["id"] if supplier else None,
+                    "company_id": self._company(extra.get("company")) if extra.get("company") else None,
+                    "audit_objective": {"certification": "Yönetim sisteminin standardın şartlarına uygunluğunu ve "
+                                                         "belgenin sürdürülebilirliğini doğrulamak.",
+                                        "external": "Bağımsız denetçi tarafından BT genel kontrollerinin etkinliğini "
+                                                    "değerlendirmek (finansal tablo denetimi kapsamında).",
+                                        "supplier": "Tedarikçinin sözleşmesel güvenlik, süreklilik ve hizmet "
+                                                    "taahhütlerini doğrulamak."}.get(kind, "Kontrollerin tasarım ve "
+                                                                                          "işleyiş etkinliğini değerlendirmek."),
+                    "scope": f"{auditees}. {TAG}", "planned_start": day(-start), "planned_end": day(-end),
+                    "lead_auditor": extra.get("lead", "Can Öztürk"),
+                    "auditors": "Can Öztürk, Elif Şahin (gözlemci)" if kind == "internal" else "Can Öztürk (refakatçi)",
+                    "auditees": auditees, "status": "planned", "revision": 0, "created_at": stamp(max(start, 0) + 25)}
+            data = {k: v for k, v in data.items() if v is not None}
+            audit_id = db.execute(f"INSERT INTO tdr_audits ({', '.join(data)}) VALUES ({', '.join('?' * len(data))})",
+                                  tuple(data.values())).lastrowid
+            created[key] = audit_id
+            for std_id, ids in scope_ids:
+                db.execute("INSERT INTO tdr_audit_standards (audit_id, standard_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (audit_id, std_id))
+                for cid in ids:
+                    db.execute("INSERT INTO tdr_audit_clauses (audit_id, clause_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                               (audit_id, cid))
+            for p in processes:
+                pid = self._process(p)
+                if pid:
+                    db.execute("INSERT INTO tdr_audit_processes (audit_id, process_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                               (audit_id, pid))
+            year = int(day(-start)[:4])
+            if universe_name in universe and year in plans and not one(
+                    db, "SELECT id FROM tdr_audit_plan_items WHERE plan_id=? AND universe_id=?", (plans[year], universe[universe_name])):
+                month = int(day(-start)[5:7])
+                db.execute("INSERT INTO tdr_audit_plan_items (plan_id, universe_id, quarter, audit_id, status, priority_score, "
+                           "planned_days, rationale, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                           (plans[year], universe[universe_name], f"Q{(month - 1) // 3 + 1}", audit_id,
+                            "cancelled" if status == "cancelled" else "planned", round(r.uniform(55, 90), 1),
+                            max(abs(start - end), 3) + 2, "Risk temelli önceliklendirme (doğal puan ve son denetimden "
+                                                          "geçen süre).", stamp(max(start, 0) + 30)))
+            controls = sorted({p["control_id"] for p in G.planned_controls(db, audit_id)})
+            if status == "planned":
+                if key == "incident" and controls:          # denetim öncesi doküman talebi
+                    make_requests(audit_id, controls[:2], ["requested", "requested"], 5)
+                continue
+            if status == "cancelled":
+                db.execute("UPDATE tdr_audits SET status='cancelled', conclusion=? WHERE id=?",
+                           ("Kimlik yönetimi platform geçişi nedeniyle iptal edildi; kapsam bir sonraki yılın planına "
+                            "aktarıldı.", audit_id))
+                continue
+            db.execute("UPDATE tdr_audits SET status='in_progress', actual_start=? WHERE id=?", (day(-start), audit_id))
+            finished = status in ("completed", "closed")
+            if finished:
+                make_requests(audit_id, controls[:4], ["accepted", "accepted", "accepted", "cancelled"], start - 1)
+            else:
+                make_requests(audit_id, controls[:5], ["overdue", "requested", "submitted", "rejected", "accepted"], start - 1)
+            findings = run_tests(audit_id, fail_rate, max(end, 1) if finished else max(start - 3, 1),
+                                 1.0 if finished else 0.5)
+            make_workpapers(audit_id, controls, ["reviewed"] * 3 if finished else ["reviewed", "ready", "returned", "draft"],
+                            max(end, 1) + 3 if finished else max(start - 2, 1), bool(findings))
+            if not finished:
+                continue
+            for link in G.planned_controls(db, audit_id):
+                db.execute("INSERT INTO tdr_audit_plan (audit_id, clause_id, control_id) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                           (audit_id, link["clause_id"], link["control_id"]))
+            passed = len(controls) - len(findings)
+            summary = (f"{len(controls)} kontrol test edildi; {passed} kontrol etkin, {len(findings)} kontrolde sapma bulundu. "
+                       + ("Sapmalar için düzeltici faaliyetler tamamlandı." if status == "closed" else
+                          "Düzeltici faaliyetler yönetim yanıtlarıyla takip ediliyor."))
+            db.execute("UPDATE tdr_audits SET status=?, actual_end=?, opinion=?, conclusion=?, executive_summary=?, "
+                       "plan_captured_at=? WHERE id=?",
+                       (status, day(-end), opinion, {"effective": "Kontroller etkin biçimde tasarlanmış ve işliyor.",
+                                                     "partially_effective": "Kontroller büyük ölçüde işliyor; belirli "
+                                                     "alanlarda iyileştirme gerekli."}.get(opinion, ""), summary,
+                        stamp(max(end, 0)), audit_id))
+            for i, finding_id in enumerate(findings):
+                owner = people[i % len(people)]
+                cause = r.choice(list(ROOT_CAUSES.values()))
+                if status == "closed":
+                    closed_ago = max(end - r.randint(35, 90), 2)
+                    db.execute("UPDATE tdr_findings SET status='closed', owner=?, root_cause=?, closure_note=?, closed_at=?, "
+                               "created_at=?, response_status='agreed', management_response=?, responded_by=?, "
+                               "responded_at=? WHERE id=?",
+                               (owner, cause, "Düzeltici faaliyet uygulandı; yeniden testte sapma görülmedi.",
+                                stamp(closed_ago), stamp(max(end + 2, 0)), "Katılıyoruz; süreç adımı güncellenecek.",
+                                owner, stamp(max(end - 5, 0)), finding_id))
+                    continue
+                response = ["agreed", "partially_agreed", "pending", "agreed", "disagreed"][i % 5]
+                db.execute("UPDATE tdr_findings SET status='in_progress', owner=?, root_cause=?, created_at=?, response_status=?, "
+                           "management_response=?, response_due=?, responded_by=?, responded_at=? WHERE id=?",
+                           (owner, cause, stamp(max(end + 2, 0)), response,
+                            {"agreed": "Katılıyoruz. Eylem planı DÖF olarak açıldı; hedef 60 gün.",
+                             "partially_agreed": "Kısmen katılıyoruz: örneklerin bir kısmı planlı bakım penceresinde; diğerleri "
+                                                 "için prosedür güncellenecek.",
+                             "disagreed": "Katılmıyoruz: telafi edici kontrol (aylık mutabakat) riski karşılıyor; kanıt ekte."
+                             }.get(response), day(-end + 15), owner if response != "pending" else None,
+                            stamp(max(end - 8, 0)) if response != "pending" else None, finding_id))
+                if response in ("agreed", "partially_agreed"):
+                    crud.insert(db, G.ACTIONS, {
+                        "code": self._vcode(G.ACTIONS, day(-end)), "title": r.choice(
+                            ["Prosedür güncellemesi ve eğitim", "Otomatik uyarı kurulması", "Eksik kayıtların tamamlanması",
+                             "Onay adımının sisteme eklenmesi"]), "finding_id": finding_id, "owner": owner,
+                        "org_unit_id": self._unit(UNIT_OF[owner]), "due_date": day(r.choice([-10, 25, 50, 80])),
+                        "priority": r.choice(["medium", "high"]), "status": r.choice(["open", "in_progress"]),
+                        "description": TAG}, admin)
+        if "cert" in created:              # belgelendirme kuruluşunun minör uygunsuzluğu
+            finding_id = crud.insert(db, G.FINDINGS, {
+                "code": self._vcode(G.FINDINGS, day(-377)), "title": "Minör uygunsuzluk: tedarikçi değerlendirme kayıtlarında "
+                "onay imzası eksik", "audit_id": created["cert"], "source": "external", "severity": "low",
+                "status": "open", "owner": "ayse.yilmaz", "due_date": day(-300),
+                "description": f"Belgelendirme kuruluşunun gözetim denetimi raporundan. {TAG}"}, auditor)
+            db.execute("UPDATE tdr_findings SET status='closed', closure_note=?, closed_at=?, created_at=? WHERE id=?",
+                       ("Değerlendirme formu e-onay akışına taşındı; belgelendirme kuruluşu kapanışı kabul etti.",
+                        stamp(320), stamp(377), finding_id))
+            db.execute("UPDATE tdr_certifications SET last_audit_id=? WHERE certificate_no='DEMO-27001-001'", (created["cert"],))
+        # sonraki yılın taslak planına öncelikli kalemler
+        draft_plan = plans.get(TODAY.year + 1)
+        if draft_plan:
+            for i, uname in enumerate(["Kimlik ve Erişim Yönetimi", "Ödeme ağ geçidi uygulama kontrolleri", "Zafiyet Yönetimi",
+                                       "SAP S/4HANA (ERP) uygulama kontrolleri", "KVKK uyum programı", "Hizmet Sürekliliği",
+                                       "Finans ve Muhasebe", "Satın Alma birimi"]):
+                if uname in universe and not one(db, "SELECT id FROM tdr_audit_plan_items WHERE plan_id=? AND universe_id=?",
+                                                 (draft_plan, universe[uname])):
+                    db.execute("INSERT INTO tdr_audit_plan_items (plan_id, universe_id, quarter, status, priority_score, "
+                               "planned_days, rationale, created_at) VALUES (?,?,?,?,?,?,?,?)",
+                               (draft_plan, universe[uname], ("Q1", "Q2", "Q3", "Q4")[i % 4], "planned", 88 - 4 * i,
+                                10 + 2 * (i % 3), "Öncelik skoru: doğal risk, son denetimden geçen süre ve açık bulgular.",
+                                stamp(10)))
+
+    # -------------------------------------------------------------- yükümlülük, sertifika, okundu beyanı, erişim gözden geçirme
+    def volume_compliance(self):
+        import csv
+        import io
+        from . import crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import access_reviews as AR, assurance as A, compliance as C
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261202)
+        admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
+        auditor = Principal("can.ozturk", "AUDITOR", "system", "Can Öztürk")
+        owners = ["selin.aydin", "okan.yildiz", "ayse.yilmaz", "kerem.aksoy", "mehmet.kaya"]
+        for i, (title, kind, source, article, reg, crit, desc, controls, clauses, process, applicability, status,
+                effective, review, penalty) in enumerate(OBLIGATIONS):
+            if one(db, "SELECT id FROM tdr_obligations WHERE title=?", (title,)):
+                continue
+            oid = crud.insert(db, C.OBLIGATIONS, {
+                "title": title, "source_type": kind, "source": source, "article": article, "regulator": reg,
+                "criticality": crit, "description": f"{desc} {TAG}", "owner": owners[i % len(owners)],
+                "process_id": self._process(process), "company_id": self._company(
+                    "Demo Ödeme Hizmetleri A.Ş." if reg in ("tcmb", "masak") else "Demo Teknoloji A.Ş."),
+                "applicability": applicability, "status": status, "effective_date": day(-effective),
+                "review_date": day(review), "penalty": penalty}, admin)
+            self._backdate("obligations", oid, min(effective, 400))
+            for cid in dict.fromkeys(filter(None, (self._control_like(n) for n in controls))):
+                db.execute("INSERT INTO tdr_obligation_controls (obligation_id, control_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (oid, cid))
+            for clid in dict.fromkeys(filter(None, (self._clause(s, c) for s, c in clauses))):
+                db.execute("INSERT INTO tdr_obligation_clauses (obligation_id, clause_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (oid, clid))
+        # sertifikalar
+        for title, std, company, body, number, issued, expires, surveillance, status, scope in CERTIFICATIONS:
+            if one(db, "SELECT id FROM tdr_certifications WHERE certificate_no=?", (number,)):
+                continue
+            cid = crud.insert(db, A.CERTIFICATIONS, {
+                "title": title, "standard_id": self._by("standards", "code", std) if std else None,
+                "company_id": self._company(company), "certification_body": body, "certificate_no": number,
+                "scope": f"{scope}; {TAG}", "issued_on": day(issued), "expires_on": day(expires),
+                "next_surveillance": day(surveillance) if surveillance is not None else None, "status": status,
+                "owner": r.choice(["selin.aydin", "okan.yildiz"]),
+                "notes": {"suspended": "Gözetim denetimi ertelendiği için belgelendirme kuruluşu askıya aldı; "
+                                       "yeniden denetim planlandı.",
+                          "withdrawn": "Kapsam daraltıldı; belge kurum talebiyle geri çekildi.",
+                          "expired": "Yeniden belgelendirme yapılmadı; yerine kurumsal ISO 22301 programı kuruluyor."}
+                .get(status)}, admin)
+            self._backdate("certifications", cid, max(-issued, 1))
+        # okundu beyanları
+        for doc_title, title, statement, units, launched, due, closed, share in ATTESTATIONS:
+            doc = one(db, "SELECT id, status, current_revision FROM tdr_documents WHERE title=?", (doc_title,))
+            if not doc or doc["status"] not in ("published", "active") or \
+                    one(db, "SELECT id FROM tdr_attestation_campaigns WHERE title=?", (title,)):
+                continue
+            camp_id = crud.insert(db, C.CAMPAIGNS, {"title": title, "document_id": doc["id"], "statement": statement,
+                                                    "audience": "units" if units else "all", "due_date": day(due)}, admin)
+            self._backdate("attestation_campaigns", camp_id, (launched or 3) + 2)
+            for unit in units:
+                uid = self._unit(unit)
+                if uid:
+                    db.execute("INSERT INTO tdr_attestation_units (campaign_id, org_unit_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                               (camp_id, uid))
+            if launched is None:
+                continue
+            people = C._audience(db, crud.get(db, C.CAMPAIGNS, camp_id))
+            if not people:
+                continue
+            floor = (closed or 0) + 1
+            for p in people:
+                acked = r.random() < share
+                db.execute("INSERT INTO tdr_attestations (campaign_id, username, display_name, status, acknowledged_at, "
+                           "revision, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                           (camp_id, p["username"], p["display_name"], "acknowledged" if acked else "pending",
+                            stamp(r.randint(floor, max(launched - 1, floor)), r.randint(8, 18)) if acked else None,
+                            doc["current_revision"], stamp(launched)))
+            db.execute("UPDATE tdr_attestation_campaigns SET status='open', revision=?, launched_at=? WHERE id=?",
+                       (doc["current_revision"], stamp(launched), camp_id))
+            if closed is None:
+                continue
+            listing = rows(db, "SELECT username, display_name, status, acknowledged_at, revision FROM tdr_attestations "
+                               "WHERE campaign_id=? ORDER BY username", (camp_id,))
+            buffer = io.StringIO()
+            writer = csv.writer(buffer, delimiter=";")
+            writer.writerow(["Kullanıcı", "Ad", "Durum", "Beyan zamanı", "Doküman revizyonu"])
+            for p in listing:
+                writer.writerow([p["username"], p["display_name"] or "", "Okudu, kabul etti" if p["status"] == "acknowledged"
+                                 else "Beyan vermedi", p["acknowledged_at"] or "", p["revision"] or ""])
+            done = sum(1 for p in listing if p["status"] == "acknowledged")
+            code = one(db, "SELECT code FROM tdr_attestation_campaigns WHERE id=?", (camp_id,))["code"]
+            controls = [x["control_id"] for x in rows(db, "SELECT control_id FROM tdr_control_documents WHERE document_id=?",
+                                                       (doc["id"],))]
+            evidence_id = self._vol_evidence(f"Okundu beyanı sonuçları — {doc_title} ({code})", f"okundu-beyani-{code}.csv",
+                                             ("﻿" + buffer.getvalue()).encode("utf-8"), "selin.aydin", closed,
+                                             controls=controls, period_days=max(launched - closed, 1))
+            db.execute("UPDATE tdr_evidence SET source='system', description=? WHERE id=?",
+                       (f"{len(listing)} kişiden {done} beyan ({round(100 * done / len(listing))}%). {TAG}", evidence_id))
+            db.execute("UPDATE tdr_attestation_campaigns SET status='closed', closed_at=?, evidence_id=? WHERE id=?",
+                       (stamp(closed, 17), evidence_id, camp_id))
+        # erişim gözden geçirmeleri (platform dışı sistemler)
+        for title, system, control, reviewer, due, status, launched, completed, pool in ACCESS_REVIEWS:
+            if one(db, "SELECT id FROM tdr_access_reviews WHERE title=?", (title,)):
+                continue
+            created_ago = (launched or 2) + 3
+            review_id = crud.insert(db, AR.REVIEWS, {
+                "code": self._vcode(AR.REVIEWS, day(-created_ago)), "title": title, "system": system,
+                "control_id": self._control_like(control), "reviewer": reviewer, "due_date": day(due),
+                "instructions": "Her hesap için iş gereksinimini doğrulayın; kullanılmayan ve ayrılan kişilere ait "
+                                "hesapları kaldırın. " + TAG}, auditor)
+            self._backdate("access_reviews", review_id, created_ago)
+            accounts = ACCOUNTS[pool]
+            for j, (account, person, entitlement, login_ago, decision, comment) in enumerate(accounts):
+                if status == "completed":
+                    final = decision or "keep"
+                elif status == "open":
+                    final = "revoke" if login_ago > 60 else ("keep" if j % 3 == 1 else "pending")
+                    comment = "90 günden uzun süredir kullanılmıyor" if final == "revoke" else None
+                else:
+                    final = "pending"
+                decided_ago = (completed or 0) + 2 + j % 5 if status == "completed" else max((launched or 1) - 1 - j, 0)
+                remediated = 1 if status == "completed" and final in ("revoke", "modify") else 0
+                db.execute("INSERT INTO tdr_access_review_items (review_id, account, person, entitlement, last_login, decision, "
+                           "comment, decided_by, decided_at, remediated, remediated_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (review_id, account, person, entitlement, day(-login_ago - (launched or 0)), final,
+                            comment if final != "pending" else None, reviewer if final != "pending" else None,
+                            stamp(decided_ago) if final != "pending" else None, remediated,
+                            stamp(max((completed or 0) - 1, 0)) if remediated else None, stamp(created_ago)))
+            if status == "draft":
+                continue
+            db.execute("UPDATE tdr_access_reviews SET status='open', launched_at=? WHERE id=?", (stamp(launched), review_id))
+            if status != "completed":
+                continue
+            items = rows(db, "SELECT * FROM tdr_access_review_items WHERE review_id=? ORDER BY account", (review_id,))
+            buffer = io.StringIO()
+            writer = csv.writer(buffer, delimiter=";")
+            writer.writerow(["Hesap", "Kişi", "Yetki", "Son giriş", "Karar", "Açıklama", "Karar veren", "Karar zamanı",
+                             "Uygulandı"])
+            labels = {"keep": "Kalsın", "revoke": "Kaldırılsın", "modify": "Değiştirilsin"}
+            for i in items:
+                writer.writerow([i["account"], i["person"] or "", i["entitlement"], i["last_login"] or "",
+                                 labels[i["decision"]], i["comment"] or "", i["decided_by"], i["decided_at"],
+                                 "Evet" if i["remediated"] else ""])
+            code = one(db, "SELECT code FROM tdr_access_reviews WHERE id=?", (review_id,))["code"]
+            evidence_id = self._vol_evidence(f"Erişim gözden geçirmesi — {system} ({code})", f"erisim-gozden-gecirme-{code}.csv",
+                                             ("﻿" + buffer.getvalue()).encode("utf-8"), reviewer, completed,
+                                             controls=[self._control_like(control)], conf="confidential",
+                                             period_days=max(launched - completed, 1))
+            db.execute("UPDATE tdr_evidence SET source='system' WHERE id=?", (evidence_id,))
+            db.execute("UPDATE tdr_access_reviews SET status='completed', completed_at=?, evidence_id=? WHERE id=?",
+                       (stamp(completed, 16), evidence_id, review_id))
+
+    # -------------------------------------------------------------- kayıp olayları, ihlaller, RCSA, KRİ geçmişi
+    def volume_risk_events(self):
+        from datetime import datetime, timezone
+        from . import crud
+        from .demo_platform import MACHINE, TAG, TODAY, day, stamp
+        from .modules import incidents as I
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261203)
+        admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
+        companies = {"Ödeme": self._company("Demo Ödeme Hizmetleri A.Ş."), "Teknoloji": self._company("Demo Teknoloji A.Ş."),
+                     "Holding": self._company("Demo Holding A.Ş.")}
+        suppliers = [s["id"] for s in rows(db, "SELECT id FROM tdr_suppliers WHERE status='active' ORDER BY id")]
+        process_risk = {}
+        for risk in rows(db, "SELECT id, process_id FROM tdr_supplier_risks WHERE supplier_id IS NULL AND process_id IS NOT NULL "
+                             "AND status IN ('open','in_treatment') ORDER BY id"):
+            process_risk.setdefault(risk["process_id"], risk["id"])
+        loss_ids = {}
+        for k, (title, kind, ago, gross, recovery, process, unit, from_itsm) in enumerate(LOSSES):
+            if one(db, "SELECT id FROM tdr_loss_events WHERE title=?", (title,)):
+                continue
+            process_id = self._process(process)
+            status = "closed" if ago > 90 else "analysis" if ago > 30 else "open"
+            company = companies["Ödeme"] if process == "Ödeme İşlemleri" or "Ödeme" in title else \
+                companies["Holding"] if process in ("İnsan Kaynakları", "Finans ve Muhasebe") else companies["Teknoloji"]
+            supplier = suppliers[k % len(suppliers)] if suppliers and (process == "Tedarikçi Yönetimi" or "Bulut" in title) else None
+            ref = f"INC{18000 + 37 * k:07d}" if from_itsm else None
+            loss_ids[title] = crud.insert(db, I.LOSS_EVENTS, {
+                "code": self._vcode(I.LOSS_EVENTS, day(-ago)), "title": title, "event_type": kind,
+                "occurred_on": day(-ago), "discovered_on": day(-ago + (0 if from_itsm else r.choice([0, 1, 3, 7]))),
+                "gross_loss": gross, "recovery": recovery, "near_miss": 1 if gross == 0 else 0,
+                "risk_id": process_risk.get(process_id), "company_id": company, "process_id": process_id,
+                "org_unit_id": self._unit(unit), "supplier_id": supplier, "external_ref": ref,
+                "source": "servicenow" if ref else "manual", "status": status,
+                "root_cause": ROOT_CAUSES[kind] if status == "closed" else None, "description": TAG}, admin)
+            self._backdate("loss_events", loss_ids[title], max(ago - 1, 0))
+        # kişisel veri ihlalleri
+        now = datetime.now(timezone.utc)
+
+        def at(hours_ago):
+            return (now - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+        breaches = [
+            ("Bordro e-postasının yanlış alıcıya gönderilmesi", "Demo Holding A.Ş.", 400 * 24, 3, "Özlük, finans", 1,
+             "Çalışan", "notify", 60, None, True, "closed",
+             "Alıcıdan silme teyidi alındı; bordro dağıtımı şifreli portala taşındı."),
+            ("Tedarikçi sisteminde fidye yazılımı (müşteri iletişim verisi)", "Demo Teknoloji A.Ş.", 300 * 24, 30,
+             "Kimlik, iletişim", 5400, "Müşteri yetkilileri", "notify", 96,
+             "Etkilenen kayıtların kapsamı tedarikçiden 80. saatte alınabildi; adli inceleme raporu beklendi.", True,
+             "closed", "Tedarikçi bağlantısı kesildi, şifreler sıfırlandı; tedarikçi denetimi yapıldı."),
+            ("Arşiv dolabının mesai sonrası kilitsiz bırakılması", "Demo Holding A.Ş.", 240 * 24, 12, "Kimlik, özlük", 60,
+             "Çalışan", "not_required", None, None, False, "closed", "Kamera kaydında erişim görülmedi; kilit kartlı "
+             "sisteme geçildi."),
+            ("Web başvuru formunda başka kullanıcının başvurusunun görüntülenmesi", "Demo Ödeme Hizmetleri A.Ş.", 150 * 24,
+             6, "Kimlik, iletişim, müşteri işlem", 37, "Ürün veya hizmet kullanıcıları", "notify", 30, None, True,
+             "closed", "Oturum yönetimi hatası giderildi; sızma testiyle doğrulandı."),
+            ("Çağrı merkezi tabletinin çalınması (şifreli cihaz)", "Demo Teknoloji A.Ş.", 70 * 24, 10, "İletişim", 0,
+             "Müşteri", "not_required", None, None, False, "closed", "Cihaz uzaktan silindi; tam disk şifreleme "
+             "doğrulandı."),
+            ("Pazarlama listesinin bulut paylaşımında herkese açık kalması", "Demo Teknoloji A.Ş.", 20 * 24, 72,
+             "İletişim, pazarlama", 2150, "Potansiyel müşteri", "notify", 50, None, False, "open",
+             "Bağlantı kapatıldı; erişim kayıtları inceleniyor."),
+            ("Yazıcıda unutulan müşteri sözleşmeleri", "Demo Ödeme Hizmetleri A.Ş.", 30, 2, "Kimlik, finans", 8,
+             "Müşteri", "pending", None, None, False, "open", None),
+        ]
+        for (title, company, detected_h, lag_h, categories, count, groups, decision, notified_h, delay, subjects,
+             status, measures) in breaches:
+            if one(db, "SELECT id FROM tdr_privacy_breaches WHERE title=?", (title,)):
+                continue
+            detected = at(detected_h)
+            data = {"code": self._vcode(I.BREACHES, detected[:10]), "title": title, "company_id": self._company(company),
+                    "owner": r.choice(["selin.aydin", "okan.yildiz"]), "detected_at": detected,
+                    "occurred_at": at(detected_h + lag_h), "description": f"{title}. {TAG}",
+                    "data_categories": categories, "subjects_count": count, "subject_groups": groups,
+                    "consequences": "Kimlik avı ve dolandırıcılık riski; itibar kaybı", "measures": measures,
+                    "notify_decision": decision, "status": status,
+                    "decision_rationale": {"notify": "Kişiler için risk oluşma olasılığı yüksek; Kurula ve ilgili kişilere "
+                                                     "bildirim yapılacak.",
+                                           "not_required": "Veriye yetkisiz erişim gerçekleşmedi; kişiler için risk "
+                                                           "öngörülmüyor."}.get(decision)}
+            if notified_h is not None:
+                data.update(authority_notified_at=at(detected_h - notified_h), delay_reason=delay,
+                            authority_reference=f"KVKK-IHL-{detected[:4]}-{100 + count % 900}")
+            if subjects:
+                data["subjects_notified_at"] = at(detected_h - (notified_h or 24) - 12)
+            if title.startswith("Tedarikçi sisteminde"):
+                data["loss_event_id"] = self._by("loss_events", "title", "Kişisel veri ihlali nedeniyle idari para cezası")
+            breach_id = crud.insert(db, I.BREACHES, data, admin)
+            if decision != "pending":
+                db.execute("UPDATE tdr_privacy_breaches SET decided_by='selin.aydin', decided_at=? WHERE id=?",
+                           (at(detected_h - 20), breach_id))
+            db.execute("UPDATE tdr_privacy_breaches SET created_at=? WHERE id=?", (detected, breach_id))
+        # öz değerlendirme (RCSA) kampanyaları
+        # (süreç, şirket): kapsam; kalemler rcsa_launch ile aynı kuralla seçilir (süreç ve/veya şirket)
+        campaigns = [
+            ("Değişiklik Yönetimi", None, "half", 380, 360, 352, 1.0),
+            (None, "Demo Teknoloji A.Ş.", "half", 330, 310, 300, 0.95),
+            ("Olay Yönetimi", None, "half", 200, 182, 172, 1.0),
+            (None, "Demo Ödeme Hizmetleri A.Ş.", "quarter", 120, 100, 95, 0.9),
+            ("Bilgi Güvenliği", None, "half", 10, -10, None, 0.45),
+            ("Tedarikçi Yönetimi", None, "half", None, -60, None, 0),
+        ]
+        for process, company, span, launched, due, closed, share in campaigns:
+            proc, company_id = self._process(process), self._company(company)
+            start = date.fromisoformat(day(-(launched if launched is not None else -45)))
+            year = start.year
+            half = f"Q{(start.month - 1) // 3 + 1}" if span == "quarter" else ("H1" if start.month <= 6 else "H2")
+            label = {"H1": "1. yarıyıl", "H2": "2. yarıyıl"}.get(half) or f"{half[1]}. çeyrek"
+            title = f"{year} {label} öz değerlendirmesi — {process or company}"
+            if not (proc or company_id) or one(db, "SELECT id FROM tdr_rcsa_campaigns WHERE title=?", (title,)):
+                continue
+            camp = crud.insert(db, I.RCSA_CAMPAIGNS, {
+                "title": title, "period": f"{year}-{half}", "process_id": proc, "company_id": company_id,
+                "due_date": day(-due), "instructions": "Risklerinizin olasılık ve etkisini, kontrollerinizin son dönemdeki "
+                                                      "işleyişini değerlendirin; etkin olmayan kontrolde açıklama yazın."},
+                admin)
+            self._backdate("rcsa_campaigns", camp, (launched or 0) + 4)
+            if launched is None:
+                continue
+            where, args = ("process_id=?", [proc]) if proc else ("company_id=?", [company_id])
+            risks = rows(db, "SELECT id, owner, likelihood, impact FROM tdr_supplier_risks WHERE status IN ('open','in_treatment') "
+                             f"AND {where} ORDER BY id LIMIT 10", args)
+            controls = []
+            if self.enabled("grc"):
+                controls = rows(db, "SELECT k.id, k.owner FROM tdr_controls k WHERE k.active=1 AND k.execution_mode='manual'"
+                                + (" AND k.id IN (SELECT control_id FROM tdr_control_processes WHERE process_id=?)" if proc else "")
+                                + " ORDER BY k.id LIMIT 6", [proc] if proc else [])
+            for i, risk in enumerate(risks):
+                done = r.random() < share
+                lk = min(5, max(1, (risk["likelihood"] or 3) + r.choice([-1, 0, 0, 1, 2]))) if done else None
+                im = min(5, max(1, (risk["impact"] or 3) + r.choice([-1, 0, 0, 1]))) if done else None
+                db.execute("INSERT INTO tdr_rcsa_items (campaign_id, item_type, risk_id, respondent, status, likelihood, impact, "
+                           "comment, submitted_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           (camp, "risk", risk["id"], risk["owner"] or "zeynep.demir", "submitted" if done else "pending",
+                            lk, im, r.choice([None, "Son dönemde olay sayısı arttı.", "Yeni kontrolle olasılık azaldı.",
+                                              "Tedarikçi değişikliği etkiyi artırdı."]) if done else None,
+                            stamp(r.randint((closed or 0) + 1, max(launched - 1, (closed or 0) + 1))) if done else None,
+                            stamp(launched)))
+            for i, control in enumerate(controls):
+                done = r.random() < share
+                effectiveness = r.choice(["effective", "effective", "partially_effective", "ineffective"]) if done else None
+                db.execute("INSERT INTO tdr_rcsa_items (campaign_id, item_type, control_id, respondent, status, effectiveness, "
+                           "comment, submitted_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                           (camp, "control", control["id"], PEOPLE[(control["id"] + i) % len(PEOPLE)],
+                            "submitted" if done else "pending", effectiveness,
+                            "Kontrol iki dönem uygulanmadı; sorumlu personel değişti." if effectiveness == "ineffective" else
+                            ("Kanıt saklama düzensiz." if effectiveness == "partially_effective" else None),
+                            stamp(r.randint((closed or 0) + 1, max(launched - 1, (closed or 0) + 1))) if done else None,
+                            stamp(launched)))
+            db.execute("UPDATE tdr_rcsa_campaigns SET status=?, launched_at=?, closed_at=? WHERE id=?",
+                       ("closed" if closed is not None else "open", stamp(launched),
+                        stamp(closed, 17) if closed is not None else None, camp))
+        # KRİ'ler: yeni göstergeler ve mevcutların geçmişi
+        for (name, risk_title, unit, direction, amber, red, owner, base, trend, noise, digits, freq, from_mcp) in KRIS:
+            risk_id = self._risk(risk_title)
+            if not risk_id or one(db, "SELECT id FROM tdr_kris WHERE name=?", (name,)):
+                continue
+            kri_id = self.add("kris", {"risk_id": risk_id, "name": name, "unit": unit, "direction": direction,
+                                       "threshold_amber": amber, "threshold_red": red, "owner": owner, "frequency": freq,
+                                       "description": ("Kaynak: izleme sistemleri, MCP ile iletilir. " if from_mcp else
+                                                       "Kaynak: birim raporu, elle girilir. ") + TAG})
+            months = list(range(15, -1, -1)) if freq == "monthly" else list(range(15, -1, -3))
+            for k, back in enumerate(months):
+                value = base + trend * (k if freq == "monthly" else 3 * k) + r.gauss(0, noise)
+                value = round(max(value, 0), digits) if digits else int(round(max(value, 0)))
+                if unit == "%" and direction == "lower_worse":
+                    value = min(value, 100)
+                crud.insert(db, RESOURCES["kri_values"], {"kri_id": kri_id, "period": _month_start(back), "value": value,
+                                                          "note": None}, MACHINE if from_mcp else None)
+        for kri in rows(db, "SELECT id, unit, frequency, direction FROM tdr_kris ORDER BY id"):
+            values = rows(db, "SELECT period, value FROM tdr_kri_values WHERE kri_id=? ORDER BY period", (kri["id"],))
+            if not values or len(values) >= 12 or kri["frequency"] != "monthly":
+                continue
+            first = date.fromisoformat(str(values[0]["period"])[:10])
+            anchor = float(values[0]["value"])
+            step = 0.04 * (abs(anchor) or 1)
+            for n in range(1, 16 - len(values)):
+                y, m = first.year, first.month - n
+                while m <= 0:
+                    m += 12
+                    y -= 1
+                drift = anchor - step * n * (1 if kri["direction"] == "higher_worse" else -1) + r.gauss(0, step)
+                value = int(round(max(drift, 0))) if kri["unit"] == "adet" else round(max(drift, 0), 2)
+                if kri["unit"] == "%":
+                    value = min(value, 100)
+                crud.insert(db, RESOURCES["kri_values"], {"kri_id": kri["id"], "period": date(y, m, 1).isoformat(),
+                                                          "value": value, "note": "Geçmiş dönem (aktarım)"}, None)
+
+    # -------------------------------------------------------------- KVKK: işleme faaliyetleri, VKED, ilgili kişi başvuruları
+    def volume_privacy(self):
+        from .demo_platform import TAG, day, stamp
+        db, r = self.db, random.Random(20261204)
+        if not one(db, "SELECT id FROM tdr_personal_data_categories LIMIT 1"):
+            return
+        cats = {x["name"]: x["id"] for x in rows(db, "SELECT id, name FROM tdr_personal_data_categories")}
+        groups = {x["name"]: x["id"] for x in rows(db, "SELECT id, name FROM tdr_data_subject_groups")}
+        rules = {x["name"]: x["id"] for x in rows(db, "SELECT id, name FROM tdr_retention_rules")}
+        note = "Örnek süre (sentetik demo): kurumunuzun saklama ve imha politikasıyla ve hukuk birimiyle doğrulayın."
+        for name, value, unit, trigger, method, ref in (
+                ("Kamera kayıtları", 30, "day", "Kaydın oluşması", "deletion", "Örnek: kurum güvenlik politikası"),
+                ("Ziyaretçi giriş kayıtları", 2, "year", "Ziyaret tarihi", "destruction", "Örnek: kurum saklama politikası"),
+                ("Çalışan adayı başvuruları", 1, "year", "İşe alım sürecinin sonuçlanması", "deletion",
+                 "Örnek: kurum saklama politikası"),
+                ("Çağrı merkezi ses kayıtları", 2, "year", "Görüşme tarihi", "deletion", "Örnek: tüketici mevzuatı ve kurum politikası"),
+                ("Ödeme işlem kayıtları", 8, "year", "İşlem tarihi", "destruction", "Örnek: 5549 sayılı Kanun md. 8")):
+            if name not in rules:
+                rules[name] = self.add("retention_rules", {"name": name, "period_value": value, "period_unit": unit,
+                                                           "trigger_event": trigger, "disposal_method": method,
+                                                           "legal_reference": ref, "description": note,
+                                                           "owner": "selin.aydin"})
+
+        def table(source, name):
+            row = one(db, "SELECT t.id FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id "
+                          "WHERE s.name=? AND t.name=?", (source, name))
+            return row["id"] if row else None
+        crm_like = one(db, "SELECT id FROM tdr_suppliers WHERE name LIKE ? ORDER BY id LIMIT 1", ("%Çağrı%",))
+        security = one(db, "SELECT id FROM tdr_suppliers WHERE name LIKE ? ORDER BY id LIMIT 1", ("%Siber%",))
+        hr_supplier = one(db, "SELECT id FROM tdr_suppliers WHERE name LIKE ? ORDER BY id LIMIT 1", ("%İnsan Kaynakları%",))
+        activities = [
+            ("Bina güvenliği için kamera ile izleme", "Fiziksel mekân güvenliğinin sağlanması", "Operasyon", "kerem.aksoy",
+             "legitimate_interest", None, "Kolluk kuvvetleri (talep hâlinde)", 0, None, "Kamera kayıtları",
+             "Kayıtlara erişim güvenlik birimiyle sınırlı; 30 gün sonra otomatik silme", (0, 1, 0), "active",
+             ["Görsel ve İşitsel Kayıtlar", "Fiziksel Mekân Güvenliği"], ["Çalışan", "Ziyaretçi"], [], [(security, "processor", 1)]),
+            ("Ziyaretçi kayıt ve giriş kartı", "Bina girişlerinin kontrolü ve ziyaretçi güvenliği", "Operasyon", "kerem.aksoy",
+             "legitimate_interest", None, None, 0, None, "Ziyaretçi giriş kayıtları", "Kayıtlar resepsiyon sisteminde şifreli",
+             (0, 0, 0), "active", ["Kimlik", "İletişim", "Fiziksel Mekân Güvenliği"], ["Ziyaretçi"], [], []),
+            ("Çalışan adayı başvurularının değerlendirilmesi", "İşe alım süreçlerinin yürütülmesi", "İnsan Kaynakları",
+             "Nazlı Er", "explicit_consent", None, "İşe alım danışmanlık firması", 0, None, "Çalışan adayı başvuruları",
+             "Aday havuzuna yalnızca İK erişir; 1 yıl sonra silinir", (0, 0, 0), "active",
+             ["Kimlik", "İletişim", "Mesleki Deneyim"], ["Çalışan Adayı"], [], [(hr_supplier, "processor", 1)]),
+            ("Tedarikçi yetkili ve çalışan bilgileri", "Tedarikçi sözleşmelerinin yürütülmesi ve erişim yönetimi",
+             "Satın Alma", "ayse.yilmaz", "contract", None, None, 0, None, "Müşteri ana verisi ve sözleşme kayıtları",
+             "Tedarikçi portalında rol tabanlı erişim", (0, 0, 0), "active", ["Kimlik", "İletişim", "Mesleki Deneyim"],
+             ["Tedarikçi Yetkilisi", "Tedarikçi Çalışanı"], [("SAP S/4HANA Üretim", "LFA1"), ("ServiceNow ITSM", "core_company")], []),
+            ("Müşteri şikâyetleri ve çağrı merkezi ses kayıtları", "Taleplerin ve şikâyetlerin çözümü, hizmet kalitesi",
+             "Müşteri Hizmetleri", "zeynep.demir", "legitimate_interest", None, "Çağrı merkezi hizmet sağlayıcısı", 0, None,
+             "Çağrı merkezi ses kayıtları", "Ses kayıtları şifreli depolama; erişim kayıt altında", (0, 1, 0), "active",
+             ["Kimlik", "İletişim", "Görsel ve İşitsel Kayıtlar", "Müşteri İşlem"], ["Müşteri"],
+             [("ServiceNow ITSM", "incident")], [(crm_like, "processor", 1)]),
+            ("İş sağlığı ve güvenliği kayıtları", "İSG yükümlülüklerinin yerine getirilmesi", "İnsan Kaynakları", "Nazlı Er",
+             "legal_obligation", "health_services", "Ortak sağlık güvenlik birimi; SGK", 0, None, "Çalışan özlük kayıtları",
+             "Sağlık verisine yalnızca işyeri hekimi erişir; ayrı şifreli klasör", (0, 0, 0), "active",
+             ["Sağlık Bilgileri", "Kimlik"], ["Çalışan"], [], []),
+            ("Veri merkezi biyometrik giriş kontrolü", "Yüksek güvenlikli alanlara erişimin doğrulanması", "BT Altyapı ve Operasyon",
+             "mehmet.kaya", None, "explicit_consent", None, 0, None, None, "Şablonlar cihazda; merkezi sunucuya aktarılmıyor",
+             (0, 0, 1), "draft", ["Biyometrik Veri"], ["Çalışan", "Tedarikçi Çalışanı"], [], []),
+            ("Ödeme işlemlerinde dolandırıcılık izleme", "Dolandırıcılığın önlenmesi ve yasal yükümlülükler",
+             "Operasyon", "ayse.yilmaz", "legal_obligation", None, "MASAK (yasal bildirim hâlinde)", 0, None,
+             "Ödeme işlem kayıtları", "Kural motoru ve makine öğrenmesi modeli; kararlar insan onayında", (1, 1, 1), "active",
+             ["Kimlik", "Finans", "Müşteri İşlem", "İşlem Güvenliği"], ["Müşteri", "Ürün veya Hizmet Kullanıcısı"], [], []),
+            ("Sadakat programı ve kişiselleştirilmiş teklifler", "Sadakat puanlarının yönetimi ve teklif kişiselleştirme",
+             "Operasyon", "kerem.aksoy", "explicit_consent", None, "Kampanya ortakları (rıza kapsamında)", 1,
+             "Hollanda (analitik platformu)", "Pazarlama izinli iletişim listeleri", "Segmentler takma adla işlenir",
+             (1, 1, 0), "active", ["İletişim", "Pazarlama", "Müşteri İşlem"], ["Müşteri"],
+             [("SAP S/4HANA Üretim", "ZMUS_SADAKAT")], []),
+            ("Web sitesi çerezleri ve ziyaret analitiği", "Site performansının ölçülmesi ve iyileştirilmesi", "Uygulama Geliştirme",
+             "deniz.koc", "explicit_consent", None, "Analitik hizmet sağlayıcısı", 1, "ABD (analitik hizmeti)", None,
+             "IP adresi kısaltılır; çerez tercih yönetimi", (1, 0, 0), "active", ["İşlem Güvenliği", "Pazarlama"],
+             ["Ürün veya Hizmet Kullanıcısı", "Potansiyel Müşteri"], [], []),
+            ("Faks ile sipariş alınması", "Eski sipariş kanalı", "Satış ve Sipariş Yönetimi", "zeynep.demir", "contract", None,
+             None, 0, None, None, "Kanal kapatıldı", (0, 0, 0), "retired", ["Kimlik", "İletişim"], ["Müşteri"], [], []),
+        ]
+        acts = {}
+        for (name, purpose, unit, owner, basis, special, recipients, foreign, countries, rule, measures, flags, status,
+             cat_names, group_names, tables, processors) in activities:
+            if one(db, "SELECT id FROM tdr_processing_activities WHERE name=?", (name,)):
+                continue
+            profiling, large, new_tech = flags
+            values = {"name": name, "purpose": purpose, "org_unit_id": self._unit(unit), "owner": owner,
+                      "legal_basis": basis, "special_legal_basis": special, "recipients": recipients,
+                      "foreign_transfer": foreign, "transfer_countries": countries,
+                      "transfer_mechanism": ("standard_contract" if "Hollanda" in (countries or "") else "none") if foreign else None,
+                      "transfer_signed_on": day(-200) if foreign and "Hollanda" in (countries or "") else None,
+                      "retention_rule_id": rules.get(rule), "security_measures": measures, "profiling": profiling,
+                      "large_scale": large, "new_technology": new_tech, "description": TAG,
+                      "status": status, "review_date": day(r.choice([-20, 45, 120, 200]))}
+            aid = self.add("processing_activities", {k: v for k, v in values.items() if v is not None},
+                           created_days_ago=r.randint(60, 400))
+            acts[name] = aid
+            for n in cat_names:
+                if n in cats:
+                    db.execute("INSERT INTO tdr_processing_categories (activity_id, category_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                               (aid, cats[n]))
+            for n in group_names:
+                if n in groups:
+                    db.execute("INSERT INTO tdr_processing_subjects (activity_id, subject_group_id) VALUES (?,?) "
+                               "ON CONFLICT DO NOTHING", (aid, groups[n]))
+            for source, tname in tables:
+                tid = table(source, tname)
+                if tid:
+                    db.execute("INSERT INTO tdr_processing_tables (activity_id, table_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                               (aid, tid))
+            for supplier, role, dpa in processors:
+                if supplier:
+                    db.execute("INSERT INTO tdr_processing_processors (activity_id, supplier_id, role, dpa_signed) VALUES "
+                               "(?,?,?,?) ON CONFLICT DO NOTHING", (aid, supplier["id"], role, dpa))
+        dpias = [
+            ("Bina güvenliği için kamera ile izleme", "VKED: kamera ile izleme ve kayıt saklama", "medium",
+             "proceed_with_measures", "approved", 150),
+            ("Ödeme işlemlerinde dolandırıcılık izleme", "VKED: dolandırıcılık izleme modeli ve otomatik puanlama", "high",
+             "proceed_with_measures", "approved", 95),
+            ("Sadakat programı ve kişiselleştirilmiş teklifler", "VKED: sadakat programında profilleme ve yurt dışı analitik",
+             "high", "proceed_with_measures", "in_review", 8),
+            ("Veri merkezi biyometrik giriş kontrolü", "VKED: biyometrik giriş kontrolü", "critical", "do_not_proceed",
+             "rejected", 40),
+            ("Müşteri şikâyetleri ve çağrı merkezi ses kayıtları", "VKED: çağrı merkezi ses kayıtları ve kalite analizi",
+             "medium", None, "draft", 3),
+            ("İş sağlığı ve güvenliği kayıtları", "VKED: işyeri hekimliği sağlık verileri", "low", "proceed", "approved", 220),
+        ]
+        for activity, title, residual, decision, status, ago in dpias:
+            aid = acts.get(activity) or self._by("processing_activities", "name", activity)
+            if not aid or one(db, "SELECT id FROM tdr_dpias WHERE title=?", (title,)):
+                continue
+            did = self.add("dpias", {"activity_id": aid, "title": title,
+                                     "necessity": "Amaç için gerekli ve ölçülü; daha az müdahaleci seçenekler değerlendirildi.",
+                                     "risks": "Yetkisiz erişim, amaç dışı kullanım ve saklama süresinin aşılması riski.",
+                                     "measures": "Erişim kısıtlama, şifreleme, kayıt izleme, saklama süresi sonunda otomatik "
+                                                 "imha; ilgili kişilere aydınlatma.",
+                                     "residual_risk": residual, "decision": decision}, created_days_ago=ago + 10)
+            if status == "draft":
+                db.execute("UPDATE tdr_dpias SET prepared_by='ayse.yilmaz' WHERE id=?", (did,))
+                continue
+            db.execute("UPDATE tdr_dpias SET status=?, prepared_by='ayse.yilmaz', submitted_at=?, approver=?, approved_at=?, "
+                       "review_note=? WHERE id=?",
+                       (status, stamp(ago + 3), None if status == "in_review" else "selin.aydin",
+                        stamp(ago) if status == "approved" else None,
+                        "Biyometrik veri için açık rıza dışında hukuki sebep yok; kartlı giriş ve PIN yeterli."
+                        if status == "rejected" else None, did))
+        # ilgili kişi başvuruları: 14 aya yayılan geçmiş ve açık kayıtlar
+        kinds = ["access", "info", "erasure", "rectification", "objection", "purpose", "recipients", "notify_third_parties",
+                 "compensation", "other"]
+        channels = ["email", "kep", "web", "mail", "notary", "in_person", "web", "email"]
+        group_names = [g for g in ("Müşteri", "Potansiyel Müşteri", "Çalışan", "Çalışan Adayı", "Ürün veya Hizmet Kullanıcısı")
+                       if g in groups]
+        summaries = {"access": "İşlenen veriler, amaçlar ve alıcı grupları yazılı olarak bildirildi.",
+                     "info": "Veri işlenip işlenmediği bilgisi verildi.",
+                     "erasure": "Hukuki saklama yükümlülüğü dışındaki veriler silindi; ilgiliye bildirildi.",
+                     "rectification": "Hatalı adres ve telefon bilgisi düzeltildi; aktarılan taraflara bildirildi.",
+                     "objection": "Profilleme sonucu kampanya listesinden çıkarıldı.",
+                     "purpose": "İşleme amaçları ve hukuki sebepler açıklandı.",
+                     "recipients": "Yurt içi ve yurt dışı alıcı grupları bildirildi.",
+                     "notify_third_parties": "Düzeltme işlemi aktarılan üçüncü taraflara iletildi.",
+                     "compensation": "Zarar iddiası hukuk birimine aktarıldı; yanıt verildi.",
+                     "other": "Talep KVKK kapsamı dışında; ilgili birime yönlendirildi."}
+        if one(db, "SELECT id FROM tdr_subject_requests WHERE subject_reference=?", ("WEB-VOL-0001",)):
+            return
+        for k in range(28):
+            received_ago = 420 - k * 15 + r.randint(-4, 4)
+            if received_ago < 1:
+                received_ago = 1 + k % 3
+            kind = kinds[(k * 3) % len(kinds)]
+            verified = 0 if kind in ("info", "other") and k % 2 else 1
+            sid = self.add("subject_requests", {
+                "received_on": day(-received_ago), "request_type": kind, "channel": channels[k % len(channels)],
+                "subject_group_id": groups.get(group_names[k % len(group_names)]) if group_names else None,
+                "subject_reference": f"WEB-VOL-{k + 1:04d}", "identity_verified": verified,
+                "description": f"Sentetik demo başvurusu ({TAG})", "owner": "ayse.yilmaz" if k % 3 else "selin.aydin"},
+                created_days_ago=received_ago)
+            if received_ago > 35 or (received_ago > 20 and k % 2):
+                late = k % 9 == 4
+                answered = received_ago - (r.randint(33, 38) if late else r.randint(5, 26))
+                status = "rejected" if kind in ("compensation", "other") else "answered"
+                if status == "answered" and kind in ("access", "erasure", "rectification") and not verified:
+                    status = "rejected"
+                db.execute("UPDATE tdr_subject_requests SET status=?, response_date=?, response_summary=? WHERE id=?",
+                           (status, day(-max(answered, 0)), "Kimlik doğrulanamadığı için başvuru reddedildi; ilgiliye "
+                            "gerekçe bildirildi." if status == "rejected" and kind not in ("compensation", "other")
+                            else summaries[kind], sid))
+            elif received_ago > 3:
+                db.execute("UPDATE tdr_subject_requests SET status='in_progress' WHERE id=?", (sid,))
+        overdue = self.add("subject_requests", {"received_on": day(-38), "request_type": "access", "channel": "kep",
+                                                "subject_group_id": groups.get("Müşteri"), "subject_reference": "KEP-VOL-0099",
+                                                "identity_verified": 1, "description": f"Sentetik demo başvurusu ({TAG}); "
+                                                "veri sahibi birimden yanıt bekleniyor.", "owner": "ayse.yilmaz"},
+                           created_days_ago=38)
+        db.execute("UPDATE tdr_subject_requests SET status='in_progress' WHERE id=?", (overdue,))
+
+    # -------------------------------------------------------------- iş sürekliliği: BİA, tatbikat ve kriz geçmişi
+    def volume_continuity(self):
+        from . import crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import continuity as B, crisis as CR
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261205)
+        admin = Principal("selin.aydin", "ADMIN", "system", "Selin Aydın")
+        plans = {p["title"]: p["id"] for p in rows(db, "SELECT id, title FROM tdr_bc_plans")}
+        if not plans:
+            return
+        windows = list(B.WINDOWS)
+        # BİA: henüz analizi olmayan süreçler
+        for process, company, unit, owner, mtpd_index, rto, rpo, status, apps in (
+                ("Kimlik ve Erişim Yönetimi", "Demo Teknoloji A.Ş.", "Bilgi Güvenliği", "okan.yildiz", 3, 8, 1, "approved",
+                 ("Kimlik Yönetimi (IAM)",)),
+                ("Finans ve Muhasebe", "Demo Holding A.Ş.", "Finans", "Ayla Çetin", 4, 24, 4, "approved", ("ERP Uygulaması",)),
+                ("Satış ve Sipariş Yönetimi", "Demo Teknoloji A.Ş.", "Operasyon", "kerem.aksoy", 3, 12, 2, "in_review",
+                 ("CRM Uygulaması", "Müşteri Portalı")),
+                ("İnsan Kaynakları", "Demo Holding A.Ş.", "İnsan Kaynakları", "Nazlı Er", 6, 72, 24, "approved",
+                 ("ERP Uygulaması",)),
+                ("Günlük/Log Yönetimi", "Demo Teknoloji A.Ş.", "Bilgi Güvenliği", "okan.yildiz", 5, 48, 1, "draft",
+                 ("SIEM ve Log Platformu",)),
+                ("Zafiyet Yönetimi", "Demo Teknoloji A.Ş.", "Bilgi Güvenliği", "okan.yildiz", 6, 72, 24, "draft",
+                 ("ITSM Platformu",))):
+            process_id = self._process(process)
+            if not process_id or one(db, "SELECT id FROM tdr_bias WHERE process_id=?", (process_id,)):
+                continue
+            bia_id = self.add("bias", {
+                "title": f"{process} BİA", "process_id": process_id, "company_id": self._company(company),
+                "org_unit_id": self._unit(unit), "owner": owner, "rto_hours": rto, "rpo_hours": rpo, "description": TAG,
+                "peak_periods": "Ay sonu kapanışı ve kampanya dönemleri", "min_staff": r.randint(2, 6),
+                "locations": "İstanbul merkez ofis; alternatif: uzaktan çalışma", "workaround": "Elle kayıt ve sonradan giriş",
+                "vital_records": "Prosedürler, yetki matrisi, sistem yapılandırma kayıtları",
+                "mbco": "Kritik işlemler öncelikli; diğer talepler sıraya alınır",
+                "review_date": day(r.choice([60, 150, 240]))}, created_days_ago=r.randint(30, 260))
+            for category in B.IMPACT_CATEGORIES:
+                shift = r.choice([1, 2, 2, 3])
+                for i, window in enumerate(windows):
+                    level = min(5, max(1, i - mtpd_index + 4 - shift))
+                    db.execute("INSERT INTO tdr_bia_impacts (bia_id, category, time_window, level, note) VALUES (?,?,?,?,?)",
+                               (bia_id, category, window, level, None))
+            mtpd_hours, criticality = B.derive(db, bia_id)
+            db.execute("UPDATE tdr_bias SET mtpd_hours=?, criticality=?, prepared_by=? WHERE id=?",
+                       (mtpd_hours, criticality, owner, bia_id))
+            if status == "approved":
+                db.execute("UPDATE tdr_bias SET status='approved', approved_by='selin.aydin', approved_at=? WHERE id=?",
+                           (stamp(r.randint(15, 120)), bia_id))
+            elif status == "in_review":
+                db.execute("UPDATE tdr_bias SET status='in_review' WHERE id=?", (bia_id,))
+            for name in apps:
+                ci = self._by("cmdb_cis", "name", name)
+                if ci:
+                    db.execute("INSERT INTO tdr_bia_applications (bia_id, ci_id, required_rto_hours, note) VALUES (?,?,?,?) "
+                               "ON CONFLICT DO NOTHING", (bia_id, ci, rto, "Süreç bu uygulama olmadan yürütülemez"))
+        # tatbikat geçmişi ve takvimi
+        exercises = [
+            ("Çağrı ağacı testi — ilk yarıyıl", "call_tree", "Kriz İletişim Planı", 540, "completed", 30, 26, "successful",
+             "Ekibin %92'sine 26 dakikada ulaşıldı; iki numara güncellendi."),
+            ("Veri merkezi enerji kesintisi masa başı tatbikatı", "tabletop", "Veri Merkezi Felaket Kurtarma Planı", 500,
+             "completed", None, None, "successful", "Karar yetkileri netleşti; jeneratör yakıt tedarik adımı eklendi."),
+            ("Ödeme ağ geçidi yedek siteye geçiş", "functional", "Ödeme Hizmetleri Süreklilik Planı", 430, "completed", 120,
+             175, "failed", "Yedek sitede sertifika süresi dolmuştu; geçiş hedefin 55 dakika üzerinde tamamlandı."),
+            ("Pandemi senaryosu yürüyüş tatbikatı", "walkthrough", "Kurumsal İş Sürekliliği Planı", 380, "completed", None,
+             None, "partially_successful", "Uzaktan çalışma kapasitesi yeterli; çağrı merkezi lisansları eksikti."),
+            ("Çağrı ağacı testi — ikinci yarıyıl", "call_tree", "Kriz İletişim Planı", 330, "completed", 30, 34,
+             "partially_successful", "Mesai dışı ulaşımda 8 dakika gecikme; yedek irtibat kişileri tanımlandı."),
+            ("Yedekten veritabanı geri yükleme simülasyonu", "simulation", "Veri Merkezi Felaket Kurtarma Planı", 280,
+             "completed", 240, 205, "successful", "Kritik veritabanı 3 saat 25 dakikada geri yüklendi."),
+            ("Fidye yazılımı yönetim kurulu masa başı tatbikatı", "tabletop", "Kurumsal İş Sürekliliği Planı", 225,
+             "cancelled", None, None, None, None),
+            ("Ödeme ağ geçidi yedek siteye geçiş (tekrar)", "functional", "Ödeme Hizmetleri Süreklilik Planı", 190,
+             "completed", 120, 98, "successful", "Önceki tatbikat bulguları kapatıldı; geçiş 98 dakikada tamamlandı."),
+            ("Tedarikçi kesintisi senaryosu", "tabletop", "Kurumsal İş Sürekliliği Planı", 55, "completed", None, None,
+             "partially_successful", "Alternatif tedarikçi sözleşmesi yok; satın alma eylem planı açıldı."),
+            ("Kriz iletişimi basın açıklaması provası", "simulation", "Kriz İletişim Planı", -38, "planned", None, None, None,
+             None),
+            ("İkincil veri merkezinde tam geçiş", "full_scale", "Veri Merkezi Felaket Kurtarma Planı", -150, "planned", 240,
+             None, None, None),
+        ]
+        scenarios = {"call_tree": "Mesai dışı kriz bildirimi; ekibe 30 dakika içinde ulaşılmalı.",
+                     "tabletop": "Senaryo adım adım tartışılır; karar noktaları ve roller sınanır.",
+                     "functional": "Birincil site kullanılamıyor; kritik hizmet yedek siteye taşınır.",
+                     "walkthrough": "Plan adımları ilgili ekiplerle tek tek gözden geçirilir.",
+                     "simulation": "Gerçekçi koşullarda kurtarma adımları canlı olmayan ortamda uygulanır.",
+                     "full_scale": "Tüm kritik hizmetler ikincil veri merkezinden 24 saat sürdürülür."}
+        for title, kind, plan, ago, status, target, achieved, outcome, lessons in exercises:
+            if plan not in plans or one(db, "SELECT id FROM tdr_bc_exercises WHERE title=?", (title,)):
+                continue
+            data = {"code": self._vcode(RESOURCES["bc_exercises"], day(-ago)), "title": title, "exercise_type": kind,
+                    "plan_id": plans[plan], "scenario": scenarios[kind], "planned_date": day(-ago),
+                    "objectives": "Plan adımlarının, rollerin ve hedef sürelerin doğrulanması",
+                    "facilitator": r.choice(["Kerem Aksoy", "Selin Aydın"]),
+                    "participants": "BT Altyapı, Operasyon, Bilgi Güvenliği, Kurumsal İletişim",
+                    "target_recovery_minutes": target}
+            if status == "completed":
+                data.update({"status": "completed", "actual_date": day(-ago), "achieved_recovery_minutes": achieved,
+                             "outcome": outcome, "lessons_learned": lessons, "report": TAG})
+            elif status == "cancelled":
+                data.update({"status": "cancelled", "report": "Yönetim kurulu takvimi nedeniyle iptal edildi; "
+                                                             "bir sonraki çeyreğe taşındı."})
+            exercise_id = crud.insert(db, RESOURCES["bc_exercises"], {k: v for k, v in data.items() if v is not None}, None)
+            self._backdate("bc_exercises", exercise_id, max(ago + 30, 5))
+            if outcome in ("failed", "partially_successful") and ago < 400:
+                finding_id = crud.insert(db, RESOURCES["findings"], {
+                    "code": self._vcode(RESOURCES["findings"], day(-ago)), "title": f"Tatbikat bulgusu: {lessons.split(';')[0]}"[:200],
+                    "source": "exercise", "severity": "high" if outcome == "failed" else "medium", "status": "open",
+                    "owner": "mehmet.kaya", "due_date": day(-ago + 60), "process_id": self._process("Hizmet Sürekliliği"),
+                    "description": f"{title} sırasında tespit edildi. {TAG}"}, None)
+                db.execute("UPDATE tdr_findings SET created_by='kerem.aksoy', created_at=? WHERE id=?", (stamp(ago), finding_id))
+                if ago > 120:
+                    db.execute("UPDATE tdr_findings SET status='closed', closure_note=?, closed_at=? WHERE id=?",
+                               ("Sonraki tatbikatta doğrulandı.", stamp(ago - 60), finding_id))
+                db.execute("INSERT INTO tdr_bc_exercise_findings (exercise_id, finding_id) VALUES (?,?)", (exercise_id, finding_id))
+        # kapanmış kriz geçmişi
+        crises = [
+            ("Ödeme ağ geçidine dağıtık hizmet engelleme saldırısı", "critical", "Ödeme Hizmetleri Süreklilik Planı",
+             "Demo Ödeme Hizmetleri A.Ş.", 470, 6, "Kerem Aksoy",
+             "Saldırı trafiği DDoS koruma hizmetine yönlendirildi; işlemler 2 saatte normale döndü.",
+             "DDoS koruma hizmetinin otomatik devreye girme eşiği düşürüldü."),
+            ("Fidye yazılımı şüphesi: dosya sunucusunda toplu şifreleme", "high", "Kurumsal İş Sürekliliği Planı",
+             "Demo Teknoloji A.Ş.", 310, 20, "Okan Yıldız",
+             "Etkilenen sunucu yalıtıldı; dosyalar değişmez yedekten geri yüklendi, veri kaybı 2 saatle sınırlı kaldı.",
+             "Değişmez yedek kapsamı tüm dosya sunucularına genişletildi."),
+            ("Çağrı merkezi binasında su baskını", "medium", "Kurumsal İş Sürekliliği Planı", "Demo Teknoloji A.Ş.", 205, 30,
+             "Zeynep Demir", "Temsilciler 3 saat içinde uzaktan çalışmaya geçti; çağrı kaybı %6.",
+             "Uzaktan çalışma kiti çağrı merkezi ekibinin tamamına dağıtıldı."),
+            ("Bulut sağlayıcının bölgesel kesintisi", "high", "Veri Merkezi Felaket Kurtarma Planı", "Demo Teknoloji A.Ş.",
+             196, 9, "Mehmet Kaya", "Kritik iş yükleri ikincil bölgeye taşındı; müşteri portalı 75 dakika kesintili.",
+             "Bölgeler arası otomatik yük devri yapılandırıldı."),
+        ]
+        for title, severity, plan, company, ago, hours, commander, summary, lessons in crises:
+            if plan not in plans or one(db, "SELECT id FROM tdr_bc_incidents WHERE title=?", (title,)):
+                continue
+            incident = crud.insert(db, CR.INCIDENTS, {
+                "code": self._vcode(CR.INCIDENTS, day(-ago)), "title": title, "severity": severity, "status": "closed",
+                "description": f"{title}. {TAG}", "company_id": self._company(company), "commander": commander,
+                "declared_by": "kerem.aksoy", "declared_at": stamp(ago, 2)}, admin)
+            db.execute("INSERT INTO tdr_bc_incident_plans (incident_id, plan_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                       (incident, plans[plan]))
+            for step in rows(db, "SELECT * FROM tdr_bc_plan_steps WHERE plan_id=? ORDER BY position", (plans[plan],)):
+                db.execute("INSERT INTO tdr_bc_incident_tasks (incident_id, plan_id, phase, position, action, responsible, "
+                           "target_minutes, status, done_at, done_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                           (incident, plans[plan], step["phase"], step["position"], step["action"], step["responsible"],
+                            step["target_minutes"], "done" if step["position"] % 5 else "skipped",
+                            stamp(ago, min(2 + step["position"], 22)), "kerem.aksoy", stamp(ago, 2)))
+            end_hour = min(2 + hours, 23)
+            for hour, kind, text in ((2, "status", "Kriz ilan edildi; plan devreye alındı."),
+                                     (3, "decision", "Etkilenen hizmetler için geçici çözüm kararı verildi."),
+                                     (4, "communication", "Müşterilere ve iş birimlerine ön bilgilendirme yapıldı."),
+                                     (end_hour, "status", "Hizmetler normale döndü; izleme sürüyor.")):
+                db.execute("INSERT INTO tdr_bc_incident_log (incident_id, kind, text, author, logged_at) VALUES (?,?,?,?,?)",
+                           (incident, kind, text, "kerem.aksoy", stamp(ago, min(hour, 23))))
+            db.execute("UPDATE tdr_bc_incidents SET recovered_at=?, closed_at=?, summary=?, lessons_learned=?, created_at=? "
+                       "WHERE id=?", (stamp(ago, end_hour), stamp(max(ago - 2, 0), 12), summary, lessons, stamp(ago, 2), incident))
+
+    # -------------------------------------------------------------- anket kampanyaları (memnuniyet ve risk geçmişi)
+    def volume_surveys(self):
+        import json as _json
+        from . import crud
+        from .demo import COMMENTS
+        from .demo_platform import TAG, day, stamp
+        from .modules import surveys as SV
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261206)
+        templates = {t["purpose"]: t["id"] for t in rows(db, "SELECT id, purpose FROM tdr_survey_templates WHERE status='published' "
+                                                             "AND purpose IN ('satisfaction','risk') ORDER BY version, id")}
+        if len(templates) < 2:
+            return
+        critical = rows(db, "SELECT id, name FROM tdr_suppliers WHERE tier='critical' AND status='active' ORDER BY id")
+        important = rows(db, "SELECT id, name FROM tdr_suppliers WHERE tier='important' AND status='active' ORDER BY id LIMIT 6")
+        cloud = rows(db, "SELECT DISTINCT s.id, s.name FROM tdr_suppliers s JOIN tdr_supplier_type_map m ON m.supplier_id=s.id "
+                         "JOIN tdr_supplier_types t ON t.id=m.type_id WHERE s.status='active' AND t.name LIKE ? "
+                         "ORDER BY s.id LIMIT 5", ("%Bulut%",)) or critical[:3]
+        quality = {s["id"]: random.Random(s["id"] * 7919).uniform(0.4, 0.92) for s in critical + important + cloud}
+        people = ["mehmet.kaya", "deniz.koc", "okan.yildiz", "zeynep.demir", "kerem.aksoy", "ayse.yilmaz"]
+
+        def answer(camp, target_id, username, level, submitted_ago, invitation=None):
+            form = SV.structure(db, camp["template_id"])
+            values, scored = {}, []
+            for q in form["questions"]:
+                if q["show_if"] and not SV.visible(q, {x["code"]: values.get(x["id"]) for x in form["questions"]
+                                                       if x["id"] in values}):
+                    continue
+                kind = q["kind"]
+                if kind == "scale_1_5":
+                    value = max(1, min(5, round(r.gauss(1 + 4 * level, 0.7))))
+                elif kind == "nps_0_10":
+                    value = max(0, min(10, round(r.gauss(10 * level, 1.5))))
+                elif kind == "yes_no":
+                    good = [o["value"] for o in q["options"] if o["score"] == 100][0]
+                    value = good if r.random() < level else [o["value"] for o in q["options"] if o["value"] != good][0]
+                elif kind == "text":
+                    if r.random() < 0.6:
+                        continue
+                    value = r.choice(COMMENTS)
+                else:
+                    continue
+                values[q["id"]] = value
+            response_id = db.execute(
+                "INSERT INTO tdr_survey_responses (campaign_id, target_id, invitation_id, respondent, respondent_key, status, "
+                "started_at) VALUES (?,?,?,?,?,'draft',?)",
+                (camp["id"], target_id, None if camp["anonymous"] else invitation, None if camp["anonymous"] else username,
+                 SV._key(camp, username, target_id), stamp(submitted_ago + 1))).lastrowid
+            by_id = {q["id"]: q for q in form["questions"]}
+            for qid, value in values.items():
+                text, number, many, score = SV.check_value(by_id[qid], value)
+                db.execute("INSERT INTO tdr_survey_answers (response_id, question_id, value_text, value_number, values_json, "
+                           "score) VALUES (?,?,?,?,?,?)", (response_id, qid, text, number, _json.dumps(many) if many else None,
+                                                           score))
+                if score is not None and by_id[qid]["weight"]:
+                    scored.append((by_id[qid]["weight"], score))
+            total = sum(w for w, _ in scored)
+            db.execute("UPDATE tdr_survey_responses SET status='submitted', score=?, submitted_at=? WHERE id=?",
+                       (round(sum(w * s for w, s in scored) / total, 1) if total else None, stamp(submitted_ago), response_id))
+
+        def half(ago):
+            when = date.fromisoformat(day(-ago))
+            return when.year, 1 if when.month <= 6 else 2, (when.month - 1) // 3 + 1
+
+        specs = []
+        for ago in (540, 360):
+            y, h, _ = half(ago + 30)
+            specs.append((f"{y} {'ilk' if h == 1 else 'ikinci'} yarı tedarikçi memnuniyeti", "satisfaction", "supplier",
+                          "invited", 0, ago, ago - 40, critical + important, 4, 0.8, 0.0))
+        for ago in (430, 250, 160, 75):
+            y, _, q = half(ago + 15)
+            specs.append((f"{y} {q}. çeyrek kritik tedarikçi risk değerlendirmesi", "risk", "supplier", "invited", 0, ago,
+                          ago - 30, critical, 3, 0.75, -0.1))
+        y, _, _ = half(420)
+        specs.append((f"{y} satın alma süreci iç müşteri memnuniyeti", "satisfaction", "none", "all", 1, 420, 390, [], 0, 1.0,
+                      0.05))
+        specs.append(("Bulut hizmet sağlayıcıları memnuniyet anketi", "satisfaction", "supplier", "invited", 0, 6, None,
+                      cloud, 3, 0.45, 0.0))
+        y, h, _ = half(-40)
+        specs.append((f"{y} {'ilk' if h == 1 else 'ikinci'} yarı tedarikçi memnuniyeti", "satisfaction", "supplier",
+                       "invited", 0, None, None, critical + important, 0, 0, 0))
+        closing = []
+        for name, purpose, subject, audience, anonymous, opened, closed, targets, per_target, rate, shift in specs:
+            if one(db, "SELECT id FROM tdr_survey_campaigns WHERE name=?", (name,)):
+                continue
+            created_ago = (opened if opened is not None else 0) + 5
+            campaign_id = self.add("survey_campaigns", {
+                "name": name, "template_id": templates[purpose], "subject": subject, "audience": audience,
+                "anonymous": anonymous, "min_responses": 3, "owner": "ayse.yilmaz", "description": TAG,
+                "period_start": day(-created_ago - 180), "period_end": day(-created_ago)}, created_days_ago=created_ago)
+            target_ids = [self.add("survey_targets", {"campaign_id": campaign_id, "supplier_id": s["id"]}) for s in targets]
+            if opened is None:
+                continue
+            db.execute("UPDATE tdr_survey_campaigns SET status='open', opened_at=?, closes_on=? WHERE id=?",
+                       (stamp(opened), day(-(closed if closed is not None else -20)), campaign_id))
+            camp = crud.get(db, RESOURCES["survey_campaigns"], campaign_id)
+            if subject == "none":
+                for person in people + ["elif.sahin", "can.ozturk", "selin.aydin"]:
+                    if r.random() < rate:
+                        answer(camp, None, person, r.uniform(0.5, 0.88) + shift, r.randint(closed + 1, opened - 1))
+            else:
+                for target_id, s in zip(target_ids, targets):
+                    for person in r.sample(people, per_target):
+                        inv = self.add("survey_invitations", {"campaign_id": campaign_id, "respondent": person,
+                                                              "target_id": target_id})
+                        if r.random() < rate:
+                            ago = r.randint((closed or 0) + 1, max(opened - 1, (closed or 0) + 1))
+                            answer(camp, target_id, person, min(max(quality[s["id"]] + shift + r.uniform(-0.08, 0.08), 0.05),
+                                                                0.98), ago, inv)
+                            db.execute("UPDATE tdr_survey_invitations SET status='answered', answered_at=? WHERE id=?",
+                                       (stamp(ago), inv))
+            if closed is not None:
+                closing.append((campaign_id, stamp(closed, 18)))
+        for campaign_id, closed_at in closing:
+            db.execute("UPDATE tdr_survey_campaigns SET status='closed', closed_at=? WHERE id=?", (closed_at, campaign_id))
+
+
+VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
+                   ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"))

@@ -437,6 +437,15 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   açıklamaya bağlanır. Madde seçicide görünen "null" yazısı düzeltildi. Kılavuzlar: Uyum ve denetim (İlişki ne işe yarar,
   İlişki türleri, İzlenebilirlik), Veri yönetişimi (Veri kümesi, Roller), SSS. Testler: `test_izlenebilirlik` (7); tarayıcı
   duman testine "izlenebilirlik" adımı eklendi.
+- **Demo verisi zenginleştirildi (2026-12-07).** `demo_volume.py` altı yeni bölüm ekler (`volume_audits`,
+  `volume_compliance`, `volume_risk_events`, `volume_privacy`, `volume_continuity`, `volume_surveys`); yüklü demoya
+  `resume` ile eklenir. Taze demoda: denetim 6→19, çalışma kâğıdı 3→31, kanıt talebi 6→42, yükümlülük 7→27, sertifika
+  3→12, okundu beyanı kampanyası 1→7, erişim gözden geçirmesi 2→9, kayıp olayı 8→40, KVKK ihlali 2→9, RCSA 1→7 (madde
+  3→44), KRI 7→21 (ölçüm 52→308), işleme faaliyeti 5→16, VKED 2→8, ilgili kişi başvurusu 3→32, anket kampanyası 3→12,
+  BİA 8→13, tatbikat 6→17, iş sürekliliği olayı 1→5. Tarihler 2025 ortasından 2027 başına yayılır; her alanda farklı
+  durumlar (taslak, açık, kapalı, iptal, gecikmiş, reddedilmiş) vardır; canlı kriz yoktur (kriz bandı çıkmaz). Geçmiş yıla
+  tarihli kayıtlar o yılın kod serisini alır (ör. `DNT-2025-000x`). Testler: `test_demo` yeni asgari sayılar, yaşam döngüsü
+  denetimleri ve eski demoya hacim bölümlerinin eklenmesi.
 
 ## Bilinen eksikler
 

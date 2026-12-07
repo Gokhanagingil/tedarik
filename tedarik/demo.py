@@ -23,6 +23,7 @@ from .db import one, rows
 from .demo_assurance import ASSURANCE_SECTIONS, AssuranceSections
 from .demo_datagov import DATAGOV_SECTIONS, DatagovSections
 from .demo_platform import SECTIONS as PLATFORM_SECTIONS, PlatformSections
+from .demo_volume import VOLUME_SECTIONS, VolumeSections
 from .schema import RESOURCES
 
 TAG = "Sentetik demo verisi"
@@ -115,10 +116,10 @@ TYPE_NAMES = {"HW": "Donanım", "SW": "Yazılım ve Lisans", "CLOUD": "Bulut Hiz
               "FACILITY": "Tesis ve Veri Merkezi"}
 
 
-SECTIONS = PLATFORM_SECTIONS + ASSURANCE_SECTIONS + DATAGOV_SECTIONS
+SECTIONS = PLATFORM_SECTIONS + ASSURANCE_SECTIONS + DATAGOV_SECTIONS + VOLUME_SECTIONS   # hacim bölümleri en sonda
 
 
-class Seeder(PlatformSections, AssuranceSections, DatagovSections):
+class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSections):
     def __init__(self, db, app):
         self.db, self.app, self.rnd = db, app, random.Random(20261115)
         self.ids = {}

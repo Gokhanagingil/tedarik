@@ -1,5 +1,6 @@
 """Demo verisi: boş veritabanına bir kez yüklenir, iş kurallarıyla tutarlıdır, ekranların uç noktaları çalışır."""
 import unittest
+from datetime import date
 
 from test_tedarik import Base
 from tedarik import demo
@@ -104,6 +105,35 @@ class Demo(Base):
         self.assertEqual(reviews["privileged"]["status"], "open")
         ctx = self.ok("GET", f"/platform_access_reviews/{reviews['all']['id']}/context")
         self.assertEqual(ctx["unapplied"], 0)
+        # hacim bölümleri: zayıf kalan alanlar birkaç kat dolu, yaşam döngüsü durumları çeşitli ve 12+ aya yayılmış
+        minimum = {"audits": 15, "audit_plans": 4, "audit_plan_items": 25, "workpapers": 20, "evidence_requests": 30,
+                   "obligations": 25, "certifications": 10, "attestation_campaigns": 6, "attestations": 30,
+                   "access_reviews": 8, "access_review_items": 45, "loss_events": 35, "privacy_breaches": 8,
+                   "rcsa_campaigns": 5, "rcsa_items": 30, "kris": 18, "kri_values": 250, "processing_activities": 14,
+                   "dpias": 7, "subject_requests": 30, "survey_campaigns": 10, "survey_responses": 200,
+                   "bc_exercises": 15, "bc_incidents": 4, "bias": 12}
+        with self.db() as db:
+            from tedarik.db import one, rows
+            for table, n in minimum.items():
+                self.assertGreaterEqual(one(db, f"SELECT COUNT(*) AS n FROM tdr_{table}")["n"], n, table)
+            statuses = {r["status"] for r in rows(db, "SELECT DISTINCT status FROM tdr_audits")}
+            self.assertLessEqual({"planned", "in_progress", "completed", "closed", "cancelled"}, statuses)
+            self.assertFalse(rows(db, "SELECT f.id FROM tdr_findings f JOIN tdr_audits a ON a.id=f.audit_id "
+                                      "WHERE a.status='closed' AND f.status<>'closed'"))      # kapanan denetimde açık bulgu yok
+            codes = [r["code"] for r in rows(db, "SELECT code FROM tdr_audits")]
+            self.assertEqual(len(codes), len(set(codes)))
+            self.assertGreater(len({c[4:8] for c in codes}), 1)                             # yıllık kodlar başlangıç yılına göre
+            self.assertFalse(rows(db, "SELECT id FROM tdr_bc_incidents WHERE status<>'closed'"))   # demoda süren kriz yok
+            for k in rows(db, "SELECT id, last_value FROM tdr_kris"):                      # son değer son dönemle aynı
+                last = rows(db, "SELECT value FROM tdr_kri_values WHERE kri_id=? ORDER BY period DESC LIMIT 1", (k["id"],))
+                self.assertEqual(float(k["last_value"]), float(last[0]["value"]) if last else None)
+            span = one(db, "SELECT MIN(occurred_on) AS a, MAX(occurred_on) AS b FROM tdr_loss_events")
+            self.assertGreaterEqual((date.fromisoformat(str(span["b"])) - date.fromisoformat(str(span["a"]))).days, 365)
+            for table in ("subject_requests", "privacy_breaches", "dpias", "access_reviews", "attestation_campaigns",
+                          "rcsa_campaigns", "loss_events", "evidence_requests"):
+                self.assertGreater(len(rows(db, f"SELECT DISTINCT status FROM tdr_{table}")), 2, table)
+        self.assertTrue(self.ok("GET", "/rcsa_campaigns"))
+        self.assertTrue(self.ok("GET", "/audits"))
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock
@@ -115,6 +145,25 @@ class Demo(Base):
         self.assertTrue(any(a["processes"] for a in (self.ok("GET", f"/audits/{x['id']}/context") for x in self.ok("GET", "/audits"))))
         self.assertIsNone(demo.seed(self.app))
         self.assertTrue(self.ok("GET", "/bias"))
+
+    def test_eski_demoya_hacim_bolumleri_eklenir(self):
+        from unittest import mock
+        from tedarik.demo_volume import VOLUME_SECTIONS
+        volume = [x[0] for x in VOLUME_SECTIONS]
+        older = tuple(x for x in demo.SECTIONS if x[0] not in volume)
+        with mock.patch.object(demo, "SECTIONS", older):            # hacim bölümleri gelmeden önce kurulmuş demo
+            demo.seed(self.app)
+        before = {r["code"] for r in self.ok("GET", "/audits")}
+        self.assertEqual(demo.seed(self.app), {"added": volume})
+        after = {r["code"]: r for r in self.ok("GET", "/audits")}
+        self.assertLessEqual(before, set(after))                     # eski kayıtlar yerinde, kodlar çakışmaz
+        self.assertGreaterEqual(len(after) - len(before), 10)
+        self.assertIsNone(demo.seed(self.app))                      # ikinci kez yükleme bir şey eklemez
+        with self.db() as db:
+            from tedarik.db import one
+            marks = [one(db, "SELECT COUNT(*) AS n FROM tdr_audit_log WHERE actor='demo-seed' AND object_type='demo-section' "
+                             "AND object_id=?", (name,))["n"] for name in volume]
+        self.assertEqual(marks, [1] * len(volume))                  # her bölüm bir kez işaretlenir
 
     def test_demo_disi_veriye_yuklenmez(self):
         self.base_data()
