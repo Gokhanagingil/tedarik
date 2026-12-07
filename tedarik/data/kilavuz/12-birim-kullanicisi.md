@@ -8,6 +8,7 @@ Birim Kullanıcısı platformdaki kayıtların çoğunu **okur**, ancak **yalnı
 
 **[İşlerim](#/my-work)** size atanmış her şeyi tek listede gösterir:
 
+- Kontrol görevleriniz (icra) ve onayınızı bekleyen kontrol icraları,
 - Sahibi olduğunuz riskler ve risk işleme faaliyetleri,
 - Size atanmış düzeltici faaliyetler (DÖF),
 - Sizden istenen kanıtlar (kanıt talepleri),
@@ -18,6 +19,16 @@ Birim Kullanıcısı platformdaki kayıtların çoğunu **okur**, ancak **yalnı
 Tarihi geçenler kırmızıdır. Bir satıra tıklayınca kayıt açılır.
 
 ## Sık yaptığınız işler
+
+### Kontrolü icra etmek (kontrol görevi)
+
+Sahibi veya uygulayıcısı olduğunuz kontrolün dönemi geldiğinde görev İşlerim'e ve **[Kontrol Görevleri](#/control-tasks)** ekranına gelir.
+
+1. Görevi açın; yapılacak adımları ve beklenen sonucu okuyun.
+2. **İcra et ve sonucu kaydet**: sonucu (istisna yok / istisna bulundu / yapılamadı / dönemde işlem yok), incelenen ve istisna sayısını, ne yaptığınızı yazın; kanıt bağlayın veya yükleyin.
+3. Kontrol sahibiyseniz kayıt tamamlanır. Uygulayıcıysanız kontrol sahibinin onayına gider; iade edilirse gerekçeyi okuyup **Yeniden icra et**.
+
+Kontrol sahibiyseniz uygulayıcının icrasını **Onayla** veya gerekçeyle **İade et**; izindeyseniz görevi **Devret**. Ayrıntı "Uyum ve denetim" kılavuzunda (Kontrol görevleri).
 
 ### Kanıt teslim etmek
 
@@ -43,7 +54,7 @@ Biriminizin riskini açın: risk ifadesini (neden → olay → etki) güncelleyi
 
 ### Öz değerlendirme (RCSA)
 
-Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir. Riskin olasılık ve etkisini, kontrolün işleyip işlemediğini işaretleyin, yorum yazın ve gönderin. "Etkin değil" dediğiniz kontrol risk ekibince bulguya dönüştürülebilir.
+Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz değerlendirme kontrolün tasarımına ve genel işleyişine dair görüştür; dönemsel icra kaydı kontrol görevidir). Riskin olasılık ve etkisini, kontrolün işleyip işlemediğini işaretleyin, yorum yazın ve gönderin. "Etkin değil" dediğiniz kontrol risk ekibince bulguya dönüştürülebilir.
 
 ### Anket yanıtlamak
 

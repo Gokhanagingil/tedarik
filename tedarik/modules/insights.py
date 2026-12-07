@@ -182,7 +182,7 @@ EVENT_TYPES = {
     "access_review": ("Erişim gözden geçirme", "grc"), "obligation_review": ("Yükümlülük gözden geçirme", "grc"),
     "rcsa": ("Öz değerlendirme", "risks"), "breach_deadline": ("KVKK bildirim süresi", "risks"),
     "glossary_review": ("Sözlük terimi gözden geçirme", "datagov"), "disposal": ("Periyodik imha", "datagov"),
-    "subject_request": ("İlgili kişi başvurusu (30 gün)", "datagov"), "activity_review": ("İşleme faaliyeti gözden geçirme", "datagov"),
+    "control_task": ("Kontrol görevi (icra)", "grc"), "subject_request": ("İlgili kişi başvurusu (30 gün)", "datagov"), "activity_review": ("İşleme faaliyeti gözden geçirme", "datagov"),
 }
 
 
@@ -244,6 +244,9 @@ def calendar(c):
             due = k["test"].get("due_on")
             if due and lo <= due <= hi:
                 add("control_test", f"{k['code']} {k['name']}", due, None, "controls", k["id"], k["test"]["state"])
+    if on("control_task") and _readable(c, "control_tasks"):
+        from .control_tasks import calendar_events as task_events
+        task_events(db, add, lo, hi)
     if on("evidence_expiry") and _readable(c, "evidence"):
         from .grc import evidence_filter
         visible, args = evidence_filter(c.principal)
@@ -360,6 +363,10 @@ def my_work(c):
         facilitator IN ({marks}) AND status='planned' ORDER BY planned_date""", names)
     take("controls", "controls", f"""SELECT id, code, name FROM tdr_controls WHERE owner IN ({marks}) AND active=1
         ORDER BY code""", names)
+    if _readable(c, "control_tasks"):
+        from .control_tasks import ensure, my_work_items as task_items
+        ensure(db, c.app)
+        out.update(task_items(db, c.principal, names))
     take("evidence_requests", "evidence_requests", f"""SELECT id, code, title, status, due_date FROM tdr_evidence_requests
         WHERE assignee IN ({marks}) AND status IN ('requested','rejected') ORDER BY due_date""", names)
     take("finding_responses", "findings", f"""SELECT id, code, title, severity, response_due AS due_date FROM tdr_findings
@@ -394,7 +401,8 @@ def my_work(c):
         out["surveys"] = rows(db, """SELECT c.id, c.code, c.name, c.closes_on FROM tdr_survey_invitations i
             JOIN tdr_survey_campaigns c ON c.id=i.campaign_id WHERE i.respondent=? AND i.status='pending'
             AND c.status='open'""", (c.principal.username,))
-    out["overdue"] = sum(1 for key in ("risk_actions", "capa", "findings", "evidence_requests", "finding_responses")
+    out["overdue"] = sum(1 for key in ("risk_actions", "capa", "findings", "evidence_requests", "finding_responses",
+                                       "control_tasks")
                          for r in out.get(key, [])
                          if r.get("due_date") and str(r["due_date"]) < today)
     out["total"] = sum(len(v) for k, v in out.items() if isinstance(v, list) and k != "controls")
@@ -433,6 +441,22 @@ def health(c):
                              "low", rows(db, """SELECT id, code, name AS title FROM tdr_controls k WHERE active=1 AND NOT
                              EXISTS (SELECT 1 FROM tdr_control_clauses m WHERE m.control_id=k.id) ORDER BY code"""),
                              "controls", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_controls WHERE active=1")))
+        from .control_tasks import health_items
+        overdue_tasks, task_population, untasked, manual = health_items(db)
+        checks.append(_check("control_tasks_overdue", "Süresi geçmiş kontrol görevleri",
+                             "Kontrol sahibi dönemin icrasını kaydetmedi; kontrolün o dönem çalıştığı kanıtlanamaz ve "
+                             "denetimde istisna sayılır.", "high", overdue_tasks, "control_tasks", link="control-tasks?view=overdue",
+                             population=task_population))
+        from .control_tasks import stale_reviews
+        checks.append(_check("control_tasks_review_waiting", "Kontrol sahibinin onayını uzun süredir bekleyen icralar",
+                             "Uygulayıcı kontrolü yaptı ama sahibi sonucu kontrol etmedi; icra tamamlanmış sayılmaz ve "
+                             "bulgu gerekiyorsa açılmaz.", "medium", stale_reviews(db), "control_tasks",
+                             link="control-tasks?view=open",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_control_tasks WHERE status='submitted'")))
+        checks.append(_check("controls_no_tasks", "Dönemsel icra görevi üretilmeyen manuel kontroller",
+                             "Sıklığı belli manuel kontrolde görev açılmazsa sahibin icrası kayda geçmez; kontrolün "
+                             "yalnızca denetçi testi görünür.", "low", untasked, "controls", link="control-tasks",
+                             population=manual))
         checks.append(_check("objectives_no_control", "Kontrolü olmayan kontrol hedefleri",
                              "Hedef tanımlanmış ama onu karşılayan kontrol yok: tasarım boşluğu.", "high",
                              rows(db, """SELECT id, code, name AS title FROM tdr_objectives o WHERE NOT EXISTS (SELECT 1 FROM

@@ -146,7 +146,7 @@ def exercise(page, out, base, errors):
     page.locator("#modal label", has_text="A.5.19").locator("input").check()
     page.locator("#modalFooter button", has_text="Eşlemeleri kaydet").click()
     expect(page.locator("#detail")).to_contain_text("A.5.19")
-    page.locator("#detailFooter button", has_text="Sonuç kaydet").click()
+    page.locator("#detailFooter button", has_text="Test sonucu kaydet").click()
     page.locator("#resStatus").select_option("fail")
     page.locator("#resDetails").fill("2 sözleşmede denetim hakkı maddesi yok")
     page.locator("#modalFooter button", has_text="Sonucu kaydet").click()

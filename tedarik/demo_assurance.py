@@ -434,6 +434,197 @@ class AssuranceSections:
                             "Jeneratör yakıt tedarik sözleşmesi 24 saate çıkarılmalı.", exercise, incident))
 
 
+    # -------------------------------------------------------------- kontrol görevleri: birinci hat icrası (K-038)
+    def control_tasks(self):
+        """Manuel kontrollere dönemsel ve olaya bağlı icra görevleri: geçmiş dönemler (zamanında, geç, istisnalı, yapılamadı),
+        sahibin onayını bekleyen, iade edilen, geciken ve bu dönemin açık görevleri."""
+        from datetime import timedelta
+        from . import crud
+        from .demo_platform import TAG, TODAY, stamp
+        from .modules import control_tasks as T
+        from .modules.grc import EVIDENCE
+        db = self.db
+
+        def control(code_or_name):
+            row = one(db, "SELECT * FROM tdr_controls WHERE (name LIKE ? OR code=?) AND execution_mode='manual' "
+                          "ORDER BY id LIMIT 1", (f"%{code_or_name}%", code_or_name))
+            return dict(row) if row else None
+
+        def configure(ctl, **values):
+            sets = ", ".join(f"{k}=?" for k in values)
+            db.execute(f"UPDATE tdr_controls SET {sets} WHERE id=?", (*values.values(), ctl["id"]))
+            ctl.update(values)
+
+        def ago(d):
+            return (TODAY - d).days
+
+        def task(ctl, when, status, result=None, performed=None, by=None, reviewed=None, reviewer_by=None, notes=None,
+                 population=None, exceptions=None, review_note=None, finding=False, severity=None, evidence=None,
+                 trigger="schedule", title=None, trigger_note=None, due=None):
+            """when: dönemin içinden bir gün (dönemsel) veya başlatma günü (olaya bağlı); performed/reviewed: icra/onay günü."""
+            assignee = ctl["_assignee"]
+            if trigger == "schedule":
+                key, start, end, label = T.period(ctl["frequency"], when)
+                values = {"title": f"{ctl['name']} — {label}"[:300], "period_key": key, "period_start": start.isoformat(),
+                          "period_end": end.isoformat(),
+                          "due_date": (end + timedelta(days=ctl["task_due_days"] or 0)).isoformat()}
+                opened = start                                   # ekran açılınca dönem başında üretilir
+            else:
+                values = {"title": title, "trigger_note": trigger_note, "due_date": due.isoformat()}
+                opened = when
+            task_id = crud.insert(db, T.TASKS, {
+                "control_id": ctl["id"], "trigger": trigger, "assignee": assignee, "reviewer": ctl["_reviewer"],
+                "org_unit_id": ctl["org_unit_id"], "created_by": "system" if trigger == "schedule" else assignee, **values}, None)
+            fields = {"status": status, "created_at": stamp(ago(opened), 7), "updated_at": stamp(ago(reviewed or performed or opened), 15)}
+            if result:
+                fields.update({"result": result, "population": population, "exceptions": exceptions,
+                               "notes": (notes or "Kontrol adımları uygulandı; sonuç kanıtla kayıt altına alındı.") + f" ({TAG})",
+                               "raise_finding": int(finding or result == "not_performed"), "finding_severity": severity,
+                               "performed_by": by or assignee, "performed_at": stamp(ago(performed), 14)})
+            if reviewed:
+                fields.update({"reviewed_by": reviewer_by, "reviewed_at": stamp(ago(reviewed), 16), "review_note": review_note})
+            if status == "returned":
+                fields["status_note"] = review_note
+            sets = ", ".join(f"{k}=?" for k in fields)
+            db.execute(f"UPDATE tdr_control_tasks SET {sets} WHERE id=?", (*fields.values(), task_id))
+            record = crud.get(db, T.TASKS, task_id)
+            for title_ in evidence or ():
+                evidence_id = crud.insert(db, EVIDENCE, {
+                    "title": f"{ctl['code']} icra kanıtı — {title_}"[:300], "description": TAG, "org_unit_id": ctl["org_unit_id"],
+                    "period_start": record["period_start"], "period_end": record["period_end"],
+                    "created_by": by or assignee}, None)
+                db.execute("INSERT INTO tdr_control_task_evidence (task_id, evidence_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (task_id, evidence_id))
+                db.execute("INSERT INTO tdr_evidence_controls (evidence_id, control_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (evidence_id, ctl["id"]))
+            if status == "completed" and fields.get("raise_finding"):
+                who = Principal(reviewer_by or by or assignee, "UNIT_USER", "system", None)
+                finding_id = T._finding(db, record, ctl, who)
+                raised = reviewed or performed
+                due_ = raised + timedelta(days=T.SEVERITY_DAYS[severity or ctl["criticality"] or "medium"])
+                closed = due_ < TODAY                       # eski bulgular kapanmış, yenileri açık
+                db.execute("UPDATE tdr_findings SET created_at=?, last_seen_at=?, due_date=?, status=?, closed_at=?, "
+                           "closure_note=?, root_cause=? WHERE id=?",
+                           (stamp(ago(raised), 16), stamp(ago(raised), 16), due_.isoformat(), "closed" if closed else "open",
+                            stamp(ago(due_), 11) if closed else None,
+                            "Düzeltici faaliyet tamamlandı; sonraki dönem icrasında istisna görülmedi." if closed else None,
+                            "Süreç adımı uygulanmadı veya gecikti." if closed else None, finding_id))
+            audit_actor = by or assignee
+            if result:
+                db.execute("INSERT INTO tdr_audit_log (occurred_at, actor, auth_type, method, object_type, object_id, description) "
+                           "VALUES (?,?,?,?,?,?,?)", (fields["performed_at"], audit_actor, "system", "PERFORM", "control_tasks",
+                                                       str(task_id), f"{record['code']}: {result}"))
+            if reviewed:
+                db.execute("INSERT INTO tdr_audit_log (occurred_at, actor, auth_type, method, object_type, object_id, description) "
+                           "VALUES (?,?,?,?,?,?,?)", (fields["reviewed_at"], reviewer_by, "system", "REVIEW", "control_tasks",
+                                                       str(task_id), "approve" if status == "completed" else "return"))
+            return task_id
+
+        def back(frequency, n):
+            """n dönem öncesinin içinden bir gün."""
+            d = TODAY
+            for _ in range(n):
+                d = T.previous(frequency, d)
+            return d
+
+        # 1) Üç aylık, sahibi Okan Yıldız, uygulayıcı Mehmet Kaya: uygulayıcı icra eder, sahip onaylar
+        access = control("Tedarikçi personeli erişimlerinin üç aylık")
+        if access:
+            configure(access, performer="Mehmet Kaya", task_trigger="schedule", task_due_days=10,
+                      task_start=T.period("quarterly", back("quarterly", 4))[1].isoformat(),
+                      method=access["method"] or "Tedarikçi personeline ait aktif hesap listesi İK ve sözleşme listesiyle "
+                      "karşılaştırılır; ayrılan veya sözleşmesi biten kişilerin hesapları kapatılır.")
+            access["_assignee"], access["_reviewer"] = "mehmet.kaya", "okan.yildiz"
+            for n, kw in ((4, dict(result="effective", population=48, exceptions=0, evidence=["hesap listesi ve karşılaştırma"])),
+                          (3, dict(result="exceptions", population=52, exceptions=2, finding=True, severity="high",
+                                   notes="Sözleşmesi biten iki tedarikçi personelinin VPN hesabı açık kalmış; hesaplar kapatıldı, "
+                                         "kök neden için çıkış bildirim süreci incelenecek.",
+                                   evidence=["hesap listesi", "kapatma kayıtları"])),
+                          (2, dict(result="effective", population=50, exceptions=0, late=12,
+                                   evidence=["hesap listesi ve karşılaştırma"]))):
+                when = back("quarterly", n)
+                end = T.period("quarterly", when)[2]
+                performed = end + timedelta(days=6 + kw.pop("late", 0))
+                task(access, when, "completed", performed=performed, reviewed=performed + timedelta(days=2),
+                     reviewer_by="okan.yildiz", review_note="Kanıt yeterli, onaylandı.", **kw)
+            when = back("quarterly", 1)
+            end = T.period("quarterly", when)[2]
+            task(access, when, "submitted", result="effective", population=51, exceptions=0,
+                 performed=min(end + timedelta(days=8), TODAY), evidence=["hesap listesi ve karşılaştırma"])
+            task(access, TODAY, "open")
+
+        # 2) Üç aylık, sahibi Mehmet Kaya kendisi icra eder: doğrudan tamamlanır; bir dönem yapılamadı → bulgu
+        restore = control("Kritik hizmetler için geri yükleme testi")
+        if restore:
+            configure(restore, owner="Mehmet Kaya", performer=None, task_trigger="schedule", task_due_days=15,
+                      task_start=T.period("quarterly", back("quarterly", 3))[1].isoformat())
+            restore["_assignee"], restore["_reviewer"] = "mehmet.kaya", None
+            for n, kw in ((3, dict(result="effective", population=6, exceptions=0, evidence=["geri yükleme test tutanağı"])),
+                          (2, dict(result="effective", population=6, exceptions=0, evidence=["geri yükleme test tutanağı"])),
+                          (1, dict(result="not_performed", severity="medium",
+                                   notes="Test ortamındaki depolama genişletmesi tamamlanmadığı için çeyrek içinde geri yükleme "
+                                         "testi yapılamadı; bir sonraki çeyreğin ilk ayında telafi edilecek."))):
+                when = back("quarterly", n)
+                performed = min(T.period("quarterly", when)[2] + timedelta(days=9), TODAY)
+                task(restore, when, "completed", performed=performed, reviewed=performed, reviewer_by="mehmet.kaya", **kw)
+            task(restore, TODAY, "open")
+
+        # 3) Aylık, sahibi Deniz Koç: geçmiş aylar, bir ay istisnalı, bir ay geç; geçen ayın görevi gecikmede
+        release = control("Release geri dönüş planı")
+        if release:
+            configure(release, owner="Deniz Koç", performer=None, task_trigger="schedule", task_due_days=5,
+                      task_start=T.period("monthly", back("monthly", 6))[1].isoformat(),
+                      method=release["method"] or "Ay içinde canlıya alınan sürümlerden örneklem seçilir; geri dönüş planı ve "
+                      "dağıtım sonrası doğrulama kaydı incelenir.")
+            release["_assignee"], release["_reviewer"] = "deniz.koc", None
+            plan = {6: dict(result="effective", population=14, exceptions=0),
+                    5: dict(result="effective", population=11, exceptions=0, late=9),
+                    4: dict(result="exceptions", population=16, exceptions=1, finding=True, severity="medium",
+                            notes="Bir sürümde geri dönüş planı onaysız; sürüm sahibine iletildi, şablona zorunlu alan eklendi."),
+                    3: dict(result="not_applicable", notes="Dönem içinde canlıya alınan sürüm yok (bakım dondurma dönemi)."),
+                    2: dict(result="effective", population=12, exceptions=0)}
+            for n, kw in plan.items():
+                when = back("monthly", n)
+                performed = min(T.period("monthly", when)[2] + timedelta(days=3 + kw.pop("late", 0)), TODAY)
+                ev = ["sürüm listesi ve örneklem"] if kw["result"] != "not_applicable" else None
+                task(release, when, "completed", performed=performed, reviewed=performed, reviewer_by="deniz.koc",
+                     evidence=ev, **kw)
+            task(release, back("monthly", 1), "open")
+            task(release, TODAY, "open")
+
+        # 4) Üç aylık, uygulayıcıya iade edilmiş (eksik kanıt) ve gecikmede
+        perf = control("Kritik tedarikçilerin dönemsel performans kanıtı")
+        if perf:
+            configure(perf, owner="Okan Yıldız", performer="Zeynep Demir", task_trigger="schedule", task_due_days=10,
+                      task_start=T.period("quarterly", back("quarterly", 1))[1].isoformat())
+            perf["_assignee"], perf["_reviewer"] = "zeynep.demir", "okan.yildiz"
+            end = T.period("quarterly", back("quarterly", 1))[2]
+            task(perf, back("quarterly", 1), "returned", result="effective", population=9, exceptions=0,
+                 performed=min(end + timedelta(days=7), TODAY), reviewed=min(end + timedelta(days=9), TODAY),
+                 reviewer_by="okan.yildiz", review_note="Üç tedarikçinin Eylül performans raporu kanıta eklenmemiş; "
+                 "eksik raporları ekleyip yeniden gönderin.", evidence=["performans raporları (eksik)"])
+            task(perf, TODAY, "open")
+
+        # 5) Olaya bağlı: her Major Incident kapanışında paydaş iletişimi kontrolü (sahibi Kerem Aksoy)
+        mi = control("Major Incident paydaş iletişimi")
+        if mi:
+            configure(mi, owner="Kerem Aksoy", performer=None, task_trigger="event", task_due_days=0,
+                      task_condition="Her Major Incident (P1) kapanışında: paydaşlara ilk bildirim 30 dakika içinde, "
+                      "güncellemeler saatlik, kapanış bildirimi ve olay sonrası rapor 5 iş günü içinde.")
+            mi["_assignee"], mi["_reviewer"] = "kerem.aksoy", None
+            started = TODAY - timedelta(days=41)
+            task(mi, started, "completed", trigger="event", title=f"{mi['name']} — MI-2026-027 ödeme ağ geçidi kesintisi",
+                 trigger_note="MI-2026-027 kapandı (ödeme ağ geçidi, 2 saat 10 dakika).", due=started + timedelta(days=5),
+                 result="exceptions", population=7, exceptions=1, performed=started + timedelta(days=3),
+                 reviewed=started + timedelta(days=3), reviewer_by="kerem.aksoy", finding=True, severity="low",
+                 notes="İkinci saatlik güncelleme 25 dakika gecikti; vardiya devrinde iletişim sorumlusu netleştirildi.",
+                 evidence=["olay iletişim zaman çizelgesi"])
+            started = TODAY - timedelta(days=2)
+            task(mi, started, "open", trigger="event", title=f"{mi['name']} — MI-2026-031 kimlik doğrulama servisi",
+                 trigger_note="MI-2026-031 kapandı (kimlik doğrulama servisi, 48 dakika).", due=started + timedelta(days=5))
+        # diğer manuel kontrollerde görev üretimi kapalı kalır: Yönetici 'Görev üretimini aç' ile seçer
+
+
 def RESOURCES_EVIDENCE():
     from .schema import RESOURCES
     return RESOURCES["evidence"]
@@ -445,4 +636,4 @@ def RESOURCES_EXERCISES():
 
 
 ASSURANCE_SECTIONS = (("standards", "grc"), ("assurance", "grc"), ("compliance", "grc"), ("incidents", "risks"),
-                      ("access_and_crisis", "core"))
+                      ("access_and_crisis", "core"), ("control_tasks", "grc"))

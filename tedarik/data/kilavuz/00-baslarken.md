@@ -27,8 +27,8 @@ Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tari
 ## Her gün kullanacağınız ekranlar
 
 - **[Genel Bakış](#/home):** risk, uyum, süreklilik, doküman, varlık ve tedarikçi alanlarının özeti. Kartlar ilgili ekranı açar.
-- **[İşlerim](#/my-work):** size atanmış açık işler — riskler, faaliyetler, bulgular, onay bekleyenler, kanıt talepleri, gözden geçirmeler, anketler. Tarihi geçenler kırmızıdır. Güne buradan başlayın.
-- **[GRC Takvimi](#/calendar):** denetimler, tatbikatlar, değerlendirme dönemleri, kontrol testleri ve hedef tarihler tek takvimde.
+- **[İşlerim](#/my-work):** size atanmış açık işler — kontrol görevleri (icra), riskler, faaliyetler, bulgular, onay bekleyenler, kanıt talepleri, gözden geçirmeler, anketler. Tarihi geçenler kırmızıdır. Güne buradan başlayın.
+- **[GRC Takvimi](#/calendar):** denetimler, tatbikatlar, değerlendirme dönemleri, kontrol görevleri, kontrol testleri ve hedef tarihler tek takvimde.
 - **[GRC Sağlık Kontrolü](#/health):** kayıtlar arasındaki eksik bağlar (kontrolsüz yüksek risk, BİA'sı olmayan ana süreç, sahibi olmayan veri tablosu gibi). Her madde nedenini ve etkilenen kayıtları gösterir.
 - **[Anketlerim](#/my-surveys):** yanıtlamanız istenen anketler.
 

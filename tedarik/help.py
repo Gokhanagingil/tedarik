@@ -48,7 +48,7 @@ CONTEXT = {
     "compliance": ("uyum-ve-denetim", "uyum-panosu"), "library": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"),
     "standard": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"), "crosswalk": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"),
     "soa": ("uyum-ve-denetim", "standart-kutuphanesi-ve-capraz-esleme"),
-    "obligations": ("uyum-ve-denetim", "yukumlulukler"), "r/controls": ("uyum-ve-denetim", "kontrol-kutuphanesi"),
+    "obligations": ("uyum-ve-denetim", "yukumlulukler"), "r/controls": ("uyum-ve-denetim", "kontrol-kutuphanesi"), "control-tasks": ("uyum-ve-denetim", "kontrol-gorevleri-icra"),
     "r/objectives": ("uyum-ve-denetim", "yapi-taslari"), "r/policy_exceptions": ("uyum-ve-denetim", "politika-istisnalari"),
     "r/attestation_campaigns": ("uyum-ve-denetim", "okundu-beyani"), "r/certifications": ("uyum-ve-denetim", "sertifikalar"),
     "r/access_reviews": ("uyum-ve-denetim", "erisim-gozden-gecirmeleri"), "r/findings": ("uyum-ve-denetim", "bulgular-ve-duzeltici-faaliyetler"),

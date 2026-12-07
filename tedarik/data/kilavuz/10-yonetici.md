@@ -92,7 +92,7 @@ Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer
 ## Yalnızca Yöneticinin yapabildikleri
 
 - Bulgu riskini kabul etmek (bulgu durumu "Kabul edildi").
-- Kontrol ve kontrol hedefi kütüphanesini düzenlemek.
+- Kontrol ve kontrol hedefi kütüphanesini düzenlemek; manuel kontrollerde görev üretimini açmak ([Kontrol Görevleri](#/control-tasks) → Görev ayarları).
 - CMDB öğelerini elle düzenlemek; şirket, birim, süreç ve politika ana verisi.
 - Risk iştahı ve risk kriterleri.
 - Okundu beyanı kampanyaları.
@@ -100,6 +100,7 @@ Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer
 ## Kontrol listesi: aylık
 
 - [GRC Sağlık Kontrolü](#/health) ekranındaki yüksek önemli maddeleri gözden geçirin.
+- [Kontrol Görevleri](#/control-tasks) → **Geciken** sekmesinde süresi geçmiş icraları kontrol sahipleriyle konuşun.
 - Bildirimler kutusunda hata alan ileti var mı bakın.
 - Rol ve yetki matrisinden rollere göre kullanıcıları indirip ayrılan çalışanları devre dışı bırakın.
 - Süresi dolacak dış denetçi hesaplarını kontrol edin.

@@ -102,7 +102,7 @@ const FLAGS = new Set(['active', 'required', 'is_primary', 'anonymous', 'met', '
   'special', 'foreign_transfer', 'profiling', 'large_scale', 'new_technology', 'identity_verified', 'dpa_signed',
   'gpai_based', 'uses_personal_data', 'uses_special_data', 'automated_decision', 'transparency_notice']);
 // Kişi alanları: formda kullanıcı dizininden öneri (serbest metin de girilebilir; sahip alanları kullanıcı adı veya görünen adla eşleşir)
-const PERSON = new Set(['owner', 'steward', 'custodian', 'approver', 'assignee', 'reviewer', 'facilitator', 'preparer', 'respondent', 'business_owner', 'responsible', 'technical_owner']);
+const PERSON = new Set(['owner', 'performer', 'steward', 'custodian', 'approver', 'assignee', 'reviewer', 'facilitator', 'preparer', 'respondent', 'business_owner', 'responsible', 'technical_owner']);
 async function ensurePeople() {
   if (document.getElementById('peopleList') || !META.can('write')) return;
   const people = await api('directory').catch(() => []);
@@ -454,7 +454,7 @@ function content(...nodes) { const c = clear($('content')); append(c, nodes); re
 const MENU = [
   ['Genel', [['home', 'home', 'Genel Bakış'], ['my-work', 'inbox', 'İşlerim'], ['calendar', 'calendar', 'GRC Takvimi'], ['health', 'pulse', 'GRC Sağlık Kontrolü'], ['my-surveys', 'edit', 'Anketlerim'], ['help', 'help', 'Kullanım Kılavuzu']]],
   ['Risk yönetimi', [['risk', 'gauge', 'Risk Panosu'], ['r/supplier_risks', 'alert'], ['r/risk_actions', 'trend'], ['r/kris', 'activity'], ['r/rcsa_campaigns', 'check'], ['r/loss_events', 'coin'], ['r/risk_cycles', 'repeat'], ['r/risk_catalog', 'book'], ['r/risk_appetites', 'target'], ['r/risk_criteria', 'sliders']]],
-  ['Uyum', [['compliance', 'shield', 'Uyum Panosu'], ['library', 'book', 'Standart Kütüphanesi'], ['obligations', 'scale', 'Yükümlülükler'], ['r/controls', 'check'], ['r/objectives', 'target'], ['r/policy_exceptions', 'flag'], ['r/attestation_campaigns', 'edit'], ['r/certifications', 'star'], ['r/access_reviews', 'users']]],
+  ['Uyum', [['compliance', 'shield', 'Uyum Panosu'], ['library', 'book', 'Standart Kütüphanesi'], ['obligations', 'scale', 'Yükümlülükler'], ['r/controls', 'check'], ['control-tasks', 'clipboard', 'Kontrol Görevleri'], ['r/objectives', 'target'], ['r/policy_exceptions', 'flag'], ['r/attestation_campaigns', 'edit'], ['r/certifications', 'star'], ['r/access_reviews', 'users']]],
   ['Denetim', [['audit-plan', 'calendar', 'Denetim Planı'], ['r/audits', 'search'], ['r/evidence_requests', 'inbox'], ['r/findings', 'flag'], ['r/grc_actions', 'repeat'], ['r/evidence', 'paperclip'], ['archive', 'archive', 'Denetim Arşivi']]],
   ['İş sürekliliği', [['bcm', 'lifebuoy', 'Süreklilik Panosu'], ['crisis', 'zap', 'Kriz Yönetimi'], ['r/bias', 'layers'], ['r/bc_plans', 'clipboard'], ['r/bc_exercises', 'zap']]],
   ['Dokümanlar', [['r/documents', 'file']]],
@@ -534,6 +534,7 @@ const COLUMNS = {
   policies: ['code', 'value_json', 'description'],
   standards: ['code', 'name', 'version', 'issuer', 'active'], clauses: ['code', 'title', 'standard_id', 'clause_type', 'applicable'],
   clause_links: ['from_clause_id', 'relation', 'to_clause_id', 'source', 'active'],
+  control_tasks: ['code', 'title', 'control_id', 'assignee', 'due_date', 'status'],
   evidence_requests: ['code', 'title', 'audit_id', 'assignee', 'due_date', 'status'], workpapers: ['code', 'title', 'audit_id', 'preparer', 'result', 'status'],
   audit_universe: ['code', 'name', 'entity_type', 'inherent_rating', 'frequency_months', 'owner'], audit_plans: ['code', 'year', 'title', 'status', 'approved_by'],
   certifications: ['code', 'title', 'certification_body', 'expires_on', 'next_surveillance', 'status'],
@@ -628,7 +629,7 @@ const DESCRIPTIONS = {
   processes: 'Süreç haritası (ISO 9001 4.4): yönetim, ana ve destek süreçleri; riskler, kontroller, BİA ve dokümanlar sürece bağlanır.',
   objectives: 'Kontrol hedefleri: hangi riski ele aldığı ve hangi kontrollerle karşılandığı izlenir.',
   documents: 'Dokümante edilmiş bilgi (ISO 9001 7.5): taslak → onay → yayın; her yayın değiştirilemez bir revizyon ve dosya bütünlük özeti bırakır.',
-  controls: 'Kontrol kütüphanesi. Manuel kontroller denetçi tarafından, otomatik kontroller MCP veya portal verisiyle test edilir.',
+  controls: 'Kontrol kütüphanesi. Manuel kontrolü sahibi dönem dönem icra eder (Kontrol Görevleri), denetçi bağımsız test eder; otomatik kontroller MCP veya portal verisiyle çalışır.',
   audits: 'Denetim planı, kapsamı ve yürütme durumu. Tamamlanan denetimin planı dondurulur.',
   findings: 'Denetim, kontrol testi, tatbikat ve diğer kaynaklardan doğan bulgular; DÖF ile kapatılır.',
   grc_actions: 'Düzeltici ve önleyici faaliyetler (DÖF). Etkinliği faaliyet sahibinden farklı biri doğrular.',
@@ -1603,6 +1604,8 @@ function recordResult(control, {auditId = null, done} = {}) {
   const severity = h('select', {id: 'resSeverity'}, ['', 'low', 'medium', 'high', 'critical'].map(v => h('option', {value: v, text: v ? META.option('findings', 'severity', v) : 'Kontrol kritikliğine göre'})));
   const file = h('input', {type: 'file', id: 'resFile'});
   const evidence = (control.evidence || []).map(e => h('label', {}, h('input', {type: 'checkbox', value: e.id}), `${e.code} · ${e.title}${e.current_version ? ' (s' + e.current_version + ')' : ''}`));
+  const performed = (control.tasks || []).filter(t => t.status === 'completed').slice(0, 12).map(t => h('label', {}, h('input', {type: 'checkbox', value: t.id}),
+    h('span', {}, h('b', {text: t.code}), ` ${t.period_key || fmt.date(t.period_start)} · ${META.option('control_tasks', 'result', t.result)}` + (t.exceptions ? ` · ${t.exceptions} istisna` : ''))));
   const sevField = h('label', {class: 'field', for: 'resSeverity'}, 'Bulgu önemi', h('div', {class: 'control'}, severity));
   const sync = () => { sevField.classList.toggle('hidden', status.value !== 'fail'); };
   status.addEventListener('change', sync); sync();
@@ -1613,6 +1616,7 @@ function recordResult(control, {auditId = null, done} = {}) {
     h('label', {class: 'field', for: 'resSample'}, 'Örnek büyüklüğü', h('div', {class: 'control'}, sample)),
     h('label', {class: 'field', for: 'resExc'}, 'İstisna sayısı', h('div', {class: 'control'}, exceptions)), sevField,
     h('label', {class: 'field wide', for: 'resDetails'}, 'Test sonucu', h('div', {class: 'control'}, details)),
+    performed.length ? h('div', {class: 'field wide'}, 'Örnekleme alınan icra kayıtları (kontrol sahibinin dönemsel icrası)', h('div', {class: 'choices'}, performed)) : null,
     evidence.length ? h('div', {class: 'field wide'}, 'Bağlı kanıtlar (güncel sürüm kayda geçer)', h('div', {class: 'choices'}, evidence)) : null,
     h('label', {class: 'field wide', for: 'resFile'}, 'Yeni kanıt dosyası (isteğe bağlı)', h('div', {class: 'control'}, file))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
@@ -1626,6 +1630,8 @@ function recordResult(control, {auditId = null, done} = {}) {
         ids.push(up.id);
       }
       const body = {control_id: control.id, status: status.value, details: details.value.trim(), executed_at: new Date(when.value).toISOString(), evidence_ids: ids};
+      const sampled = performed.map(l => l.querySelector('input')).filter(i => i.checked).map(i => Number(i.value));
+      if (sampled.length) body.task_ids = sampled;
       if (auditId) body.audit_id = auditId;
       if (sample.value !== '') body.sample_size = Number(sample.value);
       if (exceptions.value !== '') body.exceptions = Number(exceptions.value);
@@ -1662,8 +1668,10 @@ async function showExecution(id) {
       items.length ? h('ul', {class: 'mini'}, items.slice(0, 20).map(i => h('li', {text: Object.values(i).filter(Boolean).join(' · ')}))) : null)) : null), [btn('Kapat', () => Modal.close(), 'secondary')], true);
 }
 
-CREATE.controls = defaults => recordForm('controls', null, {defaults: {execution_mode: 'manual', frequency: 'quarterly', ...defaults},
-  extra: h('div', {class: 'notice wide', text: 'İç otomatik kural yalnızca otomatik kontrollerde seçilir: kural portal verisini sorgular ve sonucu kanıtıyla kaydeder. Kurallar: supplier.owner, supplier.reviews, supplier.risk_reviews, supplier.contracts, supplier.sla, supplier.surveys.'}),
+const controlFormHint = () => h('div', {class: 'notice wide'},
+  h('div', {text: 'Görev üretimi: "Sıklığa göre dönemsel" seçilirse her dönemin başında uygulayıcıya (boşsa kontrol sahibine) icra görevi açılır; son tarih dönem sonu + ek süredir. "Olaya bağlı" kontrolde görev, başlatma koşulundaki olay olduğunda başlatılır. Uygulayıcı sahipten farklıysa icrayı kontrol sahibi onaylar.'}),
+  h('div', {class: 'small muted', text: 'İç otomatik kural yalnızca otomatik kontrollerde seçilir: kural portal verisini sorgular ve sonucu kanıtıyla kaydeder. Otomatik kontrol görev üretmez.'}));
+CREATE.controls = defaults => recordForm('controls', null, {defaults: {execution_mode: 'manual', frequency: 'quarterly', ...defaults}, extra: controlFormHint(),
   onsaved: r => { refreshList('controls'); openRecord('controls', r.id); }});
 DETAILS.controls = async function controlDetail(id) {
   await Promise.all([list('org_units'), list('audits')]);
@@ -1680,7 +1688,8 @@ DETAILS.controls = async function controlDetail(id) {
       metric('Açık bulgu', fmt.num(openFindings.length, 0), `${c.actions.filter(a => !['completed', 'cancelled'].includes(a.status)).length} açık DÖF`, openFindings.length ? 'warn' : 'good')),
     c.automation_info ? h('div', {class: 'notice', text: 'İç otomatik kural: ' + c.automation_info}) : null,
     section('Tanım', kv([['Açıklama', c.description], ['Kontrol / test adımları', c.method], ['Beklenen sonuç', c.expected_result], ['Yaklaşım', display('controls', 'nature', c.nature)],
-      ['Test yöntemi', display('controls', 'method_type', c.method_type)], ['Sahip', c.owner], ['Birim', display('controls', 'org_unit_id', c.org_unit_id)]])),
+      ['Test yöntemi', display('controls', 'method_type', c.method_type)], ['Sahip', c.owner], c.performer ? ['Uygulayıcı', c.performer] : null,
+      ['Görev üretimi', display('controls', 'task_trigger', c.task_trigger || 'none')], ['Birim', display('controls', 'org_unit_id', c.org_unit_id)]])),
     section('Standart maddeleri', chips(c.clauses, 'clauses')), section('Süreçler', chips(c.processes, 'processes')),
     section('Kontrol hedefleri', chips(c.objectives, 'objectives')), section('Azalttığı riskler', chips(c.risks, 'supplier_risks')),
     section('Dokümanlar', chips(c.documents, 'documents')));
@@ -1696,12 +1705,15 @@ DETAILS.controls = async function controlDetail(id) {
     h('strong', {text: e.code + ' · ' + e.title}), h('div', {class: 'chips'}, display('evidence', 'status', e.status), e.current_version ? h('span', {class: 'chip', text: 's' + e.current_version}) : pill('Dosyasız', 'neutral'),
       e.expires_at ? h('span', {class: 'chip', text: 'Geçerlilik ' + fmt.date(e.expires_at)}) : null)))) : empty('Kanıt yok', ''),
     META.def('evidence')?.can_write ? h('p', {}, btn('+ Kanıt yükle', () => createRecord('evidence', {controls: [c.id]}), 'secondary small')) : null);
-  Drawer.open(c.code + ' · ' + c.name, tabs([{key: 'summary', label: 'Özet', render: summary}, {key: 'runs', label: 'Sonuçlar', count: c.executions.length, render: runs},
+  const openTasks = (c.tasks || []).filter(t => ['open', 'returned', 'submitted'].includes(t.status)).length;
+  Drawer.open(c.code + ' · ' + c.name, tabs([{key: 'summary', label: 'Özet', render: summary},
+    {key: 'tasks', label: 'İcra (görevler)', count: openTasks || (c.tasks || []).length, render: () => controlTasksTab(c, reload)},
+    {key: 'runs', label: 'Test sonuçları', count: c.executions.length, render: runs},
     {key: 'findings', label: 'Bulgular', count: openFindings.length, render: findingsTab}, {key: 'evidence', label: 'Kanıtlar', count: c.evidence.length, render: evidenceTab}]), [
     lib ? btn('Eşlemeler', () => editControlLinks(c, reload), 'secondary') : null,
-    lib ? btn('Düzenle', () => recordForm('controls', c, {onsaved: reload}), 'secondary') : null,
+    lib ? btn('Düzenle', () => recordForm('controls', c, {onsaved: reload, extra: controlFormHint()}), 'secondary') : null,
     canExecute() && c.automation && c.active ? btn('Şimdi çalıştır', () => runAutomation(c, reload), c.execution_mode === 'automatic' ? '' : 'secondary') : null,
-    canExecute() && c.active && !c.automation ? btn('Sonuç kaydet', () => recordResult(c, {done: reload})) : null], 'Kontrol');
+    canExecute() && c.active && !c.automation ? btn('Test sonucu kaydet', () => recordResult(c, {done: reload})) : null], 'Kontrol');
 };
 EXTRA_ACTIONS.executions = x => [btn('Ayrıntı', () => showExecution(x.id), 'secondary')];
 DETAILS.executions = id => showExecution(id);
@@ -1880,11 +1892,13 @@ async function compliancePage(params) {
   setPage('Uyum Panosu', 'Kontrol testlerine dayalı ön gösterge: kapsama, test tamamlanma ve başarı. ' + d.disclaimer,
     [canExecute() ? btn('Otomatik kontrolleri çalıştır', async () => { const r = await api('grc/run-automatic', {method: 'POST', body: {}}); toast(`${r.results.length} otomatik kontrol çalıştı`); render(); }, 'secondary') : null]);
   const sev = Object.fromEntries(o.findings_by_severity.map(x => [x.key, x.count]));
-  const cards = h('div', {class: 'cards'},
+  const cards = h('div', {class: o.tasks ? 'cards five' : 'cards'},
     metric('Aktif kontrol', fmt.num(o.controls.total_controls, 0), `${o.controls.counts.untested} hiç test edilmedi`, '', () => Router.go('r/controls?active=1')),
     metric('Testi geciken', fmt.num(o.controls.overdue_tests, 0), 'Sıklığına göre zamanı geçmiş veya hiç test edilmemiş', o.controls.overdue_tests ? 'warn' : 'good'),
     metric('Açık bulgu', fmt.num(o.findings_open, 0), `${sev.critical || 0} kritik · ${sev.high || 0} yüksek · ${o.findings_overdue} gecikmiş`, o.findings_open ? (sev.critical || sev.high ? 'bad' : 'warn') : 'good', () => Router.go('r/findings')),
-    metric('DÖF', fmt.num(o.actions_overdue, 0) + ' gecikmiş', `${o.actions_validation} doğrulama bekliyor`, o.actions_overdue ? 'bad' : 'good', () => Router.go('r/grc_actions')));
+    metric('DÖF', fmt.num(o.actions_overdue, 0) + ' gecikmiş', `${o.actions_validation} doğrulama bekliyor`, o.actions_overdue ? 'bad' : 'good', () => Router.go('r/grc_actions')),
+    o.tasks ? metric('Zamanında kontrol icrası (12 ay)', o.tasks.on_time_pct === null ? '—' : '%' + fmt.num(o.tasks.on_time_pct), `${o.tasks.overdue} geciken görev · ${o.tasks.exceptions} istisnalı / yapılamayan icra`,
+      o.tasks.overdue ? 'bad' : o.tasks.on_time_pct !== null && o.tasks.on_time_pct < 90 ? 'warn' : 'good', () => Router.go(o.tasks.overdue ? 'control-tasks?view=overdue' : 'control-tasks?view=all')) : null);
   const cards2 = h('div', {class: 'cards'},
     metric('Süresi dolan kanıt', fmt.num(o.evidence_expiring, 0), 'Geçerlilik sonu yakın veya geçmiş', o.evidence_expiring ? 'warn' : 'good', () => Router.go(`r/evidence?expires_at__lte=${today(30)}&status=current`)),
     metric('Gözden geçirilecek doküman', fmt.num(o.documents_review_due, 0), 'Gözden geçirme tarihi geldi', o.documents_review_due ? 'warn' : 'good', () => Router.go(`r/documents?status=active&review_date__lte=${today()}`)),

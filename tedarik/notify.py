@@ -25,6 +25,9 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "evidence_request.assigned": ("Kanıt talebi atandı", True, False),
     "evidence_request.reviewed": ("Kanıt talebi incelendi (kabul / iade)", True, False),
     "evidence_request.overdue": ("Kanıt talebi gecikti", True, False),
+    "control_task.assigned": ("Kontrol görevi açıldı / devredildi", True, False),
+    "control_task.review": ("Kontrol icrası onay bekliyor / onaylandı / iade edildi", True, False),
+    "control_task.overdue": ("Kontrol görevi gecikti", True, False),
     "finding.assigned": ("Bulgu atandı", True, False),
     "finding.response_requested": ("Bulguya yönetim yanıtı istendi", True, False),
     "action.assigned": ("Düzeltici faaliyet atandı", True, False),
@@ -213,7 +216,9 @@ def deliver(db, app, limit=200, opener=None):
 
 # ------------------------------------------------------------------ günlük özet
 
-DIGEST_SECTIONS = (("risks", "Gözden geçirilecek riskler"), ("risk_actions", "Risk faaliyetleri"),
+DIGEST_SECTIONS = (("control_tasks", "Kontrol görevleriniz (icra)"),
+                   ("control_tasks_to_review", "Onayınızı bekleyen kontrol icraları"),
+                   ("risks", "Gözden geçirilecek riskler"), ("risk_actions", "Risk faaliyetleri"),
                    ("capa", "Düzeltici faaliyetler (DÖF)"), ("capa_validation", "Doğrulama bekleyen DÖF"),
                    ("findings", "Bulgular"), ("evidence_requests", "Kanıt talepleri"),
                    ("documents_to_approve", "Onayınızı bekleyen dokümanlar"),
@@ -273,8 +278,9 @@ def main(argv=None):
     app = build(Config())
     try:
         with app.database.connect() as db:
-            if command == "digest":
-                print(f"Özet: {digest(db, app)} ileti; hatırlatma: {reminders(db, app)} ileti")
+            if command == "digest":                  # önce hatırlatmalar (dönem görevleri açılır), sonra özet
+                sent = reminders(db, app)
+                print(f"Hatırlatma: {sent} ileti; özet: {digest(db, app)} ileti")
             result = deliver(db, app)
             print(f"Gönderildi {result['sent']}, hata {result['failed']}, bekleyen {result['waiting']}")
     finally:

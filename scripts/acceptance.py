@@ -264,7 +264,7 @@ def main():
         open_list("r/controls", "Kontroller")
         page.locator("[data-row]", has_text="Kritik tedarikçi performans değerlendirmeleri zamanında").click()
         expect(page.locator("#detailKicker")).to_have_text("Kontrol")
-        page.locator("#detail .tab", has_text="Sonuçlar").click()
+        page.locator("#detail .tab", has_text="Test sonuçları").click()
         page.locator("#detail tbody tr").first.click()
         expect(page.locator("#modal")).to_contain_text("Kaynak bilgisi")
         page.screenshot(path=str(out / "05-kontrol-sonucu.png"), full_page=True)

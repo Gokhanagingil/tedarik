@@ -91,9 +91,11 @@ CONTROLS = Resource("controls", "Kontroller", {
     "frequency": "TEXT NOT NULL DEFAULT 'on_demand'", "criticality": "TEXT NOT NULL DEFAULT 'medium'",
     "method_type": "TEXT NOT NULL DEFAULT 'inspection'", "method": "TEXT", "expected_result": "TEXT",
     "owner": "TEXT", "org_unit_id": fk("org_units", False), "automation": "TEXT",
+    "performer": "TEXT", "task_trigger": "TEXT NOT NULL DEFAULT 'none'", "task_start": "DATE",
+    "task_due_days": "INTEGER NOT NULL DEFAULT 0", "task_condition": "TEXT",
     "active": "INTEGER NOT NULL DEFAULT 1", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="KTL", write_roles=LIBRARY, machine="r",
-    enums={"execution_mode": ("manual", "automatic"),
+    enums={"execution_mode": ("manual", "automatic"), "task_trigger": ("none", "schedule", "event"),
            "nature": ("preventive", "detective", "corrective", "directive", "compensating"),
            "frequency": tuple(FREQUENCY_DAYS), "criticality": ("low", "medium", "high", "critical"),
            "method_type": ("query", "sampling", "inspection", "interview", "observation")})
@@ -196,7 +198,8 @@ FINDINGS = Resource("findings", "Bulgular", {
     enums={"severity": ("low", "medium", "high", "critical"),
            "response_status": ("pending", "agreed", "partially_agreed", "disagreed"),
            "status": ("open", "in_progress", "closed", "accepted"),
-           "source": ("audit", "control_test", "exercise", "self_assessment", "external", "incident", "data_quality")})
+           "source": ("audit", "control_test", "exercise", "self_assessment", "external", "incident", "data_quality",
+                      "control_task")})
 
 ACTIONS = Resource("grc_actions", "Düzeltici Faaliyetler", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "finding_id": fk("findings", False),
@@ -231,6 +234,7 @@ def _control_rules(db, data, current, principal):
         raise crud.Invalid("Tanımsız otomatik kural: " + str(merged["automation"]))
     if merged.get("automation") and merged.get("execution_mode") != "automatic":
         raise crud.Invalid("İç otomatik kural yalnızca otomatik kontrolde seçilir")
+    _tasks.control_rules(db, merged)
 
 
 def _clause_rules(db, data, current, principal):
@@ -500,11 +504,14 @@ def control_context_data(db, control_id, principal=None):
     control["evidence"] = rows(db, "SELECT e.* FROM tdr_evidence e JOIN tdr_evidence_controls m ON m.evidence_id=e.id "
                                    f"WHERE m.control_id=? AND {visible} ORDER BY e.id DESC", (control_id, *args))
     control["automation_info"] = AUTOMATIONS.get(control["automation"], {}).get("label") if control["automation"] else None
+    if principal is not None:
+        control["tasks"], control["task_stats"] = _tasks.control_tasks(db, principal, control_id)
     return control
 
 
 def control_context(c):
     authz.check(c.principal, CONTROLS, "read")
+    _tasks.ensure(c.db, c.app)
     return control_context_data(c.db, c.params["id"], c.principal)
 
 
@@ -531,7 +538,7 @@ def _timestamp(value):
 def record_execution(db, principal, data, source=None):
     """KS GRC execution_service.record + app._execute_base kuralları. (sonuç, bulgu) kimlikleri döner."""
     allowed = {"control_id", "audit_id", "status", "details", "executed_at", "provenance", "evidence_ids",
-               "evidence_versions", "severity", "sample_size", "exceptions", "source"}
+               "evidence_versions", "severity", "sample_size", "exceptions", "source", "task_ids"}
     extra = set(data) - allowed
     if extra:
         raise crud.Invalid("Bilinmeyen alan: " + ", ".join(sorted(extra)))
@@ -565,6 +572,8 @@ def record_execution(db, principal, data, source=None):
     collection = provenance.get("collection_status")
     if collection is not None and collection not in ("complete", "partial", "error"):
         raise crud.Invalid("collection_status complete, partial veya error olmalı")
+    if data.get("task_ids"):                    # denetçinin örneklemine giren icra kayıtları (K-038)
+        provenance = {**provenance, "sampled_tasks": _tasks.sampled(db, control["id"], data["task_ids"])}
     if collection in ("partial", "error") and status != "inconclusive":
         raise crud.Invalid("Eksik veya hatalı veri toplama yalnızca belirsiz sonuç olarak kaydedilebilir")
     if status == "fail" and not (data.get("details") or "").strip():
@@ -1292,7 +1301,7 @@ def overview(c):
                                     (today,))["n"],
         "audits_active": rows(db, "SELECT id, code, name, status, planned_end, kind FROM tdr_audits WHERE status IN "
                                   "('planned','in_progress') ORDER BY planned_start"),
-        "standards": standards, "disclaimer": DISCLAIMER,
+        "standards": standards, "disclaimer": DISCLAIMER, "tasks": _tasks.stats(db),
     }
 
 
@@ -1324,6 +1333,7 @@ def register(app):
     _assurance.register(app)
     _compliance.register(app)
     _access.register(app)
+    _tasks.register(app)
 
 
 DEFAULT_POLICIES = {
@@ -1338,6 +1348,8 @@ def seed(db):
     _assurance.seed(db)
     _compliance.seed(db)
     _access.seed(db)
+    _tasks.seed(db)
 
 
-from . import access_reviews as _access, assurance as _assurance, compliance as _compliance  # noqa: E402  (kaynak tanımları bu modülün tablolarına bağlıdır)
+from . import access_reviews as _access, assurance as _assurance, compliance as _compliance  # noqa: E402
+from . import control_tasks as _tasks  # noqa: E402  (kaynak tanımları bu modülün tablolarına bağlıdır)

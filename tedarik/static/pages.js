@@ -175,6 +175,8 @@ PAGES.home = async function overview() {
 
 // ------------------------------------------------------------------ İşlerim
 const WORK_GROUPS = [
+  ['control_tasks', 'Kontrol görevlerim (icra)', 'control_tasks', r => [display('control_tasks', 'status', r.status), h('span', {class: 'chip', text: r.control_code})], 'due_date'],
+  ['control_tasks_to_review', 'Onayımı bekleyen kontrol icraları', 'control_tasks', r => [pill(META.option('control_tasks', 'result', r.result), r.result === 'effective' ? 'good' : 'warn'), h('span', {class: 'chip', text: 'İcra eden: ' + (r.performed_by_name || r.performed_by || '—')})], 'due_date'],
   ['risks', 'Gözden geçirmem gereken riskler', 'supplier_risks', r => [levelPill(r.risk_level), r.last_assessed_at ? null : pill('Değerlendirilmedi', 'warn')], 'review_date'],
   ['risk_actions', 'Risk işleme faaliyetlerim', 'risk_actions', r => [display('risk_actions', 'status', r.status)], 'due_date'],
   ['findings', 'Bana atanmış bulgular', 'findings', r => [display('findings', 'severity', r.severity), display('findings', 'status', r.status)], 'due_date'],
@@ -215,7 +217,7 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
     ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {

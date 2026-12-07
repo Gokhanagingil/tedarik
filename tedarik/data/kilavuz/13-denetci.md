@@ -32,6 +32,8 @@ Kontrol satırında sonucu kaydedin: **başarılı, başarısız, belirsiz, uygu
 
 Otomatik kontroller (portal verisinden veya MCP ile) **Otomatik kontrolleri çalıştır** ile çalışır; sonuçları "sistem" kaynaklıdır.
 
+Kontrol sahibi kontrolü dönem dönem icra ediyorsa (kontrol görevleri), kontrol ekranının **İcra (görevler)** sekmesi dönemlerin sonucunu, icra edeni, onaylayanı ve kanıtları gösterir. Bu kayıtlar sizin test popülasyonunuzdur: **Test sonucu kaydet** formunda **Örnekleme alınan icra kayıtları** listesinden test ettiğiniz dönemleri işaretleyin; seçim test sonucuyla birlikte dondurulur. Zamanında yapılmayan, istisnalı veya "yapılamadı" icralar örneklem seçiminde öncelikli adaylardır.
+
 ### 5. Çalışma kâğıtları
 
 **+ Çalışma kâğıdı**: test adımları, örneklem, sonuç. Kâğıdı hazırlayandan **farklı bir denetçi** gözden geçirir (IIA 2340); gözden geçirilmiş kâğıt değişmez. Politika açıksa gözden geçirilmemiş kâğıt denetimin tamamlanmasını engeller.
