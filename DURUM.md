@@ -656,6 +656,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     askıda, çıkış sürecinde ve sona erdi; sona erenin angajmanları kapalı). Kabul betiğine `platform_rules` denetimi
     (yerel 29/29). Testler: `tests/test_acik_riskler.py`; `test_demo` iki bölümü de denetler.
   - Arayüz düzeltmesi: seçili filtre çipi fareyle üzerine gelinince beyaz zemin üzerinde beyaz yazıya dönüyordu (`app.css`).
+  - Test sunucusu (2026-12-07): `volume_access_apply` ve `volume_supplier_lifecycle` yüklü demoya eklendi (parolalar
+    değişmedi); kabul 29/29 (K-051 denetimi sunucuda 1 sona ermiş tedarikçi buldu). En yavaş yanıt sağlık kontrolü 936 ms.
 
 ## Bilinen eksikler
 
