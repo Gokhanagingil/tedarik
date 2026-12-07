@@ -40,6 +40,35 @@ Elle yükleme yerine **toplayıcı** ile otomatik toplama da yapılabilir (aşa�
 
 Terimi kolonlara ve tablolara bağlayın: "bu terim nerede kullanılıyor" sorusunun yanıtı terim ekranında görünür.
 
+### Kritiklik ve gizlilik tanımları
+
+**İş Sözlüğü → Kritiklik ve gizlilik tanımları** ([aç](#/glossary/levels)) kurumun kritiklik seviyelerini ve gizlilik sınıflarını tek yerde gösterir. Platform iyi pratiklere (DAMA-DMBOK, BCBS 239) göre dört seviye ile gelir; adları, tanımları ve gereklilikleri kurumunuza göre düzenlenebilir.
+
+| Seviye | Anlamı | Varsayılan gereklilik |
+|---|---|---|
+| Kritik | Yasal raporlama, finansal tablolar, düzenleyici bildirimler veya kurum çapındaki kararlar bu veriye dayanır. | Kritik veri öğesi (CDE), en az bir kalite kuralı, sorumlu veri yöneticisi, yılda bir gözden geçirme. |
+| Yüksek | Ana süreçlerin işleyişi veya müşteriye dönük sonuçlar bu veriye bağlıdır. | Kalite kuralı, yılda bir gözden geçirme. |
+| Orta | Birim içi raporlama ve operasyonel kararlar. | İki yılda bir gözden geçirme. |
+| Düşük | Bilgi amaçlı, yeniden üretilebilir veri. | Üç yılda bir gözden geçirme. |
+
+- Her seviye ve gizlilik sınıfı bir **politika veya prosedür dokümanına** bağlanabilir; böylece tanımın dayanağı ekranda görünür ve doküman revize edildiğinde tanımla birlikte izlenir.
+- Terim formunda **Kritiklik** alanı seviyeyi seçer. "Kritik veri öğesi" işareti seviyeden gelir; seviyenin CDE ayarı değişirse o seviyedeki bütün terimler güncellenir.
+- Terim onaylandığında bir sonraki gözden geçirme tarihi seviyenin gözden geçirme süresine göre önerilir.
+- Kullanılan bir seviye pasifleştirilemez; önce terimleri başka seviyeye taşıyın.
+- Kolon panelinde kolona bağlı terimlerin en yüksek kritikliği görünür.
+
+### Kayıt (satır) düzeyinde terim bağı
+
+Bazı terimler bir tablonun tamamını değil, **belirli kayıtlarını** anlatır: "Yurt dışı müşteri" KNA1 tablosunda hesap grubu Z003 olan kayıtlardır; "Peşin ödeme" T052 tablosundaki 0001 kodlu ödeme koşuludur. Bunun için **kayıt kümesi** kullanılır:
+
+1. Terim ekranında **Kullanıldığı yer → + Kayıt kümesi bağla** veya tablo ekranında **Kayıt düzeyi terimler → + Kayıt kümesi**.
+2. Tabloyu ve en çok üç koşul seçin: *şunlardan biri*, *şunlardan biri değil*, *arasında*, *şununla başlar*, *boş*, *dolu*. Koşullar "ve" ile birleşir.
+3. Ön izleme koşulun okunur özetini ve kaynakta çalıştırılabilecek SQL sorgusunu gösterir. Platform kayıtları kendisi okumaz; sorgu yalnızca tanımın açık olması içindir.
+
+**Kod tablosu eşle**: T052, TVKO gibi kod tablolarında her kodu bir terime bağlamak için tablo ekranında **Kod tablosu eşle**'yi açın, kod kolonunu seçin ve satır satır `değer;terim` yazın (terim kodu, adı veya kısaltması). Önce ön izleme gelir; aynı terim için var olan küme varsa yeni değer o kümeye eklenir.
+
+Koşuldaki kolon kaynaktan kaldırılırsa küme "kopuk" olarak sağlık kontrolüne düşer.
+
 ## 4. Otomatik toplama (toplayıcı)
 
 **[Toplayıcılar](#/collectors)**: kurum ağında çalışan küçük bir program kaynağın meta verisini okur ve platforma gönderir. Platform kaynağa bağlanmaz, kaynak parolası platformda durmaz.
@@ -71,6 +100,25 @@ Geciken veya hata veren toplayıcı teknik sorumluya bildirilir ve İşlerim'e d
 3. Eşiğin altında kalan kural **bulgu ve DÖF açar**; tekrarda bulgunun sayacı artar. Kural bir GRC kontrolüne bağlıysa kontrol test sonucu yazar.
 4. Skor kartı: tamlık, geçerlilik, benzersizlik, tutarlılık, güncellik; kaynak ve veri alanı bazında. **Hacim anomalisi** (satır sayısında sıra dışı değişim) **Değerlendir** ile gerekçelendirilir.
 
+**Kural ve terim:** kuralın **Sözlük terimi** alanı kuralın hangi iş tanımını koruduğunu gösterir. Kolonun tek bir terimi varsa yeni kural o terime kendiliğinden bağlanır. Terim ekranındaki **Veri kalitesi** paneli terimin bağlı kolonlarından hangilerinin kuralla korunduğunu gösterir; **Kural öner** ile korunmayan kolonlara terime uygun kural (VKN, T.C. kimlik, e-posta biçimi veya zorunluluk) tek seferde eklenir. Kritiklik seviyesi kalite kuralı istiyorsa panel bunu belirtir.
+
+## Göstergeler (KPI)
+
+Veri yönetişimi panelindeki **Göstergeler** tablosu programın olgunluğunu ölçer. Her gösterge hedefle karşılaştırılır (yeşil: hedefte, sarı: hedefe 10 puandan yakın, kırmızı: uzak) ve son 180 günlük eğilimi çizilir. Değerler her gün kaydedilir; geçmiş değerler değiştirilemez.
+
+| Gösterge | Nasıl hesaplanır |
+|---|---|
+| Katalogdaki sistemler (CMDB) | CMDB'de kullanımdaki üretim sistemlerinden (iş uygulaması, uygulama, veritabanı) veri kataloğunda kaynağı tanımlı olanların oranı. |
+| Kataloglanmış veri kümeleri | İş adı veya açıklaması, veri sahibi ve gizlilik sınıfı belli veri kümelerinin (tablo, görünüm, varlık) oranı. |
+| Sözlükle ilişkili veri kümeleri | Kendisi, bir kolonu veya belirli kayıtları onaylı bir terime bağlı veri kümelerinin oranı. |
+| Sözlüğe bağlı kolonlar | Onaylı bir terime bağlı kolonların oranı. |
+| Tanımlı kolonlar | İş adı, iş açıklaması veya terimi olan kolonların oranı. |
+| Sahibi belli veri kümeleri | Doğrudan ya da veri alanından veya kaynaktan devralınan veri sahibi olan veri kümelerinin oranı. |
+| Kalite kuralı olan kritik terimler | Kalite kuralı isteyen seviyedeki onaylı terimlerden, kendisine veya kolonlarına kalite kuralı tanımlı olanların oranı. |
+| Onaylı terimler | Kullanımdaki terimlerden onaylı olanların oranı. |
+
+"Veri kümesi" katalogdaki tablo, görünüm veya varlık demektir. Satıra tıklamak ilgili eksik listesini açar (örneğin sözlükle ilişkilendirilmemiş veri kümeleri). Hedefler **Yönetim → Politika Parametreleri → datagov.kpi_targets**, kataloglanmada sayılan CMDB sınıfları **datagov.catalog_ci_classes** ile değiştirilir. Panelin "Dikkat" bölümü katalogda kaynağı olmayan CMDB sistemlerini listeler.
+
 ## Sağlık kontrolleri
 
-GRC Sağlık Kontrolü veri yönetişimi için de uyarır: sahibi olmayan tablolar, "Gizli" sınıfın altında kalan kişisel veri kolonları, uzun süredir onay bekleyen terimler, geciken toplayıcılar, kopuk soy bağlantıları, başarısız yüksek önemli kalite kuralları.
+GRC Sağlık Kontrolü veri yönetişimi için de uyarır: sahibi olmayan tablolar, "Gizli" sınıfın altında kalan kişisel veri kolonları, uzun süredir onay bekleyen terimler, geciken toplayıcılar, kopuk soy bağlantıları, başarısız yüksek önemli kalite kuralları, kalite kuralı olmayan kritik terimler, veri yöneticisi olmayan kritik veri öğeleri ve kolonu kaldırılmış kayıt kümeleri.

@@ -76,8 +76,6 @@ PAGES.datagov = async function datagovPage() {
         step(3, 'Terimleri yazıp kolonlara bağlayın', 'Onaylı tanımlar kolonlara bağlandıkça "bu kolon ne anlama geliyor" ve "bu terim nerede kullanılıyor" soruları yanıtlanır.', btn('İş sözlüğü', () => Router.go('glossary'), 'secondary small')))));
     return;
   }
-  const docPct = dgPct(cv.documented, cv.columns), ownPct = dgPct(cv.owned, cv.tables), stwPct = dgPct(cv.stewarded, cv.tables);
-  const live = d.terms.draft + d.terms.in_review + d.terms.approved;
   const att = d.attention;
   const attention = [
     att.terms_to_review.length ? section(`Onay bekleyen terimler (${att.terms_to_review.length})`, recordList('glossary_terms', att.terms_to_review.map(x => ({...x, title: x.name})),
@@ -87,7 +85,10 @@ PAGES.datagov = async function datagovPage() {
     att.unowned_tables.length ? section('Sahibi olmayan tablolar (en büyükler)', recordList('data_tables', att.unowned_tables.map(x => ({id: x.id, source_name: x.source_name, column_count: x.column_count, name: x.name})),
       {sub: x => `${x.source_name} · ${x.column_count} kolon`, open: x => Router.go('catalog/table/' + x.id)}), btn('Tümü', () => Router.go('catalog?f=unowned'), 'ghost small')) : null,
     att.review_overdue.length ? section('Gözden geçirme tarihi geçen terimler', recordList('glossary_terms', att.review_overdue.map(x => ({...x, title: x.name})),
-      {sub: x => `${x.owner || 'sahipsiz'} · ${fmt.date(x.review_date)}`, open: x => Router.go('glossary/' + x.id)})) : null].filter(Boolean);
+      {sub: x => `${x.owner || 'sahipsiz'} · ${fmt.date(x.review_date)}`, open: x => Router.go('glossary/' + x.id)})) : null,
+    att.uncovered_systems.length ? section('Katalogda olmayan sistemler (CMDB)', recordList('cmdb_cis', att.uncovered_systems.map(x => ({...x, title: x.name})),
+      {sub: x => [x.code, META.option('cmdb_cis', 'ci_class', x.ci_class), x.business_criticality ? 'kritiklik: ' + META.option('cmdb_cis', 'business_criticality', x.business_criticality) : null].filter(Boolean).join(' · '),
+        open: x => openRecord('cmdb_cis', x.id)}), canWrite('data_sources') ? btn('+ Kaynak', () => createRecord('data_sources'), 'ghost small') : null) : null].filter(Boolean);
   const sources = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kaynak', 'Platform', 'Tablo', 'Tanımlı kolon', 'Son içe aktarım'].map(x => h('th', {text: x})))),
     h('tbody', {}, d.sources.map(s => h('tr', {class: 'link', onclick: () => Router.go('datasource/' + s.id)},
       h('td', {}, h('strong', {text: s.name}), h('div', {class: 'cell-sub', text: s.code})), h('td', {}, pill(META.option('data_sources', 'platform', s.platform), 'neutral')),
@@ -100,12 +101,7 @@ PAGES.datagov = async function datagovPage() {
       metric('Tablo', fmt.num(t.tables), `${fmt.num(cv.certified)} onaylı veri seti`, '', () => Router.go('catalog')),
       metric('Kolon', fmt.num(t.columns), `${fmt.num(cv.personal)} kişisel · ${fmt.num(cv.critical)} kritik`, '', () => Router.go('catalog?f=personal')),
       metric('Onaylı terim', fmt.num(t.approved_terms), `${d.terms.in_review + d.terms.pending_changes} onay bekliyor`, d.terms.in_review + d.terms.pending_changes ? 'warn' : '', () => Router.go('glossary'))),
-    h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {text: 'Kapsama'}), h('span', {class: 'muted small', text: 'Kolon "tanımlı" sayılır: iş adı, iş açıklaması veya sözlük terimi varsa. Kaynaktaki açıklama tek başına iş tanımı değildir.'})),
-      h('div', {class: 'gauges'},
-        gauge(docPct, 'Tanımlı kolon', {suffix: '%', sub: `${fmt.num(cv.documented)} / ${fmt.num(cv.columns)}`}),
-        gauge(ownPct, 'Sahibi belli tablo', {suffix: '%', sub: `${fmt.num(cv.owned)} / ${fmt.num(cv.tables)} (devralma dahil)`}),
-        gauge(stwPct, 'Veri yöneticisi atanmış', {suffix: '%', sub: `${fmt.num(cv.stewarded)} / ${fmt.num(cv.tables)}`}),
-        gauge(dgPct(d.terms.approved, live), 'Onaylı terim oranı', {suffix: '%', sub: `${d.terms.approved} onaylı · ${d.terms.draft} taslak`}))),
+    kpiPanel(d.kpis, {stewarded: [cv.stewarded, cv.tables]}),
     h('div', {class: 'grid wide-left'},
       panel('Kaynaklar', h('div', {}, collectStrip(d.collectors), sources), canWrite('data_sources') ? btn('+ Kaynak', () => createRecord('data_sources'), 'ghost small') : null),
       panel('Dikkat isteyenler', attention.length ? h('div', {}, attention) : empty('Bekleyen iş yok', 'Onay bekleyen terim, sahipsiz tablo veya düşük sınıflı kişisel veri bulunmuyor.'))),
@@ -114,7 +110,8 @@ PAGES.datagov = async function datagovPage() {
         h('div', {class: 'chips'}, pill(META.option('catalog_changes', 'change', x.change), tone(x.change)), h('strong', {text: x.object_name})),
         h('span', {class: 'cell-sub', text: [x.source_name, x.detail, fmt.datetime(x.created_at)].filter(Boolean).join(' · ')})))) : h('div', {class: 'muted small', text: 'İlk yüklemeden sonraki içe aktarımlarda eklenen, kaldırılan ve tipi değişen tablo ve kolonlar burada görünür.'})),
       panel('Veri alanları', d.domains.length ? h('ul', {class: 'mini'}, d.domains.map(x => h('li', {class: 'link', onclick: () => Router.go('catalog?d=' + x.id)},
-        h('strong', {text: x.name}), h('span', {class: 'cell-sub', text: `${x.tables} tablo · ${x.terms} onaylı terim · sahip: ${x.owner || '—'} · veri yöneticisi: ${x.steward || '—'}`})))) : empty('Veri alanı yok', 'Veri alanı tanımlayınca sahiplik alanın tablolarına devralınır.'),
+        h('div', {class: 'chips'}, h('strong', {text: x.name}), x.tables ? pill(`%${dgPct(x.linked_tables, x.tables)} sözlükle ilişkili`, dgPct(x.linked_tables, x.tables) >= 70 ? 'good' : 'neutral') : null),
+        h('span', {class: 'cell-sub', text: `${x.tables} veri kümesi · ${x.cataloged_tables} kataloglanmış · ${x.terms} onaylı terim · sahip: ${x.owner || '—'} · veri yöneticisi: ${x.steward || '—'}`})))) : empty('Veri alanı yok', 'Veri alanı tanımlayınca sahiplik alanın tablolarına devralınır.'),
         canWrite('data_domains') ? btn('+ Veri alanı', () => createRecord('data_domains'), 'ghost small') : null)));
 };
 
@@ -128,13 +125,20 @@ function collectStrip(c) {
 }
 
 // ------------------------------------------------------------------ iş sözlüğü
+function termUsage(t) {
+  const parts = [t.column_count ? `${t.column_count} kolon` : null, t.table_count ? `${t.table_count} tablo` : null,
+    t.record_set_count ? `${t.record_set_count} kayıt kümesi` : null].filter(Boolean);
+  return parts.length ? 'bağlı: ' + parts.join(', ') : 'henüz bağlanmadı';
+}
 PAGES.glossary = async function glossaryPage(parts, params) {
+  if (parts[1] === 'levels') return dgDefinitionsPage();
   if (parts[1]) return termPage(Number(parts[1]));
-  const status = params.get('s') || '', domain = params.get('d') || '', letter = params.get('l') || '', q = params.get('q') || '';
-  const go = (patch) => { const p = new URLSearchParams({s: status, d: domain, l: letter, q, ...patch}); for (const [k, v] of [...p]) if (!v) p.delete(k); Router.go('glossary' + (p.toString() ? '?' + p : '')); };
-  const qs = new URLSearchParams({status, domain_id: domain, letter, q}); for (const [k, v] of [...qs]) if (!v) qs.delete(k);
+  const status = params.get('s') || '', domain = params.get('d') || '', letter = params.get('l') || '', q = params.get('q') || '', level = params.get('k') || '';
+  const go = (patch) => { const p = new URLSearchParams({s: status, d: domain, l: letter, q, k: level, ...patch}); for (const [k, v] of [...p]) if (!v) p.delete(k); Router.go('glossary' + (p.toString() ? '?' + p : '')); };
+  const qs = new URLSearchParams({status, domain_id: domain, letter, q, criticality_id: level}); for (const [k, v] of [...qs]) if (!v) qs.delete(k);
   const [d, domains] = await Promise.all([api('datagov/glossary?' + qs), list('data_domains')]);
-  setPage('İş Sözlüğü', 'Kurumun ortak dili: her terimin onaylı tanımı, sahibi ve kullanıldığı tablo ve kolonlar. Taslak → onayda → onaylı; öneren kendi terimini onaylayamaz, onaylı terim değişiklik önerisiyle güncellenir.', [
+  setPage('İş Sözlüğü', 'Kurumun ortak dili: her terimin onaylı tanımı, kritiklik seviyesi, sahibi ve kullanıldığı tablo, kolon ve kayıtlar. Taslak → onayda → onaylı; öneren kendi terimini onaylayamaz, onaylı terim değişiklik önerisiyle güncellenir.', [
+    btn('Kritiklik ve gizlilik tanımları', () => Router.go('glossary/levels'), 'secondary'),
     canWrite('glossary_terms') ? btn('+ Terim', () => recordForm('glossary_terms', null, {only: TERM_FIELDS, onsaved: r => Router.go('glossary/' + r.id)})) : null]);
   const c = d.counts;
   const tabsBar = h('div', {class: 'chips'}, [['', 'Kullanımdaki', (c.draft || 0) + (c.in_review || 0) + (c.approved || 0)], ['approved', 'Onaylı', c.approved || 0], ['in_review', 'Onayda', c.in_review || 0],
@@ -145,23 +149,32 @@ PAGES.glossary = async function glossaryPage(parts, params) {
   const domainSel = h('select', {'aria-label': 'Veri alanı', onchange: e => go({d: e.target.value})}, h('option', {value: '', text: 'Tüm veri alanları'}), domains.map(x => h('option', {value: x.id, text: x.name, selected: String(x.id) === domain})));
   const az = h('div', {class: 'az'}, h('button', {type: 'button', class: 'az-l' + (letter ? '' : ' on'), text: 'Tümü', onclick: () => go({l: ''})}),
     [...new Set(d.letters)].map(L => h('button', {type: 'button', class: 'az-l' + (letter === L ? ' on' : ''), text: L, onclick: () => go({l: L})})));
+  const levelBar = d.levels.length ? h('div', {class: 'level-strip', role: 'group', 'aria-label': 'Kritiklik seviyesine göre süz'},
+    h('span', {class: 'muted small', text: 'Kritiklik:'}),
+    d.levels.map(l => h('button', {type: 'button', class: 'level-chip lv-' + critTone(l.position) + (level === String(l.id) ? ' on' : ''), 'aria-pressed': String(level === String(l.id)),
+      title: l.definition, onclick: () => go({k: level === String(l.id) ? '' : String(l.id)})}, h('strong', {text: l.name}), h('span', {text: ` ${l.terms}`}), l.cde ? h('span', {class: 'cde', text: 'CDE'}) : null)),
+    d.unrated ? h('button', {type: 'button', class: 'level-chip' + (level === 'none' ? ' on' : ''), 'aria-pressed': String(level === 'none'), onclick: () => go({k: level === 'none' ? '' : 'none'})},
+      h('strong', {text: 'Belirlenmemiş'}), h('span', {text: ` ${d.unrated}`})) : null,
+    h('a', {class: 'small', href: '#/glossary/levels', text: 'Tanımlar →'})) : null;
   const cards = d.items.length ? h('div', {class: 'term-list'}, d.items.map(t => {
     const card = h('button', {type: 'button', class: 'term-card', onclick: () => Router.go('glossary/' + t.id)},
       h('div', {class: 'term-head'}, h('strong', {text: t.name}), t.abbreviation ? h('span', {class: 'chip', text: t.abbreviation}) : null, termPill(t),
+        t.criticality_name ? critPill({name: t.criticality_name, position: t.criticality_position}) : null,
         t.has_pending ? pill('Değişiklik önerisi', 'purple') : null, t.version ? h('span', {class: 'muted small', text: 's' + t.version}) : null),
       h('p', {class: 'term-def', text: t.definition}),
-      h('div', {class: 'cell-sub', text: [t.code, t.domain_name, t.owner ? 'sahip: ' + t.owner : 'sahipsiz', t.column_count + t.table_count ? `${t.column_count} kolon, ${t.table_count} tabloda` : 'henüz bağlanmadı',
+      h('div', {class: 'cell-sub', text: [t.code, t.domain_name, t.owner ? 'sahip: ' + t.owner : 'sahipsiz', termUsage(t),
         t.synonyms ? 'eş anlam: ' + t.synonyms : null].filter(Boolean).join(' · ')}));
     return card;
   })) : empty(q || letter || status || domain ? 'Eşleşen terim yok' : 'Sözlük boş', q || letter || status || domain ? 'Süzgeci değiştirin.' : 'İlk terimi ekleyin; onaylandıktan sonra kolonlara bağlayın.');
-  content(h('div', {class: 'panel'}, h('div', {class: 'toolbar wrap'}, search, domainSel), tabsBar, az), cards);
+  content(h('div', {class: 'panel'}, h('div', {class: 'toolbar wrap'}, search, domainSel), tabsBar, levelBar, az), cards);
 };
 const TERM_FIELDS = ['name', 'abbreviation', 'synonyms', 'definition', 'domain_id', 'parent_id', 'owner', 'steward', 'calculation', 'format_rule', 'example',
-  'source_reference', 'classification', 'personal_data', 'category_id', 'is_critical', 'review_date'];
-const TERM_MATERIAL = ['name', 'abbreviation', 'synonyms', 'definition', 'domain_id', 'parent_id', 'calculation', 'format_rule', 'example', 'source_reference', 'classification', 'personal_data', 'category_id', 'is_critical'];
+  'source_reference', 'criticality_id', 'classification', 'personal_data', 'category_id', 'review_date'];
+const TERM_MATERIAL = ['name', 'abbreviation', 'synonyms', 'definition', 'domain_id', 'parent_id', 'calculation', 'format_rule', 'example', 'source_reference', 'criticality_id', 'classification', 'personal_data', 'category_id'];
 // Diğer dosyaların (privacy.js) tablo sayfasına ve kolon paneline eklediği bölümler: fn(kayıt, yenile) → düğüm
 const TABLE_EXTRAS = []; const COLUMN_EXTRAS = []; const TABLE_ACTIONS = [];
 const SOURCE_TABS = []; // diğer dosyaların veri kaynağı ekranına eklediği sekmeler: s => {key, label, count, render}
+const TERM_EXTRAS = []; // diğer dosyaların terim sayfasına eklediği bölümler: fn(terim, yenile) → düğüm
 DETAILS.glossary_terms = id => Router.go('glossary/' + id);
 
 async function termPage(id) {
@@ -196,7 +209,10 @@ async function termPage(id) {
     t.synonyms ? ['Eş anlamlılar', t.synonyms] : null, t.calculation ? ['Hesaplama kuralı', h('pre', {class: 'calc', text: t.calculation})] : null,
     t.format_rule ? ['Biçim / standart', t.format_rule] : null, t.example ? ['Örnek', t.example] : null,
     t.source_reference ? ['Dayanak', t.source_reference] : null,
-    ['Gizlilik sınıfı', classPill(t.classification)], ['Kişisel veri', personalPill(t.personal_data)], t.is_critical ? ['Kritik veri öğesi', pill('Evet', 'warn')] : null,
+    ['Kritiklik', t.criticality ? h('span', {class: 'chips'}, critPill(t.criticality), t.criticality.cde ? pill('Kritik veri öğesi (CDE)', 'bad') : null,
+      h('a', {class: 'small', href: '#/glossary/levels', text: 'tanım'})) : t.is_critical ? pill('Kritik veri öğesi', 'warn') : h('span', {class: 'muted', text: 'Belirlenmemiş'})],
+    t.criticality && t.criticality.requirements ? ['Seviyenin gerektirdikleri', h('span', {class: 'small', text: t.criticality.requirements})] : null,
+    ['Gizlilik sınıfı', classPill(t.classification)], ['Kişisel veri', personalPill(t.personal_data)],
     t.parent ? ['Üst terim', h('a', {href: '#/glossary/' + t.parent.id, text: t.parent.name})] : null,
     t.children.length ? ['Alt terimler', h('span', {class: 'chips'}, t.children.map(x => h('a', {class: 'chip', href: '#/glossary/' + x.id, text: x.name})))] : null]);
   const people = kv([['Terim sahibi', personText(t.owner)], ['Veri yöneticisi', personText(t.steward)], ['Veri alanı', t.domain ? t.domain.name : '—'],
@@ -210,11 +226,15 @@ async function termPage(id) {
       h('div', {class: 'toolbar wrap'}, can.link ? btn('+ Kolon bağla', () => pickColumns(t, reload), '') : null, can.link ? btn('+ Tablo bağla', () => pickTables(t, reload), 'secondary') : null),
       t.tables.length ? section('Tablolar', h('ul', {class: 'mini'}, t.tables.map(x => h('li', {}, h('a', {href: '#/catalog/table/' + x.id, text: dgPath(x.schema_name, x.name)}),
         h('span', {class: 'cell-sub', text: [x.source_name, x.business_name].filter(Boolean).join(' · ')}), can.link ? btn('Kaldır', () => unlink('remove_tables', [x.id]), 'ghost small') : null)))) : null,
+      section(`Kayıt düzeyi (${t.record_sets.length})`, t.record_sets.length ? recordSetList(t.record_sets, {reload, canEdit: can.link, show: 'table'}) :
+        h('p', {class: 'small muted', text: 'Terim bir tablonun tamamına değil belirli kayıtlarına karşılık geliyorsa (ör. hesap grubu Z001 olan müşteriler, kod tablosunda tek satır) koşulla bağlayın.'}),
+        can.link ? btn('+ Kayıt kümesi bağla', () => recordSetDialog({term: t, reload}), 'ghost small') : null),
       Object.keys(groups).length ? Object.values(groups).map(g => section(g.name, h('div', {}, Object.values(g.tables).map(tb => h('div', {class: 'used-table'},
         h('a', {href: '#/catalog/table/' + tb.id, class: 'strong', text: tb.name}),
         h('ul', {class: 'mini'}, tb.cols.map(col => h('li', {}, h('button', {type: 'button', class: 'linklike', text: col.name, onclick: () => columnPanel(col.id)}),
           h('span', {class: 'cell-sub', text: [col.business_name, col.data_type, col.status === 'removed' ? 'kaynakta kaldırıldı' : null].filter(Boolean).join(' · ')}),
           can.link ? btn('Kaldır', () => unlink('remove_columns', [col.id]), 'ghost small') : null)))))))) :
+        t.tables.length || t.record_sets.length ? section('Kolonlar', h('p', {class: 'small muted', text: 'Terim henüz bir kolona bağlanmadı. Kolon bağı, kolon ekranında anlamın ve sınıfın görünmesini sağlar.'})) :
         empty('Henüz bağlanmadı', 'Terimi taşıyan kolonları bağlayın; kolon ekranında anlamı ve sınıfı bu terimden görünür.'));
   };
   const relTab = () => h('div', {},
@@ -237,7 +257,8 @@ async function termPage(id) {
       h('div', {class: 'panel'}, h('h3', {text: 'Tanım'}), h('p', {class: 'term-definition', text: t.definition}), facts),
       h('div', {class: 'panel'}, h('h3', {text: 'Sorumluluk'}), people,
         t.used_in.length ? section('Kullanıldığı kaynaklar', h('div', {class: 'chips'}, t.used_in.map(s => h('span', {class: 'chip', text: `${s.name} · ${s.count}`})))) : null)),
-    tabs([{key: 'used', label: 'Kullanıldığı yerler', count: t.columns.length + t.tables.length, render: usedTab},
+    ...TERM_EXTRAS.map(fn => fn(t, reload)),
+    tabs([{key: 'used', label: 'Kullanıldığı yerler', count: t.columns.length + t.tables.length + t.record_sets.length, render: usedTab},
       {key: 'rel', label: 'İlişkili terimler', count: t.related.length, render: relTab},
       {key: 'versions', label: 'Sürüm geçmişi', count: t.versions.length, render: versionsTab}]));
 }
@@ -311,11 +332,14 @@ async function columnPanel(id) {
       c.technical_description && c.meaning.from !== 'source' ? ['Kaynaktaki açıklama', c.technical_description] : null,
       c.status === 'removed' ? ['Durum', pill('Kaynakta kaldırıldı', 'bad')] : null])),
     section('Yönetişim', kv([['Gizlilik sınıfı', classPill(e.classification, e.classification_from)], ['Kişisel veri', personalPill(c.personal_data)],
-      ['Kritik veri öğesi', c.is_critical ? pill('Evet', 'warn') : 'Hayır'], ['Veri sahibi', personText(e.owner, e.owner_from)],
+      ['Kritiklik', c.criticality ? h('span', {}, critPill(c.criticality), h('span', {class: 'muted small', text: ` (terimden: ${c.criticality.term})`})) : h('span', {class: 'muted', text: 'Bağlı terimde belirlenmemiş'})],
+      ['Kritik veri öğesi', c.is_critical || (c.criticality && c.criticality.cde) ? pill('Evet', 'warn') : 'Hayır'], ['Veri sahibi', personText(e.owner, e.owner_from)],
       ['Veri yöneticisi', personText(e.steward, e.steward_from)], ['Teknik sorumlu', personText(e.custodian, e.custodian_from)], ['Veri alanı', e.domain ? e.domain.name : '—']])),
     section(`Sözlük terimleri (${c.terms.length})`, c.terms.length ? h('ul', {class: 'mini'}, c.terms.map(g => h('li', {class: 'link', onclick: () => { Drawer.close(); Router.go('glossary/' + g.id); }},
       h('div', {class: 'chips'}, h('strong', {text: g.name}), termPill(g)), h('span', {class: 'cell-sub', text: g.definition}), g.format_rule ? h('span', {class: 'cell-sub', text: 'Biçim: ' + g.format_rule}) : null))) :
       h('div', {class: 'muted small', text: 'Bağlı terim yok'}), c.can_edit ? btn('Terim seç', () => columnTerms(c), 'ghost small') : null),
+    c.record_sets.length ? section(`Kayıt koşullarında (${c.record_sets.length})`, h('ul', {class: 'mini'}, c.record_sets.map(r => h('li', {class: 'link', onclick: () => { Drawer.close(); Router.go('glossary/' + r.term_id); }},
+      h('div', {class: 'chips'}, h('strong', {text: r.term_name}), r.status !== 'active' ? pill('Kullanım dışı', 'neutral') : null), h('span', {class: 'cell-sub', text: r.summary}))))) : null,
     ...COLUMN_EXTRAS.map(fn => fn(c, () => columnPanel(id))),
     c.referenced_by.length ? section(`Bu kolona referans verenler (${c.referenced_by.length})`, h('ul', {class: 'mini'}, c.referenced_by.map(r => h('li', {class: 'link', onclick: () => columnPanel(r.id)},
       h('strong', {text: `${dgPath(r.schema_name, r.table_name)}.${r.name}`}))))) : null,
@@ -336,8 +360,8 @@ async function columnTerms(c) {
 
 // ------------------------------------------------------------------ katalog
 DETAILS.data_tables = id => Router.go('catalog/table/' + id);
-const CATALOG_FILTERS = [['', 'Tümü'], ['undocumented', 'Eksik tanımlı'], ['unowned', 'Sahipsiz'], ['personal', 'Kişisel veri'], ['critical', 'Kritik veri'],
-  ['certified', 'Onaylı veri seti'], ['changed', 'Değişen'], ['removed', 'Kaynakta kaldırılan']];
+const CATALOG_FILTERS = [['', 'Tümü'], ['undocumented', 'Eksik tanımlı'], ['uncataloged', 'Kataloglanmamış'], ['unlinked', 'Sözlüğe bağlanmamış'], ['unowned', 'Sahipsiz'],
+  ['personal', 'Kişisel veri'], ['critical', 'Kritik veri'], ['certified', 'Onaylı veri seti'], ['changed', 'Değişen'], ['removed', 'Kaynakta kaldırılan']];
 PAGES.catalog = async function catalogPage(parts, params) {
   if (parts[1] === 'table' && parts[2]) return tablePage(Number(parts[2]));
   const sid = params.get('s') || '', schema = params.get('schema'), flt = params.get('f') || '', q = params.get('q') || '', domain = params.get('d') || '';
@@ -397,6 +421,7 @@ async function bulkTables(ids, field, label) {
     })]);
 }
 
+const DG_TABS = {};   // sayfa yenilendiğinde (kayıt sonrası) seçili sekme korunur
 const TABLE_FIELDS = ['business_name', 'description', 'domain_id', 'owner', 'steward', 'custodian', 'classification', 'retention_rule_id', 'certified', 'status'];
 async function tablePage(id) {
   const t = await api(`data_tables/${id}/context`); await list('data_domains');
@@ -445,8 +470,14 @@ async function tablePage(id) {
       h('strong', {text: c.name}), h('span', {class: 'cell-sub', text: '→ ' + c.references_to}))))) : null);
   const changesTab = () => t.changes.length ? h('ul', {class: 'mini'}, t.changes.map(x => h('li', {}, h('div', {class: 'chips'}, pill(META.option('catalog_changes', 'change', x.change), tone(x.change)), h('strong', {text: x.object_name})),
     h('span', {class: 'cell-sub', text: [x.detail, fmt.datetime(x.created_at)].filter(Boolean).join(' · ')})))) : h('div', {class: 'muted small', text: 'İlk yüklemeden sonra değişiklik görülmedi.'});
-  content(head, ...TABLE_EXTRAS.map(fn => fn(t, reload)), tabs([{key: 'cols', label: 'Kolonlar', count: t.stats.columns, render: colsTab}, {key: 'refs', label: 'İlişkiler', count: t.referenced_by.length, render: refsTab},
-    {key: 'changes', label: 'Değişiklik geçmişi', count: t.changes.length, render: changesTab}]));
+  const recordsTab = () => h('div', {},
+    h('p', {class: 'small muted', text: 'Terimin tablonun tamamına değil belirli kayıtlarına karşılık geldiği durumlar: koşul (ör. KTOKD şunlardan biri: Z001, Z002) kayıt kümesini tanımlar. Ham veri platforma gelmez; sorgu kaynakta çalıştırılarak doğrulanır.'}),
+    t.can_edit ? h('div', {class: 'toolbar'}, btn('+ Kayıt kümesi', () => recordSetDialog({table: t, reload})), btn('Kod tablosu eşle', () => codeTableDialog(t, reload), 'secondary')) : null,
+    t.record_sets.length ? recordSetList(t.record_sets, {reload, canEdit: t.can_edit, show: 'term'}) : empty('Kayıt düzeyi bağ yok', 'Kod tablolarında (ör. ödeme koşulları, hesap grupları) her satırı bir terime "Kod tablosu eşle" ile toplu bağlayabilirsiniz.'));
+  content(head, ...TABLE_EXTRAS.map(fn => fn(t, reload)), tabs([{key: 'cols', label: 'Kolonlar', count: t.stats.columns, render: colsTab},
+    {key: 'records', label: 'Kayıt düzeyi terimler', count: t.record_sets.filter(r => r.status === 'active').length, render: recordsTab},
+    {key: 'refs', label: 'İlişkiler', count: t.referenced_by.length, render: refsTab},
+    {key: 'changes', label: 'Değişiklik geçmişi', count: t.changes.length, render: changesTab}], DG_TABS['table:' + id], key => { DG_TABS['table:' + id] = key; }));
 }
 function colSub(c) {
   const same = x => x && c.business_name && x.toLocaleLowerCase(TR) === c.business_name.toLocaleLowerCase(TR);

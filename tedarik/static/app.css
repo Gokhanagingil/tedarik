@@ -608,3 +608,37 @@ ul.mini li strong,ul.mini li a{overflow-wrap:anywhere}
 .doc-rules .section{margin-bottom:14px}.doc-abbr{width:86px}
 .doc-parents{display:flex;flex-wrap:wrap;gap:2px 12px}.doc-parents .toggle{padding:2px 0;font-weight:500}
 .doc-code-preview{font-size:12.5px}
+/* ---------- veri yönetişimi tanımları ve göstergeleri (K-041) */
+.level-strip{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.level-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--stroke2);background:#fff;border-radius:999px;padding:3px 11px;font-size:12.5px;color:var(--text2)}
+.level-chip strong{font-weight:650}.level-chip:hover{background:var(--hover)}
+.level-chip.lv-1{border-left:4px solid var(--bad)}.level-chip.lv-2{border-left:4px solid #e0a020}.level-chip.lv-3{border-left:4px solid var(--violet)}.level-chip.lv-4{border-left:4px solid #9aa1ad}
+.level-chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.level-chip .cde{font-size:10px;font-weight:700;color:var(--bad);background:var(--bad-soft);border-radius:6px;padding:0 5px;margin-left:2px}
+.level-chip.on .cde{color:#fff;background:#ffffff33}
+.def-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}@media(min-width:1900px){.def-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.def-basis{margin-top:auto;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding-top:6px}
+.def-card{display:flex;flex-direction:column;gap:8px;border:1px solid var(--stroke);border-top:4px solid #9aa1ad;border-radius:var(--radius);padding:14px 16px;background:#fff}
+.def-card.lv-1{border-top-color:var(--bad)}.def-card.lv-2{border-top-color:#e0a020}.def-card.lv-3{border-top-color:var(--violet)}
+.def-card.cls-public{border-top-color:var(--good)}.def-card.cls-internal{border-top-color:var(--info)}.def-card.cls-confidential{border-top-color:#e0a020}.def-card.cls-restricted{border-top-color:var(--bad)}
+.def-card.inactive{opacity:.6}
+.def-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.def-head h3{margin:0;font-size:16px}
+.def-rank{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:700}
+.def-text{margin:0;color:var(--text)}.def-block p{margin:2px 0 0;font-size:13px;color:var(--text2)}
+.def-label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.def-foot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;border-top:1px solid var(--stroke);padding-top:8px}
+.kpi-table td{vertical-align:middle}.kpi-table td.num strong{font-size:15px}
+.kpi-spark{display:block}.kpi-line{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}.kpi-dot{fill:var(--accent)}
+.kpi-target{stroke:var(--good);stroke-width:1;stroke-dasharray:3 3}
+.kpi-details{margin-top:10px}.kpi-details summary{cursor:pointer;font-weight:600;color:var(--text2);margin-bottom:6px}
+.delta{font-size:12px;color:var(--muted);white-space:nowrap}.delta.up{color:var(--good)}.delta.down{color:var(--bad)}
+.record-sets li{display:grid;gap:4px}.record-sets li.retired{opacity:.65}
+.record-cond{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;background:#f6f7f9;border:1px solid var(--stroke);border-radius:8px;padding:6px 10px;overflow-wrap:anywhere}
+.record-preview{display:grid;gap:6px;margin-top:6px}
+.cond-list{display:grid;gap:8px;margin:6px 0}
+.cond-row{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(130px,1fr) minmax(160px,1.6fr) auto;gap:6px;align-items:start}
+.cond-row textarea{min-height:38px;height:38px;resize:vertical}
+.checklist{display:grid;gap:4px;max-height:220px;overflow:auto;border:1px solid var(--stroke);border-radius:8px;padding:8px 10px}
+@media (max-width:720px){.cond-row{grid-template-columns:1fr}.def-grid{grid-template-columns:1fr}}
+.gauges.five{grid-template-columns:repeat(5,minmax(0,1fr))}@media(max-width:1300px){.gauges.five{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.gauges.five{grid-template-columns:1fr}}
+.kv + .section{margin-top:14px}

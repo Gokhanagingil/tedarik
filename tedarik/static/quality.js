@@ -37,7 +37,7 @@ function dqSparkline(values, {width = 220, height = 40} = {}) {
 }
 
 // ------------------------------------------------------------------ kural ekleme
-async function ruleDialog({table, column, preset} = {}) {
+async function ruleDialog({table, column, preset, term} = {}) {
   const pick = tablePicker('dqTable', 'Tablo ara (ör. KNA1, fct_satis)', table);
   if (column) setTimeout(() => { pick.colSel.value = String(column); }, 400);
   const kinds = ['not_null', 'unique', 'range', 'pattern', 'allowed_values', 'format', 'reference', 'freshness', 'row_count'].concat(META.can('manage') ? ['custom_sql'] : []);
@@ -70,6 +70,9 @@ async function ruleDialog({table, column, preset} = {}) {
   const controls = hasModule('grc') ? (await list('controls').catch(() => [])).filter(k => k.active) : [];
   const control = h('select', {id: 'dqControl'}, h('option', {value: '', text: '— Bağlı değil —'}), controls.map(k => h('option', {value: k.id, text: `${k.code} ${k.name}`})));
   await ensurePeople();
+  const terms = term ? [term] : (await api('datagov/glossary').catch(() => ({items: []}))).items.filter(x => x.status !== 'retired');
+  const termSel = h('select', {id: 'dqTerm'}, h('option', {value: '', text: '— Kolonun terimi (tek terimse otomatik) —'}),
+    terms.map(x => h('option', {value: x.id, text: `${x.name} · ${x.code}`, selected: term && x.id === term.id})));
   const error = h('div', {class: 'notice bad hidden', role: 'alert'});
   const params = () => {
     const k = kind.value; const num = el => el && el.value !== '' ? Number(el.value) : null;
@@ -85,6 +88,7 @@ async function ruleDialog({table, column, preset} = {}) {
         threshold_pct: Number(threshold.value || 100), severity: severity.value, owner: owner.value.trim() || null, auto_finding: finding.checked ? 1 : 0,
         control_id: Number(control.value) || null};
       if (kind.value === 'reference') { if (!ref || !Number(ref.colSel.value)) throw new Error('Referans tablo ve kolonu seçin'); body.ref_column_id = Number(ref.colSel.value); }
+      if (termSel.value) body.term_id = Number(termSel.value);
       const r = await api('dq_rules', {method: 'POST', body});
       Modal.close(); toast('Kural eklendi'); invalidate('dq_rules'); Router.go('dqrule/' + r.id);
     } catch (e) { error.textContent = e.message; error.classList.remove('hidden'); }
@@ -97,7 +101,8 @@ async function ruleDialog({table, column, preset} = {}) {
       h('label', {class: 'field', for: 'dqThr'}, h('span', {text: 'Eşik: en düşük geçme oranı (%)'}), h('div', {class: 'control'}, threshold)),
       h('label', {class: 'field', for: 'dqSev'}, h('span', {text: 'Önem'}), h('div', {class: 'control'}, severity)),
       h('label', {class: 'field', for: 'dqOwner'}, h('span', {text: 'Kural sahibi'}), h('div', {class: 'control'}, owner)),
-      controls.length ? h('label', {class: 'field', for: 'dqControl'}, h('span', {text: 'Bağlı GRC kontrolü (isteğe bağlı)'}), h('div', {class: 'control'}, control)) : null),
+      controls.length ? h('label', {class: 'field', for: 'dqControl'}, h('span', {text: 'Bağlı GRC kontrolü (isteğe bağlı)'}), h('div', {class: 'control'}, control)) : null,
+      h('label', {class: 'field', for: 'dqTerm'}, h('span', {text: 'İş sözlüğü terimi (kural hangi terim için)'}), h('div', {class: 'control'}, termSel))),
     h('label', {class: 'toggle', for: 'dqFinding'}, finding, h('span', {text: 'Başarısızlıkta bulgu ve düzeltici faaliyet aç'}))),
   [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Ekle', save)], true);
 }
@@ -183,7 +188,7 @@ PAGES.dqrule = async function dqRulePage(parts) {
   const target = `${dgPath(r.table.schema_name, r.table.name)}${r.column ? '.' + r.column.name : ''}`;
   setPage(r.name, `${r.code} · ${r.source.name} / ${target} · ${META.option('dq_rules', 'rule_type', r.rule_type)}`, [
     r.can_edit && r.status === 'active' ? btn('Sonuç gir', () => resultDialog(r, reload)) : null,
-    r.can_edit ? btn('Düzenle', () => recordForm('dq_rules', r, {only: ['name', 'threshold_pct', 'severity', 'owner', 'dimension', 'control_id', 'auto_finding', 'status', 'description'], onsaved: reload}), 'secondary') : null,
+    r.can_edit ? btn('Düzenle', () => recordForm('dq_rules', r, {only: ['name', 'threshold_pct', 'severity', 'owner', 'dimension', 'term_id', 'control_id', 'auto_finding', 'status', 'description'], onsaved: reload}), 'secondary') : null,
     btn('Tabloya git', () => Router.go('catalog/table/' + r.table.id), 'ghost')], [['Veri Kalitesi', 'quality'], [r.table.name, 'catalog/table/' + r.table.id]]);
   const status = kv([['Son sonuç', dqPill(r)], ['Son çalışma', r.last_run_at ? `${fmt.datetime(r.last_run_at)} (${agoText(r.last_run_at)})` : 'Henüz çalışmadı'], r.last_message ? ['Son ileti', r.last_message] : null,
     ['Boyut', dqDim(r.dimension)], ['Eşik', `%${fmt.num(r.threshold_pct)} geçme`], ['Önem', META.option('dq_rules', 'severity', r.severity)], ['Kural sahibi', personText(r.owner)],
@@ -192,7 +197,9 @@ PAGES.dqrule = async function dqRulePage(parts) {
     r.finding ? ['Bulgu', h('span', {}, h('a', {href: '#/r/findings/' + r.finding.id, text: `${r.finding.code} ${r.finding.title}`}), h('span', {class: 'muted small', text: ` · ${META.option('findings', 'status', r.finding.status)} · ${r.finding.recurrence}. kez`}))] : null,
     r.actions.length ? ['Düzeltici faaliyet', h('span', {class: 'chips'}, r.actions.map(a => h('a', {class: 'chip', href: '#/r/grc_actions/' + a.id, text: `${a.code} · ${META.option('grc_actions', 'status', a.status)}`})))] : null]);
   const definition = kv([['Tablo', h('a', {href: '#/catalog/table/' + r.table.id, text: dgPath(r.table.schema_name, r.table.name)})], r.column ? ['Kolon', `${r.column.name}${r.column.data_type ? ' (' + r.column.data_type + ')' : ''}`] : null,
-    ['Kural', META.option('dq_rules', 'rule_type', r.rule_type)], ['Tanım', dqParams(r)], r.description ? ['Açıklama', r.description] : null]);
+    ['Kural', META.option('dq_rules', 'rule_type', r.rule_type)], ['Tanım', dqParams(r)],
+    ['Sözlük terimi', r.term ? h('a', {href: '#/glossary/' + r.term.id, text: `${r.term.code} ${r.term.name}`}) : h('span', {class: 'muted', text: 'Bağlı değil'})],
+    r.description ? ['Açıklama', r.description] : null]);
   const how = h('div', {},
     r.collectors.length ? h('div', {class: 'notice success small'}, h('strong', {text: 'Toplayıcı var: '}), `${r.collectors.map(c => c.code).join(', ')} her çalışmada bu kuralı kurum ağında çalıştırır ve yalnızca sayıları gönderir.`) :
       h('div', {class: 'notice small'}, h('strong', {text: 'Bu kaynakta toplayıcı yok. '}), 'Aşağıdaki sorguyu kaynakta çalıştırıp sonucu "Sonuç gir" ile yazın veya kaynağa toplayıcı kurun.'),

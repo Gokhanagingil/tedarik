@@ -100,7 +100,7 @@ const META = {
 };
 const FLAGS = new Set(['active', 'required', 'is_primary', 'anonymous', 'met', 'selected', 'disabled', 'certified', 'is_critical', 'is_primary_key', 'nullable',
   'special', 'foreign_transfer', 'profiling', 'large_scale', 'new_technology', 'identity_verified', 'dpa_signed',
-  'gpai_based', 'uses_personal_data', 'uses_special_data', 'automated_decision', 'transparency_notice']);
+  'gpai_based', 'uses_personal_data', 'uses_special_data', 'automated_decision', 'transparency_notice', 'cde', 'dq_required']);
 // Kişi alanları: formda kullanıcı dizininden öneri (serbest metin de girilebilir; sahip alanları kullanıcı adı veya görünen adla eşleşir)
 const PERSON = new Set(['owner', 'performer', 'steward', 'custodian', 'approver', 'assignee', 'reviewer', 'facilitator', 'preparer', 'respondent', 'business_owner', 'responsible', 'technical_owner']);
 async function ensurePeople() {
@@ -113,7 +113,8 @@ const LONG = new Set(['value_json', 'description', 'cause', 'risk_event', 'conse
   'help', 'rationale', 'resolution', 'decision_rationale', 'exception_rationale', 'text', 'details', 'method', 'expected_result',
   'audit_objective', 'scope', 'conclusion', 'root_cause', 'closure_note', 'verification_note', 'justification', 'definition', 'calculation',
   'technical_description', 'needs', 'purpose', 'security_measures', 'necessity', 'risks', 'measures', 'response_summary', 'keywords', 'weak_keywords',
-  'legal_basis_note', 'summary', 'fulfillment_note', 'human_oversight', 'evaluation_summary', 'monitoring', 'affected_persons']);
+  'legal_basis_note', 'summary', 'fulfillment_note', 'human_oversight', 'evaluation_summary', 'monitoring', 'affected_persons',
+  'criteria', 'requirements', 'examples', 'handling']);
 const GOOD = new Set(['active', 'completed', 'published', 'answered', 'submitted', 'done', 'met', 'pass', 'current', 'effective', 'approved', 'production',
   'successful', 'green', 'resolved', 'operational', 'success']);
 const BAD = new Set(['critical', 'terminated', 'expired', 'suspended', 'sla_breach', 'incident', 'high', 'cancelled', 'fail', 'ineffective',
@@ -346,7 +347,9 @@ function inputFor(res, f, value) {
   } else if (f.ref) {
     const records = S.cache[f.ref] || [];
     control = h('select', {id, name: f.name}, h('option', {value: '', text: f.required ? '— Seçin —' : '— Yok —'}),
-      records.slice().sort((a, b) => titleOf(a).localeCompare(titleOf(b), TR, {numeric: true})).map(r => h('option', {value: r.id, text: titleOf(r), selected: r.id === value})));
+      records.slice().filter(r => !(f.ref === 'data_criticality_levels' && r.active === 0 && r.id !== value))
+        .sort((a, b) => (f.ref === 'data_criticality_levels' ? a.position - b.position : 0) || titleOf(a).localeCompare(titleOf(b), TR, {numeric: true}))
+        .map(r => h('option', {value: r.id, text: titleOf(r), selected: r.id === value})));
   } else if (FLAGS.has(f.name)) {
     control = h('input', {id, name: f.name, type: 'checkbox', checked: value === undefined || value === null ? f.name === 'active' || f.name === 'required' : !!value});
     return h('label', {class: 'toggle', for: id}, control, h('span', {text: f.label}));

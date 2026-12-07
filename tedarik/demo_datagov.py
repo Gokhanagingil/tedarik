@@ -311,7 +311,8 @@ def pbi_columns():
 
 
 DATAGOV_SECTIONS = (("datagov", "datagov"), ("privacy", "datagov"), ("collection", "datagov"), ("lineage", "datagov"),
-                    ("quality", "datagov"), ("regulation", "datagov"), ("ai_inventory", "datagov"))
+                    ("quality", "datagov"), ("regulation", "datagov"), ("ai_inventory", "datagov"),
+                    ("data_standards", "datagov"))
 
 # Faz 6 — yapay zekâ sistemleri (sentetik): ad, amaç, rol, kaynak, tedarikçi, model, genel amaçlı, kurulum, yaşam döngüsü,
 # sahip, teknik sorumlu, birim, kişisel veri, otomatik karar, insan gözetimi, bildirim, log ayı, faaliyet adı, VKED başlığı,
@@ -965,6 +966,198 @@ class DatagovSections:
                     db.execute("""INSERT INTO tdr_ai_system_tables (ai_system_id, table_id, usage, created_by, created_at)
                         VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING""", (sid, t["id"], usage, ADMIN.username, now))
 
+
+
+    # -------------------------------------------------------------- tanımlar, kayıt düzeyi bağ ve göstergeler (K-041)
+    def data_standards(self):
+        """Terimlere kritiklik seviyesi; seviye ve gizlilik tanımlarını dayanak dokümana bağlama; kayıt (satır) düzeyinde
+        terimler ve kayıt kümeleri; ödeme koşulu kod tablosu eşlemesi; kalite kurallarına terim; 13 haftalık gösterge
+        geçmişi. Kullanıcının yaptığı seçimler (dolu alanlar) değiştirilmez."""
+        from datetime import date, timedelta
+        from . import crud
+        from .db import rows
+        from .demo_platform import TAG, _checker
+        from .modules import data_policy as P, datagov as D
+        db = self.db
+        P.seed(db)
+        if one(db, "SELECT id FROM tdr_term_record_sets LIMIT 1"):
+            return
+        levels = rows(db, "SELECT * FROM tdr_data_criticality_levels WHERE active=1 ORDER BY position")
+        if not levels:
+            return
+        by_name = {r["name"]: r for r in levels}
+
+        def level(name, rank):
+            return by_name.get(name) or levels[min(rank, len(levels) - 1)]
+        for rank, (name, terms) in enumerate(TERM_LEVELS):
+            lv = level(name, rank)
+            for term in terms:
+                db.execute("UPDATE tdr_glossary_terms SET criticality_id=?, is_critical=? WHERE name=? AND criticality_id IS NULL "
+                           "AND status<>'retired'", (lv["id"], lv["cde"], term))
+        # dayanak dokümanlar: veri yönetişimi politikası ve sınıflandırma/kritiklik standardı
+        if self.enabled("documents"):
+            docs = {}
+            for title, category, process, parent, owner, approver, ago, summary in DATA_DOCS:
+                doc_id = self._by("documents", "title", title)
+                if not doc_id:
+                    doc_id = self.add("documents", {
+                        "title": title, "category": category, "process_id": self._process(process), "parent_id": docs.get(parent),
+                        "owner": owner, "approver": approver, "reviewer": _checker(owner, approver, seed=len(title)),
+                        "confidentiality": "internal", "review_period_months": 12, "description": TAG}, created_days_ago=ago + 10)
+                    db.execute("UPDATE tdr_documents SET prepared_by=? WHERE id=?", (owner, doc_id))
+                    self._publish(doc_id, [(summary, owner, approver, ago)])
+                docs[title] = doc_id
+            standard = docs.get(DATA_DOCS[1][0])
+            db.execute("UPDATE tdr_data_criticality_levels SET document_id=? WHERE document_id IS NULL", (standard,))
+            db.execute("UPDATE tdr_data_classification_levels SET document_id=? WHERE document_id IS NULL", (standard,))
+        # kod tabloları: ödeme koşulları ve müşteri hesap grupları (ABAP sözlüğü içe aktarımından)
+        sap = one(db, "SELECT * FROM tdr_data_sources WHERE name=?", ("SAP S/4HANA Üretim",))
+        if sap:
+            lines = ["TABNAME,FIELDNAME,POSITION,DATATYPE,LENG,DECIMALS,KEYFLAG,NOTNULL,CHECKTABLE,DDTEXT,SCRTEXT_L"]
+            for table, (text, fields) in CODE_TABLES.items():
+                for pos, (field, kind, length, key, label) in enumerate(fields, start=1):
+                    lines.append(",".join([table, field, f"{pos:04d}", kind, f"{length:06d}", "000000", key, key, "",
+                                           f'"{text}"', f'"{label}"']))
+            D.apply_structure(db, sap, D.parse_catalog("dd03l_kod_tablolari.csv", ("\n".join(lines) + "\n").encode("utf-8"),
+                                                       "SAPHANADB"), scope="tables", principal=ADMIN, filename="dd03l_kod_tablolari.csv")
+            for table, (business, row_count) in (("T052", ("Ödeme koşulları", 42)), ("T077D", ("Müşteri hesap grupları", 9))):
+                t = one(db, "SELECT id, business_name FROM tdr_data_tables WHERE source_id=? AND name=?", (sap["id"], table))
+                if t and not t["business_name"]:
+                    db.execute("UPDATE tdr_data_tables SET business_name=?, classification='internal', row_count=? WHERE id=?",
+                               (business, row_count, t["id"]))
+        # kayıt düzeyinde anlam taşıyan terimler (onaylı, sürüm kaydıyla)
+        now, ids = utcnow(), {}
+        for name, abbr, syn, domain, definition, level_name, rank in RECORD_TERMS:
+            found = one(db, "SELECT id FROM tdr_glossary_terms WHERE name=?", (name,))
+            if found:
+                ids[name] = found["id"]
+                continue
+            dom = one(db, "SELECT * FROM tdr_data_domains WHERE name=?", (domain,))
+            term_id = self.add("glossary_terms", {
+                "name": name, "abbreviation": abbr, "synonyms": syn, "definition": definition, "domain_id": dom["id"] if dom else None,
+                "owner": dom["owner"] if dom else None, "steward": dom["steward"] if dom else None,
+                "criticality_id": level(level_name, rank)["id"], "review_date": (date.today() + timedelta(days=330)).isoformat()},
+                created_days_ago=21)
+            approver = dom["owner"] if dom and dom["owner"] in ("zeynep.demir", "kerem.aksoy", "mehmet.kaya") else "selin.aydin"
+            db.execute("""UPDATE tdr_glossary_terms SET status='approved', version=1, created_by='deniz.koc', submitted_by='deniz.koc',
+                submitted_at=?, approved_by=?, approved_at=? WHERE id=?""", (now, approver, now, term_id))
+            D._version(db, crud.get(db, D.TERMS, term_id), "İlk onay", "deniz.koc", approver)
+            ids[name] = term_id
+
+        def col(source, table, column):
+            return one(db, """SELECT c.id, c.table_id FROM tdr_data_columns c JOIN tdr_data_tables t ON t.id=c.table_id
+                JOIN tdr_data_sources s ON s.id=t.source_id WHERE s.name=? AND t.name=? AND c.name=?""", (source, table, column))
+        for term, source, table, conds, note in RECORD_SETS:
+            term_id = ids.get(term) or (one(db, "SELECT id FROM tdr_glossary_terms WHERE name=?", (term,)) or {}).get("id")
+            parts = [(col(source, table, c), op, values) for c, op, values in conds]
+            if not term_id or not all(x[0] for x in parts):
+                continue
+            conditions = [{"column_id": c["id"], "operator": op, "values": values} for c, op, values in parts]
+            rid = crud.insert(db, P.RECORD_SETS, {"term_id": term_id, "table_id": parts[0][0]["table_id"],
+                                                  "conditions_json": json.dumps(conditions, ensure_ascii=False),
+                                                  "description": note}, ADMIN)
+            db.execute("UPDATE tdr_term_record_sets SET created_by='deniz.koc' WHERE id=?", (rid,))
+        # kalite kuralına terim: kolonun tek terimi varsa
+        for r in rows(db, "SELECT id, column_id FROM tdr_dq_rules WHERE term_id IS NULL AND column_id IS NOT NULL"):
+            terms = rows(db, """SELECT m.term_id FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id
+                WHERE m.column_id=? AND g.status<>'retired'""", (r["column_id"],))
+            if len(terms) == 1:
+                db.execute("UPDATE tdr_dq_rules SET term_id=? WHERE id=?", (terms[0]["term_id"], r["id"]))
+        # kritik terimleri koruyan, terime bağlı kurallar (son 7 gün geçti)
+        from datetime import datetime, timezone
+        from .modules import quality as Q
+        moment = datetime.now(timezone.utc)
+        for term, source, table, column, kind, params, threshold, severity, owner, rate in TERM_DQ:
+            c, term_row = col(source, table, column), one(db, "SELECT id FROM tdr_glossary_terms WHERE name=?", (term,))
+            if not c or not term_row or one(db, "SELECT id FROM tdr_dq_rules WHERE column_id=? AND rule_type=?", (c["id"], kind)):
+                continue
+            rid = crud.insert(db, Q.RULES, {"table_id": c["table_id"], "column_id": c["id"], "term_id": term_row["id"],
+                                            "rule_type": kind, "params_json": json.dumps(params), "threshold_pct": threshold,
+                                            "severity": severity, "owner": owner, "status": "active"}, ADMIN)
+            total = (one(db, "SELECT row_count FROM tdr_data_tables WHERE id=?", (c["table_id"],)) or {}).get("row_count") or 48000
+            for back in range(6, -1, -1):
+                Q.record_result(db, one(db, "SELECT * FROM tdr_dq_rules WHERE id=?", (rid,)), checked=total,
+                                failed=int(total * rate), source="manual", principal=ADMIN,
+                                run_at=(moment - timedelta(days=back, hours=3)).isoformat(timespec="seconds"))
+        # CMDB'de kayıtlı, kataloğa yeni alınan kaynak (meta verisi henüz yüklenmemiş)
+        ci = one(db, "SELECT id FROM tdr_cmdb_cis WHERE name=?", ("Portal PostgreSQL",))
+        if ci and not one(db, "SELECT id FROM tdr_data_sources WHERE ci_id=?", (ci["id"],)):
+            dom = one(db, "SELECT id FROM tdr_data_domains WHERE name=?", ("Müşteri",))
+            self.add("data_sources", {"name": "Müşteri Portalı Veritabanı", "platform": "postgresql", "ci_id": ci["id"],
+                                      "domain_id": dom["id"] if dom else None, "owner": "zeynep.demir", "custodian": "mehmet.kaya",
+                                      "environment": "production", "location": "portal-db.demo.local / portal",
+                                      "description": "Kataloğa yeni alındı; meta veri henüz içe aktarılmadı."})
+        # 13 haftalık gösterge geçmişi: bugünkü değerden geriye doğru düzenli iyileşme (sentetik)
+        values, today = P.measure(db), date.today()
+        for week in range(13, 0, -1):
+            back = week * 7
+            past = {}
+            for key, (num, den) in values.items():
+                if not den:
+                    past[key] = (num, den)
+                    continue
+                drop = KPI_DRIFT.get(key, 0.3) * back / 91
+                past[key] = (max(0, min(den, round((num or 0) * (1 - drop)))), den)
+            P.snapshot(db, past, day=(today - timedelta(days=back)).isoformat())
+
+
+# K-041 — terimlerin kritiklik seviyesi (seviye adı; kurum adları değiştirdiyse sıradaki seviye kullanılır)
+TERM_LEVELS = (
+    ("Kritik", ("Müşteri numarası", "T.C. kimlik numarası", "Vergi kimlik numarası", "Sipariş net tutarı", "Şirket kodu")),
+    ("Yüksek", ("Müşteri", "Aktif müşteri", "E-posta adresi", "Telefon numarası", "Doğum tarihi", "Satış siparişi",
+                "Malzeme numarası", "Personel numarası")),
+    ("Orta", ("Olay", "Öncelik", "Yapılandırma öğesi", "Değişiklik talebi", "Satış fırsatı", "Müşteri yaşam boyu değeri")),
+    ("Düşük", ("Kampanya katılım oranı",)),
+)
+DATA_DOCS = (  # başlık, tür, süreç, üst doküman, sahip, onaylayan, kaç gün önce yayımlandı, revizyon özeti
+    ("Veri Yönetişimi Politikası", "policy", "Uyum Yönetimi", None, "selin.aydin", "okan.yildiz", 210,
+     "İlk yayın: veri sahipliği, veri yöneticisi rolü ve iş sözlüğü onay ilkeleri"),
+    ("Veri Sınıflandırma ve Kritiklik Standardı", "standard", "Bilgi Güvenliği", "Veri Yönetişimi Politikası", "okan.yildiz",
+     "selin.aydin", 95, "İlk yayın: dört kritiklik seviyesi, gizlilik sınıfları ve koruma gereklilikleri"),
+)
+CODE_TABLES = {  # SAP kod tabloları: (alan, tip, uzunluk, anahtar, metin)
+    "T052": ("Ödeme koşulları", [("MANDT", "CLNT", 3, "X", "Üst birim"), ("ZTERM", "CHAR", 4, "X", "Ödeme koşulu anahtarı"),
+                                  ("ZTAGG", "NUMC", 2, "X", "Gün sınırı"), ("ZTAG1", "DEC", 3, "", "Vade gün sayısı"),
+                                  ("ZPRZ1", "DEC", 5, "", "Nakit indirim yüzdesi")]),
+    "T077D": ("Müşteri hesap grupları", [("MANDT", "CLNT", 3, "X", "Üst birim"), ("KTOKD", "CHAR", 4, "X", "Müşteri hesap grubu"),
+                                         ("NUMKR", "CHAR", 2, "", "Numara aralığı")]),
+}
+RECORD_TERMS = (  # ad, kısaltma, eş anlamlılar, alan, tanım, kritiklik, sıra
+    ("Bireysel müşteri", None, "Gerçek kişi müşteri", "Müşteri",
+     "Kurumla kendi adına ilişki kuran gerçek kişi müşteri. SAP'de Z001 hesap grubuyla açılır; kimliği T.C. kimlik numarasıdır.", "Yüksek", 1),
+    ("Kurumsal müşteri", None, "Tüzel müşteri", "Müşteri",
+     "Tüzel kişi veya şahıs işletmesi müşteri; vergi kimlik numarasıyla izlenir. SAP'de Z002 (yurt içi) ve Z003 (yurt dışı) hesap "
+     "gruplarıyla açılır.", "Yüksek", 1),
+    ("Yurt dışı müşteri", None, "İhracat müşterisi", "Müşteri",
+     "Ülke anahtarı Türkiye dışındaki müşteri; ihracat faturası ve kur farkı süreçlerine girer.", "Orta", 2),
+    ("Büyük olay", "P1", "Major incident", "BT Hizmet Yönetimi",
+     "Kritik bir hizmeti veya çok sayıda kullanıcıyı etkileyen, öncelik 1 olarak sınıflanan ve major olay iletişim sürecini başlatan olay.",
+     "Yüksek", 1),
+    ("Peşin ödeme", None, "Peşin", "Finans", "Fatura tarihinde, vadesiz ödenen satış.", "Orta", 2),
+    ("Vadeli ödeme", None, "Vadeli satış", "Finans", "Fatura tarihinden 30, 60 veya 90 gün sonra ödenen satış.", "Orta", 2),
+    ("Geçerli personel kaydı", None, None, "İnsan Kaynakları",
+     "Çalışanın bugün geçerli olan bilgi tipi kaydı; SAP İK'da bitiş tarihi 31.12.9999 olan kayıt.", "Orta", 2),
+)
+RECORD_SETS = (  # terim, kaynak, tablo, [(kolon, karşılaştırma, değerler)], açıklama
+    ("Bireysel müşteri", "SAP S/4HANA Üretim", "KNA1", [("KTOKD", "in", ["Z001"]), ("LOEVM", "empty", [])],
+     "Silme işareti olmayan bireysel müşteri kayıtları"),
+    ("Kurumsal müşteri", "SAP S/4HANA Üretim", "KNA1", [("KTOKD", "in", ["Z002", "Z003"]), ("LOEVM", "empty", [])], None),
+    ("Yurt dışı müşteri", "SAP S/4HANA Üretim", "KNA1", [("LAND1", "not_in", ["TR"])], None),
+    ("Büyük olay", "ServiceNow ITSM", "incident", [("priority", "in", ["1"])], "ServiceNow'da öncelik 1 (Kritik) olaylar"),
+    ("Geçerli personel kaydı", "SAP S/4HANA Üretim", "PA0002", [("ENDDA", "in", ["99991231"])], None),
+    ("Peşin ödeme", "SAP S/4HANA Üretim", "T052", [("ZTERM", "in", ["0001"])], "Kod tablosu eşlemesi"),
+    ("Vadeli ödeme", "SAP S/4HANA Üretim", "T052", [("ZTERM", "in", ["N030", "N060", "N090"])], "Kod tablosu eşlemesi"),
+    ("Peşin ödeme", "SAP S/4HANA Üretim", "KNVV", [("ZTERM", "in", ["0001"])], "Peşin çalışan müşterilerin satış alanı kayıtları"),
+)
+TERM_DQ = (  # terim, kaynak, tablo, kolon, kural, parametre, eşik, önem, sahip, hatalı oranı
+    ("Vergi kimlik numarası", "SAP S/4HANA Üretim", "KNA1", "STCD2", "format", {"format": "vkn"}, 98, "high", "selin.aydin", 0.004),
+    ("Vergi kimlik numarası", "SAP S/4HANA Üretim", "LFA1", "STCD2", "format", {"format": "vkn"}, 98, "high", "selin.aydin", 0.007),
+    ("Sipariş net tutarı", "SAP S/4HANA Üretim", "VBAK", "NETWR", "range", {"min": 0}, 99.9, "high", "kerem.aksoy", 0.0),
+    ("Malzeme numarası", "SAP S/4HANA Üretim", "MARA", "MATNR", "not_null", {"empty_is_null": True}, 100, "medium", "kerem.aksoy", 0.0),
+    ("E-posta adresi", "Dynamics 365 CRM", "contact", "emailaddress1", "format", {"format": "email"}, 97, "medium", "deniz.koc", 0.012),
+)
+KPI_DRIFT = {"catalog_coverage": 0.3, "cataloged_tables": 0.55, "linked_tables": 0.5, "linked_columns": 0.55,
+             "documented_columns": 0.4, "owned_tables": 0.25, "critical_dq": 0.6, "approved_terms": 0.2}
 
 COLLECTORS = [  # kaynak, ad, bağlayıcı, sıklık, kapsam, örnek satır, son gönderim (saat önce), sonuç, ileti, makine
     ("SAP S/4HANA Üretim", "S/4HANA gece toplayıcısı", "sql", "daily", "schemas", 0, 5, "ok", None, "dg-toplayici-01"),

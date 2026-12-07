@@ -178,6 +178,11 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `glossary_terms` | İş sözlüğü | Dört göz; onaylı terim değişiklik önerisiyle değişir; kullanım dışı bırakılır, silinmez |
 | `glossary_term_versions` | Terim sürümleri | Değiştirilemez; her onay bir sürüm |
 | `term_columns`, `term_tables`, `term_relations` | Terim ↔ kolon, terim ↔ tablo, ilişkili terimler | Kullanım dışı terim yeni kolona bağlanamaz |
+| `term_record_sets` | Kayıt (satır) düzeyinde terim bağı (K-041): terim + tablo + en çok üç koşul (`conditions_json`), okunur `summary` | TKB-; tablo değişmez; platform kaydı okumaz, yalnızca tanımı ve SQL'i üretir; kopuk küme sağlık kontrolünde |
+| `data_criticality_levels` | Kritiklik seviyeleri (K-041): ad, sıra, tanım, ölçüt, gereklilikler, `cde`, `dq_required`, `review_months`, `document_id` | Kurulumda dört seviye önerilir; kullanılan seviye pasifleşmez; CDE değişince terimler güncellenir |
+| `data_classification_levels` | Gizlilik sınıfı tanımları (K-041): tanım, örnekler, koruma kuralları, `document_id` | Dört sabit sınıf; yalnızca metin düzenlenir |
+| `datagov_kpi_snapshots` | Gösterge geçmişi (K-041): gün, gösterge, pay, payda, değer | Değiştirilemez; (gün, gösterge) tekil |
+| `glossary_terms.criticality_id` | Terimin kritiklik seviyesi | `is_critical` seviyeden türetilir |
 | `catalog_imports` | İçe aktarım geçmişi (yapı ve iş açıklamaları) | Değiştirilemez |
 | `catalog_changes` | Şema değişiklikleri (eklenen, kaldırılan, geri gelen, tipi değişen) | Değiştirilemez; ilk yüklemede yazılmaz |
 | `roadmap_items` | Uygulama içi yol haritası | Sürüm maddesi dosyadan eşitlenir, yalnızca hedef ve kurum notu değişir |
@@ -224,7 +229,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 
 | Tablo | Amaç | Kural |
 | --- | --- | --- |
-| `dq_rules` | Kalite kuralı: tablo[.kolon], tür, parametreler (JSON), boyut, eşik, önem, sahip, isteğe bağlı GRC kontrolü | Kod sunucuda (VKK-); tanım `dq_sql` ile doğrulanır; referans aynı kaynakta; özel SQL yalnızca yönetici; kapsam tablonun biriminden |
+| `dq_rules` | Kalite kuralı: tablo[.kolon], tür, parametreler (JSON), boyut, eşik, önem, sahip, isteğe bağlı GRC kontrolü ve sözlük terimi (`term_id`, K-041) | Kod sunucuda (VKK-); tanım `dq_sql` ile doğrulanır; referans aynı kaynakta; özel SQL yalnızca yönetici; kapsam tablonun biriminden |
 | `dq_results` | Kural sonuçları: kontrol edilen, hatalı, ölçüm, geçme oranı, kaynak (toplayıcı/elle) | Değiştirilemez; değerlendirme platformda |
 | `dq_profiles` | Kolon profili: örnek büyüklüğü, boş, farklı değer, uzunluk, (hassas olmayan) en küçük/en büyük | Değiştirilemez; değer listesi yok |
 | `dq_table_stats` | Tablo satır sayısı ölçümleri (katalog, satır sayısı kuralı) | Değiştirilemez; hacim anomalisi tabanı |

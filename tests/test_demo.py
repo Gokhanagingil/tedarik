@@ -65,6 +65,16 @@ class Demo(Base):
                                 "LIMIT 1", (r["id"],))
                 self.assertEqual(r["residual_score"], float(last[0]["residual"]) if last else None)
         self.assertGreater(self.ok("GET", "/health-check")["score"], 0)
+        # veri yönetişimi tanımları (K-041): seviyeler dokümana bağlı, kayıt kümeleri, kurala terim, gösterge geçmişi
+        defs = self.ok("GET", "/datagov/definitions")
+        self.assertTrue(all(lv["document_id"] for lv in defs["levels"]))
+        self.assertEqual(sum(lv["terms"] for lv in defs["levels"]) + defs["unrated_terms"], len(self.ok("GET", "/datagov/glossary")["items"]))
+        sets = self.ok("GET", "/term_record_sets?limit=100")
+        self.assertIn("KTOKD = Z001 ve LOEVM boş", {r["summary"] for r in sets})
+        self.assertTrue(any(r["term_id"] for r in self.ok("GET", "/dq_rules?limit=100")))
+        kpis = {k["key"]: k for k in self.ok("GET", "/datagov/overview")["kpis"]["items"]}
+        self.assertGreaterEqual(len(kpis["linked_tables"]["history"]), 13)
+        self.assertIsNotNone(kpis["linked_tables"]["delta_30"])
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock

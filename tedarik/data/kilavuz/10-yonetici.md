@@ -80,6 +80,8 @@ Parola ve anahtarlar şifreli saklanır, ekranda bir daha gösterilmez. Sunucu k
 
 **Yönetim → Politika Parametreleri** süreç kurallarını tutar: tedarikçi değerlendirme ve anket sıklıkları, uyarı süreleri, KVKK başvuru süresi (30 gün), periyodik imha aralığı (en çok 6 ay), veri kalitesi eşikleri gibi. Değerler JSON biçimindedir; açıklama sütunu her değerin anlamını yazar. Değişiklik denetim izine girer.
 
+Veri yönetişimi göstergelerinin hedefleri `datagov.kpi_targets`, kataloglanma oranında sayılan CMDB sınıfları `datagov.catalog_ci_classes` parametresindedir. Kritiklik seviyeleri ve gizlilik sınıflarının tanımları ise parametre değil, **İş Sözlüğü → [Kritiklik ve gizlilik tanımları](#/glossary/levels)** ekranında düzenlenir ve kurumun veri politikası dokümanına bağlanır.
+
 ## Ana veri ekranları
 
 Yönetim menüsündeki diğer ekranlar: **Tedarikçi Tipleri**, **Değerlendirme Kriterleri**, **Kişisel Veri Kategorileri** (KVKK keşif sözlüğü), **İlgili Kişi Grupları**, **İçe Aktarım Kayıtları**, **CMDB Senkron Çalıştırmaları**.

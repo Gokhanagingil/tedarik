@@ -46,6 +46,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   tutulur, Süreç Haritası'nda ilişki diyagramı ve kategori görünümü (K-039).
 - Doküman yaşam döngüsü: klasörler, tür–süreç kodu (PR-OLY-001), hazırlayan–kontrol eden–onaylayan, revizyon nedeni,
   arşiv (yerine geçen, saklama bitişi), süreç–prosedür–talimat–form hiyerarşisi, süreç bazlı erişim (K-040).
+- Veri yönetişimi tanımları: düzenlenebilir kritiklik seviyeleri (DAMA/BCBS 239 önerisi, CDE ve kalite kuralı gerekliliği,
+  dayanak doküman) ve gizlilik sınıfı tanımları; kayıt (satır) düzeyinde terim bağı ve kod tablosu eşleme (platform kaydı
+  okumaz); kalite kuralı ↔ terim; hedefli ve geçmişli göstergeler (CMDB'ye göre kataloglanma, sözlükle ilişkilendirme) (K-041).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -380,6 +383,23 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   içindeki `sparkline` ve `acknowledgeDialog` aynı adlı işlevleri eziyordu (İşlerim'de okundu beyanı satırı anomali
   penceresini açıyordu, KRİ eğiliminde eşik çizgileri yoktu); adlar ayrıldı, aynı adın iki betikte tanımlanmasını test
   engelliyor. Testler: 212 (SQLite ve PostgreSQL 16); tarayıcı duman testine doküman akışı eklendi, geçti.
+- **GRC geri bildirimi — Adım 4: Veri yönetişimi tanımları ve göstergeleri (2026-12-07, K-041).** İş Sözlüğü → Kritiklik ve
+  gizlilik tanımları ekranı (`#/glossary/levels`): dört kritiklik seviyesi kartı (tanım, ne zaman seçilir, gerektirdikleri,
+  CDE / kalite kuralı zorunlu / gözden geçirme süresi, dayanak doküman, terim sayısı) ve dört gizlilik sınıfı (tanım, örnekler,
+  işleme kuralları, dayanak); Yönetici düzenler. Yeni kaynaklar: `data_criticality_levels`, `data_classification_levels`,
+  `term_record_sets` (TKB-), `datagov_kpi_snapshots` (değişmez); `glossary_terms.criticality_id`, `dq_rules.term_id`.
+  Terimde "kritik" onay kutusu yerine seviye seçilir (CDE seviyeden gelir; eski kritikler kurulumda en üst seviyeye taşınır);
+  onayda gözden geçirme tarihi seviyeden önerilir. Kayıt düzeyi bağ: terim ekranında "Kullanıldığı yer → Kayıt düzeyi",
+  tablo ekranında "Kayıt düzeyi terimler" sekmesi; en çok üç koşul, canlı özet ve kaynağın SQL lehçesinde doğrulama sorgusu;
+  "Kod tablosu eşle" ile `değer;terim` satırlarından toplu bağ (önce ön izleme). Terim ekranında Veri kalitesi paneli (bağlı
+  kolonlardan hangileri kuralla korunuyor, seviye kural istiyorsa uyarı, "Kolonlarına kural uygula"). Panelde 8 gösterge
+  (hedef, durum, 30 günlük değişim, 6 aylık eğilim; satır eksik listesine götürür), "Katalogda olmayan sistemler (CMDB)";
+  hedefler `datagov.kpi_targets`, sayılan CMDB sınıfları `datagov.catalog_ci_classes`. Sağlık kontrolleri: kuralsız kritik
+  terim, veri yöneticisiz CDE, kopuk kayıt kümesi. Demo bölümü `data_standards` (terimlere seviye, Veri Yönetişimi Politikası ve
+  Veri Sınıflandırma ve Kritiklik Standardı dokümanları, T052/T077D kod tabloları, 7 kayıt düzeyi terim ve 8 kayıt kümesi,
+  terime bağlı 5 kural, Müşteri Portalı veritabanı kaynağı, 13 haftalık gösterge geçmişi). Kılavuzlar: Veri yönetişimi,
+  Yönetici, SSS. Bu adımda bulunan hata: yeni betikteki `levelPill` risk ekranlarındaki aynı adlı işlevi ezecekti; test
+  yakaladı, ad `critPill` oldu. Testler: 221 (SQLite ve PostgreSQL 16); tarayıcı duman testine "veri_tanimlari" adımı eklendi, geçti.
 
 ## Bilinen eksikler
 
@@ -438,8 +458,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 11a. **GRC geri bildirimi (2026-12-07'de başlandı, sırayla; her adımdan sonra 30 dakika dönüş beklenir):**
      ~~1. Kontrol görevleri~~ (K-038) · ~~2. Süreç kategorileri (ISO/IEC 20000 süreç kataloğuyla paralel, düzenlenebilir) ve
      süreçler arası girdi/çıktı bağları ile diyagram~~ (K-039) · ~~3. Doküman klasörleri, tür/süreç bazlı kodlama, gözden geçiren adımı, arşiv,
-     doküman hiyerarşisi~~ (K-040) · 4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
-     bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı ·
+     doküman hiyerarşisi~~ (K-040) · ~~4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
+     bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı~~ (K-041) ·
      5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi · 6. Görünürlük: ilişki
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları · 7. Firma modeli (çoklu ilişki türü).
 12. **Kaynak bulma.** Süreç tasarımı onaylanınca `workflow,sourcing` modüllerini aç, ekranlarını yap.

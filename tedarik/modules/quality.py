@@ -24,12 +24,12 @@ from datetime import date, datetime, timedelta, timezone
 
 from .. import audit, auth as authz, crud, dq_sql
 from ..auth import Principal
-from ..db import one, rows, utcnow
+from ..db import fold, one, rows, utcnow
 from ..http import API, MAX_UPLOAD_BODY
 from ..labels import CHOICES
 from ..schema import Resource, fk
 from .core import policy
-from .datagov import COLUMNS, EFF_COLS, EFFECTIVE, M, TABLES, _notify, _qualified, _table_units, _writable
+from .datagov import COLUMNS, EFF_COLS, EFFECTIVE, M, TABLES, TERMS, _notify, _qualified, _table_units, _writable
 
 SEVERITY_WEIGHT = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 DUE_DAYS = {"critical": 15, "high": 30, "medium": 60, "low": 90}
@@ -44,7 +44,7 @@ RULES = Resource("dq_rules", "Veri Kalitesi Kuralları", {
     "code": "TEXT UNIQUE", "name": "TEXT", "table_id": fk("data_tables"), "column_id": fk("data_columns", False),
     "rule_type": "TEXT NOT NULL", "dimension": "TEXT", "params_json": "TEXT", "ref_column_id": fk("data_columns", False),
     "threshold_pct": "REAL NOT NULL DEFAULT 100", "severity": "TEXT NOT NULL DEFAULT 'medium'", "owner": "TEXT",
-    "control_id": fk("controls", False), "auto_finding": "INTEGER NOT NULL DEFAULT 1",
+    "control_id": fk("controls", False), "auto_finding": "INTEGER NOT NULL DEFAULT 1", "term_id": fk("glossary_terms", False),
     "status": "TEXT NOT NULL DEFAULT 'active'", "description": "TEXT", "last_run_at": "TIMESTAMP", "last_result": "TEXT",
     "last_pass_rate": "REAL", "last_message": "TEXT", "finding_id": fk("findings", False), "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
@@ -140,6 +140,18 @@ def _rule_rules(db, data, current, principal):
         raise crud.Invalid("Satır sayısı için en az veya en çok değer girin")
     if not merged.get("dimension"):
         data["dimension"] = dq_sql.DIMENSIONS[merged["rule_type"]]
+    if data.get("term_id") and not _same_id(data["term_id"], (current or {}).get("term_id")):
+        term = one(db, "SELECT status FROM tdr_glossary_terms WHERE id=?", (data["term_id"],))
+        if not term:
+            raise crud.Invalid("Terim bulunamadı")
+        if term["status"] == "retired":
+            raise crud.Invalid("Kullanım dışı terime kural bağlanamaz")
+    elif current is None and "term_id" not in data and merged.get("column_id"):
+        # K-041: kolon tek bir terime bağlıysa kural o terim için sayılır (kural ekranında değiştirilebilir).
+        terms = rows(db, """SELECT m.term_id FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id
+            WHERE m.column_id=? AND g.status<>'retired'""", (merged["column_id"],))
+        if len(terms) == 1:
+            data["term_id"] = terms[0]["term_id"]
     if current is None:
         data["created_by"] = principal.username if principal else "system"
         if not merged.get("name"):
@@ -148,6 +160,10 @@ def _rule_rules(db, data, current, principal):
             eff = one(db, f"""SELECT {EFF_COLS} FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id {EFFECTIVE}
                 WHERE t.id=?""", (table["id"],))
             data["owner"] = eff["eff_steward"] or eff["eff_owner"] if eff else None
+
+
+def _same_id(a, b):
+    return (int(a) if a not in (None, "") else None) == (int(b) if b not in (None, "") else None)
 
 
 def _rule_units(db, record):
@@ -414,8 +430,9 @@ def _trend(db, days=30, where="1=1", args=()):
 
 def _rule_rows(db, where, args):
     return rows(db, f"""SELECT r.*, t.name AS table_name, t.schema_name, s.id AS source_id, s.name AS source_name,
-        s.platform, c.name AS column_name FROM tdr_dq_rules r JOIN tdr_data_tables t ON t.id=r.table_id
-        JOIN tdr_data_sources s ON s.id=t.source_id LEFT JOIN tdr_data_columns c ON c.id=r.column_id
+        s.platform, c.name AS column_name, g.code AS term_code, g.name AS term_name FROM tdr_dq_rules r
+        JOIN tdr_data_tables t ON t.id=r.table_id JOIN tdr_data_sources s ON s.id=t.source_id
+        LEFT JOIN tdr_data_columns c ON c.id=r.column_id LEFT JOIN tdr_glossary_terms g ON g.id=r.term_id
         WHERE {where} ORDER BY CASE r.last_result WHEN 'fail' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, s.name, t.name, r.code
         LIMIT 2000""", args)
 
@@ -468,6 +485,7 @@ def rule_context(c):
     r["sql"], r["mode"], r["dialect"] = sql, mode, dialect
     r["results"] = rows(db, "SELECT * FROM tdr_dq_results WHERE rule_id=? ORDER BY run_at DESC, id DESC LIMIT 60", (r["id"],))
     r["control"] = one(db, "SELECT id, code, name FROM tdr_controls WHERE id=?", (r["control_id"],)) if r["control_id"] else None
+    r["term"] = one(db, "SELECT id, code, name, status FROM tdr_glossary_terms WHERE id=?", (r["term_id"],)) if r["term_id"] else None
     r["finding"] = one(db, "SELECT id, code, title, status, recurrence FROM tdr_findings WHERE id=?", (r["finding_id"],)) \
         if r["finding_id"] else None
     r["actions"] = rows(db, "SELECT id, code, title, status, owner, due_date FROM tdr_grc_actions WHERE finding_id=? ORDER BY id",
@@ -570,6 +588,103 @@ def column_quality(c):
     col = crud.get(c.db, COLUMNS, c.params["id"])
     profile = one(c.db, "SELECT * FROM tdr_dq_profiles WHERE column_id=? ORDER BY id DESC LIMIT 1", (col["id"],))
     return {"profile": profile, "rules": _rule_rows(c.db, "r.column_id=?", (col["id"],))}
+
+
+# ------------------------------------------------------------------ terim kalitesi (K-041)
+
+TERM_RULES = "(r.term_id=? OR r.column_id IN (SELECT m.column_id FROM tdr_term_columns m WHERE m.term_id=?))"
+TERM_TEMPLATES = ("not_null", "unique", "range", "pattern", "allowed_values", "format")
+
+
+def _term_can(c, term):
+    can = authz.can_write(c.principal, RULES) and c.principal.auth_type not in ("api_key", "collector")
+    return can and term["status"] != "retired"
+
+
+def _term_preset(term):
+    text = fold(" ".join(str(term.get(k) or "") for k in ("name", "abbreviation", "synonyms", "format_rule")))
+    words = (("vkn", ("vergi kimlik", "vergi numarasi", "vergi no")), ("tckn", ("t.c. kimlik", "tc kimlik", "kimlik numarasi")),
+             ("email", ("e-posta",)), ("phone", ("telefon",)))
+    for fmt, keys in words + FORMAT_HINTS:
+        if any(k in text for k in keys):
+            return {"rule_type": "format", "params": {"format": fmt}, "reason": f"Terim {CHOICES['dq_format'][fmt]} içeriyor"}
+    return {"rule_type": "not_null", "params": {}, "reason": "Tamlık: terimin taşındığı kolonlar boş olmamalı"}
+
+
+def term_quality(c):
+    """Terimin kalitesi: terime bağlı kurallar ve terimin kolonlarındaki kurallar, skor ve kuralsız kolonlar."""
+    authz.check(c.principal, RULES, "read")
+    term = crud.get(c.db, TERMS, c.params["id"])
+    db = c.db
+    rules = _rule_rows(db, TERM_RULES, (term["id"], term["id"]))
+    for r in rules:
+        r["via"] = "term" if r["term_id"] == term["id"] else "column"
+    columns = rows(db, """SELECT c.id, c.name, c.data_type, t.id AS table_id, t.name AS table_name, t.schema_name,
+        s.name AS source_name FROM tdr_term_columns m JOIN tdr_data_columns c ON c.id=m.column_id
+        JOIN tdr_data_tables t ON t.id=c.table_id JOIN tdr_data_sources s ON s.id=t.source_id
+        WHERE m.term_id=? AND c.status='active' AND t.status<>'removed' ORDER BY s.name, t.name, c.name""", (term["id"],))
+    covered = {r["column_id"] for r in rules if r["status"] == "active" and r["column_id"]}
+    level = one(db, "SELECT name, dq_required FROM tdr_data_criticality_levels WHERE id=?", (term["criticality_id"],)) \
+        if term.get("criticality_id") else None
+    return {"rules": rules, "score": scorecard(db, TERM_RULES, (term["id"], term["id"])),
+            "columns": [{**col, "covered": col["id"] in covered} for col in columns],
+            "uncovered": sum(1 for col in columns if col["id"] not in covered),
+            "required": bool(level and level["dq_required"]), "level": level["name"] if level else None,
+            "preset": _term_preset(term), "can_edit": _term_can(c, term)}
+
+
+def term_rules(c):
+    """Terimin kolonlarına aynı kural şablonunu uygular: kolon başına bir kural, terime bağlı. Aynı türde etkin veya
+    taslak kuralı olan kolon atlanır; yazma kapsamı dışındaki kolon gerekçesiyle bildirilir."""
+    term = crud.get(c.db, TERMS, c.params["id"])
+    authz.require_human(c.principal)
+    authz.check(c.principal, RULES, "write")
+    if term["status"] == "retired":
+        raise crud.Invalid("Kullanım dışı terime kural bağlanamaz")
+    b = c.body
+    kind = b.get("rule_type")
+    if kind not in TERM_TEMPLATES:
+        raise crud.Invalid("Terim kuralı için şablon seçin: zorunlu, benzersiz, aralık, desen, izin verilen değerler veya biçim")
+    params = b.get("params") or {}
+    if not isinstance(params, dict):
+        raise crud.Invalid("Kural parametreleri nesne olmalı")
+    linked = {r["id"]: r for r in rows(c.db, """SELECT c.id, c.name, c.table_id FROM tdr_term_columns m
+        JOIN tdr_data_columns c ON c.id=m.column_id JOIN tdr_data_tables t ON t.id=c.table_id
+        WHERE m.term_id=? AND c.status='active' AND t.status<>'removed'""", (term["id"],))}
+    wanted = b.get("column_ids")
+    if wanted is None:
+        ids = list(linked)
+    elif isinstance(wanted, list) and all(isinstance(i, int) for i in wanted):
+        ids = [i for i in dict.fromkeys(wanted)]
+        if set(ids) - set(linked):
+            raise crud.Invalid("Seçilen kolonlardan biri bu terime bağlı değil")
+    else:
+        raise crud.Invalid("Kolon kimlik listesi geçersiz")
+    if not ids:
+        raise crud.Invalid("Terime bağlı etkin kolon yok; önce kolonları bağlayın")
+    created, skipped = [], []
+    for column_id in ids:
+        col = linked[column_id]
+        if one(c.db, "SELECT code FROM tdr_dq_rules WHERE column_id=? AND rule_type=? AND status<>'retired'", (column_id, kind)):
+            skipped.append({"column": col["name"], "reason": "Bu kolonda aynı türde kural var"})
+            continue
+        payload = {"table_id": col["table_id"], "column_id": column_id, "rule_type": kind, "term_id": term["id"],
+                   "params_json": json.dumps(params, ensure_ascii=False), "status": "active"}
+        for key in ("threshold_pct", "severity", "owner"):
+            if b.get(key) not in (None, ""):
+                payload[key] = b[key]
+        try:
+            rule_id = crud.insert(c.db, RULES, payload, c.principal)
+        except (crud.Invalid, crud.Forbidden) as exc:
+            skipped.append({"column": col["name"], "reason": str(exc)})
+            continue
+        rule = crud.get(c.db, RULES, rule_id)
+        audit.log(c.db, c.principal, "CREATE", "dq_rules", rule_id, {**payload, "via": "glossary_terms", "term_code": term["code"]})
+        created.append({"id": rule_id, "code": rule["code"], "column": col["name"]})
+    if created:
+        audit.log(c.db, c.principal, "DQ_TERM_RULES", "glossary_terms", term["id"],
+                  {"rule_type": kind, "created": [x["code"] for x in created], "skipped": len(skipped)})
+    return {"created": created, "skipped": skipped}
 
 
 # ------------------------------------------------------------------ toplayıcı uç noktaları
@@ -694,3 +809,5 @@ def register(app):
     app.route("POST", API + "/dq_anomalies/{id}/acknowledge", acknowledge)
     app.route("GET", API + "/data_tables/{id}/quality", table_quality)
     app.route("GET", API + "/data_columns/{id}/quality", column_quality)
+    app.route("GET", API + "/glossary_terms/{id}/quality", term_quality)
+    app.route("POST", API + "/glossary_terms/{id}/dq-rules", term_rules)

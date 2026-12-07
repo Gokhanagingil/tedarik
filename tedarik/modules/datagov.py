@@ -94,7 +94,7 @@ TERMS = Resource("glossary_terms", "İş Sözlüğü", {
     "definition": "TEXT NOT NULL", "domain_id": fk("data_domains", False), "parent_id": fk("glossary_terms", False),
     "owner": "TEXT", "steward": "TEXT", "example": "TEXT", "format_rule": "TEXT", "calculation": "TEXT",
     "source_reference": "TEXT", "classification": "TEXT", "personal_data": "TEXT", "is_critical": "INTEGER NOT NULL DEFAULT 0",
-    "category_id": fk("personal_data_categories", False), "review_date": "DATE", "status": "TEXT NOT NULL DEFAULT 'draft'", "version": "INTEGER NOT NULL DEFAULT 0",
+    "criticality_id": fk("data_criticality_levels", False), "category_id": fk("personal_data_categories", False), "review_date": "DATE", "status": "TEXT NOT NULL DEFAULT 'draft'", "version": "INTEGER NOT NULL DEFAULT 0",
     "submitted_by": "TEXT", "submitted_at": "TIMESTAMP", "approved_by": "TEXT", "approved_at": "TIMESTAMP",
     "pending_json": "TEXT", "pending_by": "TEXT", "pending_note": "TEXT", "pending_at": "TIMESTAMP", "review_note": "TEXT",
     "replaced_by_id": fk("glossary_terms", False), "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL",
@@ -132,7 +132,7 @@ CHANGES = Resource("catalog_changes", "Şema Değişiklikleri", {
     module=M, api=("list",), immutable=True, search=("object_name",), enums={"change": CHANGE_KINDS})
 
 MATERIAL = ("name", "abbreviation", "synonyms", "definition", "domain_id", "parent_id", "example", "format_rule",
-            "calculation", "source_reference", "classification", "personal_data", "is_critical", "category_id")
+            "calculation", "source_reference", "classification", "personal_data", "is_critical", "criticality_id", "category_id")
 SNAPSHOT = MATERIAL + ("owner", "steward", "review_date")
 DOC = "(COALESCE(c.business_name,'')<>'' OR COALESCE(c.description,'')<>'' OR m.column_id IS NOT NULL)"
 DOC_X = ("(COALESCE(c.business_name,'')<>'' OR COALESCE(c.description,'')<>'' OR EXISTS (SELECT 1 FROM tdr_term_columns mm "
@@ -234,6 +234,19 @@ def _term_rules(db, data, current, principal):
                 principal.can("manage") or _me(principal) & {current["owner"], current["steward"]}):
             raise crud.Invalid("Onaylı terimde sahip, veri yöneticisi ve gözden geçirme tarihini terimin sahibi, veri "
                                "yöneticisi veya veri yönetişimi yöneticisi değiştirebilir")
+    if "criticality_id" in data and not _same(data["criticality_id"], (current or {}).get("criticality_id")):
+        # K-041: kritik veri öğesi işareti terimin kritiklik seviyesinden gelir (seviye tanımlarını kurum düzenler).
+        if data["criticality_id"]:
+            level = one(db, "SELECT cde, active FROM tdr_data_criticality_levels WHERE id=?", (data["criticality_id"],))
+            if not level or not level["active"]:
+                raise crud.Invalid("Kritiklik seviyesi bulunamadı veya kullanımda değil")
+            data["is_critical"] = level["cde"]
+        else:
+            data["is_critical"] = 0
+    elif merged.get("criticality_id") and "is_critical" in data:
+        level = one(db, "SELECT cde FROM tdr_data_criticality_levels WHERE id=?", (merged["criticality_id"],))
+        if level:
+            data["is_critical"] = level["cde"]
     if merged.get("parent_id"):
         if current and merged["parent_id"] == current["id"]:
             raise crud.Invalid("Terim kendisinin üst terimi olamaz")
@@ -1271,8 +1284,22 @@ def term_approve(c):
         action = "APPROVE_CHANGE"
     else:
         raise crud.Conflict("Onay bekleyen bir terim veya değişiklik yok")
+    _default_review_date(c.db, fresh)
     audit.log(c.db, c.principal, action, "glossary_terms", term["id"], {"note": note})
     return term_context(c)
+
+
+def _default_review_date(db, term):
+    """Gözden geçirme tarihi boşsa kritiklik seviyesinin sıklığından önerilir (onay anından itibaren)."""
+    if term.get("review_date") or not term.get("criticality_id"):
+        return
+    level = one(db, "SELECT review_months FROM tdr_data_criticality_levels WHERE id=?", (term["criticality_id"],))
+    if level and level["review_months"]:
+        today = date.today()
+        month = today.month - 1 + int(level["review_months"])
+        year, month = today.year + month // 12, month % 12 + 1
+        day = min(today.day, 28)
+        db.execute("UPDATE tdr_glossary_terms SET review_date=? WHERE id=?", (date(year, month, day).isoformat(), term["id"]))
 
 
 def term_reject(c):
@@ -1315,7 +1342,8 @@ def term_propose(c):
     data = {k: v for k, v in data.items() if not _same(v, term.get(k))}
     if not data:
         raise crud.Invalid("Önerilen değerler mevcut tanımla aynı")
-    _term_rules(c.db, dict(data), {**term, "status": "draft"}, None)
+    _term_rules(c.db, data, {**term, "status": "draft"}, None)     # türetilen alanlar (kritik işareti) öneriye girer
+    data = {k: v for k, v in data.items() if not _same(v, term.get(k))}
     crud.check_scope(c.db, TERMS, c.principal, {**term, **data})
     note = (c.body.get("note") or "").strip()
     if len(note) < 5:
@@ -1462,6 +1490,11 @@ def term_context(c):
                                             "count": 0})["count"] += 1
     term["used_in"] = list(sources.values())
     term["pending"] = _pending_diff(term)
+    term["criticality"] = one(db, """SELECT l.id, l.name, l.position, l.definition, l.requirements, l.cde, l.dq_required,
+        l.review_months, d.id AS document_id, d.code AS document_code, d.title AS document_title
+        FROM tdr_data_criticality_levels l LEFT JOIN tdr_documents d ON d.id=l.document_id WHERE l.id=?""",
+                              (term["criticality_id"],)) if term.get("criticality_id") else None
+    term["record_sets"] = data_policy.record_sets(db, "r.term_id=?", (term["id"],))
     p = c.principal
     writable = authz.can_write(p, TERMS) and p.auth_type != "api_key"
     in_scope = True
@@ -1556,6 +1589,7 @@ def table_context(c):
         JOIN tdr_glossary_terms g ON g.id=m.term_id WHERE m.table_id=? ORDER BY g.name""", (t["id"],))
     t["changes"] = rows(db, "SELECT * FROM tdr_catalog_changes WHERE table_id=? ORDER BY id DESC LIMIT 100", (t["id"],))
     t["referenced_by"] = _referenced_by(db, source["id"], t["schema_name"], t["name"])
+    t["record_sets"] = data_policy.record_sets(db, "r.table_id=?", (t["id"],))
     try:
         crud.check_scope(db, TABLES, c.principal, t)
         t["can_edit"] = authz.can_write(c.principal, TABLES)
@@ -1621,8 +1655,14 @@ def column_context(c):
     col["effective"] = {**eff, "classification": col["classification"] or t["classification"],
                         "classification_from": "column" if col["classification"] else ("table" if t["classification"] else None)}
     col["terms"] = rows(db, """SELECT g.id, g.code, g.name, g.status, g.definition, g.format_rule, g.example,
-        g.classification, g.personal_data FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id
-        WHERE m.column_id=? ORDER BY g.name""", (col["id"],))
+        g.classification, g.personal_data, l.id AS level_id, l.name AS level_name, l.position AS level_position, l.cde
+        FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id
+        LEFT JOIN tdr_data_criticality_levels l ON l.id=g.criticality_id WHERE m.column_id=? ORDER BY g.name""", (col["id"],))
+    rated = sorted((g for g in col["terms"] if g["level_id"] and g["status"] != "retired"), key=lambda g: g["level_position"])
+    col["criticality"] = {"id": rated[0]["level_id"], "name": rated[0]["level_name"], "cde": rated[0]["cde"],
+                          "position": rated[0]["level_position"], "term": rated[0]["name"]} if rated else None
+    col["record_sets"] = [r for r in data_policy.record_sets(db, "r.table_id=?", (t["id"],), with_sql=False)
+                          if any(x["column_id"] == col["id"] for x in r["conditions"])]
     approved = [g for g in col["terms"] if g["status"] == "approved"] or col["terms"]
     col["meaning"] = {"name": col["business_name"] or (approved[0]["name"] if approved else None),
                       "text": col["description"] or (approved[0]["definition"] if approved else None) or col["technical_description"],
@@ -1676,9 +1716,19 @@ FILTERS = {
     "unowned": "COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NULL",
     "personal": "EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active' AND "
                 "c.personal_data IN ('personal','special'))",
-    "critical": "EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active' AND c.is_critical=1)",
+    "critical": "EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active' AND (c.is_critical=1 OR "
+                "EXISTS (SELECT 1 FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id WHERE m.column_id=c.id "
+                "AND g.is_critical=1 AND g.status<>'retired')))",
     "certified": "t.certified=1",
     "changed": "EXISTS (SELECT 1 FROM tdr_catalog_changes x WHERE x.table_id=t.id)",
+    # K-041 göstergelerinin eksik listeleri
+    "uncataloged": "NOT ((COALESCE(t.business_name,'')<>'' OR COALESCE(t.description,'')<>'') AND "
+                   "COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NOT NULL AND t.classification IS NOT NULL)",
+    "unlinked": "(NOT EXISTS (SELECT 1 FROM tdr_term_tables m JOIN tdr_glossary_terms g ON g.id=m.term_id WHERE m.table_id=t.id "
+                "AND g.status='approved') AND NOT EXISTS (SELECT 1 FROM tdr_term_columns m JOIN tdr_glossary_terms g ON "
+                "g.id=m.term_id JOIN tdr_data_columns c ON c.id=m.column_id WHERE c.table_id=t.id AND c.status='active' AND "
+                "g.status='approved') AND NOT EXISTS (SELECT 1 FROM tdr_term_record_sets r JOIN tdr_glossary_terms g ON "
+                "g.id=r.term_id WHERE r.table_id=t.id AND r.status='active' AND g.status='approved'))",
 }
 
 
@@ -1792,6 +1842,11 @@ def glossary_list(c):
     if q.get("domain_id"):
         where.append("g.domain_id=?")
         args.append(int(q["domain_id"]))
+    if q.get("criticality_id") == "none":
+        where.append("g.criticality_id IS NULL")
+    elif q.get("criticality_id"):
+        where.append("g.criticality_id=?")
+        args.append(int(q["criticality_id"]))
     if q.get("q"):
         pattern = "%" + re.sub(r"([\\%_])", r"\\\1", fold(q["q"])) + "%"
         where.append("(tdr_fold(g.name) LIKE ? ESCAPE '\\' OR tdr_fold(COALESCE(g.abbreviation,'')) LIKE ? ESCAPE '\\' OR "
@@ -1799,11 +1854,14 @@ def glossary_list(c):
                      "tdr_fold(g.code) LIKE ? ESCAPE '\\')")
         args += [pattern] * 5
     items = rows(c.db, f"""SELECT g.id, g.code, g.name, g.abbreviation, g.synonyms, g.definition, g.status, g.version,
-        g.owner, g.steward, g.domain_id, g.review_date, g.personal_data, g.is_critical, d.name AS domain_name,
+        g.owner, g.steward, g.domain_id, g.review_date, g.personal_data, g.is_critical, g.criticality_id,
+        l.name AS criticality_name, l.position AS criticality_position, d.name AS domain_name,
         CASE WHEN g.pending_json IS NULL THEN 0 ELSE 1 END AS has_pending,
         (SELECT COUNT(*) FROM tdr_term_columns m WHERE m.term_id=g.id) AS column_count,
-        (SELECT COUNT(*) FROM tdr_term_tables m WHERE m.term_id=g.id) AS table_count
+        (SELECT COUNT(*) FROM tdr_term_tables m WHERE m.term_id=g.id) AS table_count,
+        (SELECT COUNT(*) FROM tdr_term_record_sets r WHERE r.term_id=g.id AND r.status='active') AS record_set_count
         FROM tdr_glossary_terms g LEFT JOIN tdr_data_domains d ON d.id=g.domain_id
+        LEFT JOIN tdr_data_criticality_levels l ON l.id=g.criticality_id
         {('WHERE ' + ' AND '.join(where)) if where else ''} LIMIT 5000""", args)
     letters = sorted({tr_initial(r["name"]) for r in items}, key=tr_key)
     if q.get("letter"):
@@ -1811,7 +1869,11 @@ def glossary_list(c):
     items.sort(key=lambda r: tr_key(r["name"]))
     counts = {r["status"]: r["n"] for r in rows(c.db, "SELECT status, COUNT(*) AS n FROM tdr_glossary_terms GROUP BY status")}
     counts["pending"] = one(c.db, "SELECT COUNT(*) AS n FROM tdr_glossary_terms WHERE pending_json IS NOT NULL")["n"]
-    return {"items": items[:1000], "counts": counts, "letters": letters}
+    levels = rows(c.db, """SELECT l.id, l.name, l.position, l.cde, l.dq_required, l.definition,
+        (SELECT COUNT(*) FROM tdr_glossary_terms g WHERE g.criticality_id=l.id AND g.status<>'retired') AS terms
+        FROM tdr_data_criticality_levels l WHERE l.active=1 ORDER BY l.position, l.name""")
+    unrated = one(c.db, "SELECT COUNT(*) AS n FROM tdr_glossary_terms WHERE criticality_id IS NULL AND status<>'retired'")["n"]
+    return {"items": items[:1000], "counts": counts, "letters": letters, "levels": levels, "unrated": unrated}
 
 
 def overview(c):
@@ -1853,7 +1915,12 @@ def overview(c):
             AND COALESCE(c.classification, t.classification, 'public') IN ('public','internal') ORDER BY t.name, c.name LIMIT 10"""),
         "review_overdue": rows(db, """SELECT id, code, name, owner, review_date FROM tdr_glossary_terms WHERE
             status='approved' AND review_date < ? ORDER BY review_date LIMIT 10""", (_today(),)),
+        "uncovered_systems": data_policy.uncovered_systems(db),
     }
+    coverage = data_policy.domain_coverage(db)
+    for d in domains:
+        x = coverage.get(d["id"]) or {}
+        d["linked_tables"], d["cataloged_tables"] = int(x.get("linked") or 0), int(x.get("cataloged") or 0)
     return {
         "totals": {"sources": len(sources), "domains": len(domains), "tables": tab["tables"] or 0,
                    "columns": col["columns"] or 0, "terms": sum(terms.values()), "approved_terms": terms.get("approved", 0)},
@@ -1870,6 +1937,7 @@ def overview(c):
             i.collector_id, s.name AS source_name FROM tdr_catalog_imports i JOIN tdr_data_sources s ON s.id=i.source_id
             ORDER BY i.id DESC LIMIT 8"""),
         "collectors": collection.collectors_summary(db),
+        "kpis": data_policy.kpis(db),
     }
 
 
@@ -2015,7 +2083,8 @@ def health_checks(db, check, count, readable=lambda name: True):
               rows(db, """SELECT id, code, name AS title FROM tdr_glossary_terms WHERE (status='in_review' AND submitted_at < ?)
               OR (pending_json IS NOT NULL AND pending_at < ?) ORDER BY code""", (stale, stale)), "glossary_terms",
               population=count(db, "SELECT COUNT(*) AS n FROM tdr_glossary_terms WHERE status<>'retired'")),
-    ] + privacy.health_checks(db, check, count, readable) + collection.health_checks(db, check, count, readable) + \
+    ] + data_policy.health_checks(db, check, count, readable) + \
+        privacy.health_checks(db, check, count, readable) + collection.health_checks(db, check, count, readable) + \
         lineage.health_checks(db, check, count, readable) + quality.health_checks(db, check, count, readable) + \
         ai_inventory.health_checks(db, check, count, readable)
 
@@ -2047,6 +2116,7 @@ def register(app):
     app.route("POST", API + "/glossary_terms/{id}/retire", term_retire)
     app.route("POST", API + "/glossary_terms/{id}/links", term_links)
     app.route("POST", API + "/glossary_terms/{id}/related", term_related)
+    data_policy.register(app)
     privacy.register(app)
     collection.register(app)
     lineage.register(app)
@@ -2056,13 +2126,16 @@ def register(app):
 
 
 def seed(db):
+    data_policy.seed(db)
     privacy.seed(db)
     collection.seed(db)
     quality.seed(db)
 
 
 # Aynı modülün parçaları; tanımlar yukarıdakilere dayanır. Faz 2: KVKK ve sınıflandırma, Faz 3: otomatik toplama,
-# Faz 4: soy kütüğü ve etki analizi, Faz 5: veri kalitesi, Faz 6: mevzuat boşluk analizi ve yapay zekâ envanteri.
+# Faz 4: soy kütüğü ve etki analizi, Faz 5: veri kalitesi, Faz 6: mevzuat boşluk analizi ve yapay zekâ envanteri;
+# K-041: kritiklik ve gizlilik tanımları, kayıt düzeyi terim bağı ve göstergeler (data_policy).
+from . import data_policy  # noqa: E402
 from . import privacy  # noqa: E402
 from . import collection  # noqa: E402
 from . import lineage  # noqa: E402

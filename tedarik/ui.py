@@ -13,6 +13,7 @@ TYPES = {"app.js": "application/javascript; charset=utf-8", "pages.js": "applica
          "datagov.js": "application/javascript; charset=utf-8", "privacy.js": "application/javascript; charset=utf-8",
          "collect.js": "application/javascript; charset=utf-8", "lineage.js": "application/javascript; charset=utf-8",
          "quality.js": "application/javascript; charset=utf-8", "regulation.js": "application/javascript; charset=utf-8",
+         "datapolicy.js": "application/javascript; charset=utf-8",
          "aisystems.js": "application/javascript; charset=utf-8", "help.js": "application/javascript; charset=utf-8",
          "controltasks.js": "application/javascript; charset=utf-8", "documents.js": "application/javascript; charset=utf-8",
          "app.css": "text/css; charset=utf-8"}
@@ -63,6 +64,7 @@ SHELL = """<!doctype html>
 <script src="/static/collect.js" defer></script>
 <script src="/static/lineage.js" defer></script>
 <script src="/static/quality.js" defer></script>
+<script src="/static/datapolicy.js" defer></script>
 <script src="/static/regulation.js" defer></script>
 <script src="/static/aisystems.js" defer></script>
 <script src="/static/help.js" defer></script>

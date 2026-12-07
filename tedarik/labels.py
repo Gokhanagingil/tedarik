@@ -671,6 +671,32 @@ CHOICES.update({
 })
 
 
+# Veri yönetişimi tanımları ve göstergeleri (K-041)
+FIELDS.update({
+    "criticality_id": "Kritiklik seviyesi", "data_criticality_levels.name": "Seviye",
+    "data_criticality_levels.position": "Sıra (1 en kritik)", "data_criticality_levels.definition": "Tanım",
+    "criteria": "Ne zaman seçilir (ölçüt ve örnekler)", "requirements": "Gerektirdikleri (zorunlu uygulamalar)",
+    "cde": "Kritik veri öğesi (CDE) sayılır", "dq_required": "Onaylı terim için kalite kuralı zorunlu",
+    "review_months": "Gözden geçirme sıklığı (ay)", "data_criticality_levels.document_id": "Dayanak politika / prosedür",
+    "data_criticality_levels.active": "Kullanımda",
+    "data_classification_levels.classification": "Gizlilik sınıfı", "data_classification_levels.definition": "Tanım",
+    "examples": "Örnekler", "handling": "İşleme kuralları (erişim, paylaşım, saklama, imha)",
+    "data_classification_levels.document_id": "Dayanak politika / prosedür",
+    "term_record_sets.term_id": "Terim", "term_record_sets.table_id": "Tablo", "conditions_json": "Koşullar",
+    "term_record_sets.summary": "Kayıt koşulu", "term_record_sets.description": "Açıklama", "term_record_sets.status": "Durum",
+    "day": "Gün", "kpi": "Gösterge", "numerator": "Pay", "denominator": "Payda", "datagov_kpi_snapshots.value": "Değer (%)",
+    "dq_rules.term_id": "Sözlük terimi",
+})
+CHOICES.update({
+    "term_record_sets.status": {"active": "Etkin", "retired": "Kullanım dışı"},
+    "data_classification_levels.classification": CHOICES["classification"],
+    "kpi": {"catalog_coverage": "Katalogdaki sistemler (CMDB)", "cataloged_tables": "Kataloglanmış veri kümeleri",
+            "linked_tables": "Sözlükle ilişkili veri kümeleri", "linked_columns": "Sözlüğe bağlı kolonlar",
+            "documented_columns": "Tanımlı kolonlar", "owned_tables": "Sahibi belli veri kümeleri",
+            "critical_dq": "Kalite kuralı olan kritik terimler", "approved_terms": "Onaylı terimler"},
+})
+
+
 def field(name, resource=None):
     return FIELDS.get(f"{resource}.{name}") or FIELDS.get(name) or name.replace("_", " ").capitalize()
 

@@ -71,6 +71,15 @@ Anahtar bir kez gösterilir ve platformda saklanmaz. Toplayıcı ekranında **An
 **Kalite kuralı "çalışmadı" görünüyor.**
 Toplayıcı kuralı çalıştıramamıştır (tablo adı değişmiş, yetki yok). Kural ekranındaki ileti nedeni yazar. Toplayıcı yoksa SQL'i kaynakta çalıştırıp sonucu elle girin.
 
+**Terimin kritikliğini değiştiremiyorum, "Kritik veri öğesi" kutusu yok.**
+CDE işareti kritiklik seviyesinden gelir. Terim formunda **Kritiklik** alanını seçin; onaylı terimde bu bir değişiklik önerisidir ve onaydan sonra geçerli olur.
+
+**Kod tablosundaki her değeri bir terime nasıl bağlarım?**
+Tablo ekranında **Kayıt düzeyi terimler → Kod tablosu eşle**. Kod kolonunu seçip satır satır `değer;terim` yazın, ön izlemeyi kontrol edip uygulayın.
+
+**"Sözlükle ilişkili veri kümeleri" göstergesi düşük görünüyor.**
+Yalnızca **onaylı** terimlere bağlar sayılır. Taslak veya onay bekleyen terimleri onaylatın; satıra tıklayınca bağlanmamış veri kümeleri listelenir.
+
 ## Kişisel veri
 
 **İlgili kişi başvurusuna ad yazmalı mıyım?**
