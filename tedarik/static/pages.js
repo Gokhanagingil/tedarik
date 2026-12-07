@@ -825,24 +825,60 @@ DETAILS.cmdb_cis = async function ciDetail(id) {
     extra: synced ? h('div', {class: 'notice wide', text: 'Kaynaktan gelen alanlar senkronla güncellenir; burada yalnızca yerel alanlar (şirket, tedarikçi, açıklama) değişir.'}) : null}), 'secondary') : null], 'Konfigürasyon öğesi');
 };
 
-// ------------------------------------------------------------------ süreç haritası (ISO 9001 4.4)
+// ------------------------------------------------------------------ süreç haritası (ISO 9001 4.4), süreç ilişkileri ve kategoriler (K-039)
 const BANDS = [['management', 'Yönetim süreçleri', 'Yön verir, izler ve iyileştirir'], ['core', 'Ana (değer) süreçler', 'Müşteriye değer üretir'], ['support', 'Destek süreçleri', 'Kaynak ve altyapı sağlar']];
-PAGES['process-map'] = async function processMap() {
-  setPage('Süreç Haritası', 'ISO 9001 süreç yaklaşımı: yönetim, ana ve destek süreçleri ile her sürecin riskleri, kontrolleri, dokümanları ve iş etki analizi. Bir sürece tıklayarak ayrıntısını açın.', [
-    canWrite('processes') ? btn('+ Süreç', () => createRecord('processes')) : null, btn('Liste', () => Router.go('r/processes'), 'secondary')]);
+const PF = {w: 200, h: 62, ew: 146, gap: 78, vgap: 20, pad: 18, head: 26};
+const PF_RANK = {management: 0, core: 1, support: 2};
+function categoryLabel(c) { return c ? [c.clause, c.name].filter(Boolean).join(' ') : ''; }
+function categoryTree(categories, id) {
+  const out = new Set([id]); let grew = true;
+  while (grew) { grew = false; for (const c of categories) if (c.parent_id && out.has(c.parent_id) && !out.has(c.id)) { out.add(c.id); grew = true; } }
+  return out;
+}
+function cut(text, n) { text = text || ''; return text.length > n ? text.slice(0, n - 1) + '…' : text; }
+function flowEnd(f, side) {
+  const id = side === 'source' ? f.source_id : f.target_id;
+  return id ? (side === 'source' ? f.source_name : f.target_name) || '#' + id : `${side === 'source' ? f.source_party : f.target_party} (dış taraf)`;
+}
+function flowForm(defaults = {}, after) {
+  return recordForm('process_flows', null, {defaults: {kind: 'information', ...defaults}, title: 'Yeni süreç girdi/çıktısı',
+    extra: h('div', {class: 'notice wide', text: 'Bir uç süreç olmalıdır. Öbür uç kurum dışındaysa süreç seçmeden dış tarafı yazın (ör. Müşteri, Tedarikçi, Düzenleyici kurum). Ad, akan şeydir: ör. "Değişiklik talebi (RFC)".'}),
+    onsaved: async r => { if (after) await after(r); else openRecord('process_flows', r.id); }});
+}
+CREATE.process_flows = defaults => flowForm(defaults, r => { refreshList('process_flows'); openRecord('process_flows', r.id); });
+
+PAGES['process-map'] = async function processMap(parts, params) {
   const d = await api('processes-map');
+  const view = ['map', 'diagram', 'categories'].includes(params.get('v')) ? params.get('v') : 'map';
+  setPage('Süreç Haritası', 'Süreç yaklaşımı (ISO 9001 4.4) ve süreç kataloğu (ISO/IEC 20000-1): yönetim, ana ve destek süreçleri, aralarındaki girdi/çıktı bağları ve kategoriler. Bir sürece tıklayarak ayrıntısını açın.', [
+    d.can_edit ? btn('+ Girdi/çıktı', () => flowForm({}, () => render())) : null,
+    canWrite('processes') ? btn('+ Süreç', () => createRecord('processes'), 'secondary') : null, btn('Süreç listesi', () => Router.go('r/processes'), 'secondary')]);
+  const catIds = new Set(d.categories.map(c => c.id));
+  const loose = d.processes.filter(p => !p.category_id || !catIds.has(p.category_id)).length;
+  content(tabs([
+    {key: 'map', label: 'Süreç haritası', render: () => processBands(d)},
+    {key: 'diagram', label: 'İlişki diyagramı', count: d.flows.length, render: () => processDiagram(d, params)},
+    {key: 'categories', label: 'Kategoriler (ISO/IEC 20000)', count: loose || undefined, render: () => processCategoryView(d)}], view,
+  key => history.replaceState(null, '', '#/process-map' + (key === 'map' ? '' : '?v=' + key))));
+};
+
+function processBands(d) {
   const top = d.processes.filter(p => !p.parent_id && p.active !== 0);
   const children = id => d.processes.filter(p => p.parent_id === id);
+  const cats = Object.fromEntries(d.categories.map(c => [c.id, c]));
   const card = p => {
-    const kids = children(p.id);
-    const tags = [p.risks ? h('span', {class: 'tag' + (p.high_risks ? ' bad' : ''), text: `${p.risks} risk${p.high_risks ? ` (${p.high_risks} yüksek)` : ''}`}) : null,
+    const kids = children(p.id); const cat = cats[p.category_id];
+    const ins = d.flows.filter(f => f.target_id === p.id).length, outs = d.flows.filter(f => f.source_id === p.id).length;
+    const tags = [cat ? h('span', {class: 'tag cat', title: categoryLabel(cat), text: cat.clause || cut(cat.name, 18)}) : null,
+      p.risks ? h('span', {class: 'tag' + (p.high_risks ? ' bad' : ''), text: `${p.risks} risk${p.high_risks ? ` (${p.high_risks} yüksek)` : ''}`}) : null,
       p.controls ? h('span', {class: 'tag' + (p.failing_controls ? ' warn' : ' good'), text: `${p.controls} kontrol${p.failing_controls ? ` · ${p.failing_controls} başarısız` : ''}`}) : null,
       p.documents ? h('span', {class: 'tag', text: `${p.documents} doküman`}) : null,
       p.bia ? h('span', {class: 'tag ' + (p.bia.status !== 'approved' ? 'warn' : {critical: 'bad', high: 'warn'}[p.bia.criticality] || 'good'),
         text: `BİA: ${p.bia.criticality ? META.option('bias', 'criticality', p.bia.criticality) : '—'}${p.bia.status !== 'approved' ? ' (' + META.option('bias', 'status', p.bia.status).toLocaleLowerCase(TR) + ')' : ''}${p.bia.rto_hours !== null ? ' · RTO ' + hours(p.bia.rto_hours) : ''}`})
         : p.process_type === 'core' ? h('span', {class: 'tag warn', text: 'BİA yok'}) : null,
-      p.suppliers ? h('span', {class: 'tag', text: `${p.suppliers} tedarikçi`}) : null].filter(Boolean);
-    const b = h('button', {type: 'button', class: 'proc', title: [p.description, p.inputs ? 'Girdi: ' + p.inputs : null, p.outputs ? 'Çıktı: ' + p.outputs : null].filter(Boolean).join('\n')},
+      p.suppliers ? h('span', {class: 'tag', text: `${p.suppliers} tedarikçi`}) : null,
+      ins + outs ? h('span', {class: 'tag', text: `${ins} girdi · ${outs} çıktı`}) : null].filter(Boolean);
+    const b = h('button', {type: 'button', class: 'proc', title: [p.description, cat ? 'Kategori: ' + categoryLabel(cat) : null, p.inputs ? 'Diğer girdiler: ' + p.inputs : null, p.outputs ? 'Diğer çıktılar: ' + p.outputs : null].filter(Boolean).join('\n')},
       h('span', {class: 'proc-code', text: p.code}), h('strong', {text: p.name}), h('span', {class: 'cell-sub', text: p.owner || 'Sahip atanmadı'}),
       kids.length ? h('span', {class: 'cell-sub', text: 'Alt süreçler: ' + kids.map(k => k.name).join(', ')}) : null, h('div', {class: 'meta'}, tags));
     b.addEventListener('click', () => openRecord('processes', p.id));
@@ -853,19 +889,318 @@ PAGES['process-map'] = async function processMap() {
     return h('div', {class: 'band ' + key}, h('h3', {}, title, h('span', {class: 'band-hint', text: ' · ' + hint})),
       items.length ? h('div', {class: 'row'}, items.map(card)) : h('div', {class: 'muted small', text: 'Bu türde süreç yok'}));
   });
-  content(h('div', {class: 'landscape'}, bands[0], h('div', {class: 'flow'}, h('span', {text: '◀ Müşteri ve ilgili taraf gereksinimleri'}), h('span', {text: 'Müşteri memnuniyeti ve çıktılar ▶'})), bands[1], bands[2]),
+  return h('div', {}, h('div', {class: 'landscape'}, bands[0], h('div', {class: 'flow'}, h('span', {text: '◀ Müşteri ve ilgili taraf gereksinimleri'}), h('span', {text: 'Müşteri memnuniyeti ve çıktılar ▶'})), bands[1], bands[2]),
     h('div', {class: 'legend'}, h('span', {}, h('i', {class: 'c3'}), 'Yüksek risk veya kritik BİA'), h('span', {}, h('i', {class: 'c2'}), 'Başarısız kontrol veya eksik BİA'),
-      h('span', {}, h('i', {class: 'c1'}), 'Kontroller başarılı'), h('span', {class: 'muted', text: 'Kart üzerinde durunca girdi ve çıktılar görünür.'})));
-};
+      h('span', {}, h('i', {class: 'c1'}), 'Kontroller başarılı'), h('span', {class: 'muted', text: 'İlk gri etiket ISO/IEC 20000 kategorisidir. Süreçler arası bağlar İlişki diyagramı sekmesindedir.'})));
+}
+
+// Katmanlı yerleşim: döngüler kırılır (geri besleme), en uzun yol katmanlaması, ağırlık merkezi sıralaması. Dış kaynaklar
+// solda, dış hedefler sağda durur.
+function layoutProcesses(nodes, links) {
+  const keys = [...nodes.keys()]; const out = {}, inc = {}, extIn = {};
+  for (const k of keys) { out[k] = []; inc[k] = []; extIn[k] = 0; }
+  const isProc = k => nodes.get(k).kind === 'process';
+  for (const l of links) {
+    if (isProc(l.from) && isProc(l.to)) { out[l.from].push(l.to); inc[l.to].push(l.from); } else if (isProc(l.to)) extIn[l.to]++;
+  }
+  const pkeys = keys.filter(isProc);
+  // Eades–Lin–Smyth: kaynaklar başa, havuzlar sona; kalanlardan çıktısı girdisinden fazla olan (dış taraftan beslenen
+  // süreç öncelikli) öne alınır. Sırada geriye giden bağ geri beslemedir.
+  const alive = new Set(pkeys), head = [], tail = [];
+  const live = list => list.filter(w => alive.has(w)).length;
+  while (alive.size) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const v of [...alive]) if (!live(out[v])) { tail.unshift(v); alive.delete(v); changed = true; }
+      for (const v of [...alive]) if (!live(inc[v])) { head.push(v); alive.delete(v); changed = true; }
+    }
+    if (!alive.size) break;
+    let best = null, score = -Infinity;
+    for (const v of alive) { const sc = live(out[v]) - live(inc[v]) + 2 * extIn[v]; if (sc > score) { score = sc; best = v; } }
+    head.push(best); alive.delete(best);
+  }
+  const rankOf = Object.fromEntries([...head, ...tail].map((v, i) => [v, i]));
+  const back = new Set();
+  for (const v of pkeys) for (const w of out[v]) if (rankOf[v] > rankOf[w]) back.add(v + '>' + w);
+  const fwd = (a, b) => !back.has(a + '>' + b);
+  const layer = {}, indeg = {};
+  for (const v of pkeys) { layer[v] = 0; indeg[v] = inc[v].filter(u => fwd(u, v)).length; }
+  const topo = [], queue = pkeys.filter(v => !indeg[v]);
+  while (queue.length) {
+    const v = queue.shift(); topo.push(v);
+    for (const w of out[v]) if (fwd(v, w)) { layer[w] = Math.max(layer[w], layer[v] + 1); if (!--indeg[w]) queue.push(w); }
+  }
+  for (const v of [...topo].reverse()) {          // yalnızca çıktı veren süreç, hedefinin hemen soluna yaklaşır
+    const succ = out[v].filter(w => fwd(v, w));
+    if (succ.length && !inc[v].some(u => fwd(u, v)) && !extIn[v]) layer[v] = Math.min(...succ.map(w => layer[w])) - 1;
+  }
+  const min = pkeys.length ? Math.min(...pkeys.map(v => layer[v])) : 0;
+  const hasIn = keys.some(k => nodes.get(k).kind === 'in');
+  for (const v of pkeys) layer[v] = layer[v] - min + (hasIn ? 1 : 0);
+  const maxP = pkeys.length ? Math.max(...pkeys.map(v => layer[v])) : 0;
+  for (const k of keys) { const kind = nodes.get(k).kind; if (kind === 'in') layer[k] = 0; if (kind === 'out') layer[k] = maxP + 1; }
+  const count = Math.max(...keys.map(k => layer[k])) + 1;
+  const layers = Array.from({length: count}, () => []);
+  for (const k of keys) layers[layer[k]].push(k);
+  const adj = {}; for (const k of keys) adj[k] = [];
+  for (const l of links) { adj[l.from].push(l.to); adj[l.to].push(l.from); }
+  for (let it = 0; it < 8; it++) {
+    const down = it % 2 === 0;
+    for (const i of (down ? layers.map((_, j) => j) : layers.map((_, j) => count - 1 - j))) {
+      const at = {}; layers.forEach(ly => ly.forEach((k, j) => { at[k] = j - (ly.length - 1) / 2; }));
+      const bary = {};
+      for (const k of layers[i]) { const ns = adj[k].filter(o => (down ? layer[o] < i : layer[o] > i)); bary[k] = ns.length ? ns.reduce((sum, o) => sum + at[o], 0) / ns.length : at[k]; }
+      layers[i].sort((a, b) => bary[a] - bary[b]);
+    }
+  }
+  return {layer, layers, back};
+}
+
+function processDiagram(d, params) {
+  const procs = new Map(d.processes.map(p => [p.id, p]));
+  const cats = Object.fromEntries(d.categories.map(c => [c.id, c]));
+  if (!d.flows.length) {
+    return empty('Süreçler arası girdi/çıktı tanımlı değil', 'Hangi sürecin hangi sürece (veya müşteri, tedarikçi gibi dış taraflara) ne verdiğini tanımlayın; diyagram buradan çizilir.',
+      d.can_edit ? btn('+ Girdi/çıktı', () => flowForm({}, () => render())) : null);
+  }
+  const linked = d.processes.filter(p => d.flows.some(f => f.source_id === p.id || f.target_id === p.id)).sort((a, b) => a.name.localeCompare(b.name, TR));
+  const isolated = d.processes.filter(p => !linked.includes(p));
+  const focusSel = h('select', {id: 'pfFocus'}, h('option', {value: '', text: 'Tüm süreçler'}), linked.map(p => h('option', {value: p.id, text: p.name})));
+  const catSel = h('select', {id: 'pfCat'}, h('option', {value: '', text: 'Tüm kategoriler'}), d.categories.filter(c => !c.parent_id).map(c => h('option', {value: c.id, text: categoryLabel(c)})));
+  const extChk = h('input', {type: 'checkbox', id: 'pfExt', checked: true});
+  const fitChk = h('input', {type: 'checkbox', id: 'pfFit'});
+  if (params.get('p') && linked.some(p => String(p.id) === params.get('p'))) focusSel.value = params.get('p');
+  const box = h('div');
+  const kindField = META.field('process_flows', 'kind');
+  const tools = h('div', {class: 'toolbar flow-tools pf-tools'},
+    h('label', {class: 'field inline', for: 'pfFocus'}, h('span', {text: 'Odak süreç'}), focusSel),
+    h('label', {class: 'field inline', for: 'pfCat'}, h('span', {text: 'Kategori'}), catSel),
+    h('label', {class: 'toggle', for: 'pfExt'}, extChk, h('span', {text: 'Dış taraflar'})),
+    h('label', {class: 'toggle', for: 'pfFit'}, fitChk, h('span', {text: 'Ekrana sığdır'})),
+    h('span', {class: 'flow-legend'}, (kindField?.options || []).map(o => [h('i', {class: 'lg pf-lg k-' + o.value}), o.label]),
+      h('i', {class: 'lg pf-lg back'}), 'geri besleme'));
+  const draw = () => {
+    clear(box);
+    append(box, [drawProcessDiagram(d, procs, cats, {focus: Number(focusSel.value) || null, category: Number(catSel.value) || null, external: extChk.checked, fit: fitChk.checked},
+      key => { focusSel.value = key; catSel.value = ''; draw(); })]);
+  };
+  focusSel.addEventListener('change', () => { if (focusSel.value) catSel.value = ''; draw(); });
+  catSel.addEventListener('change', () => { if (catSel.value) focusSel.value = ''; draw(); });
+  extChk.addEventListener('change', draw);
+  fitChk.addEventListener('change', () => box.querySelector('svg.pf')?.classList.toggle('fit', fitChk.checked));
+  draw();
+  return h('div', {}, tools, box,
+    isolated.length ? h('div', {class: 'notice'}, h('strong', {text: `Girdi/çıktısı tanımlanmamış ${isolated.length} süreç: `}),
+      isolated.map(p => h('button', {type: 'button', class: 'chip', text: p.name, onclick: () => openRecord('processes', p.id)}))) : null);
+}
+function nodeName(n) { return n.p ? n.p.name : n.label; }
+
+function drawProcessDiagram(d, procs, cats, {focus, category, external, fit}, onfocus) {
+  let members = null;
+  if (focus) members = new Set([focus]);
+  else if (category) { const tree = categoryTree(d.categories, category); members = new Set(d.processes.filter(p => tree.has(p.category_id)).map(p => p.id)); }
+  const flows = d.flows.filter(f => (external || (f.source_id && f.target_id)) && (!members || members.has(f.source_id) || members.has(f.target_id)));
+  const nodes = new Map(), links = new Map();
+  const keyOf = (f, side) => {
+    const id = side === 'source' ? f.source_id : f.target_id;
+    if (id) return 'p' + id;
+    return (side === 'source' ? 'in:' : 'out:') + (side === 'source' ? f.source_party : f.target_party).toLocaleLowerCase(TR).trim();
+  };
+  const add = (f, side) => {
+    const k = keyOf(f, side); if (nodes.has(k)) return k;
+    const id = side === 'source' ? f.source_id : f.target_id;
+    nodes.set(k, id ? {key: k, kind: 'process', p: procs.get(id), member: !members || members.has(id)}
+      : {key: k, kind: side === 'source' ? 'in' : 'out', label: side === 'source' ? f.source_party : f.target_party, member: true});
+    return k;
+  };
+  for (const f of flows) {
+    const a = add(f, 'source'), b = add(f, 'target'), lk = a + '>' + b;
+    if (!links.has(lk)) links.set(lk, {key: lk, from: a, to: b, flows: []});
+    links.get(lk).flows.push(f);
+  }
+  if (!nodes.size) return empty('Bu seçimde gösterilecek bağ yok', category ? 'Bu kategorideki süreçlerin girdi/çıktısı tanımlı değil.' : 'Filtreyi değiştirin.');
+  const rank = n => n.kind === 'in' ? -1 : n.kind === 'out' ? 1e6 : (PF_RANK[n.p.process_type] ?? 1) * 1000 + (n.p.position ?? 999);
+  const ordered = new Map([...nodes.entries()].sort(([, a], [, b]) => rank(a) - rank(b) || nodeName(a).localeCompare(nodeName(b), TR)));
+  const {layer, layers, back} = layoutProcesses(ordered, [...links.values()]);
+  const rowsMax = Math.max(...layers.map(l => l.length));
+  const colX = i => PF.pad + i * (PF.w + PF.gap);
+  const pos = {};
+  layers.forEach((ly, i) => {
+    const off = (rowsMax - ly.length) * (PF.h + PF.vgap) / 2;
+    ly.forEach((k, j) => {
+      const n = nodes.get(k); const w = n.kind === 'process' ? PF.w : PF.ew;
+      pos[k] = {x: n.kind === 'in' ? colX(i) + PF.w - w : colX(i), y: PF.pad + PF.head + off + j * (PF.h + PF.vgap), w};
+    });
+  });
+  const W = colX(layers.length - 1) + PF.w + PF.pad;
+  const baseH = PF.pad + PF.head + rowsMax * (PF.h + PF.vgap) - PF.vgap;
+  const backLinks = new Set([...links.values()].filter(l => layer[l.from] > layer[l.to] || back.has(l.key)).map(l => l.key));
+  const H = baseH + (backLinks.size ? 30 + backLinks.size * 9 : 0) + PF.pad;
+  const nProc = [...nodes.values()].filter(n => n.kind === 'process').length;
+  const svg = s('svg', {class: 'pf' + (fit ? ' fit' : ''), viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
+    'aria-label': `Süreç ilişki diyagramı: ${nProc} süreç, ${flows.length} girdi/çıktı`});
+  const kinds = ['information', 'request', 'document', 'service', 'approval', 'mixed'];
+  svg.append(s('defs', {}, kinds.map(k => s('marker', {id: 'pfa-' + k, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse'},
+    s('path', {d: 'M0,0 L10,5 L0,10 z', class: 'pf-ah k-' + k})))));
+  const head = (i, text) => s('text', {x: colX(i) + PF.w / 2, y: PF.pad + 10, class: 'pf-head', 'text-anchor': 'middle'}, text);
+  if ([...nodes.values()].some(n => n.kind === 'in')) svg.append(head(0, 'DIŞ KAYNAKLAR'));
+  if ([...nodes.values()].some(n => n.kind === 'out')) svg.append(head(layers.length - 1, 'DIŞ HEDEFLER'));
+  const edgeLayer = s('g'), nodeLayer = s('g'); svg.append(edgeLayer, nodeLayer);
+  const edgeEls = [], nodeEls = {};
+  let lane = 0;
+  for (const l of links.values()) {
+    const a = pos[l.from], b = pos[l.to];
+    const kind = l.flows.every(f => f.kind === l.flows[0].kind) ? l.flows[0].kind : 'mixed';
+    const isBack = backLinks.has(l.key);
+    let path, mx, my;
+    if (!isBack && layer[l.from] < layer[l.to]) {
+      const x1 = a.x + a.w, y1 = a.y + PF.h / 2, x2 = b.x, y2 = b.y + PF.h / 2, c = Math.max(40, (x2 - x1) / 2);
+      path = `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
+    } else if (!isBack) {                                     // aynı katman: sağdan kavis
+      const x = a.x + a.w, y1 = a.y + PF.h / 2, y2 = b.y + PF.h / 2, bulge = 34 + Math.abs(y2 - y1) / 6;
+      path = `M${x},${y1} C${x + bulge},${y1} ${x + bulge},${y2} ${x},${y2}`; mx = x + bulge * 0.75; my = (y1 + y2) / 2;
+    } else {                                                   // geri besleme: diyagramın altından döner
+      const y = baseH + 22 + (lane++) * 9, x1 = a.x + a.w / 2 + 12, y1 = a.y + PF.h, x2 = b.x + b.w / 2 - 12, y2 = b.y + PF.h;
+      path = `M${x1},${y1} C${x1},${y} ${x2},${y} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + 6 * y + y2) / 8;
+    }
+    const from = nodeName(nodes.get(l.from)), to = nodeName(nodes.get(l.to));
+    const text = l.flows.length === 1 ? cut(l.flows[0].name, 30) : `${l.flows.length} akış: ${cut(l.flows.map(f => f.name).join(', '), 26)}`;
+    const g = s('g', {class: `pf-edge k-${kind}${isBack ? ' back' : ''}`, tabindex: '0', role: 'button', 'aria-label': `${from} → ${to}: ${l.flows.map(f => f.name).join(', ')}`},
+      s('title', {}, `${from} → ${to}\n${l.flows.map(f => '• ' + f.name + ' (' + META.option('process_flows', 'kind', f.kind) + ')').join('\n')}`),
+      s('path', {d: path, class: 'pf-hit'}), s('path', {d: path, class: 'pf-line', 'marker-end': `url(#pfa-${kind})`}),
+      s('text', {x: mx, y: my - 5, class: 'pf-label', 'text-anchor': 'middle'}, text));
+    g.addEventListener('click', ev => { ev.stopPropagation(); select(l.key, 'edge'); });
+    g.addEventListener('keydown', ev => { if (ev.key === 'Enter') select(l.key, 'edge'); });
+    edgeEls.push({g, l}); edgeLayer.append(g);
+  }
+  for (const n of nodes.values()) {
+    const p = pos[n.key]; const cat = n.p ? cats[n.p.category_id] : null;
+    const cls = ['pf-node', n.kind, n.p ? 't-' + n.p.process_type : '', n.member ? '' : 'ctx', focus && n.p?.id === focus ? 'focus' : ''].filter(Boolean).join(' ');
+    const g = s('g', {class: cls, transform: `translate(${p.x},${p.y})`, tabindex: '0', role: 'button', 'aria-label': nodeName(n)},
+      s('title', {}, n.p ? `${n.p.code} · ${n.p.name}\nSahip: ${n.p.owner || 'atanmadı'}${cat ? '\nKategori: ' + categoryLabel(cat) : ''}\nÇift tıklama süreç kartını açar` : `${n.label} (dış taraf)`),
+      s('rect', {width: p.w, height: PF.h, rx: n.kind === 'process' ? 8 : 26, class: 'pf-box'}),
+      n.kind === 'process' ? s('rect', {width: 5, height: PF.h - 12, x: 0, y: 6, rx: 2, class: 'pf-bar'}) : null,
+      ...(n.kind === 'process' ? [
+        s('text', {x: 15, y: 21, class: 'pf-title'}, cut(n.p.name, 25)),
+        s('text', {x: 15, y: 38, class: 'pf-sub'}, cut(n.p.owner || 'Sahip atanmadı', 30)),
+        cat ? s('text', {x: 15, y: 53, class: 'pf-cat'}, cut(categoryLabel(cat), 32)) : null]
+        : [s('text', {x: p.w / 2, y: 28, class: 'pf-title', 'text-anchor': 'middle'}, cut(n.label, 19)),
+          s('text', {x: p.w / 2, y: 44, class: 'pf-sub', 'text-anchor': 'middle'}, n.kind === 'in' ? 'dış kaynak' : 'dış hedef')]));
+    g.addEventListener('click', ev => { ev.stopPropagation(); select(n.key, 'node'); });
+    g.addEventListener('dblclick', () => { if (n.p) openRecord('processes', n.p.id); });
+    g.addEventListener('keydown', ev => { if (ev.key === 'Enter') select(n.key, 'node'); });
+    g.addEventListener('mouseenter', () => { if (!selected) highlight(n.key, 'node'); });
+    g.addEventListener('mouseleave', () => { if (!selected) highlight(null); });
+    nodeEls[n.key] = g; nodeLayer.append(g);
+  }
+  const side = h('div', {class: 'panel map-side pf-side'});
+  let selected = null;
+  function highlight(key, type) {
+    const near = new Set();
+    for (const {g, l} of edgeEls) {
+      const on = !!key && (type === 'edge' ? l.key === key : l.from === key || l.to === key);
+      g.classList.toggle('on', on); g.classList.toggle('lbl', on && type === 'edge'); g.classList.toggle('dim', !!key && !on);
+      if (on) { near.add(l.from); near.add(l.to); }
+    }
+    for (const [k, g] of Object.entries(nodeEls)) { g.classList.toggle('dim', !!key && !near.has(k) && k !== key); g.classList.toggle('sel', type === 'node' && k === key); }
+  }
+  const endName = (f, sideName) => { const id = sideName === 'source' ? f.source_id : f.target_id; return id ? procs.get(id)?.name || '#' + id : (sideName === 'source' ? f.source_party : f.target_party) + ' (dış)'; };
+  const flowItem = (f, sub) => h('li', {class: 'link', onclick: () => openRecord('process_flows', f.id)},
+    h('strong', {text: f.name}), h('span', {class: 'cell-sub', text: sub}), h('span', {class: 'cell-sub', text: META.option('process_flows', 'kind', f.kind) + (f.description ? ' · ' + cut(f.description, 90) : '')}));
+  function fillSide(...kids) { clear(side); append(side, kids); }
+  function describe(key, type) {
+    if (!key) {
+      fillSide(h('h3', {text: 'Süreç ilişkileri'}), h('p', {class: 'muted small', text: `${nProc} süreç · ${flows.length} girdi/çıktı · ${nodes.size - nProc} dış taraf`}),
+        h('p', {class: 'small', text: 'Bir sürece tıklayın: girdileri (nereden, ne) ve çıktıları (nereye, ne) burada listelenir, bağlı oklar vurgulanır. Oka tıklayınca iki uç arasında akanlar görünür. Çift tıklama süreç kartını açar.'}),
+        h('p', {class: 'muted small', text: 'Alttan dönen kesikli kavisler geri beslemedir: akış sırasında geriye, önceki bir sürece dönen girdi (ör. problemden olaya bilinen hata kaydı).'}));
+      return;
+    }
+    if (type === 'edge') {
+      const l = links.get(key);
+      fillSide(h('h3', {text: `${nodeName(nodes.get(l.from))} → ${nodeName(nodes.get(l.to))}`}), h('p', {class: 'muted small', text: `${l.flows.length} girdi/çıktı`}),
+        h('ul', {class: 'mini'}, l.flows.map(f => flowItem(f, f.code))));
+      return;
+    }
+    const n = nodes.get(key);
+    const ins = d.flows.filter(f => keyOf(f, 'target') === key), outs = d.flows.filter(f => keyOf(f, 'source') === key);
+    const cat = n.p ? cats[n.p.category_id] : null;
+    fillSide(h('h3', {text: nodeName(n)}),
+      n.p ? kv([['Sahip', n.p.owner || null], ['Kategori', cat ? categoryLabel(cat) : null], ['Tür', META.option('processes', 'process_type', n.p.process_type)]])
+        : h('p', {class: 'muted small', text: n.kind === 'in' ? 'Dış kaynak: kurum dışından gelen girdi' : 'Dış hedef: kurum dışına giden çıktı'}),
+      section(`Girdiler (${ins.length})`, ins.length ? h('ul', {class: 'mini'}, ins.map(f => flowItem(f, 'kaynak: ' + endName(f, 'source')))) : h('div', {class: 'muted small', text: 'Girdi tanımlı değil'})),
+      section(`Çıktılar (${outs.length})`, outs.length ? h('ul', {class: 'mini'}, outs.map(f => flowItem(f, 'hedef: ' + endName(f, 'target')))) : h('div', {class: 'muted small', text: 'Çıktı tanımlı değil'})),
+      n.p ? h('div', {class: 'toolbar'}, btn('Süreç kartı', () => openRecord('processes', n.p.id), 'secondary small'),
+        focus !== n.p.id ? btn('Bu sürece odaklan', () => onfocus(n.p.id), 'ghost small') : null,
+        d.can_edit ? btn('+ Girdi', () => flowForm({target_id: n.p.id}, () => render()), 'ghost small') : null,
+        d.can_edit ? btn('+ Çıktı', () => flowForm({source_id: n.p.id}, () => render()), 'ghost small') : null) : null);
+  }
+  function select(key, type) { selected = selected === key ? null : key; highlight(selected, type); describe(selected, type); }
+  svg.addEventListener('click', () => { if (selected) select(selected); });
+  if (focus && nodes.has('p' + focus)) select('p' + focus, 'node'); else describe(null);
+  const table = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kaynak', 'Girdi / çıktı', 'Tür', 'Hedef'].map(t => h('th', {text: t})))),
+    h('tbody', {}, flows.slice().sort((a, b) => endName(a, 'source').localeCompare(endName(b, 'source'), TR) || a.name.localeCompare(b.name, TR)).map(f => h('tr', {class: 'link', onclick: () => openRecord('process_flows', f.id)},
+      h('td', {text: endName(f, 'source')}), h('td', {class: 'cell-primary'}, h('strong', {text: f.name}), f.description ? h('span', {class: 'cell-sub', text: cut(f.description, 120)}) : null),
+      h('td', {}, h('span', {class: 'pill neutral pf-kind k-' + f.kind, text: META.option('process_flows', 'kind', f.kind)})), h('td', {text: endName(f, 'target')}))))));
+  return h('div', {}, h('div', {class: 'map-layout'}, h('div', {class: 'map-wrap pf-wrap'}, svg), side),
+    section(`Girdi ve çıktılar (${flows.length})`, table));
+}
+
+function processCategoryView(d) {
+  const cats = d.categories; const ids = new Set(cats.map(c => c.id));
+  const procsIn = id => d.processes.filter(p => p.category_id === id).sort((a, b) => a.name.localeCompare(b.name, TR));
+  const isoLeaves = cats.filter(c => c.standard && !cats.some(x => x.parent_id === c.id));
+  const covered = isoLeaves.filter(c => procsIn(c.id).length).length;
+  const loose = d.processes.filter(p => !p.category_id || !ids.has(p.category_id));
+  const chip = p => h('button', {type: 'button', class: 'chip', text: p.name, title: p.code + (p.owner ? ' · ' + p.owner : ''), onclick: () => openRecord('processes', p.id)});
+  const none = text => h('span', {class: 'muted small', text});
+  const group = c => {
+    const subs = cats.filter(x => x.parent_id === c.id); const own = procsIn(c.id);
+    const total = own.length + subs.reduce((n, x) => n + procsIn(x.id).length, 0);
+    return h('div', {class: 'panel pc-group'},
+      h('div', {class: 'pc-head'}, h('span', {class: 'pc-clause', text: c.clause || '—'}), h('a', {href: '#/r/process_categories/' + c.id, text: c.name}), h('span', {class: 'count', text: total})),
+      own.length ? h('div', {class: 'chips'}, own.map(chip)) : null,
+      subs.length ? h('div', {class: 'pc-rows'}, subs.map(x => {
+        const ps = procsIn(x.id);
+        return h('div', {class: 'pc-row' + (ps.length ? '' : ' none')}, h('span', {class: 'pc-clause', text: x.clause || ''}),
+          h('div', {}, h('a', {href: '#/r/process_categories/' + x.id, text: x.name}), ps.length ? h('div', {class: 'chips'}, ps.map(chip)) : h('div', {}, none('Süreç atanmadı'))));
+      })) : own.length ? null : none(c.description || 'Süreç atanmadı'));
+  };
+  return h('div', {},
+    h('div', {class: 'grid four'}, metric('Kategori', fmt.num(cats.length, 0), `${cats.filter(c => !c.parent_id).length} ana grup`),
+      metric('Karşılanan ISO/IEC 20000 alt kategorisi', `${covered} / ${isoLeaves.length}`, 'en az bir süreç atanmış', covered < isoLeaves.length ? 'warn' : 'good'),
+      metric('Kategorisiz süreç', fmt.num(loose.length, 0), loose.length ? 'süreç kartından kategori seçin' : 'tümü sınıflandırılmış', loose.length ? 'warn' : 'good'),
+      metric('Süreç', fmt.num(d.processes.length, 0), 'aktif')),
+    loose.length ? h('div', {class: 'notice warn'}, h('strong', {text: `${loose.length} sürecin kategorisi yok. `}), 'Süreç kartında Düzenle ile kategori seçin: ', loose.map(chip)) : null,
+    h('p', {class: 'muted small'}, 'Kategoriler kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir (madde numarası ve kısa başlık; standart metni değildir). Yönetici, Süreç Kategorileri listesinden kategori ekler, adlandırır veya pasifleştirir; standart dışındaki süreçler için ayrı grup vardır. ',
+      canWrite('process_categories') ? h('a', {href: '#/r/process_categories', text: 'Kategorileri düzenle'}) : null),
+    h('div', {class: 'pc-grid'}, cats.filter(c => !c.parent_id).map(group)));
+}
+
 DETAILS.processes = async function processDetail(id) {
-  await list('org_units');
+  await Promise.all([list('org_units'), list('processes')]);
   let p; try { p = await api(`processes/${id}/context`); } catch (e) { toast(e.message, false); return; }
   const reload = () => { refreshList('processes'); DETAILS.processes(id); };
-  const body = h('div', {}, h('div', {class: 'chips'}, display('processes', 'process_type', p.process_type), p.active ? null : pill('Pasif', 'neutral')), h('br'),
+  const canFlow = canWrite('process_flows');
+  const flowLi = (f, side) => h('li', {class: 'link', onclick: () => openRecord('process_flows', f.id)}, h('strong', {text: f.name}),
+    h('span', {class: 'cell-sub', text: `${side === 'source' ? 'kaynak' : 'hedef'}: ${flowEnd(f, side)} · ${META.option('process_flows', 'kind', f.kind)}`}));
+  const sipoc = h('div', {class: 'pf-sipoc'},
+    h('div', {}, h('div', {class: 'small muted', text: 'Girdiler: nereden, ne geliyor'}),
+      p.flows_in.length ? h('ul', {class: 'mini'}, p.flows_in.map(f => flowLi(f, 'source'))) : h('div', {class: 'muted small', text: 'Tanımlı girdi yok'}),
+      p.inputs ? h('div', {class: 'small'}, h('span', {class: 'muted', text: 'Diğer girdiler: '}), p.inputs) : null),
+    h('div', {}, h('div', {class: 'small muted', text: 'Çıktılar: nereye, ne gidiyor'}),
+      p.flows_out.length ? h('ul', {class: 'mini'}, p.flows_out.map(f => flowLi(f, 'target'))) : h('div', {class: 'muted small', text: 'Tanımlı çıktı yok'}),
+      p.outputs ? h('div', {class: 'small'}, h('span', {class: 'muted', text: 'Diğer çıktılar: '}), p.outputs) : null));
+  const parentCat = p.category && p.category.parent_name ? ` (${categoryLabel({clause: p.category.parent_clause, name: p.category.parent_name})})` : '';
+  const body = h('div', {}, h('div', {class: 'chips'}, display('processes', 'process_type', p.process_type), p.category ? pill(categoryLabel(p.category), 'purple') : pill('Kategori atanmadı', 'warn'), p.active ? null : pill('Pasif', 'neutral')), h('br'),
     statStrip([['Risk', p.risks.length, p.risks.some(r => ['high', 'critical'].includes(r.risk_level)) ? 'bad' : ''], ['Kontrol', p.controls.length], ['Doküman', p.documents.length],
       ['BİA', p.bias.length, !p.bias.length && p.process_type === 'core' ? 'warn' : '']]),
-    section('Süreç', kv([['Sahip', p.owner], ['Birim', display('processes', 'org_unit_id', p.org_unit_id)], ['Üst süreç', p.parent ? h('a', {href: '#/r/processes/' + p.parent.id, text: p.parent.name}) : null],
-      ['Girdiler', p.inputs], ['Çıktılar', p.outputs], ['Açıklama', p.description]])),
+    section('Süreç', kv([['Sahip', p.owner], ['Birim', display('processes', 'org_unit_id', p.org_unit_id)],
+      ['Kategori', p.category ? h('a', {href: '#/r/process_categories/' + p.category.id, text: categoryLabel(p.category) + parentCat}) : null],
+      ['Üst süreç', p.parent ? h('a', {href: '#/r/processes/' + p.parent.id, text: p.parent.name}) : null], ['Açıklama', p.description]])),
+    section(`Girdiler ve çıktılar (${p.flows_in.length + p.flows_out.length})`, sipoc, h('span', {class: 'section-actions'},
+      btn('Diyagramda göster', () => { Drawer.close(); Router.go('process-map?v=diagram&p=' + id); }, 'ghost small'),
+      canFlow ? btn('+ Girdi', () => flowForm({target_id: id}, reload), 'ghost small') : null, canFlow ? btn('+ Çıktı', () => flowForm({source_id: id}, reload), 'ghost small') : null)),
     p.children.length ? section(`Alt süreçler (${p.children.length})`, recordList('processes', p.children)) : null,
     section(`Kontrol hedefleri (${p.objectives.length})`, recordList('objectives', p.objectives, {none: 'Kontrol hedefi yok'})),
     section(`Kontroller (${p.controls.length})`, recordList('controls', p.controls, {chips: k => [k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral')], none: 'Kontrol yok'})),

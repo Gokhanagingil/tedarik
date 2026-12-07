@@ -42,6 +42,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - Kılavuzlar uygulamanın parçası (K-036); veri taşıma kullanıcısız, motor bağımsız döküm (K-037).
 - Kontrol görevleri: sahibin/uygulayıcının dönemsel veya olaya bağlı icrası, sahibin onayı; denetçinin testi ayrı ve icra
   kayıtlarını örnekler (K-038).
+- Süreç kategorileri ISO/IEC 20000-1 madde yapısıyla önerilir, yönetici düzenler; süreçler arası girdi/çıktı kayıt olarak
+  tutulur, Süreç Haritası'nda ilişki diyagramı ve kategori görünümü (K-039).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -354,6 +356,13 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   çekmecesinde "İcra (görevler)" sekmesi; test sonucunda icra kaydı örneklemesi; İşlerim, takvim, sağlık kontrolü, Uyum Panosu
   göstergesi, günlük hatırlatma (geciken görev atanana, 5 günü aşan onay sahibine); demo bölümü (`control_tasks`; yüklü demoya
   `python -m tedarik.demo` eklenir); kılavuzlar güncellendi. Testler: 199 (SQLite ve PostgreSQL 16), tarayıcı duman testi geçti.
+- **GRC geri bildirimi — Adım 2: Süreç kategorileri ve süreç ilişkileri (2026-12-07, K-039).** `process_categories` (SKT-,
+  kurulumda ISO/IEC 20000-1:2018 iskeleti: 10 ana grup, 32 alt kategori; madde no + kısa Türkçe başlık), `processes.category_id`,
+  `process_flows` (SGC-; süreç ↔ süreç / dış taraf; tür, açıklama, aktif). Süreç Haritası üç sekme: harita (kartta kategori ve
+  girdi/çıktı sayısı), ilişki diyagramı (katmanlı yerleşim, geri besleme kavisleri, odak süreç, kategori süzgeci, dış taraflar,
+  ekrana sığdırma, seçime göre girdi/çıktı paneli, liste), kategoriler (ISO/IEC 20000 karşılanma oranı, kategorisiz süreçler).
+  Süreç kartında SIPOC biçiminde girdi/çıktı ve "+ Girdi / + Çıktı / Diyagramda göster". Menü: Mimari → Süreç Kategorileri.
+  Demo bölümü `process_flows` (28 sürecin kategorisi, 45 akış). Kılavuz: Başlarken → Haritalar, Yönetici → Süreç kataloğu.
 
 ## Bilinen eksikler
 
@@ -410,8 +419,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 10c. **KS GRC veri aktarımı:** KS GRC Excel dışa aktarımını (standart, madde, süreç, hedef, kontrol, eşleme, denetim) içe aktarım hattına ekle; kanıt dosyaları için KS GRC yedeğinden SHA-256 doğrulamalı aktarım.
 11. ~~**Yol haritası Faz 1–4** (`docs/YOL_HARITASI.md`).~~ Büyük ölçüde tamamlandı (2026-11-15, K-023 – K-027); kalanlar yol haritası belgesinde. Ayrıca konteyner imajı taraması (trivy).
 11a. **GRC geri bildirimi (2026-12-07'de başlandı, sırayla; her adımdan sonra 30 dakika dönüş beklenir):**
-     ~~1. Kontrol görevleri~~ (K-038) · 2. Süreç kategorileri (ISO/IEC 20000 süreç kataloğuyla paralel, düzenlenebilir) ve
-     süreçler arası girdi/çıktı bağları ile diyagram · 3. Doküman klasörleri, tür/süreç bazlı kodlama, gözden geçiren adımı, arşiv,
+     ~~1. Kontrol görevleri~~ (K-038) · ~~2. Süreç kategorileri (ISO/IEC 20000 süreç kataloğuyla paralel, düzenlenebilir) ve
+     süreçler arası girdi/çıktı bağları ile diyagram~~ (K-039) · 3. Doküman klasörleri, tür/süreç bazlı kodlama, gözden geçiren adımı, arşiv,
      doküman hiyerarşisi · 4. Veri yönetişimi: kalite kuralı ↔ terim, düzenlenebilir kritiklik/sınıflandırma tanımları (politikaya
      bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı ·
      5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi · 6. Görünürlük: ilişki

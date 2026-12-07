@@ -130,7 +130,7 @@ function tone(value) { return GOOD.has(value) ? 'good' : BAD.has(value) ? 'bad' 
 function roleLabel(code) { return (S.meta.roles.find(r => r.value === code) || {}).label || code; }
 function pill(text, cls = 'neutral') { return h('span', {class: 'pill ' + cls, text}); }
 function refRecord(res, id) { return (S.cache[res] || []).find(r => r.id === id); }
-function titleOf(r) { if (!r) return ''; return [r.code, r.name || r.title || r.username].filter(Boolean).join(' — ') || ('#' + r.id); }
+function titleOf(r) { if (!r) return ''; if (r.clause !== undefined && r.standard !== undefined) return [r.clause, r.name].filter(Boolean).join(' ') || ('#' + r.id); return [r.code, r.name || r.title || r.username].filter(Boolean).join(' — ') || ('#' + r.id); }
 const NAME_ONLY = new Set(['companies', 'org_units', 'processes', 'catalog_items', 'supplier_types']);   // kod yerine ad yeter
 function display(res, name, value) {
   if (value === null || value === undefined || value === '') return h('span', {class: 'muted', text: '—'});
@@ -346,7 +346,7 @@ function inputFor(res, f, value) {
   } else if (f.ref) {
     const records = S.cache[f.ref] || [];
     control = h('select', {id, name: f.name}, h('option', {value: '', text: f.required ? '— Seçin —' : '— Yok —'}),
-      records.slice().sort((a, b) => titleOf(a).localeCompare(titleOf(b), TR)).map(r => h('option', {value: r.id, text: titleOf(r), selected: r.id === value})));
+      records.slice().sort((a, b) => titleOf(a).localeCompare(titleOf(b), TR, {numeric: true})).map(r => h('option', {value: r.id, text: titleOf(r), selected: r.id === value})));
   } else if (FLAGS.has(f.name)) {
     control = h('input', {id, name: f.name, type: 'checkbox', checked: value === undefined || value === null ? f.name === 'active' || f.name === 'required' : !!value});
     return h('label', {class: 'toggle', for: id}, control, h('span', {text: f.label}));
@@ -465,7 +465,7 @@ const MENU = [
     ['r/subject_requests', 'mail'], ['r/data_requests', 'inbox'], ['r/privacy_breaches', 'alert'], ['r/dpias', 'scale'], ['r/retention_rules', 'clock'],
     ['r/disposal_runs', 'archive']]],
   ['Tedarikçi yönetimi', [['r/suppliers', 'building'], ['r/engagements', 'link'], ['r/contracts', 'file'], ['r/catalog_items', 'grid'], ['schedule', 'clock', 'Değerlendirme takvimi'], ['r/sla_definitions', 'clock'], ['r/sla_measurements', 'check'], ['r/performance_events', 'flag'], ['r/performance_reviews', 'star'], ['r/survey_templates', 'list'], ['r/survey_campaigns', 'mail']]],
-  ['Mimari', [['process-map', 'flow', 'Süreç Haritası'], ['map', 'share', 'İlişki Haritası'], ['r/processes', 'flow'], ['r/audit_universe', 'grid']]],
+  ['Mimari', [['process-map', 'flow', 'Süreç Haritası'], ['map', 'share', 'İlişki Haritası'], ['r/processes', 'flow'], ['r/process_categories', 'layers'], ['r/audit_universe', 'grid']]],
   ['Kaynak bulma', [['r/needs', 'search'], ['r/quotes', 'coin']]],
   ['Yönetim', [['roadmap', 'route', 'Yol Haritası'], ['integrations', 'plug', 'Entegrasyonlar', 'admin'], ['notifications', 'bell', 'Bildirimler', 'admin'], ['users', 'users', 'Kullanıcılar', 'admin'], ['roles', 'key', 'Rol ve Yetki Matrisi'], ['r/companies', 'building'], ['r/org_units', 'home'], ['r/policies', 'sliders'], ['transfer', 'swap', 'Aktarım', 'manage'], ['r/import_batches', 'list'], ['r/cmdb_sync_runs', 'repeat'], ['r/personal_data_categories', 'list'], ['r/data_subject_groups', 'users'], ['r/supplier_types', 'grid'], ['r/review_criteria', 'star'], ['r/audit_log', 'list']]],
 ];
@@ -544,7 +544,8 @@ const COLUMNS = {
   loss_events: ['code', 'title', 'event_type', 'occurred_on', 'net_loss', 'status'], privacy_breaches: ['code', 'title', 'detected_at', 'notify_decision', 'status', 'owner'],
   rcsa_campaigns: ['code', 'title', 'period', 'due_date', 'status'], access_reviews: ['code', 'title', 'system', 'reviewer', 'due_date', 'status'],
   bc_incidents: ['code', 'title', 'severity', 'declared_at', 'status'],
-  processes: ['code', 'name', 'process_type', 'parent_id', 'owner', 'org_unit_id', 'active'], objectives: ['code', 'name', 'process_id', 'owner'],
+  processes: ['code', 'name', 'process_type', 'category_id', 'parent_id', 'owner', 'active'],
+  process_categories: ['clause', 'name', 'parent_id', 'standard', 'active'], process_flows: ['code', 'name', 'kind', 'source_id', 'source_party', 'target_id', 'target_party'], objectives: ['code', 'name', 'process_id', 'owner'],
   documents: ['code', 'title', 'category', 'version', 'process_id', 'owner', 'status', 'effective_date', 'review_date'],
   controls: ['code', 'name', 'execution_mode', 'frequency', 'criticality', 'owner', 'active'],
   audits: ['code', 'name', 'kind', 'status', 'planned_start', 'planned_end', 'lead_auditor'],
@@ -574,7 +575,7 @@ const FILTERS = {
   contracts: ['supplier_id', 'status'], catalog_items: ['kind'], supplier_risks: ['company_id', 'status', 'risk_level', 'category', 'source', 'process_id'],
   companies: ['kind'], kris: ['last_status', 'frequency'], risk_cycles: ['status', 'company_id'], cmdb_cis: ['ci_class', 'environment', 'company_id', 'business_criticality', 'source'],
   ci_exposures: ['rule', 'status'], cmdb_sync_runs: ['status', 'source'], bias: ['status', 'criticality', 'company_id'], bc_plans: ['status', 'plan_type'],
-  bc_exercises: ['status', 'exercise_type', 'outcome'], processes: ['process_type'], objectives: ['process_id'],
+  bc_exercises: ['status', 'exercise_type', 'outcome'], processes: ['process_type', 'category_id'], objectives: ['process_id'], process_categories: ['parent_id'], process_flows: ['kind', 'source_id', 'target_id'],
   risk_actions: ['status', 'priority'], performance_events: ['supplier_id', 'event_type', 'severity'], sla_measurements: ['sla_id', 'met'],
   sla_definitions: ['engagement_id'], performance_reviews: ['supplier_id'], survey_campaigns: ['status', 'subject'],
   survey_templates: ['purpose', 'status'], import_batches: ['kind'],
@@ -627,6 +628,8 @@ const DESCRIPTIONS = {
   access_reviews: 'Erişim gözden geçirme kampanyaları: her hesap–yetki için kalsın/kaldırılsın kararı; sonuç kanıt olarak kontrole bağlanır.',
   bc_incidents: 'Kriz kayıtları. Etkin krizi yönetmek için: İş sürekliliği → Kriz Yönetimi.',
   processes: 'Süreç haritası (ISO 9001 4.4): yönetim, ana ve destek süreçleri; riskler, kontroller, BİA ve dokümanlar sürece bağlanır.',
+  process_categories: 'Süreç kataloğunun kategorileri. Kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir (madde no + kısa başlık); kurumunuza göre ekleyin, adlandırın veya pasifleştirin.',
+  process_flows: 'Süreçler arası girdi ve çıktılar: hangi süreç hangi sürece (veya dış tarafa) ne veriyor. Süreç Haritası → İlişki diyagramı buradan çizilir.',
   objectives: 'Kontrol hedefleri: hangi riski ele aldığı ve hangi kontrollerle karşılandığı izlenir.',
   documents: 'Dokümante edilmiş bilgi (ISO 9001 7.5): taslak → onay → yayın; her yayın değiştirilemez bir revizyon ve dosya bütünlük özeti bırakır.',
   controls: 'Kontrol kütüphanesi. Manuel kontrolü sahibi dönem dönem icra eder (Kontrol Görevleri), denetçi bağımsız test eder; otomatik kontroller MCP veya portal verisiyle çalışır.',
@@ -659,6 +662,7 @@ const RELATED = {
   org_units: [['engagements', 'org_unit_id']], catalog_items: [['engagements', 'catalog_item_id']],
   import_batches: [['import_rows', 'batch_id']], supplier_types: [], contracts: [],
   standards: [['clauses', 'standard_id']],
+  process_categories: [['process_categories', 'parent_id'], ['processes', 'category_id']], process_flows: [],
   companies: [['supplier_risks', 'company_id'], ['bias', 'company_id'], ['bc_plans', 'company_id'], ['cmdb_cis', 'company_id'], ['risk_cycles', 'company_id']],
   risk_appetites: [], risk_criteria: [], cmdb_sync_runs: [], ci_exposures: [],
 };

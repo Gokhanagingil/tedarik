@@ -116,7 +116,8 @@ companies (kendi şirketimiz / müşteri, hiyerarşik)
    │      │   ├── risk_cis ── cmdb_cis ── cmdb_relations, ci_exposures (kural maruziyeti)
    │      │   ├── control_risks ── controls ── control_{clauses,processes,objectives,documents}
    │      │   └── objective_risks ── objectives ── processes
-   │      └── process_id ── processes (yönetim / ana / destek, hiyerarşik)
+   │      └── process_id ── processes (yönetim / ana / destek, hiyerarşik; category_id ── process_categories;
+   │                          process_flows: süreç ↔ süreç / dış taraf girdi-çıktı)
    ├── risk_cycles (dönemsel değerlendirme), risk_appetites (kategori iştahı/toleransı), risk_criteria (ölçekler)
    ├── bias ── bia_impacts (kategori × süre), bia_applications ── cmdb_cis, bia_suppliers, bia_risks
    │     └── bc_plan_bias ── bc_plans ── bc_plan_steps, bc_plan_applications, bc_exercises ── bc_exercise_findings ── findings
@@ -128,7 +129,9 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | Kaynak | Amaç | Önemli alanlar |
 | --- | --- | --- |
 | `companies` | Riskin, BİA'nın, planın, CI'ın ait olduğu şirket | `kind`: own, customer; `parent_id`; `servicenow_ref` (CMDB eşlemesi) |
-| `processes` | ISO 9001 süreç haritası | `process_type`: management, core, support; `parent_id`, `position`, `inputs`, `outputs`, `owner` |
+| `processes` | ISO 9001 süreç haritası | `process_type`: management, core, support; `category_id` (K-039), `parent_id`, `position`, `inputs`/`outputs` (serbest metin: diğer girdi/çıktılar), `owner` |
+| `process_categories` | Süreç kataloğu kategorileri (K-039) | SKT-; `parent_id`, `standard`, `clause`; kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir, yönetici düzenler |
+| `process_flows` | Süreçler arası girdi/çıktı (K-039) | SGC-; `source_id`/`source_party`, `target_id`/`target_party` (bir uç süreç), `name`, `kind`: information, request, document, service, approval; `active` |
 | `supplier_risks` | Kurumsal risk kaydı (ISO 31000) | `company_id` (zorunlu; seçilmezse `core.default_company`), `process_id`, `org_unit_id`, `risk_type`: threat/opportunity, `source`, `impact_area`, `target_likelihood/impact`, `consulted`; özet: `inherent_score`, `residual_score`, `risk_level`, `last_assessed_at` |
 | `risk_criteria`, `risk_appetites`, `risk_cycles` | Risk kriterleri, kategori iştahı ve toleransı, değerlendirme dönemleri | Dönem ilerlemesi dönem içindeki değerlendirmelerden hesaplanır |
 | `kris`, `kri_values` | Anahtar risk göstergeleri ve ölçümleri | Durum eşiklerle sunucuda hesaplanır; MCP ölçüm yazar |

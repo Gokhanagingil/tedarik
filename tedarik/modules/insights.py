@@ -116,6 +116,16 @@ def process_context(c):
         if item["parent_id"] else None
     item["children"] = rows(c.db, "SELECT id, code, name, process_type FROM tdr_processes WHERE parent_id=? ORDER BY "
                                   "position, name", (pid,))
+    item["category"] = one(c.db, """SELECT k.id, k.code, k.name, k.clause, k.standard, p.name AS parent_name,
+        p.clause AS parent_clause FROM tdr_process_categories k LEFT JOIN tdr_process_categories p ON p.id=k.parent_id
+        WHERE k.id=?""", (item["category_id"],)) if item.get("category_id") else None
+    flow_sql = """SELECT f.id, f.code, f.name, f.kind, f.description, f.source_id, f.target_id, f.source_party,
+        f.target_party, s.code AS source_code, s.name AS source_name, t.code AS target_code, t.name AS target_name,
+        s.owner AS source_owner, t.owner AS target_owner FROM tdr_process_flows f
+        LEFT JOIN tdr_processes s ON s.id=f.source_id LEFT JOIN tdr_processes t ON t.id=f.target_id
+        WHERE f.active=1 AND f.{0}=? ORDER BY f.name"""
+    item["flows_in"] = rows(c.db, flow_sql.format("target_id"), (pid,))
+    item["flows_out"] = rows(c.db, flow_sql.format("source_id"), (pid,))
     item["risks"] = rows(c.db, "SELECT id, code, title, risk_level, status FROM tdr_supplier_risks WHERE process_id=? "
                                "ORDER BY code", (pid,))
     item["engagements"] = rows(c.db, """SELECT e.id, e.code, s.name AS supplier, s.tier FROM tdr_engagements e
@@ -164,7 +174,14 @@ def process_map(c):
         if _enabled(c, "continuity"):
             p["bia"] = one(c.db, "SELECT id, code, status, criticality, rto_hours, mtpd_hours FROM tdr_bias WHERE "
                                  "process_id=? AND status<>'archived' ORDER BY id DESC LIMIT 1", (pid,))
-    return {"processes": processes}
+    categories = rows(c.db, "SELECT id, code, name, parent_id, clause, standard, description, position FROM "
+                            "tdr_process_categories WHERE active=1 ORDER BY COALESCE(position, 9999), name")
+    active = {p["id"] for p in processes}
+    flows = [f for f in rows(c.db, """SELECT id, code, name, kind, description, source_id, target_id, source_party,
+        target_party FROM tdr_process_flows WHERE active=1 ORDER BY id""")
+             if (f["source_id"] is None or f["source_id"] in active) and (f["target_id"] is None or f["target_id"] in active)]
+    return {"processes": processes, "categories": categories, "flows": flows,
+            "can_edit": authz.can_write(c.principal, RESOURCES["process_flows"])}
 
 
 # ------------------------------------------------------------------ GRC takvimi

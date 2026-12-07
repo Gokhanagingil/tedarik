@@ -8,12 +8,20 @@ Yönetici her modülde okur ve yazar. Bu kılavuz yalnızca Yöneticiye özgü i
 
 1. **Şirketler** (Yönetim → Şirketler): kendi grup şirketlerinizi ve risklerini izlediğiniz müşterileri ekleyin. Her risk, BİA, plan ve CMDB öğesi bir şirkete bağlanır.
 2. **Birimler** (Yönetim → Birimler): iş birimlerini ekleyin. Birim Kullanıcıları yalnızca atandıkları birimin kayıtlarına yazar.
-3. **Süreçler** (Mimari → Süreçler): yönetim, ana ve destek süreçleri. Risk, kontrol, BİA ve dokümanlar sürece bağlanır; Süreç Haritası buradan çizilir.
+3. **Süreçler** (Mimari → Süreçler): yönetim, ana ve destek süreçleri, kategorileri ve aralarındaki girdi/çıktılar (aşağıda: Süreç kataloğu). Risk, kontrol, BİA ve dokümanlar sürece bağlanır; Süreç Haritası buradan çizilir.
 4. **Kullanıcılar** (Yönetim → Kullanıcılar): hesapları açın, rol ve birim atayın (aşağıda).
 5. **Politika Parametreleri** (Yönetim → Politika Parametreleri): değerlendirme sıklıkları, süreler, eşikler. Süreç kuralları kodda değil buradadır.
 6. **Entegrasyonlar** (Yönetim → Entegrasyonlar): e-posta, Teams, Entra ID, ServiceNow ve yapay zekâ bağlantıları.
 7. **Risk Kriterleri ve Risk İştahı** (Risk yönetimi menüsü): olasılık/etki ölçekleri ve kategori bazında iştah.
 8. **Standart Kütüphanesi** (Uyum menüsü): uyacağınız standart ve mevzuatı kurun veya içe aktarın.
+
+## Süreç kataloğu: kategoriler ve girdi/çıktılar
+
+**Kategoriler** (Mimari → Süreç Kategorileri) süreç kataloğunun iskeletidir. Kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir: yönetim sistemi (madde 4–7), operasyonel planlama (8.1), hizmet portföyü (8.2), ilişki ve anlaşma (8.3), arz ve talep (8.4), hizmet tasarımı, oluşturma ve geçiş (8.5), çözüm ve karşılama (8.6), hizmet güvencesi (8.7), performans değerlendirme ve iyileştirme (9–10) ve standart dışındaki kurum süreçleri. Kayıtlarda yalnızca madde numarası ve kısa Türkçe başlık vardır; standart metni yoktur. Kurumunuzun kataloğuna göre yeni kategori ekleyin, adını değiştirin veya **Aktif** işaretini kaldırarak gizleyin (silme yoktur). Bir kategori kendi alt kategorisinin altına bağlanamaz. Öneri yalnızca kategori tablosu boşken kurulur; düzenlediğiniz katalog yeniden yazılmaz.
+
+Her sürecin kartında **Düzenle** ile **Süreç kategorisi (ISO/IEC 20000)** seçin. Süreç Haritası → Kategoriler sekmesi kategorisiz süreçleri ve hiçbir süreçle karşılanmayan alt kategorileri gösterir.
+
+**Girdi ve çıktılar** (Süreç Haritası → **+ Girdi/çıktı**, süreç kartında **+ Girdi** / **+ Çıktı**) süreçler arasında neyin aktığını tanımlar: kaynak, akan şey (ör. "Değişiklik talebi (RFC)"), tür (bilgi/kayıt, talep/tetikleyici, doküman/rapor, hizmet/ürün, karar/onay) ve hedef. Uçlardan biri mutlaka süreçtir; öbür uç kurum dışındaysa süreç seçmeden dış tarafı yazın (ör. Müşteri, Tedarikçi, Düzenleyici kurum). Aynı uçlar arasında aynı ad iki kez tanımlanamaz. Artık geçerli olmayan bağın **Aktif** işaretini kaldırın; diyagramdan çıkar, geçmişi denetim izinde kalır. Kartın eski serbest metin girdi/çıktı alanları "Diğer girdiler / Diğer çıktılar" olarak durur; yapılandırılmış bağ tanımladıkça boşaltabilirsiniz.
 
 ## Kullanıcı yönetimi
 

@@ -34,7 +34,10 @@ Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tari
 
 ## Haritalar
 
-- **[Süreç Haritası](#/process-map)** (Mimari menüsü): yönetim, ana ve destek süreçleri; bir sürece tıklayınca riskleri, kontrolleri, dokümanları ve iş etki analizi açılır.
+- **[Süreç Haritası](#/process-map)** (Mimari menüsü) üç sekmedir:
+  - **Süreç haritası:** yönetim, ana ve destek süreçleri; bir sürece tıklayınca riskleri, kontrolleri, dokümanları, iş etki analizi ve girdi/çıktıları açılır. Kartın ilk gri etiketi sürecin ISO/IEC 20000 kategorisidir.
+  - **İlişki diyagramı:** süreçler arasındaki girdi ve çıktılar soldan sağa akış olarak çizilir; müşteri, tedarikçi ve düzenleyici gibi dış taraflar en sol (dış kaynak) ve en sağ (dış hedef) sütundadır. Kutunun sol çizgisi süreç türünü (koyu: yönetim, kırmızı: ana, gri: destek), okun rengi akan şeyin türünü gösterir; alttan dönen kesikli kavisler geri beslemedir (ör. problemden olaya bilinen hata kaydı). Bir sürece tıklayınca girdileri ve çıktıları sağda listelenir ve bağlı oklar vurgulanır; oka tıklayınca iki uç arasında akanlar görünür; çift tıklama süreç kartını açar. **Odak süreç** yalnızca o süreci ve komşularını, **Kategori** bir ISO/IEC 20000 grubunu gösterir; **Ekrana sığdır** tüm diyagramı tek ekrana küçültür. Altındaki tablo aynı bağları liste olarak verir.
+  - **Kategoriler (ISO/IEC 20000):** süreç kataloğu kategorilere göre gruplanır; hangi ISO/IEC 20000 alt kategorisinin bir süreçle karşılandığı ve kategorisi olmayan süreçler görünür.
 - **[İlişki Haritası](#/map)**: kayıt türleri (süreç, risk, kontrol, hedef, madde, bulgu, BİA, plan, CI, tedarikçi) ve aralarındaki bağlar. Bir kutunun üzerine gelince bağlı türler vurgulanır; çift tıklama listeyi açar.
 
 ## Listeler

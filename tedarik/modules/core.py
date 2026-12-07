@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from .. import audit, auth as authz, crud
-from ..db import one, rows, utcnow
+from ..db import fold, one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
 from . import integrations
@@ -49,13 +49,80 @@ Resource("org_units", "Birimler", {
     "manager": "TEXT", "active": ACTIVE}, module=M, write="admin", machine="r", code_prefix="BRM",
     search=("code", "name"))
 
+# K-039: süreç kategorileri kurumun süreç kataloğunun iskeletidir; kurulumda ISO/IEC 20000-1:2018 madde yapısıyla
+# önerilir (madde numarası + kısa Türkçe başlık), yönetici ekler, adlandırır veya pasifleştirir.
+PROCESS_CATEGORIES = Resource("process_categories", "Süreç Kategorileri", {
+    "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "parent_id": fk("process_categories", False),
+    "standard": "TEXT", "clause": "TEXT", "description": "TEXT", "position": "INTEGER", "active": ACTIVE},
+    module=M, write="admin", machine="r", code_prefix="SKT", search=("code", "name", "clause"))
+
 PROCESSES = Resource("processes", "Süreçler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "process_type": "TEXT NOT NULL DEFAULT 'core'",
     "parent_id": fk("processes", False), "owner": "TEXT", "org_unit_id": fk("org_units", False),
     "position": "INTEGER", "inputs": "TEXT", "outputs": "TEXT", "description": "TEXT",
-    "active": ACTIVE},
+    "active": ACTIVE, "category_id": fk("process_categories", False)},
     module=M, write="admin", machine="r", code_prefix="SRC", search=("code", "name", "owner"),
     enums={"process_type": ("management", "core", "support")})   # ISO 9001 4.4 süreç yaklaşımı
+
+# K-039: süreçler arası girdi/çıktı (SIPOC). Bir uç süreç olmak zorunda; öbür uç süreç veya dış taraf (müşteri,
+# tedarikçi, düzenleyici) olabilir. Diyagram ve süreç kartındaki girdi/çıktı listesi buradan çizilir.
+PROCESS_FLOWS = Resource("process_flows", "Süreç Girdi ve Çıktıları", {
+    "code": "TEXT NOT NULL UNIQUE", "source_id": fk("processes", False), "source_party": "TEXT",
+    "name": "TEXT NOT NULL", "kind": "TEXT NOT NULL DEFAULT 'information'",
+    "target_id": fk("processes", False), "target_party": "TEXT", "description": "TEXT", "active": ACTIVE,
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    module=M, write="admin", machine="r", code_prefix="SGC", search=("code", "name", "source_party", "target_party"),
+    enums={"kind": ("information", "request", "document", "service", "approval")},
+    indexes=(("source_id",), ("target_id",)))
+
+
+def _category_rules(db, data, current, principal):
+    merged = {**(current or {}), **data}
+    if data.get("parent_id") is not None:
+        seen, parent = {current["id"]} if current else set(), data["parent_id"]
+        while parent:                                       # kendi altına bağlanamaz (döngü)
+            if parent in seen:
+                raise crud.Invalid("Kategori kendisinin veya alt kategorisinin altına bağlanamaz")
+            seen.add(parent)
+            row = one(db, "SELECT parent_id FROM tdr_process_categories WHERE id=?", (parent,))
+            parent = row["parent_id"] if row else None
+    if not (merged.get("name") or "").strip():
+        raise crud.Invalid("Kategori adı boş olamaz")
+
+
+def _flow_rules(db, data, current, principal):
+    merged = {**(current or {}), **data}
+    for key in ("source_party", "target_party", "name"):
+        if isinstance(merged.get(key), str):
+            merged[key] = merged[key].strip() or None
+            if key in data:
+                data[key] = merged[key]
+    src, dst = merged.get("source_id"), merged.get("target_id")
+    if not src and not dst:
+        raise crud.Invalid("Kaynak veya hedeften en az biri süreç olmalı")
+    if src and dst and src == dst:
+        raise crud.Invalid("Kaynak ve hedef aynı süreç olamaz")
+    if not src and not merged.get("source_party"):
+        raise crud.Invalid("Kaynak süreç seçin veya dış kaynağı yazın (ör. Müşteri, Tedarikçi)")
+    if not dst and not merged.get("target_party"):
+        raise crud.Invalid("Hedef süreç seçin veya dış hedefi yazın (ör. Müşteri, Düzenleyici kurum)")
+    if src and merged.get("source_party"):            # süreç seçildiyse dış taraf adı tutulmaz
+        merged["source_party"] = data["source_party"] = None
+    if dst and merged.get("target_party"):
+        merged["target_party"] = data["target_party"] = None
+    if not merged.get("name"):
+        raise crud.Invalid("Akan girdi/çıktının adını yazın (ör. Değişiklik talebi)")
+    dup = one(db, """SELECT code FROM tdr_process_flows WHERE COALESCE(source_id, 0)=? AND COALESCE(target_id, 0)=?
+        AND tdr_fold(COALESCE(source_party, ''))=? AND tdr_fold(COALESCE(target_party, ''))=? AND tdr_fold(name)=?
+        AND id<>?""", (src or 0, dst or 0, fold(merged.get("source_party") or ""),
+                       fold(merged.get("target_party") or ""), fold(merged["name"]),
+                       current["id"] if current else 0))
+    if dup:
+        raise crud.Invalid(f"Aynı uçlar arasında bu ad zaten tanımlı ({dup['code']})")
+
+
+PROCESS_CATEGORIES.before_save = _category_rules
+PROCESS_FLOWS.before_save = _flow_rules
 
 Resource("supplier_types", "Tedarikçi Tipleri", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "description": "TEXT", "active": ACTIVE},
@@ -337,8 +404,59 @@ def default_company(db):
     return own[0]["id"] if len(own) == 1 else None
 
 
+ISO20000 = "ISO/IEC 20000-1:2018"
+# Kurulum önerisi (K-039): ISO/IEC 20000-1:2018 madde numaraları ve kısa Türkçe başlıklar; standart metni değildir.
+# (madde, ad, alt kategoriler). Son grup standart dışındaki kurum süreçleri içindir.
+CATEGORY_SEED = (
+    ("4–7", "Hizmet yönetim sistemi", (
+        ("4", "Kuruluşun bağlamı"), ("5", "Liderlik ve politika"), ("6", "Planlama: riskler, fırsatlar ve hedefler"),
+        ("7.1–7.4", "Kaynaklar, yetkinlik, farkındalık ve iletişim"), ("7.5", "Dokümante bilgi"),
+        ("7.6", "Bilgi (kurumsal bilgi birikimi)"))),
+    ("8.1", "Operasyonel planlama ve kontrol", ()),
+    ("8.2", "Hizmet portföyü", (
+        ("8.2.2", "Hizmetlerin planlanması"), ("8.2.3", "Hizmet yaşam döngüsündeki tarafların kontrolü"),
+        ("8.2.4", "Hizmet kataloğu yönetimi"), ("8.2.5", "Varlık yönetimi"), ("8.2.6", "Konfigürasyon yönetimi"))),
+    ("8.3", "İlişki ve anlaşma", (
+        ("8.3.2", "İş ilişkisi yönetimi"), ("8.3.3", "Hizmet seviyesi yönetimi"), ("8.3.4", "Tedarikçi yönetimi"))),
+    ("8.4", "Arz ve talep", (
+        ("8.4.1", "Hizmetlerin bütçelenmesi ve muhasebesi"), ("8.4.2", "Talep yönetimi"),
+        ("8.4.3", "Kapasite yönetimi"))),
+    ("8.5", "Hizmet tasarımı, oluşturma ve geçiş", (
+        ("8.5.1", "Değişiklik yönetimi"), ("8.5.2", "Hizmet tasarımı ve geçişi"), ("8.5.3", "Sürüm ve dağıtım yönetimi"))),
+    ("8.6", "Çözüm ve karşılama", (
+        ("8.6.1", "Olay yönetimi"), ("8.6.2", "Hizmet talebi yönetimi"), ("8.6.3", "Problem yönetimi"))),
+    ("8.7", "Hizmet güvencesi", (
+        ("8.7.1", "Hizmet kullanılabilirliği yönetimi"), ("8.7.2", "Hizmet sürekliliği yönetimi"),
+        ("8.7.3", "Bilgi güvenliği yönetimi"))),
+    ("9–10", "Performans değerlendirme ve iyileştirme", (
+        ("9.1", "İzleme, ölçme, analiz ve değerlendirme"), ("9.2", "İç denetim"), ("9.3", "Yönetim gözden geçirmesi"),
+        ("9.4", "Hizmet raporlama"), ("10.1", "Uygunsuzluk ve düzeltici faaliyet"), ("10.2", "Sürekli iyileştirme"))),
+    (None, "Kurum süreçleri (ISO/IEC 20000 kapsamı dışı)", ()),
+)
+
+
+def seed_categories(db):
+    """Kategori tablosu boşsa önerilen ISO/IEC 20000-1 iskeletini kurar; dolu tabloya (yöneticinin düzenlediği
+    katalog) dokunmaz."""
+    if one(db, "SELECT id FROM tdr_process_categories LIMIT 1"):
+        return 0
+    added = 0
+    for i, (clause, name, children) in enumerate(CATEGORY_SEED, 1):
+        parent = crud.insert(db, PROCESS_CATEGORIES, {
+            "name": name, "clause": clause, "standard": ISO20000 if clause else None, "position": i * 10,
+            "description": None if clause else "ISO/IEC 20000-1 kapsamında olmayan kurum süreçleri (ör. insan "
+                                               "kaynakları, satış, genel muhasebe) için."})
+        added += 1
+        for j, (sub_clause, sub_name) in enumerate(children, 1):
+            crud.insert(db, PROCESS_CATEGORIES, {"name": sub_name, "clause": sub_clause, "standard": ISO20000,
+                                                 "parent_id": parent, "position": i * 10 + j})
+            added += 1
+    return added
+
+
 def seed(db):
     sync_roadmap(db)
+    seed_categories(db)
     if not one(db, "SELECT id FROM tdr_companies LIMIT 1"):      # her kurulumda en az bir şirket (adı değiştirilir)
         crud.insert(db, COMPANIES, {"name": "Kendi Şirketimiz", "kind": "own",
                                     "description": "Kurulumda açıldı; adını şirketinizin adıyla değiştirin."})

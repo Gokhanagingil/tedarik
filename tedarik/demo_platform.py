@@ -73,6 +73,67 @@ PROCESS_MAP = {
     "Finans ve Muhasebe": ("support", 13, "Faturalar, bütçe", "Mali tablolar, ödemeler", "Finans", None),
 }
 
+# K-039: süreç → ISO/IEC 20000-1 kategorisi (madde no; None = standart dışı kurum süreçleri)
+PROCESS_CATEGORY = {
+    "Stratejik Planlama ve Yönetim Gözden Geçirmesi": "9.3", "Kurumsal Risk Yönetimi": "6", "İç Denetim ve İyileştirme": "9.2",
+    "Uyum Yönetimi": "4", "Satış ve Sipariş Yönetimi": "8.3.2", "Hizmet Kataloğu": "8.2.4", "Hizmet Seviyesi Yönetimi": "8.3.3",
+    "Olay Yönetimi": "8.6.1", "Major Incident Yönetimi": "8.6.1", "Problem Yönetimi": "8.6.3", "Değişiklik Yönetimi": "8.5.1",
+    "Sürüm ve Dağıtım Yönetimi": "8.5.3", "Güvenli Yazılım Geliştirme": "8.5.2", "Ödeme İşlemleri": None,
+    "Konfigürasyon Yönetimi": "8.2.6", "Varlık Yönetimi": "8.2.5", "Kapasite Yönetimi": "8.4.3", "Hizmet Sürekliliği": "8.7.2",
+    "Bilgi Güvenliği": "8.7.3", "Kimlik ve Erişim Yönetimi": "8.7.3", "Zafiyet Yönetimi": "8.7.3", "Günlük/Log Yönetimi": "8.7.3",
+    "Tedarikçi Yönetimi": "8.3.4", "Tedarikçi Performans ve Kanıt Takibi": "8.3.4", "İnsan Kaynakları": "7.1–7.4",
+    "Doküman Yönetimi": "7.5", "Finans ve Muhasebe": "8.4.1",
+}
+CUSTOMER, SUPPLIER, REGULATOR = ("Müşteri",), ("Tedarikçi",), ("Düzenleyici kurum (BDDK, TCMB)",)
+# K-039: süreçler arası girdi/çıktı. Uç: süreç adı veya tek elemanlı demet (dış taraf). (kaynak, ad, tür, hedef, açıklama)
+PROCESS_FLOWS = [
+    (CUSTOMER, "Hizmet talebi ve teklif isteği", "request", "Satış ve Sipariş Yönetimi", "Yeni hizmet veya kapsam genişletme talebi."),
+    ("Satış ve Sipariş Yönetimi", "İmzalı sözleşme ve sipariş", "document", "Hizmet Seviyesi Yönetimi", "SLA hedefleri sözleşmeden alınır."),
+    ("Satış ve Sipariş Yönetimi", "Yeni hizmet ihtiyacı", "request", "Hizmet Kataloğu", "Katalogda olmayan hizmet için tasarım talebi."),
+    ("Hizmet Kataloğu", "Hizmet tanımları ve sahiplikleri", "information", "Hizmet Seviyesi Yönetimi", ""),
+    ("Hizmet Kataloğu", "Hizmet–CI eşlemesi", "information", "Konfigürasyon Yönetimi", "Hangi hizmetin hangi uygulama ve sunuculara dayandığı."),
+    ("Hizmet Seviyesi Yönetimi", "Aylık SLA raporu", "document", CUSTOMER, "Hedef, gerçekleşen ve iyileştirme eylemleri."),
+    ("Hizmet Seviyesi Yönetimi", "Hizmet iyileştirme talebi", "request", "Değişiklik Yönetimi", "SLA ihlallerinden doğan kalıcı iyileştirmeler."),
+    (CUSTOMER, "Olay bildirimi", "request", "Olay Yönetimi", "Servis masası, portal veya izleme alarmı."),
+    ("Olay Yönetimi", "P1 olay ilanı", "request", "Major Incident Yönetimi", "Kritik hizmet kesintisinde kriz ekibi devreye girer."),
+    ("Major Incident Yönetimi", "Kriz iletişimi", "information", CUSTOMER, "Durum güncellemeleri ve tahmini çözüm zamanı."),
+    ("Major Incident Yönetimi", "Olay sonrası rapor", "document", "Problem Yönetimi", "Kök neden analizi için başlangıç."),
+    ("Olay Yönetimi", "Tekrarlayan olay kayıtları", "information", "Problem Yönetimi", "Aynı CI üzerinde 30 günde 3+ olay."),
+    ("Problem Yönetimi", "Bilinen hata ve geçici çözüm", "information", "Olay Yönetimi", "Servis masasının çözüm süresini kısaltır."),
+    ("Problem Yönetimi", "Kalıcı çözüm için değişiklik talebi (RFC)", "request", "Değişiklik Yönetimi", ""),
+    ("Olay Yönetimi", "Çözüm süreleri ve SLA ölçümleri", "information", "Hizmet Seviyesi Yönetimi", ""),
+    ("Olay Yönetimi", "Performans kaynaklı olaylar", "information", "Kapasite Yönetimi", ""),
+    ("Güvenli Yazılım Geliştirme", "Değişiklik talebi (RFC)", "request", "Değişiklik Yönetimi", ""),
+    ("Güvenli Yazılım Geliştirme", "Test edilmiş yazılım paketi", "service", "Sürüm ve Dağıtım Yönetimi", "Güvenlik testlerinden geçmiş sürüm adayı."),
+    ("Değişiklik Yönetimi", "Onaylı değişiklik (CAB kararı)", "approval", "Sürüm ve Dağıtım Yönetimi", "Risk değerlendirmesi ve geri dönüş planıyla."),
+    ("Sürüm ve Dağıtım Yönetimi", "Dağıtım kaydı ve CI güncellemesi", "information", "Konfigürasyon Yönetimi", ""),
+    ("Konfigürasyon Yönetimi", "Bağımlılık haritası (etki analizi)", "information", "Değişiklik Yönetimi", "Değişikliğin etkileyeceği hizmet ve CI'lar."),
+    ("Konfigürasyon Yönetimi", "Etkilenen CI ve hizmet bilgisi", "information", "Olay Yönetimi", ""),
+    ("Varlık Yönetimi", "Varlık envanteri ve lisans bilgisi", "information", "Konfigürasyon Yönetimi", ""),
+    ("Kapasite Yönetimi", "Kapasite artırım talebi", "request", "Değişiklik Yönetimi", ""),
+    ("Bilgi Güvenliği", "Güvenlik olayı kaydı", "information", "Olay Yönetimi", "SOC tarafından tespit edilen olaylar."),
+    ("Zafiyet Yönetimi", "Yama ve sıkılaştırma talebi", "request", "Değişiklik Yönetimi", "Kritik zafiyetler için öncelikli değişiklik."),
+    ("Günlük/Log Yönetimi", "Güvenlik alarmları", "information", "Bilgi Güvenliği", ""),
+    ("İnsan Kaynakları", "İşe giriş, görev değişikliği ve çıkış bildirimi", "request", "Kimlik ve Erişim Yönetimi", "Erişimlerin zamanında verilmesi ve kaldırılması."),
+    ("Kimlik ve Erişim Yönetimi", "Erişim gözden geçirme sonuçları", "document", "İç Denetim ve İyileştirme", ""),
+    (SUPPLIER, "Dış kaynak hizmeti ve performans raporu", "service", "Tedarikçi Performans ve Kanıt Takibi", ""),
+    ("Tedarikçi Performans ve Kanıt Takibi", "Tedarikçi performans değerlendirmesi", "document", "Tedarikçi Yönetimi", ""),
+    ("Tedarikçi Yönetimi", "Tedarikçi sözleşmesi ve alt SLA'lar", "document", "Hizmet Seviyesi Yönetimi", "Müşteri SLA'sını destekleyen tedarikçi hedefleri."),
+    ("Tedarikçi Yönetimi", "Satın alma siparişi", "request", SUPPLIER, ""),
+    ("Hizmet Sürekliliği", "Süreklilik planları ve tatbikat raporu", "document", "Kurumsal Risk Yönetimi", ""),
+    ("Kurumsal Risk Yönetimi", "Risk profili ve işleme planları", "document", "Stratejik Planlama ve Yönetim Gözden Geçirmesi", ""),
+    ("Stratejik Planlama ve Yönetim Gözden Geçirmesi", "Risk iştahı ve stratejik hedefler", "approval", "Kurumsal Risk Yönetimi", ""),
+    ("Stratejik Planlama ve Yönetim Gözden Geçirmesi", "Yıllık bütçe onayı", "approval", "Finans ve Muhasebe", ""),
+    ("İç Denetim ve İyileştirme", "Denetim bulguları ve DÖF", "document", "Stratejik Planlama ve Yönetim Gözden Geçirmesi", ""),
+    ("İç Denetim ve İyileştirme", "Kontrol test sonuçları", "information", "Uyum Yönetimi", ""),
+    (REGULATOR, "Mevzuat değişiklikleri ve düzenleyici talepler", "request", "Uyum Yönetimi", ""),
+    ("Uyum Yönetimi", "Düzenleyici raporlama", "document", REGULATOR, ""),
+    ("Doküman Yönetimi", "Onaylı politika ve prosedürler", "document", "Uyum Yönetimi", ""),
+    (CUSTOMER, "Ödeme talimatı", "request", "Ödeme İşlemleri", ""),
+    ("Ödeme İşlemleri", "Takas ve mutabakat kayıtları", "document", "Finans ve Muhasebe", ""),
+    ("Finans ve Muhasebe", "Hizmet faturası", "document", CUSTOMER, ""),
+]
+
 APPETITES = [  # kategori, iştah, tolerans, beyan
     ("strategic", 12, 16, "Büyüme hedefleri için ölçülü risk alınır; stratejik riskler yönetim kurulunca üç ayda bir izlenir."),
     ("operational", 9, 12, "Hizmet kesintilerine düşük toleransımız vardır; kritik hizmetlerde artık risk orta seviyeyi aşmamalıdır."),
@@ -871,6 +932,32 @@ class PlatformSections:
         db.execute("""UPDATE tdr_supplier_risks SET source=CASE WHEN origin_ref LIKE 'survey:%' THEN 'survey'
             WHEN origin_ref LIKE 'cmdb:%' THEN 'cmdb_rule' WHEN supplier_id IS NOT NULL THEN 'supplier' ELSE 'manual' END""")
 
+    # -------------------------------------------------------------- süreç kategorileri ve girdi/çıktılar (K-039)
+    def process_flows(self):
+        from .modules import core as C
+        db = self.db
+        C.seed_categories(db)
+        by_clause = {r["clause"]: r["id"] for r in rows(db, "SELECT id, clause FROM tdr_process_categories WHERE clause IS NOT NULL "
+                                                           "AND active=1 ORDER BY id DESC")}
+        other = one(db, "SELECT id FROM tdr_process_categories WHERE clause IS NULL AND parent_id IS NULL AND active=1 ORDER BY id LIMIT 1")
+        for name, clause in PROCESS_CATEGORY.items():
+            category = by_clause.get(clause) if clause else (other["id"] if other else None)
+            if category:
+                db.execute("UPDATE tdr_processes SET category_id=? WHERE name=? AND category_id IS NULL", (category, name))
+        for src, name, kind, dst, description in PROCESS_FLOWS:
+            data = {"name": name, "kind": kind, "description": description or None}
+            for side, end in (("source", src), ("target", dst)):
+                if isinstance(end, tuple):
+                    data[side + "_party"] = end[0]
+                else:
+                    data[side + "_id"] = self._process(end)
+            if (data.get("source_id") or data.get("source_party")) and (data.get("target_id") or data.get("target_party")):
+                try:
+                    self.add("process_flows", data)
+                except crud.Invalid:                       # aynı akış elle tanımlanmışsa atlanır
+                    pass
+
 
 SECTIONS = (("companies", "core"), ("architecture", "core"), ("erm", "risks"), ("documents", "documents"),
-            ("cmdb", "cmdb"), ("continuity", "continuity"), ("audit_scope", "grc"), ("audit_archive", "grc"))
+            ("cmdb", "cmdb"), ("continuity", "continuity"), ("audit_scope", "grc"), ("audit_archive", "grc"),
+            ("process_flows", "core"))
