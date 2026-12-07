@@ -270,7 +270,7 @@ def main():
         page.screenshot(path=str(out / "05-kontrol-sonucu.png"), full_page=True)
         page.keyboard.press("Escape")
         open_list("r/survey_campaigns", "Anket Kampanyaları")
-        page.locator("[data-row]", has_text="ilk yarı").filter(has_text="MEM-").first.click()   # yanıtları olan demo kampanyası
+        page.locator("[data-row]", has_text="2026 ilk yarı tedarikçi memnuniyeti").first.click()   # yanıtları olan demo kampanyası
         expect(page.locator("#content")).to_contain_text("Genel puan", timeout=20000)
         page.screenshot(path=str(out / "06-anket-sonuc.png"), full_page=True)
         # GRC platformu: risk panosu, süreklilik, CMDB, takvim, sağlık, süreç ve ilişki haritası, komut paleti
