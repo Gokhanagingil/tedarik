@@ -485,6 +485,18 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   işlemi varken ikinci açılış 0,07 sn'de bitti (eski davranış kilidi bekliyordu). Test: `test_guncel_sema_acilista_ddl_calistirmaz`.
   Ayrıca CI'nin paketsiz SQLite işi Adım 6'dan beri izlenebilirlik testinin Excel beklentisi yüzünden kırmızıydı; test
   paketsiz kurulumda CSV önerisini sınayacak şekilde düzeltildi.
+  Düzeltilmiş dağıtım (çalışma 47819680691): demo yüklü sunucuya `volume_firms` bölümü eklendi (parolalar değişmedi), kabul
+  testi 26/26.
+- **Firma modeli ek düzeltmeleri (2026-12-07, K-044 devamı).** Analiz çalışmasında bulunan açıklar kapatıldı:
+  tedarikçi durumu/kritiklik/segment yalnızca tedarikçi ilişkisi olan firmada yazılır (eklemede sessizce atılır, güncellemede
+  400); sonradan eklenen tedarikçi ilişkisi Aday veya Sürüyor başlar, firma durumu buna göre güncellenir ve arayüz ardından
+  kritiklik/segment sorar; ilişki başlangıç tarihi boşsa bugün; değerlendirme takvimi tedarikçi ilişkisinin başlangıcından
+  sayar. Performans olayı ve değerlendirmesi, anket hedefi, BİA tedarikçi bağımlılığı, aday tedarikçi ve teklif artık sunucuda
+  tedarikçi ilişkisi ister (`firms.require_supplier`). Müşteri şirketi aynı adlı birden çok firmayla eşleşirse firma açılmaz;
+  sağlık kontrolünde "Firma kaydına bağlı olmayan müşteri şirketleri" görünür; grup şirketi yalnızca VKN ile bağlanır. Firma
+  360 alt listeleri kaynağın okuma iznine tabi. İlişki ekleme formunda önerilen durum seçilen türe göre değişir. Kılavuz 20
+  güncellendi (kritikliğin risk gözden geçirme sıklığını belirlediği yanlış cümlesi düzeltildi). Testler: `test_firma` 13;
+  tarayıcı duman testine sonradan tedarikçi ilişkisi ekleme adımı.
 
 ## Bilinen eksikler
 

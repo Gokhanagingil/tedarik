@@ -39,6 +39,9 @@ Kurallar:
 - **İlişki silinmez, sona erdirilir.** İlişkiyi düzenleyip durumunu *Sona erdi* yapın; bitiş tarihi boşsa bugün yazılır. Sona ermiş ilişki geçmiş olarak görünür, listedeki rozetlerde yer almaz.
 - Bir firmada her ilişki türünden bir kayıt olur; sona ermiş ilişkiyi yeniden başlatmak için onu düzenleyin.
 - **Tedarikçi ilişkisinin durumu** firmanın tedarikçi durumundan gelir (aday, aktif, askıda, çıkış sürecinde → sürüyor, sonlandırıldı → sona erdi). Tedarikçi durumunu firmayı düzenleyerek değiştirin.
+- **Tedarikçi ilişkisi sonradan eklenirse** *Aday* veya *Sürüyor* (aktif) durumunda başlar; kaydedince kritiklik ve segment sorulur. Tedarikçi durumu, kritiklik ve segment yalnızca tedarikçi ilişkisi olan firmada değiştirilebilir.
+- Angajman, performans olayı ve değerlendirmesi, anket hedefi, BİA tedarikçi bağımlılığı, aday tedarikçi ve teklif yalnızca tedarikçi ilişkisi olan firmaya açılır; bu kural ekrandan da, programlı erişimden de geçerlidir.
+- İlişkinin başlangıç tarihi boş bırakılırsa bugün yazılır. Değerlendirme takvimi, hiç değerlendirilmemiş tedarikçide süreyi tedarikçi ilişkisinin başlangıcından sayar.
 - Panodaki tedarikçi sayıları, değerlendirme takvimi, otomatik kontroller ve "tüm kritik tedarikçiler" anket hedefi yalnızca tedarikçi ilişkisi olan firmaları sayar.
 - Firma kodları sunucuda üretilir: yeni firmalar **FRM-** ile başlar. Firma modeline geçişten önce açılmış tedarikçiler eski **TED-** kodlarını korur, çünkü bu kodlar dış sistemlerde ve belgelerde kullanılıyor olabilir.
 
@@ -47,6 +50,8 @@ Kurallar:
 Yönetim → Şirketler'deki müşteri kaydı, risk, BİA, plan ve CMDB öğelerinin bağlandığı **risk kapsamıdır**. Her müşteri şirketi bir firmaya bağlıdır (Firma kaydı alanı):
 
 - Müşteri şirketi firma seçilmeden açılırsa aynı vergi numaralı ya da (vergi numarası yoksa) aynı adlı firma bulunup bağlanır; bulunamazsa firma kendiliğinden açılır ve müşteri ilişkisi eklenir.
+- Aynı adlı birden çok firma varsa sistem tahmin yürütmez: şirket firmasız kalır, bağı Firma kaydı alanından siz seçersiniz. Bu şirketler Genel → GRC Sağlık Kontrolü'nde *Firma kaydına bağlı olmayan müşteri şirketleri* olarak listelenir.
+- Kendi grup şirketimiz yalnızca vergi numarası eşleşen firmaya kendiliğinden bağlanır.
 - Firma 360'ta müşteri ilişkisinin altında bağlı şirket görünür; yoksa yönetici **Risk kapsamı için şirket kaydı aç** düğmesiyle açabilir.
 - Bir firma tek şirkete bağlanır.
 
@@ -54,11 +59,11 @@ Yönetim → Şirketler'deki müşteri kaydı, risk, BİA, plan ve CMDB öğeler
 
 1. **Firmalar → + Yeni Firma**: ad, vergi numarası, ülke/şehir, ilişki sahibi.
 2. **İlişki türlerini** işaretleyin (en az bir). Tedarikçi işaretliyse tedarikçi durumu, kritiklik ve segment alanları görünür.
-3. **Kritiklik** (yalnızca tedarikçi): *kritik*, *önemli* veya *standart*. Kritiklik; performans değerlendirmesi, memnuniyet anketi ve risk gözden geçirme sıklığını belirler (sıklıklar Yönetim → Politika Parametreleri'nde).
+3. **Kritiklik** (yalnızca tedarikçi): *kritik*, *önemli* veya *standart*. Kritiklik, performans değerlendirmesi ve memnuniyet anketi sıklığını belirler (sıklıklar Yönetim → Politika Parametreleri'nde); kritik tedarikçiler ayrıca iç otomatik kontrollerin ve "tüm kritik tedarikçiler" anket hedefinin kapsamındadır.
 4. **Segment** (stratejik, kaldıraç, darboğaz, rutin) isteğe bağlıdır.
 5. Tedarikçi durumu: aday → aktif → askıda / çıkış sürecinde → sonlandırıldı.
 
-Var olan firmaya yeni ilişki eklemek için Firma 360 → İlişkiler → **+ İlişki ekle**; ilişki türü, ilişki sahibi, başlangıç tarihi ve açıklama girilir.
+Var olan firmaya yeni ilişki eklemek için Firma 360 → İlişkiler → **+ İlişki ekle**; ilişki türü, durum, ilişki sahibi, başlangıç tarihi ve açıklama girilir. Tedarikçi ilişkisi eklediğinizde ardından **Tedarikçi bilgileri** penceresi açılır: kritiklik ve segmenti girin.
 
 Listede **İlişki türü** süzgeciyle yalnızca müşterileri, iş ortaklarını veya belgelendirme kuruluşlarını görebilirsiniz.
 

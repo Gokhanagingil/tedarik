@@ -991,9 +991,19 @@ function addFirmRelation(ctx, done) {
   const taken = new Set(ctx.relations.map(r => r.relation));
   const free = (META.field('firm_relations', 'relation')?.options || []).map(o => o.value).filter(v => !taken.has(v));
   if (!free.length) { toast('Bu firmada tüm ilişki türleri kayıtlı', false); return; }
-  return recordForm('firm_relations', null, {only: ['relation', 'owner', 'start_date', 'note'], choices: {relation: free}, title: 'İlişki ekle: ' + ctx.name,
-    defaults: {supplier_id: ctx.id, relation: free[0], owner: S.me.username, start_date: today()}, oncancel: () => DETAILS.suppliers(ctx.id), onsaved: done,
-    extra: h('div', {class: 'notice wide', text: 'Var olan ilişki türleri listelenmez; sona ermiş ilişkiyi yeniden başlatmak için onu düzenleyin. Tedarikçi ilişkisi eklenirse firmanın tedarikçi durumu, kritiklik ve segment alanları kullanılır.'})});
+  const opened = recordForm('firm_relations', null, {only: ['relation', 'status', 'owner', 'start_date', 'note'], choices: {relation: free, status: ['prospect', 'active']},
+    title: 'İlişki ekle: ' + ctx.name, oncancel: () => DETAILS.suppliers(ctx.id),
+    defaults: {supplier_id: ctx.id, relation: free[0], status: free[0] === 'supplier' ? 'prospect' : 'active', owner: S.me.username, start_date: today()},
+    onsaved: r => r && r.relation === 'supplier'          // yeni tedarikçi: kritiklik ve segment hemen sorulur
+      ? recordForm('suppliers', {...ctx, status: r.status === 'prospect' ? 'prospect' : 'active'}, {only: ['tier', 'segment'], title: 'Tedarikçi bilgileri: ' + ctx.name,
+          oncancel: () => DETAILS.suppliers(ctx.id), onsaved: done,
+          extra: h('div', {class: 'notice wide', text: 'Tedarikçi ilişkisi eklendi. Kritiklik değerlendirme ve anket sıklığını belirler; takvim ilişkinin başlangıç tarihinden sayılır.'})})
+      : done(r),
+    extra: h('div', {class: 'notice wide', text: 'Var olan ilişki türleri listelenmez; sona ermiş ilişkiyi yeniden başlatmak için onu düzenleyin. Tedarikçi ilişkisinde durum firmanın tedarikçi durumu olur (Aday: değerlendirme sürüyor).'})});
+  return opened.then(() => {                              // önerilen durum seçilen türe göre: tedarikçi Aday, diğerleri Sürüyor
+    const kind = $('detail').querySelector('[name="relation"]'), state = $('detail').querySelector('[name="status"]');
+    if (kind && state) kind.addEventListener('change', () => { state.value = kind.value === 'supplier' ? 'prospect' : 'active'; });
+  });
 }
 function editFirmRelation(ctx, r) {
   const supplier = r.relation === 'supplier';

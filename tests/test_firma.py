@@ -105,6 +105,54 @@ class TedarikciIliskisi(FirmaBase):
                          {"added": 1, "skipped": 0})
 
 
+    def test_tedarikciye_ozgu_kayitlar_sunucuda_denetlenir(self):
+        supplier = self.firm("Sentetik Kargo A.Ş.", "supplier")
+        partner = self.firm("Sentetik Ortak Girişim A.Ş.", "partner")
+        event = {"event_type": "incident", "occurred_at": "2026-11-02T09:00:00+00:00", "description": "Gecikme"}
+        status, body = self.call("POST", "/performance_events", {**event, "supplier_id": partner})
+        self.assertEqual(status, 400)
+        self.assertIn("Performans olayı yalnızca tedarikçi", body["error"])
+        mcp = {"X-API-Key": "k" * 40}                                                 # MCP de aynı kurala tabi
+        self.assertEqual(self.call("POST", "/performance_events", {**event, "supplier_id": partner, "source": "mcp"},
+                                   headers=mcp)[0], 400)
+        made = self.ok("POST", "/performance_events", {**event, "supplier_id": supplier})["id"]
+        self.assertEqual(self.call("PATCH", f"/performance_events/{made}", {"supplier_id": partner})[0], 400)
+        status, body = self.call("POST", "/performance_reviews", {"supplier_id": partner, "period_start": "2026-01-01",
+                                                                   "period_end": "2026-06-30"})
+        self.assertEqual(status, 400)
+        self.assertIn("tedarikçi ilişkisi", body["error"])
+
+    def test_sonradan_eklenen_tedarikci_iliskisi(self):
+        customer = self.firm("Sentetik Perakende Zinciri A.Ş.", "customer", tier="critical", segment="strategic")
+        record = self.ok("GET", f"/suppliers/{customer}")
+        self.assertEqual(record["tier"], "standard")                                  # tedarikçi değil: alan yazılmaz
+        status, body = self.call("PATCH", f"/suppliers/{customer}", {"tier": "critical"})
+        self.assertEqual(status, 400)
+        self.assertIn("tedarikçi ilişkisi", body["error"])
+        with self.db() as db:                                                           # firma yıllar önce açılmış
+            db.execute("UPDATE tdr_suppliers SET created_at='2020-01-01T08:00:00+00:00' WHERE id=?", (customer,))
+        self.assertEqual(self.call("POST", "/firm_relations", {"supplier_id": customer, "relation": "supplier",
+                                                               "status": "ended"})[0], 400)
+        self.ok("POST", "/firm_relations", {"supplier_id": customer, "relation": "supplier", "status": "prospect"})
+        self.assertEqual(self.ok("GET", f"/suppliers/{customer}")["status"], "prospect")
+        self.assertEqual(self.relations(customer)["supplier"]["status"], "prospect")
+        self.ok("PATCH", f"/suppliers/{customer}", {"tier": "critical", "status": "active"})
+        self.assertEqual(self.relations(customer)["supplier"]["status"], "active")
+        review = [i for i in self.ok("GET", "/schedule?all=1")["items"]
+                  if i["supplier_id"] == customer and i["kind"] == "review"]
+        self.assertEqual(len(review), 1)
+        self.assertNotEqual(review[0]["state"], "overdue")                           # taban: ilişkinin başlangıcı
+        self.assertGreater(review[0]["days"], 150)
+
+    def test_firma_360_alt_listeleri_kaynak_iznine_tabi(self):
+        firm = self.firm("Sentetik Gizlilik A.Ş.", "supplier")
+        self.ok("POST", "/supplier_contacts", {"supplier_id": firm, "name": "Örnek Kişi", "email": "kisi@ornek.test"})
+        self.assertEqual(len(self.ok("GET", f"/suppliers/{firm}/context")["contacts"]), 1)
+        ctx = self.ok("GET", f"/suppliers/{firm}/context", headers={"X-API-Key": "k" * 40})
+        self.assertEqual((ctx["contacts"], ctx["responsibilities"]), ([], []))      # MCP kişi verisi görmez
+        self.assertEqual(ctx["name"], "Sentetik Gizlilik A.Ş.")
+
+
 class SirketBagi(FirmaBase):
     def test_musteri_sirketi_firmaya_baglanir(self):
         existing = self.firm("Sentetik Banka A.Ş.", "supplier")                    # aynı kurum önce tedarikçi olarak girilmiş
@@ -155,6 +203,36 @@ class SirketBagi(FirmaBase):
             self.assertIn("SRK-0102", created["description"])
             self.assertIsNone(one(db, "SELECT firm_id FROM tdr_companies WHERE code='SRK-0103'")["firm_id"])
             self.assertEqual(one(db, "SELECT COUNT(*) AS n FROM tdr_firm_relations")["n"], 5)
+
+
+    def test_belirsiz_eslesmede_firma_acilmaz(self):
+        first = self.firm("Sentetik Ortak Hizmetler A.Ş.", "supplier", tax_id="5000000001")
+        second = self.firm("Sentetik Ortak Hizmetler A.Ş.", "dealer", tax_id="5000000002")   # farklı tüzel kişi
+        company = self.ok("POST", "/companies", {"name": "Sentetik Ortak Hizmetler A.Ş.", "kind": "customer"})["id"]
+        self.assertIsNone(self.ok("GET", f"/companies/{company}")["firm_id"])          # hangisi olduğu elle seçilir
+        self.assertEqual(len(self.ok("GET", "/suppliers")), 2)
+        check = next(x for x in self.ok("GET", "/health-check")["checks"] if x["key"] == "customer_companies_no_firm")
+        self.assertEqual([i["id"] for i in check["items"]], [company])
+        self.ok("PATCH", f"/companies/{company}", {"firm_id": second})
+        self.assertEqual(set(self.relations(second)), {"dealer", "customer"})
+        self.assertNotIn("customer", self.relations(first))
+
+    def test_gecis_belirsiz_ve_grup_sirketi(self):
+        from tedarik.db import one
+        from tedarik.modules import firms
+        with self.db() as db:
+            for code, name, tax in (("TED-0011", "Sentetik Holding", None), ("TED-0012", "Sentetik Çift A.Ş.", "6000000001"),
+                                    ("TED-0013", "Sentetik Çift A.Ş.", "6000000002")):
+                db.execute("INSERT INTO tdr_suppliers (code, name, status, tier, tax_id, created_at) VALUES (?,?,?,?,?,?)",
+                           (code, name, "active", "standard", tax, "2024-03-01T08:00:00+00:00"))
+            for code, name, kind, tax in (("SRK-0111", "Sentetik Holding", "own", "6999999999"),
+                                          ("SRK-0112", "Sentetik Çift A.Ş.", "customer", None)):
+                db.execute("INSERT INTO tdr_companies (code, name, kind, tax_id, created_at) VALUES (?,?,?,?,?)",
+                           (code, name, kind, tax, "2024-03-01T08:00:00+00:00"))
+            firms.backfill(db)                                                     # belirsiz eşleşme göçü durdurmaz
+            self.assertIsNone(one(db, "SELECT firm_id FROM tdr_companies WHERE code='SRK-0111'")["firm_id"])  # yalnızca VKN
+            self.assertIsNone(one(db, "SELECT firm_id FROM tdr_companies WHERE code='SRK-0112'")["firm_id"])
+            self.assertEqual(one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers")["n"], 3)
 
 
 class Yetki(FirmaBase):

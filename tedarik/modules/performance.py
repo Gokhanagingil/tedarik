@@ -3,6 +3,7 @@ from .. import auth as authz, crud
 from ..db import one, rows, today, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
+from . import firms
 from .core import engagement_or_supplier, engagement_units, via
 
 M = "performance"
@@ -88,6 +89,8 @@ RESOURCES["performance_reviews"].scope = engagement_or_supplier
 RESOURCES["review_scores"].scope = via("performance_reviews", "review_id")
 EVENTS.before_save = _event
 RESOURCES["performance_reviews"].before_save = _review
+firms.require_supplier(EVENTS, "Performans olayı")                       # K-044
+firms.require_supplier(RESOURCES["performance_reviews"], "Performans değerlendirmesi")
 RESOURCES["review_scores"].before_save = _score
 
 

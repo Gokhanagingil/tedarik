@@ -88,14 +88,16 @@ def schedule(c):
                       "SELECT MAX(r.submitted_at) AS last FROM tdr_survey_responses r JOIN tdr_survey_targets t "
                       "ON t.id=r.target_id WHERE t.supplier_id=? AND r.status='submitted'"))
     items = []
-    for supplier in rows(db, "SELECT id, code, name, tier, owner, created_at FROM tdr_suppliers WHERE status='active' "
-                             f"AND {supplier_only()}"):
+    # Taban: son kayıt; yoksa tedarikçi ilişkisinin başlangıcı (sonradan tedarikçi olan firma hemen gecikmiş görünmez)
+    for supplier in rows(db, """SELECT s.id, s.code, s.name, s.tier, s.owner, s.created_at, r.start_date AS since
+            FROM tdr_suppliers s JOIN tdr_firm_relations r ON r.supplier_id=s.id AND r.relation='supplier'
+            WHERE s.status='active'"""):
         for kind, cadence, sql in kinds:
             months = cadence.get(supplier["tier"]) if isinstance(cadence, dict) else None
             if not months:
                 continue
             last = one(db, sql, (supplier["id"],))["last"]
-            base = date.fromisoformat((last or supplier["created_at"])[:10])
+            base = date.fromisoformat(str(last or supplier["since"] or supplier["created_at"])[:10])
             due = _add_months(base, int(months))
             days = (due - today_).days
             state = "overdue" if days < 0 else "due_soon" if days <= warn else "ok"

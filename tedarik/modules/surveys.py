@@ -30,7 +30,7 @@ from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
 from ..http import API, guard_readonly
 from ..schema import RESOURCES, Resource, fk
-from .firms import supplier_only
+from .firms import require_supplier, supplier_only
 
 M = "surveys"
 KINDS = ("scale_1_5", "nps_0_10", "yes_no", "single_choice", "multi_choice", "text", "number", "date")
@@ -249,6 +249,7 @@ SECTIONS.before_save = _section_rules
 QUESTIONS.before_save = _question_rules
 CAMPAIGNS.before_save = _campaign_rules
 TARGETS.before_save = _target_rules
+require_supplier(TARGETS, "Anket hedefi")                               # K-044
 INVITES.before_save = _invite_rules
 
 

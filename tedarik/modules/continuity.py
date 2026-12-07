@@ -21,6 +21,7 @@ from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
 from ..http import API, guard_readonly
 from ..schema import RESOURCES, Resource, fk
+from . import firms
 from .core import policy
 
 M = "continuity"
@@ -193,6 +194,7 @@ for _res in (BIA_APPS, BIA_SUPPLIERS, BIA_RISKS):
     _res.before_save = _child_of_bia
     _res.scope = lambda db, record: {(one(db, "SELECT org_unit_id FROM tdr_bias WHERE id=?", (record.get("bia_id"),))
                                       or {}).get("org_unit_id")}
+firms.require_supplier(BIA_SUPPLIERS, "BİA tedarikçi bağımlılığı")          # K-044
 PLANS.before_save = _plan_rules
 STEPS.before_save = _plan_child
 PLAN_APPS.before_save = _plan_child

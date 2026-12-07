@@ -9,6 +9,7 @@ from .. import audit, auth as authz, crud
 from ..db import one, rows
 from ..http import API, guard_readonly
 from ..schema import RESOURCES, Resource, fk
+from . import firms
 from .core import via
 from . import workflow
 
@@ -56,6 +57,8 @@ DEFINITION = {
 NEEDS.scope = lambda db, record: {record.get("org_unit_id")}
 RESOURCES["need_candidates"].scope = via("needs", "need_id")
 RESOURCES["quotes"].scope = via("needs", "need_id")
+firms.require_supplier(RESOURCES["need_candidates"], "Aday tedarikçi")    # K-044
+firms.require_supplier(RESOURCES["quotes"], "Teklif")
 
 
 def _selected(db, need_id, extra=""):

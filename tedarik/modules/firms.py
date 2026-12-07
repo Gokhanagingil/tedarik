@@ -27,7 +27,8 @@ RELATION_STATUSES = ("prospect", "active", "suspended", "ended")
 # tedarikçi yaşam döngüsü -> tedarikçi ilişkisinin durumu (çıkış süreci bitene dek ilişki sürer)
 SUPPLIER_STATUS = {"prospect": "prospect", "active": "active", "suspended": "suspended", "offboarding": "active",
                    "terminated": "ended"}
-SUPPLIER_ONLY_FIELDS = ("status", "tier", "segment")
+SUPPLIER_ONLY_FIELDS = ("status", "tier", "segment")    # tedarikçi ilişkisine ait; başka firmada değiştirilmez
+START_STATUSES = ("prospect", "active")                 # sonradan eklenen tedarikçi ilişkisi: tedarikçi durumu
 
 FIRM_RELATIONS = Resource("firm_relations", "Firma İlişkileri", {
     "supplier_id": fk("suppliers"), "relation": "TEXT NOT NULL", "status": "TEXT NOT NULL DEFAULT 'active'",
@@ -98,8 +99,15 @@ def _firm_rules(db, data, current, principal):
         data["relation_kinds"] = ",".join(kinds)
         if "other" in kinds and not (data.get("description") or "").strip():
             raise crud.Invalid("description: 'Diğer' ilişki türünde açıklamaya ilişkinin ne olduğunu yazın")
+        if "supplier" not in kinds:           # tedarikçi alanları anlamsız: formun gizli varsayılanları yazılmaz
+            for field in SUPPLIER_ONLY_FIELDS:
+                data.pop(field, None)
         _no_duplicate(db, data.get("name"), data.get("tax_id"))
         return
+    changed = [f for f in SUPPLIER_ONLY_FIELDS if f in data and data[f] != current.get(f)]
+    if changed and not is_supplier(db, current["id"]):
+        raise crud.Invalid(f"{changed[0]}: Tedarikçi durumu, kritiklik ve segment yalnızca tedarikçi ilişkisi olan "
+                           "firmada değiştirilir; önce firmaya tedarikçi ilişkisi ekleyin")
     if "name" in data or "tax_id" in data:
         merged = {**current, **data}
         _no_duplicate(db, merged["name"], merged.get("tax_id"), current["id"])
@@ -147,11 +155,23 @@ def _relation_rules(db, data, current, principal):
                                (merged["supplier_id"], merged["relation"])):
         raise crud.Invalid("Bu firmada bu ilişki türü zaten var; var olan ilişkinin durumunu güncelleyin")
     if merged["relation"] == "supplier":
+        if current is None and data.get("status"):   # var olan firmaya sonradan eklenen tedarikçi ilişkisi
+            if data["status"] not in START_STATUSES:
+                raise crud.Invalid("status: Yeni tedarikçi ilişkisi Aday veya Sürüyor durumunda başlar")
+            if firm["status"] != data["status"]:
+                db.execute("UPDATE tdr_suppliers SET status=?, updated_at=? WHERE id=?",
+                           (data["status"], utcnow(), firm["id"]))
+                if principal is not None:
+                    audit.log(db, principal, "UPDATE", "suppliers", firm["id"],
+                              {"status": data["status"], "reason": "tedarikçi ilişkisi eklendi"})
+                firm = {**firm, "status": data["status"]}
         derived = SUPPLIER_STATUS[firm["status"]]
         if current is not None and "status" in data and data["status"] != current["status"]:
             raise crud.Invalid("Tedarikçi ilişkisinin durumu firmanın tedarikçi durumundan gelir "
                                "(firma → Düzenle → Tedarikçi durumu)")
         data["status"] = merged["status"] = derived
+    if current is None and not data.get("start_date"):          # ilişki, aksi belirtilmedikçe bugün başlar
+        data["start_date"] = merged["start_date"] = date.today().isoformat()
     if merged["relation"] == "other" and not (merged.get("note") or "").strip():
         raise crud.Invalid("note: 'Diğer' ilişki türünde ilişkinin ne olduğunu açıklayın")
     if merged.get("status") == "ended" and not merged.get("end_date"):
@@ -215,8 +235,11 @@ def match_firm(db, name, tax_id):
 
 
 def link_company(db, company, principal=None):
-    """Müşteri şirketini firmaya bağlar; firma yoksa açar. Bağlanan firmanın kimliğini döner."""
+    """Müşteri şirketini firmaya bağlar; firma yoksa açar. Bağlanan firmanın kimliğini, bağlanamadıysa (eşleşme
+    belirsiz veya firma başka şirkete bağlı) None döner; şirket kaydı yine açılır, firma elle seçilir."""
     firm_id = match_firm(db, company["name"], company.get("tax_id"))
+    if firm_id is None and same_name(db, company["name"], (company.get("tax_id") or "").strip() or None):
+        return None                       # aynı adlı birden çok firma: hangisi olduğu elle seçilir (Firma kaydı alanı)
     if firm_id is None:
         firm_id = crud.insert(db, RESOURCES["suppliers"], {
             "name": company["name"], "tax_id": (company.get("tax_id") or "").strip() or None,
@@ -259,19 +282,29 @@ def backfill(db):
     for company in rows(db, "SELECT * FROM tdr_companies WHERE firm_id IS NULL ORDER BY id"):
         if company["kind"] == "customer":
             link_company(db, company)
-        elif company["tax_id"]:
-            found = match_firm(db, company["name"], company["tax_id"])
+        elif (company["tax_id"] or "").strip():
+            row = one(db, "SELECT id FROM tdr_suppliers WHERE tax_id=?", (company["tax_id"].strip(),))
+            found = row["id"] if row else None
             if found and not one(db, "SELECT 1 AS x FROM tdr_companies WHERE firm_id=?", (found,)):
                 db.execute("UPDATE tdr_companies SET firm_id=? WHERE id=?", (found, company["id"]))
                 add_relation(db, found, "group_company")
                 refresh_kinds(db, found)
 
 
-def _engagement_supplier(db, data, current):
-    supplier_id = data.get("supplier_id")
-    if supplier_id and (current is None or supplier_id != current["supplier_id"]) and not is_supplier(db, supplier_id):
-        raise crud.Invalid("supplier_id: Angajman yalnızca tedarikçi ilişkisi olan firmaya açılır; "
-                           "önce firmaya tedarikçi ilişkisi ekleyin")
+def require_supplier(res, what):
+    """Kaydın firması tedarikçi ilişkisi taşımalı (angajman, performans, anket hedefi, BİA tedarikçisi, aday, teklif).
+    Yalnızca firma değişince denetlenir; ilişkisi sonradan sona eren tedarikçinin geçmiş kayıtları etkilenmez."""
+    previous = res.before_save
+
+    def rules(db, data, current, principal):
+        supplier_id = data.get("supplier_id")
+        if supplier_id and (current is None or supplier_id != current.get("supplier_id")) \
+                and not is_supplier(db, supplier_id):
+            raise crud.Invalid(f"supplier_id: {what} yalnızca tedarikçi ilişkisi olan firmaya açılır; "
+                               "önce firmaya tedarikçi ilişkisi ekleyin")
+        if previous:
+            previous(db, data, current, principal)
+    res.before_save = rules
 
 
 def attach():
@@ -289,13 +322,7 @@ def attach():
         _company_rules(db, data, current, principal)
     companies.before_save = company_rules
     companies.after_insert = _company_created
-    rules = engagements.before_save
-
-    def engagement_rules(db, data, current, principal):
-        _engagement_supplier(db, data, current)
-        if rules:
-            rules(db, data, current, principal)
-    engagements.before_save = engagement_rules
+    require_supplier(engagements, "Angajman")
 
 
 def firm_context(db, firm_id):

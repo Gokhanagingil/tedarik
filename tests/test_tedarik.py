@@ -338,9 +338,11 @@ class Takvim(Base):
         critical = self.ok("POST", "/suppliers", {"name": "Kritik A.Ş.", "tier": "critical"})["id"]
         standard = self.ok("POST", "/suppliers", {"name": "Standart Ltd.", "tier": "standard"})["id"]
         self.ok("POST", "/performance_reviews", {"supplier_id": critical, "period_start": old, "period_end": old})
-        with self.db() as db:          # standart tedarikçi 2 yıl önce açılmış olsun
-            db.execute("UPDATE tdr_suppliers SET created_at=? WHERE id=?", ((date.today() - timedelta(days=800)).isoformat()
-                                                                           + "T00:00:00+00:00", standard))
+        long_ago = (date.today() - timedelta(days=800)).isoformat()
+        with self.db() as db:          # standart tedarikçi ilişkisi 2 yıl önce başlamış olsun (takvim ilişki başlangıcından sayar)
+            db.execute("UPDATE tdr_suppliers SET created_at=? WHERE id=?", (long_ago + "T00:00:00+00:00", standard))
+            db.execute("UPDATE tdr_firm_relations SET start_date=? WHERE supplier_id=? AND relation='supplier'",
+                       (long_ago, standard))
         due = self.ok("GET", "/schedule")
         overdue = {(i["supplier_id"], i["kind"]) for i in due["items"] if i["state"] == "overdue"}
         self.assertIn((critical, "review"), overdue)          # 6 ayda bir; son değerlendirme 400 gün önce

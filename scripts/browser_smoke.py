@@ -127,7 +127,17 @@ def exercise(page, out, base, errors):
     page.locator('#detail [name="relation"]').select_option("dealer")
     page.locator("#detail .btn", has_text="Oluştur").click()
     expect(page.locator("#detail .rel-row")).to_have_count(3)
-    expect(page.locator("#detail .rel-row", has_text="Bayi")).to_be_visible()
+    expect(page.locator("#detail .rel-row", has_text="Bayi")).to_contain_text("Sürüyor")   # durum seçilen türe göre önerilir
+    # sonradan tedarikçi ilişkisi: Aday başlar, ardından kritiklik ve segment sorulur
+    page.locator("#detail button", has_text="+ İlişki ekle").click()
+    page.locator('#detail [name="relation"]').select_option("supplier")
+    page.locator("#detail .btn", has_text="Oluştur").click()
+    expect(page.locator("#detailTitle")).to_contain_text("Tedarikçi bilgileri")
+    page.locator('#detail [name="tier"]').select_option("important")
+    page.locator("#detail .btn", has_text="Kaydet").click()
+    expect(page.locator("#detailKicker")).to_contain_text("Firma 360")
+    expect(page.locator("#detail .rel-row")).to_have_count(4)
+    expect(page.locator("#detail .rel-row", has_text="Tedarikçi")).to_be_visible()
     page.locator("#detail").screenshot(path=str(out / "02b-firma-360.png"))
     page.keyboard.press("Escape")
     checks.append("firma_iliskileri")

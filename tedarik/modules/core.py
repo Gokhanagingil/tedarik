@@ -318,16 +318,31 @@ def supplier_context(c):
     result = crud.get(c.db, SUPPLIERS, sid)
     result["types"] = rows(c.db, "SELECT t.* FROM tdr_supplier_types t JOIN tdr_supplier_type_map m "
                                  "ON m.type_id=t.id WHERE m.supplier_id=? ORDER BY t.name", (sid,))
-    result["engagements"] = rows(c.db, """SELECT e.*, i.name AS item_name, i.kind AS item_kind, u.name AS unit_name
-        FROM tdr_engagements e JOIN tdr_catalog_items i ON i.id=e.catalog_item_id
-        JOIN tdr_org_units u ON u.id=e.org_unit_id WHERE e.supplier_id=? ORDER BY e.id DESC""", (sid,))
-    result["contacts"] = rows(c.db, "SELECT * FROM tdr_supplier_contacts WHERE supplier_id=?", (sid,))
-    result["source_refs"] = rows(c.db, "SELECT * FROM tdr_source_refs WHERE supplier_id=?", (sid,))
-    result["responsibilities"] = rows(c.db, """SELECT * FROM tdr_responsibilities WHERE supplier_id=?
-        OR engagement_id IN (SELECT id FROM tdr_engagements WHERE supplier_id=?)""", (sid, sid))
-    result["contracts"] = rows(c.db, "SELECT * FROM tdr_contracts WHERE supplier_id=? ORDER BY end_date", (sid,))
+    parts = {   # her alt liste kendi kaynağının okuma iznine tabidir (ör. MCP anahtarı ilgili kişileri göremez)
+        "engagements": ("engagements", """SELECT e.*, i.name AS item_name, i.kind AS item_kind, u.name AS unit_name
+            FROM tdr_engagements e JOIN tdr_catalog_items i ON i.id=e.catalog_item_id
+            JOIN tdr_org_units u ON u.id=e.org_unit_id WHERE e.supplier_id=? ORDER BY e.id DESC""", (sid,)),
+        "contacts": ("supplier_contacts", "SELECT * FROM tdr_supplier_contacts WHERE supplier_id=?", (sid,)),
+        "source_refs": ("source_refs", "SELECT * FROM tdr_source_refs WHERE supplier_id=?", (sid,)),
+        "responsibilities": ("responsibilities", """SELECT * FROM tdr_responsibilities WHERE supplier_id=?
+            OR engagement_id IN (SELECT id FROM tdr_engagements WHERE supplier_id=?)""", (sid, sid)),
+        "contracts": ("contracts", "SELECT * FROM tdr_contracts WHERE supplier_id=? ORDER BY end_date", (sid,))}
+    for key, (name, sql, args) in parts.items():
+        result[key] = rows(c.db, sql, args) if _may_read(c.principal, name) else []
     result["relations"], result["companies"] = firms.firm_context(c.db, sid)
+    if not _may_read(c.principal, "firm_relations"):
+        result["relations"] = []
+    if not _may_read(c.principal, "companies"):
+        result["companies"] = []
     return result
+
+
+def _may_read(principal, name):
+    try:
+        authz.check(principal, RESOURCES[name], "read")
+    except crud.Forbidden:
+        return False
+    return True
 
 
 def _replace_map(c, res, table, parent_col, child_col, key):

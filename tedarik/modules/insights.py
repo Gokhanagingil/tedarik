@@ -595,6 +595,12 @@ def health(c):
                          "Sahibi olmayan süreçte risk, kontrol ve BİA sorumluluğu belirsiz kalır.", "medium",
                          rows(db, """SELECT id, code, name AS title FROM tdr_processes WHERE active=1 AND (owner IS NULL OR
                          owner='') ORDER BY code"""), "processes", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_processes WHERE active=1")))
+    checks.append(_check("customer_companies_no_firm", "Firma kaydına bağlı olmayan müşteri şirketleri",
+                         "K-044: müşteri şirketi (risk kapsamı) firmaya bağlanmalı; bağ yoksa Firma 360 müşteri ilişkisini "
+                         "ve risk kapsamını birlikte gösteremez. Aynı adlı birden çok firma varsa bağ elle seçilir.", "low",
+                         rows(db, """SELECT id, code, name AS title FROM tdr_companies WHERE kind='customer' AND active=1
+                         AND firm_id IS NULL ORDER BY code"""), "companies",
+                         population=_n(db, "SELECT COUNT(*) AS n FROM tdr_companies WHERE kind='customer' AND active=1")))
     if c.app.enabled("datagov"):
         from .datagov import health_checks
         checks += health_checks(db, _check, _n, lambda name: _readable(c, name))
