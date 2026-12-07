@@ -189,6 +189,8 @@ def update(db, res, record_id, payload, principal=None):
         data["updated_at"] = utcnow()
     sets = ", ".join(f"{field}=?" for field in data)
     db.execute(f"UPDATE {res.table} SET {sets} WHERE id=?", (*data.values(), record_id))
+    if res.after_update:                # ör. kontrolün görev ayarı değişince bu dönemin görevi açılır (PLT-AN-41)
+        res.after_update(db, record_id, data, current, principal)
     return get(db, res, record_id)
 
 

@@ -74,6 +74,11 @@ SEGREGATION = [   # (modül, kural, dayanak)
              "Yöneticisi rolü verildiğinde diğer Yöneticilere bildirim gider. Parola sıfırlama devre dışı hesabı açmaz; "
              "yeniden etkinleştirme ayrı ve gerekçeli işlemdir.", "ISO/IEC 27001 A.5.15, A.5.18, A.8.2"),
     ("datagov", "Toplayıcı anahtarı bir kez gösterilir; platformda yalnızca özeti saklanır.", "K-030"),
+    ("sourcing", "İhtiyacı açan ve kazananı belirleyen (mevcut tedarikçiyi seçen veya teklifler arasından kazananı "
+                 "bildiren) kişi kaynak bulma onayını veremez.", "Dört göz"),
+    ("core", "Platform erişim gözden geçirmesinde \"değiştirilsin\" kararı, hesabın rolü, birimi, dış denetçi işareti "
+             "veya erişim sonu gerçekten değişmeden uygulandı sayılmaz; platform dışında (Entra ID) yapılan değişiklik "
+             "doğrulanmamış olarak işaretlenir.", "ISO/IEC 27001 A.5.18"),
 ]
 MODULE_LABELS = {
     "core": "Çekirdek", "performance": "Tedarikçi performansı", "surveys": "Anketler", "risks": "Kurumsal risk",

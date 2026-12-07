@@ -166,19 +166,26 @@ def map_headers(res, headers, extra=None):
     return mapping
 
 
+ID_REF = re.compile(r"#(\d+)")
+
+
 def convert(db, res, name, text):
-    """Hücre metnini alan tipine çevirir. Seçimde Türkçe etiket, ilişkide kod kabul edilir."""
+    """Hücre metnini alan tipine çevirir. Seçimde Türkçe etiket, ilişkide kod veya ad kabul edilir. Kayıt numarasıyla
+    eşleme yalnızca açık "#12" biçimindedir: düz sayı kod veya ad olarak aranır, kimliğe düşmez (PLT-AN-38)."""
     column = res.columns[name]
     target = _ref_target(res, name)
     if target is not None:
-        row = one(db, f"SELECT id FROM {target.table} WHERE code=?", (text,)) if "code" in target.fields else None
-        for label_field in ("name", "title"):          # kod yerine ad da kabul edilir (ör. birim adı)
-            if not row and label_field in target.fields:
-                row = one(db, f"SELECT id FROM {target.table} WHERE tdr_fold({label_field})=?", (fold_letters(text),))
-        if not row and text.isdigit():
-            row = one(db, f"SELECT id FROM {target.table} WHERE id=?", (int(text),))
+        by_id = ID_REF.fullmatch(text)
+        if by_id:
+            row = one(db, f"SELECT id FROM {target.table} WHERE id=?", (int(by_id.group(1)),))
+        else:
+            row = one(db, f"SELECT id FROM {target.table} WHERE code=?", (text,)) if "code" in target.fields else None
+            for label_field in ("name", "title"):          # kod yerine ad da kabul edilir (ör. birim adı)
+                if not row and label_field in target.fields:
+                    row = one(db, f"SELECT id FROM {target.table} WHERE tdr_fold({label_field})=?", (fold_letters(text),))
         if not row:
-            raise crud.Invalid(f"{field(name)}: '{text}' kodlu veya adlı kayıt bulunamadı ({target.label})")
+            raise crud.Invalid(f"{field(name)}: '{text}' kodlu veya adlı kayıt bulunamadı ({target.label})"
+                               + ("; kayıt numarasıyla eşlemek için '#12' biçimini kullanın" if text.isdigit() else ""))
         return row["id"]
     if name in res.enums:
         allowed = res.enums[name]
@@ -399,7 +406,9 @@ def _display(db, res, name, value, codes):
     if target is not None and "code" in target.fields:
         if target.table not in codes:
             codes[target.table] = {r["id"]: r["code"] for r in rows(db, f"SELECT id, code FROM {target.table}")}
-        return codes[target.table].get(value, value)
+        return codes[target.table].get(value) or f"#{value}"
+    if target is not None:          # kodsuz hedef: kayıt numarası açık biçimde (içe aktarımda geri okunur, PLT-AN-38)
+        return f"#{value}"
     if name in res.enums:
         return choice(res.name, name, value)
     return value
@@ -505,7 +514,8 @@ def template(name):
                     hint = ("Virgülle ayrılmış ilişki türleri; boşsa Tedarikçi. Yalnızca yeni firmada okunur: "
                             + ", ".join(choice("firm_relations", "relation", v) for v in RELATIONS))
                 elif _ref_target(res, f) is not None:
-                    hint = f"{_ref_target(res, f).label} kaydının kodu veya adı"
+                    hint = (f"{_ref_target(res, f).label} kaydının kodu veya adı; kayıt numarasıyla eşlemek için "
+                            "#12 biçimi (düz sayı kimlik sayılmaz)")
             header.append(label + (" *" if needed else ""))
             notes.append([label, "Evet" if needed else "Hayır", hint])
         notes += [[], ["Var olan kayıtta yalnızca boş alanlar doldurulur; portalda girilmiş değer korunur.", "", ""],

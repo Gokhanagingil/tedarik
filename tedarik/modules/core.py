@@ -35,7 +35,30 @@ POLICY_RULES = {}
 POLICY_DB_RULES = {}
 
 
+# Modül dışında yazılan bilinen kodlar (ör. Bildirimler ekranı); modüllerin DEFAULT_POLICIES kodları ayrıca okunur.
+EXTRA_POLICY_CODES = {"notify.events", "sourcing.min_quotes", "servicenow.tasks"}
+
+
+def known_policy_codes():
+    """Yüklü modüllerin tanıdığı parametre kodları (PLT-AN-21): her modülün DEFAULT_POLICIES listesi, doğrulayıcısı
+    olan kodlar ve modül dışında yazılan kodlar. Bilinmeyen kodla parametre açılmaz; açılsa da hiçbir modül okumaz."""
+    import sys
+    codes = set(EXTRA_POLICY_CODES) | set(POLICY_RULES) | set(POLICY_DB_RULES)
+    for name, mod in list(sys.modules.items()):
+        defaults = getattr(mod, "DEFAULT_POLICIES", None) if name.startswith("tedarik.modules.") else None
+        if isinstance(defaults, dict):
+            codes |= set(defaults)
+        elif defaults:
+            codes |= {d[0] for d in defaults}
+    return codes
+
+
 def _policy_rules(db, data, current, principal):
+    if current is not None and "code" in data and data["code"] != current["code"]:
+        raise crud.Invalid("code: Parametre kodu değiştirilemez; modüller parametreyi bu kodla okur")
+    if current is None and data.get("code") not in known_policy_codes():
+        raise crud.Invalid(f"code: '{data.get('code')}' bilinen bir parametre kodu değil; parametreler modüllerle "
+                           "birlikte gelir, yalnızca değerleri değiştirilir")
     if "value_json" in data:
         try:
             value = json.loads(data["value_json"])
@@ -269,6 +292,15 @@ def _engagement_rules(db, data, current, principal):
         raise crud.Invalid("Müşteriye sunulan hizmette customer_name zorunludur")
     if not merged.get("review_date") and (merged.get("status") or "active") in REVIEWABLE:     # varsayılan: active
         data["review_date"] = next_engagement_review(db, merged.get("criticality"))
+    supplier_id = data.get("supplier_id")
+    if supplier_id and (current is None or supplier_id != current.get("supplier_id")):
+        firm = one(db, "SELECT status FROM tdr_suppliers WHERE id=?", (supplier_id,))
+        allowed = policy(db, "engagement.supplier_statuses", list(ENGAGEMENT_SUPPLIER_STATUSES)) or []
+        if firm and firm["status"] not in allowed:       # FRM-AN-25: sona ermiş tedarikçiye yeni angajman açılmaz
+            from ..labels import choice
+            raise crud.Invalid(f"supplier_id: Firmanın tedarikçi durumu «{choice('suppliers', 'status', firm['status'])}»; "
+                               "yeni angajman yalnızca " + ", ".join(choice("suppliers", "status", v) for v in allowed)
+                               + " durumundaki tedarikçiye açılır (engagement.supplier_statuses)")
 
 
 def _responsibility_rules(db, data, current, principal):
@@ -278,6 +310,7 @@ def _responsibility_rules(db, data, current, principal):
 
 
 ENGAGEMENTS.before_save = _engagement_rules
+ENGAGEMENT_SUPPLIER_STATUSES = ("prospect", "active", "suspended")
 REVIEWABLE = ("planned", "active", "ending")
 REVIEW_MONTHS = {"critical": 6, "high": 12, "medium": 12, "low": 24}
 
@@ -352,6 +385,38 @@ def via(resource_name, key):
     return scope
 
 
+def _company_core_rules(db, data, current, principal):
+    """Varsayılan şirket parametresindeki şirket pasifleştirilemez, müşteri türüne çevrilemez, kodu değişmez (FRM-AN-06)."""
+    if current is None:
+        return
+    merged = {**current, **data}
+    code = policy(db, "core.default_company")
+    if code and current["code"] == code and (not merged.get("active") or merged.get("kind") != "own"
+                                             or merged.get("code") != code):
+        raise crud.Invalid("active: Bu şirket varsayılan şirket parametresinde (core.default_company); önce Politika "
+                           "Parametreleri'nden başka bir kendi şirketimizi seçin")
+
+
+def _default_company_rule(db, value):
+    """core.default_company boş (tek etkin kendi şirketimiz kullanılır) ya da etkin bir kendi şirketimizin kodu."""
+    if value in (None, ""):
+        return
+    if not isinstance(value, str) or not one(
+            db, "SELECT id FROM tdr_companies WHERE code=? AND kind='own' AND active=1", (value,)):
+        raise crud.Invalid("Değer etkin bir kendi şirketimiz kaydının kodu olmalı (Şirketler ekranındaki kod, ör. "
+                           "SRK-0001); boş bırakılırsa tek etkin kendi şirketimiz kullanılır")
+
+
+def _supplier_statuses_rule(value):
+    statuses = RESOURCES["suppliers"].enums["status"]
+    if not isinstance(value, list) or not value or any(v not in statuses for v in value):
+        raise crud.Invalid("Değer tedarikçi durumları listesi olmalı (ör. [\"prospect\", \"active\", \"suspended\"]); "
+                           "geçerli durumlar: " + ", ".join(statuses))
+
+
+COMPANIES.before_save = _company_core_rules
+POLICY_DB_RULES["core.default_company"] = _default_company_rule
+POLICY_RULES["engagement.supplier_statuses"] = _supplier_statuses_rule
 ENGAGEMENTS.scope = lambda db, record: {record.get("org_unit_id")}
 firms.attach()
 RESOURCES["responsibilities"].before_save = _responsibility_rules
@@ -542,6 +607,8 @@ DEFAULT_POLICIES = (
      "yazılır; değer kullanıcı adına çevrilir. false: eşleşmeyen metin kabul edilir ve sağlık kontrolünde listelenir"),
     ("engagement.review_months", dict(REVIEW_MONTHS), "Kritikliğe göre angajmanın iş sahibi tarafından gözden "
      "geçirilme sıklığı (ay); tarih yaklaşınca İşlerim'de görünür"),
+    ("engagement.supplier_statuses", list(ENGAGEMENT_SUPPLIER_STATUSES), "Yeni angajman açılabilecek tedarikçi "
+     "durumları (prospect: Aday, active: Aktif, suspended: Askıda); Sona erdi ve Çıkış sürecindeki tedarikçiye açılmaz"),
     ("jobs.max_age_hours", dict(operations.DEFAULT_MAX_AGE), "Zamanlanmış işin en geç kaç saatte bir başarıyla "
      "çalışması beklenir (iş adı → saat; 0: izlenmez). Aşılırsa sağlık kontrolünde \"periyodik iş gecikti\" görünür"),
 )

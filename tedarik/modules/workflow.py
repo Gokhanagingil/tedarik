@@ -100,7 +100,7 @@ def transition(db, instance_id, action, principal, comment=None):
         raise crud.Forbidden("Bu geçiş için yetkiniz yok")
     for item in chosen.get("guards", []):
         name, params = (item, {}) if isinstance(item, str) else (item["name"], item.get("params", {}))
-        problem = GUARDS[name](db, instance, params)
+        problem = GUARDS[name](db, instance, params, principal)     # koruma işlemi yapanı da görür (dört göz)
         if problem:
             raise crud.Conflict(problem)
     db.execute("UPDATE tdr_workflow_instances SET state=?, updated_at=? WHERE id=?",

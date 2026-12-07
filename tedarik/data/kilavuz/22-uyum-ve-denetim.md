@@ -64,6 +64,11 @@ Kontrolün **Görev üretimi** alanı üç değer alır:
 
 Görev **Uygulayıcı**ya, uygulayıcı yoksa **kontrol sahibi**ne açılır ve kişiye bildirim gider. Otomatik kontroller görev üretmez; sonucu sistem veya MCP kaydeder.
 
+**Görev ne zaman açılır?**
+- Kontrol kaydedildiğinde (görev üretimi, sıklık, başlangıç tarihi, ek süre, sahip veya uygulayıcı değiştiğinde) içinde bulunulan dönemin görevi hemen açılır.
+- Yeni dönemin görevleri her sabah çalışan zamanlanmış işle açılır. Yönetici, Kontrol Görevleri ekranındaki **Görevleri şimdi üret** düğmesiyle beklemeden de açabilir.
+- İşlerim, Kontrol Görevleri ve kontrol ekranını açmak görev açmaz; ekranlar yalnızca okur.
+
 Dönem görevleri ekran açıldığında ve her gün çalışan hatırlatma işinde kendiliğinden açılır; Yönetici **Görevleri şimdi üret** ile de açabilir.
 
 ### İcra etmek

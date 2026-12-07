@@ -396,8 +396,7 @@ def my_work(c):
         AND (e.review_date <= ? OR (e.end_date IS NOT NULL AND e.end_date <= ?)) ORDER BY due_date""",
          (later, *names, *names, soon, later))
     if _readable(c, "control_tasks"):
-        from .control_tasks import ensure, my_work_items as task_items
-        ensure(db, c.app)
+        from .control_tasks import my_work_items as task_items      # okuma veri yazmaz (PLT-AN-41)
         out.update(task_items(db, c.principal, names))
     take("evidence_requests", "evidence_requests", f"""SELECT id, code, title, status, due_date FROM tdr_evidence_requests
         WHERE assignee IN ({marks}) AND status IN ('requested','rejected') ORDER BY due_date""", names)

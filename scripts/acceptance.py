@@ -457,6 +457,27 @@ def main():
                 f"{inactive['count']} açık kayıt; eşleşmeyen ad reddedildi")
     check("Kişi alanları kullanıcıya bağlı, eşleşmeyen ad reddedilir (K-050)", people_fields)
 
+    def platform_rules():
+        """Veri yazmayan denetimler: reddedilen istekler kayıt açmaz (K-051)."""
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        expect_status(admin, "PATCH", f"policies/{policies['schedule.warning_days']['id']}", 400,
+                      {"code": "schedule.warning_days_kabul"})
+        expect_status(admin, "POST", "policies", 400, {"code": "kabul.uydurma", "value_json": "1"})
+        expect_status(admin, "PATCH", f"policies/{policies['core.default_company']['id']}", 400,
+                      {"value_json": json.dumps("SRK-KABUL-YOK")})
+        statuses = json.loads(policies["engagement.supplier_statuses"]["value_json"])
+        assert "terminated" not in statuses, statuses
+        ended = [s for s in admin.ok("GET", "suppliers?limit=1000") if s["status"] == "terminated"]
+        if ended:       # var olmayan hizmet kimliği: kural çalışmasa bile kayıt açılmaz (yabancı anahtar)
+            status, reply = admin.request("POST", "engagements", {"supplier_id": ended[0]["id"],
+                                                                  "catalog_item_id": 999999999, "org_unit_id": 999999999})[:2]
+            assert status == 400 and "engagement.supplier_statuses" in reply.get("error", ""), (status, reply)
+        matrix = admin.ok("GET", "roles/matrix")
+        assert any("değiştirilsin" in r["rule"] for r in matrix["segregation"])
+        return (f"parametre kodu kilitli, bilinmeyen kod ve geçersiz varsayılan şirket reddedildi; "
+                f"yeni angajman yalnızca {', '.join(statuses)} tedarikçiye" + (f"; {len(ended)} sona ermiş tedarikçi" if ended else ""))
+    check("Parametre kodu kilitli, sona ermiş tedarikçiye angajman açılmaz (K-051)", platform_rules)
+
     def compliance():
         data = admin.ok("GET", "grc/overview", timed="GRC genel bakış")
         assert len(data["standards"]) >= 3 and data["controls"]["total_controls"] >= 30

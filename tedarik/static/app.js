@@ -429,6 +429,8 @@ function editableFields(res, {only, skip = []} = {}) {
 }
 /** Kayıt formu: oluşturma ve düzenleme. Yalnızca değişen alanlar gönderilir. */
 async function recordForm(res, record = null, {defaults = {}, only, skip, title, onsaved, extra, choices, collect, oncancel} = {}) {
+  // PLT-AN-21: parametre kodu açıldıktan sonra değişmez (modüller parametreyi bu kodla okur)
+  if (record && res === 'policies') skip = [...(skip || []), 'code'];
   const def = META.def(res); const fields = editableFields(res, {only, skip});
   await Promise.all([loadRefs(res, fields.map(f => f.name)), fields.some(f => isPerson(res, f.name)) ? ensurePeople() : null]);
   const form = h('form', {class: 'formgrid', novalidate: true});

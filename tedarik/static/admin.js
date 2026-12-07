@@ -370,15 +370,30 @@ async function platformReviewPage(id, keepFilter = null) {
       return;
     }
     const users = await api('users'); await list('org_units'); const user = users.find(u => u.id === item.user_id);
-    if (user && typeof userForm === 'function') userForm(user, () => transition('Değişikliği uygulandı olarak işaretle', `Karar: ${item.comment}`, 'Yapılan değişiklik', 'İşaretle',
-      note => post(`platform_access_items/${item.id}/apply`, {note})));
+    if (user && typeof userForm === 'function') userForm(user, () => markModified(item));
+  };
+  // PLT-AN-12: sunucu hesabın güncel rol, birim, dış denetçi ve süre bilgisini gözden geçirme başındaki görüntüyle
+  // karşılaştırır; fark yoksa işaret yalnızca "platform dışında yapıldı" seçilerek (doğrulanmamış) kaydedilir.
+  const markModified = item => {
+    const note = h('textarea', {id: 'paApplyNote'}); const outside = h('input', {type: 'checkbox', id: 'paOutside'});
+    Modal.open('Değişikliği uygulandı olarak işaretle', h('div', {},
+      h('p', {class: 'intro', text: `Karar: ${item.comment}`}),
+      h('p', {class: 'small muted', text: 'Hesabın rolü, birimleri, dış denetçi işareti ve erişim sonu gözden geçirme başladığındaki görüntüyle karşılaştırılır; fark yoksa işaret kabul edilmez.'}),
+      h('label', {class: 'field', for: 'paApplyNote'}, h('span', {}, 'Yapılan değişiklik', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note)),
+      h('label', {class: 'toggle', for: 'paOutside'}, outside, ' Değişiklik platform dışında yapıldı (ör. Entra ID grubunda); platformdaki rol ve birim aynı kalabilir')), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'),
+      btn('İşaretle', async () => {
+        if (!note.value.trim()) { note.focus(); throw new Error('Yapılan değişiklik gerekli'); }
+        await post(`platform_access_items/${item.id}/apply`, {note: note.value.trim(), outside: outside.checked}); Modal.close();
+      })]);
   };
   const row = i => {
     const own = i.username === me; const [dlabel, dtone] = PA_DECISION[i.decision];
     const actions = decider && !i.applied && !own ? h('div', {class: 'pa-actions'},
       ['keep', 'modify', 'disable'].map(dc => btn(dc === 'keep' ? 'Uygun' : dc === 'modify' ? 'Değiştir' : 'Devre dışı', () => decide(i, dc), i.decision === dc ? '' : 'ghost small'))) :
       own && decider ? h('span', {class: 'muted small', text: 'Kendi hesabınız: başka bir Yönetici karar verir'}) : null;
-    const applied = i.applied ? h('span', {class: 'cell-sub', text: `Uygulandı: ${i.apply_note || ''} (${i.applied_by}, ${fmt.date(i.applied_at)})`}) :
+    const applied = i.applied ? h('span', {class: 'cell-sub', text: `Uygulandı: ${i.apply_note || ''} (${i.applied_by}, ${fmt.date(i.applied_at)})` +
+      (i.apply_changes ? ` · ${i.apply_changes}` : i.apply_verified === 0 ? ' · platform dışında, doğrulanmadı' : '')}) :
       ['modify', 'disable'].includes(i.decision) ? (admin && i.username !== me ? btn(i.decision === 'disable' ? 'Devre dışı bırak' : 'Değişikliği yap', () => applyItem(i), 'secondary small') : h('span', {class: 'cell-sub late', text: 'Uygulanmayı bekliyor'})) : null;
     return h('tr', {class: i.decision === 'pending' && i.flags.some(f => !['privileged', 'external'].includes(f)) ? 'pa-risky' : ''},
       h('td', {class: 'cell-primary'}, i.display_name || i.username, h('span', {class: 'cell-sub', text: i.username}), !i.now_active ? pill('Hesap kapalı', 'neutral') : null, i.changed ? pill('Sonradan değişti', 'purple') : null),

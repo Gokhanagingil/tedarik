@@ -1,13 +1,13 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 65 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 73 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
 | Bölüm | Risk | Eksik | Çelişki | Karar bekliyor | Toplam | Giderildi |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 13 |
-| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 11 |
+| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 17 |
+| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 15 |
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 5 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 7 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 5 |
@@ -16,7 +16,7 @@
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **66** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **74** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -168,7 +168,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Giderildi |
 | [PLT-AN-10](01-platform.md) | Karar bekliyor | Birim kapsamı okumayı sınırlamaz ve birim hiyerarşisini (`parent_id`) izlemez. | Açık |
 | [PLT-AN-11](01-platform.md) | Çelişki | Kayıp olayları (`loss_events`, OLY) `write` seviyesindedir ama birim kapsamı tanımlamaz. | Açık |
-| [PLT-AN-12](01-platform.md) | Risk | "Değiştirilsin" kararını uygularken sistem yalnızca not alır; rol veya birimin gerçekten değiştiğini doğrulamaz. | Açık |
+| [PLT-AN-12](01-platform.md) | Risk | "Değiştirilsin" kararını uygularken sistem yalnızca not alır; rol veya birimin gerçekten değiştiğini doğrulamaz. | Giderildi |
 | [PLT-AN-13](01-platform.md) | Eksik | "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün) ve süresi yaklaşan (30 gün) eşikleri kodda sabittir. | Açık |
 | [PLT-AN-14](01-platform.md) | Eksik | Erişim sonu yaklaşan hesap için ne Yöneticiye ne kullanıcıya otomatik bildirim gider; durum yalnızca gözden geçirmede işaretlenir. | Açık |
 | [PLT-AN-15](01-platform.md) | Risk | Tekrar koruması saklanan yanıtı rotanın yetki denetiminden önce döndürür ve anahtarı kullanıcıya bağlamaz. | Giderildi |
@@ -177,7 +177,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-18](01-platform.md) | Eksik | Değiştirilemez kayda güncelleme denemesinde kullanıcı tetikleyicinin "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)" iletisini değil, genel "Kayıt çakışması veya geçersiz ilişki" iletisini görür. | Açık |
 | [PLT-AN-19](01-platform.md) | Eksik | Arayüz POST isteklerinde tekrar koruma anahtarı göndermez. | Açık |
 | [PLT-AN-20](01-platform.md) | Eksik | 47 parametreden yalnızca 13'ünde değer doğrulayıcı vardır. | Açık |
-| [PLT-AN-21](01-platform.md) | Risk | Parametre kodu ("Parametre" alanı) değiştirilebilir ve bilinmeyen kodla yeni parametre eklenebilir. | Açık |
+| [PLT-AN-21](01-platform.md) | Risk | Parametre kodu ("Parametre" alanı) değiştirilebilir ve bilinmeyen kodla yeni parametre eklenebilir. | Giderildi |
 | [PLT-AN-22](01-platform.md) | Eksik | Bazı süreç eşikleri kodda sabittir: sağlık kontrolünde sertifika bitişi 90 gün (`certification.warning_days` parametresi kullanılmaz); aksiyonsuz bulgu 14 gün; denetlenmemiş çekirdek süreç 12 ay; İşlerim'de "yakında" 30 gün (`schedule.warning_days` kullanılmaz); platform erişim işaretleri 14, 7 ve 30 gün; oturum süresi 12 saat. | Açık |
 | [PLT-AN-23](01-platform.md) | Eksik | Parametre değişikliğinde gerekçe, önceki değer ve ikinci onay tutulmaz. | Açık |
 | [PLT-AN-24](01-platform.md) | Çelişki | Ekranın adı "Politika Parametreleri"dir. | Açık |
@@ -194,10 +194,10 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-35](01-platform.md) | Risk | Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. | Giderildi |
 | [PLT-AN-36](01-platform.md) | Eksik | Dışa aktarma 5000 satırda uyarısız keser. | Açık |
 | [PLT-AN-37](01-platform.md) | Eksik | Deneme çalıştırması yeni satırda tekillik, birim kapsamı ve kayıt sonrası kuralları denemez; güncellenecek satırda hiçbir kural denenmez. | Açık |
-| [PLT-AN-38](01-platform.md) | Risk | Başvuru sütununda sayısal değer kayıt kimliği olarak da eşleşir. | Açık |
+| [PLT-AN-38](01-platform.md) | Risk | Başvuru sütununda sayısal değer kayıt kimliği olarak da eşleşir. | Giderildi |
 | [PLT-AN-39](01-platform.md) | Eksik | Parti durumu ekranda Türkçe etiket almaz (`dry_run`, `applied`). | Açık |
 | [PLT-AN-40](01-platform.md) | Risk | Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. | Giderildi |
-| [PLT-AN-41](01-platform.md) | Risk | İşlerim'in okuma isteği kontrol görevlerini üretir; GET isteği veri yazar. | Açık |
+| [PLT-AN-41](01-platform.md) | Risk | İşlerim'in okuma isteği kontrol görevlerini üretir; GET isteği veri yazar. | Giderildi |
 | [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Giderildi |
 | [PLT-AN-43](01-platform.md) | Eksik | Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. | Açık |
 | [PLT-AN-44](01-platform.md) | Eksik | Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). | Açık |
@@ -214,14 +214,14 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [FRM-AN-03](02-firma-ve-tedarikci.md) | Eksik | Pasif birim, pasif ürün/hizmet ve pasif tedarikçi tipi yeni angajman ve tip atamasında seçilebiliyor; sunucu denetlemiyor. | Açık |
 | [FRM-AN-04](02-firma-ve-tedarikci.md) | Eksik | Ürün/hizmet kullanım raporu yalnızca API'de var. | Açık |
 | [FRM-AN-05](02-firma-ve-tedarikci.md) | Eksik | Ürün/hizmet ve tedarikçi tipi adlarında tekillik yok (yalnızca kurulum ekimi adla tekil); içe aktarım adı doğal anahtar kabul ettiği için çift adlı kayıtta eşleşme belirsizleşir. | Açık |
-| [FRM-AN-06](02-firma-ve-tedarikci.md) | Risk | `core.default_company` değeri için doğrulayıcı yok; yanlış kod girilirse kayıtlar sessizce tek aktif şirkete bağlanır veya şirketsiz kalır. | Açık |
+| [FRM-AN-06](02-firma-ve-tedarikci.md) | Risk | `core.default_company` değeri için doğrulayıcı yok; yanlış kod girilirse kayıtlar sessizce tek aktif şirkete bağlanır veya şirketsiz kalır. | Giderildi |
 | [FRM-AN-07](02-firma-ve-tedarikci.md) | Çelişki | K-044 ve göç açıklaması "kendi şirketimiz yalnızca vergi numarası eşleşirse bağlanır" der; kod (`match_firm`) VKN eşleşmesi yoksa VKN'si boş aynı adlı tek firmaya da bağlar. | Giderildi |
 | [FRM-AN-08](02-firma-ve-tedarikci.md) | Çelişki | Kılavuz "her müşteri şirketi bir firmaya bağlıdır" der; eşleşen firma başka şirkete bağlıysa, şirket sonradan Müşteri türüne çevrilirse veya bağ kaldırılırsa müşteri şirketi bağsız kalır ve sistem uyarmaz. | Giderildi |
 | [FRM-AN-09](02-firma-ve-tedarikci.md) | Eksik | Sona ermiş ilişki yeniden başlatıldığında eski bitiş tarihi kalır ve başlangıç tarihi önceki dönemi gösterir; dönem geçmişi tutulmaz. | Açık |
 | [FRM-AN-10](02-firma-ve-tedarikci.md) | Risk | VKN'siz müşteri şirketi, aynı adlı birden çok firma varken açılırsa şirket kaydı firma ad iletisiyle reddedilir; göç 6 sırasında aynı durum göçü durdurabilir. | Giderildi |
 | [FRM-AN-11](02-firma-ve-tedarikci.md) | Eksik | Şirketin firma bağı değiştirildiğinde veya türü değiştiğinde eski firmadaki Müşteri / Grup şirketi ilişkisi sona erdirilmez; şirket adı ve VKN'si firma kaydıyla eşitlenmez. | Açık |
 | [FRM-AN-12](02-firma-ve-tedarikci.md) | Eksik | VKN biçimi (10 hane VKN / 11 hane TCKN, sayısal) doğrulanmıyor; VKN çakışmasında çakışan firma söylenmiyor. | Açık |
-| [FRM-AN-13](02-firma-ve-tedarikci.md) | Risk | Ad tekilliği denetimi kilitsiz çalışır; aynı VKN'siz adla eşzamanlı iki istek ikisi de kabul edilebilir (VKN'li kayıtta veritabanı tekilliği korur). | Açık |
+| [FRM-AN-13](02-firma-ve-tedarikci.md) | Risk | Ad tekilliği denetimi kilitsiz çalışır; aynı VKN'siz adla eşzamanlı iki istek ikisi de kabul edilebilir (VKN'li kayıtta veritabanı tekilliği korur). | Giderildi |
 | [FRM-AN-14](02-firma-ve-tedarikci.md) | Eksik | Yanlışlıkla açılmış mükerrer firmayı birleştirme işlemi yok; bağlı kayıtlar elle taşınmalı. | Açık |
 | [FRM-AN-15](02-firma-ve-tedarikci.md) | Eksik | Firma İlişkileri ve Şirketler "Tümünü dışa aktar" Excel'inde ve içe aktarılabilir kaynaklarda yok (yalnızca tek kaynak dışa aktarımı ve tür özeti). | Açık |
 | [FRM-AN-16](02-firma-ve-tedarikci.md) | Eksik | Tedarikçiye ait alanlar (`SUPPLIER_ONLY_FIELDS`) kodda tanımlı ama kullanılmıyor; tedarikçi ilişkisi olmayan firmaya API veya içe aktarımla kritiklik/durum yazılabiliyor ve tipe göre pano dağılımı bu firmaları da sayıyor. | Giderildi |
@@ -233,7 +233,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [FRM-AN-22](02-firma-ve-tedarikci.md) | Çelişki | Aynı sorumluluk üç yerde tutulur: firma "İlişki sahibi", her ilişki satırının "İlişki sahibi" ve Sorumluluklar kaydındaki "İlişki sahibi" rolü; pano ve otomatik kontrol yalnızca firma alanına bakar, firma sahibi değişince ilişki satırına yansımaz. | Açık |
 | [FRM-AN-23](02-firma-ve-tedarikci.md) | Eksik | Angajmanda bitiş tarihinin başlangıçtan sonra olması, "Sona erdi" durumunda bitiş tarihi ve tarih geçtiğinde durumun güncellenmesi denetlenmiyor. | Açık |
 | [FRM-AN-24](02-firma-ve-tedarikci.md) | Eksik | "Müşteri şirket" bağı isteğe bağlı, türü (Müşteri) denetlenmiyor ve müşteri adıyla ilişkilendirilmiyor; K-044'ün "aynı kurum iki kez girilmez" hedefi angajmanda serbest metinle delinir. | Açık |
-| [FRM-AN-25](02-firma-ve-tedarikci.md) | Risk | Tedarikçi ilişkisi sona ermiş (Sona erdi) firmaya yeni angajman açılabiliyor; kural yalnızca ilişkinin varlığına bakıyor. | Açık |
+| [FRM-AN-25](02-firma-ve-tedarikci.md) | Risk | Tedarikçi ilişkisi sona ermiş (Sona erdi) firmaya yeni angajman açılabiliyor; kural yalnızca ilişkinin varlığına bakıyor. | Giderildi |
 | [FRM-AN-26](02-firma-ve-tedarikci.md) | Eksik | Kullanan birim değişikliğinde önceki liste denetim izine yazılmıyor (yalnızca yeni liste); kim hangi birimi çıkardı ancak ardışık izlerden çıkarılabiliyor. | Açık |
 | [FRM-AN-27](02-firma-ve-tedarikci.md) | Eksik | İş sahibi ve sorumluluk kişisi kullanıcı kaydına bağlı değil; İşlerim'de angajman veya sorumluluk görevi yok. | Giderildi |
 | [FRM-AN-28](02-firma-ve-tedarikci.md) | Çelişki | Kılavuz angajman, SLA, performans değerlendirmesi ve anketin yalnızca tedarikçi ilişkisi olan firmada açıldığını söyler; sunucu bu kuralı yalnızca angajmanda (dolayısıyla angajmana bağlı SLA'da) uygular. | Giderildi |
@@ -249,7 +249,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [FRM-AN-38](02-firma-ve-tedarikci.md) | Çelişki | `transfer.py` açıklaması "Excel, MCP ve ileride konnektörler aynı hattı kullanır" der; içe aktarım kullanıcı oturumu ister, MCP kullanamaz (MCP sözleşmesi de içe aktarımı 403 sayar). | Açık |
 | [FRM-AN-39](02-firma-ve-tedarikci.md) | Eksik | Aynı firma aynı kaynak sistemde birden çok kimlik alabilir ve uzun süredir görülmeyen eşlemeler izlenmez. | Açık |
 | [FRM-AN-40](02-firma-ve-tedarikci.md) | Karar bekliyor | Modüller kapalı ve arayüz eksik (ihtiyaç açma, ihtiyaç ekranı, geçiş düğmeleri yok); açılırsa süreç yalnızca API ile yürür. | Açık |
-| [FRM-AN-41](02-firma-ve-tedarikci.md) | Risk | Onayda dört göz yok: talep eden Tedarikçi Yöneticisiyse kendi ihtiyacını onaylayabilir; kazananı seçen ile onaylayan aynı kişi olabilir. | Açık |
+| [FRM-AN-41](02-firma-ve-tedarikci.md) | Risk | Onayda dört göz yok: talep eden Tedarikçi Yöneticisiyse kendi ihtiyacını onaylayabilir; kazananı seçen ile onaylayan aynı kişi olabilir. | Giderildi |
 | [FRM-AN-42](02-firma-ve-tedarikci.md) | Eksik | Aday ve teklif sunucuda tedarikçi ilişkisi, teklif verenin aday olması, geçerlilik sonu ≥ alınma tarihi ve para birimi listesi denetlenmiyor; ihtiyaç tamamlandıktan sonra da düzenlenebiliyor. | Kısmen giderildi |
 | [FRM-AN-43](02-firma-ve-tedarikci.md) | Eksik | Tamamlanan seçimden angajman açılmıyor; "Yeni tedarikçi" adayı için tedarikçi ilişkisi ve Aday durumu oluşturulmuyor. | Açık |
 | [FRM-AN-44](02-firma-ve-tedarikci.md) | Eksik | `sourcing.min_quotes` için politika doğrulayıcısı yok; sayı dışı değer geçişte tür hatasına yol açar. | Açık |

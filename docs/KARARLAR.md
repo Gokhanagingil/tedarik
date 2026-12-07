@@ -460,3 +460,47 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Ayrılan çalışanın üzerindeki açık işler listelenir.
 - Ekip adıyla yazılmış sahiplik geçiş döneminde görünür kalır.
 - Yeni bağımlılık yok.
+
+## K-051 Platform ve firma kuralları: işaret doğrulanır, okuma yazmaz, kod kilitli (analiz Ö6)
+**Bağlam.** Analizin Bölüm 01–02'sindeki açık [Risk] maddeleri (PLT-AN-12, PLT-AN-21, PLT-AN-38, PLT-AN-41, FRM-AN-06, FRM-AN-13, FRM-AN-25, FRM-AN-41):
+- Platform erişim gözden geçirmesinde "değiştirilsin" kararı, hesapta hiçbir şey değişmeden "uygulandı" işaretlenebiliyordu.
+- Politika parametresinin kodu değiştirilebiliyor, bilinmeyen kodla yeni parametre açılabiliyordu. Modüller parametreyi kodla okuduğu için değer sessizce varsayılana dönüyordu.
+- İçe aktarımda düz sayı hem kayıt numarası hem kod olarak yorumlanıyordu; sayısal kodlu kayıt yanlış kayda bağlanabiliyordu.
+- Kontrol görevleri İşlerim, Kontrol Görevleri ve kontrol ekranı açılırken üretiliyordu: okuma isteği veri yazıyordu.
+- `core.default_company` doğrulanmıyordu; varsayılan şirket pasifleştirilebiliyor veya müşteriye çevrilebiliyordu.
+- Aynı adlı iki firma eş zamanlı kayıtta mükerrer açılabiliyordu.
+- Sona ermiş veya çıkış sürecindeki tedarikçiye yeni angajman açılabiliyordu.
+- Kaynak bulmada ihtiyacı açan veya kazananı belirleyen kişi aynı süreci onaylayabiliyordu.
+
+**Karar.**
+1. **Erişim kararının uygulanması doğrulanır (PLT-AN-12).**
+   - "Değiştirilsin" kalemi işaretlenirken platform hesabının şu anki durumu gözden geçirme başlangıcındaki görüntüyle karşılaştırılır: rol, birim, dış denetçi işareti, erişim sonu, hesap etkinliği.
+   - Fark yoksa işaret 409 ile reddedilir. Değişiklik platform dışında (ör. Entra ID grubunda) yapıldıysa kullanıcı bunu açıkça belirtir (`outside`); kalem "doğrulanmadı" olarak kaydedilir.
+   - Kalem `apply_changes` (bulunan farklar) ve `apply_verified` alanlarını taşır; ikisi denetim izine ve CSV dışa aktarımına yazılır.
+2. **Parametre kodu kilitli (PLT-AN-21).**
+   - Var olan parametrenin kodu değiştirilemez; arayüz kod alanını düzenleme formunda göstermez.
+   - Yeni parametre yalnızca bilinen bir kodla açılır. Bilinen kodlar modüllerin `DEFAULT_POLICIES` tanımları, doğrulayıcı kayıtları (`POLICY_RULES`, `POLICY_DB_RULES`) ve `core.EXTRA_POLICY_CODES` listesidir.
+3. **İçe aktarımda kayıt numarası `#12` biçimindedir (PLT-AN-38).**
+   - Bağ sütununda düz değer önce kodla, sonra adla eşlenir. Kayıt numarasıyla eşleme yalnızca `#` önekiyle yapılır.
+   - Dışa aktarımda kodu olmayan bağ `#12` biçiminde yazılır; böylece dışa aktarılan dosya yeniden içe aktarılabilir.
+4. **Okuma veri yazmaz (PLT-AN-41).**
+   - İşlerim, Kontrol Görevleri ve kontrol ayrıntısı görev üretmez.
+   - Görevler zamanlanmış işte, **Görevleri şimdi üret** düğmesiyle ve kontrol kaydedildiğinde üretilir. Kontrol eklenince veya görev alanlarından biri (tetikleyici, başlangıç, süre, sıklık, etkinlik, icra biçimi, sahip, icracı) değişince yalnızca o kontrolün vadesi gelmiş görevi açılır.
+   - Bunun için `Resource.after_update` kancası eklenir; `crud.update` güncellemeden sonra çağırır.
+5. **Varsayılan şirket korunur (FRM-AN-06).**
+   - `core.default_company` boş olabilir; doluysa etkin bir kendi şirketimizin kodu olmalıdır (`POLICY_DB_RULES`).
+   - Parametrede gösterilen şirket pasifleştirilemez, müşteriye çevrilemez, kodu değiştirilemez; önce parametre başka şirkete alınır.
+6. **Firma adı kilidi (FRM-AN-13).** Mükerrer ad denetimi `db.lock("firm-name")` altında yapılır; eş zamanlı iki kayıt aynı adı açamaz.
+7. **Angajman yalnızca uygun durumdaki tedarikçiye (FRM-AN-25).**
+   - Yeni angajman veya tedarikçisi değiştirilen angajman, firmanın tedarikçi durumu `engagement.supplier_statuses` parametresindeyse kaydedilir. Varsayılan: Aday, Aktif, Askıda.
+   - Var olan angajmanın başka alanları düzenlenebilir; böylece çıkış sürecinde angajman kapatılabilir.
+8. **Kaynak bulmada dört göz (FRM-AN-41).**
+   - Onay geçişine `four_eyes` koruması eklenir: ihtiyacı açan kişi ve son "kazananı belirle" veya "mevcut tedarikçiyi seç" adımını yapan kişi onaylayamaz.
+   - İş akışı korumaları artık işlemi yapan kişiyi (`principal`) alır.
+   - Var olan `sourcing_default` sürümleri açılışta korumayla güncellenir. Rol ve Yetki Matrisi'nin görev ayrılığı bölümüne kural eklenir.
+
+**Sonuç.**
+- Gözden geçirme kanıtı, "değiştirildi" diyen işaretin gerçekten bir değişikliğe karşılık geldiğini gösterir.
+- Parametre adı yanlışlıkla kopmaz; içe aktarım tek anlamlıdır.
+- GET istekleri yan etki üretmez; görev üretimi denetim izinde iz bırakan yazma işlemlerine bağlıdır.
+- Yeni bağımlılık yok.

@@ -631,6 +631,31 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Test sunucusu (2026-12-07): `volume_people` bölümü yüklü demoya eklendi (parolalar değişmedi); kabul 28/28
     (22 kişi; kullanıcıya bağlı olmayan 2, pasif kullanıcıya atanmış 3 açık kayıt; eşleşmeyen ad reddedildi). En yavaş
     yanıt sağlık kontrolü 1090 ms (sınır 1,5 sn; diğer uçlar da ~1050 ms, uzak istemci gecikmesi baskın).
+- **Ö6 — Bölüm 01–02 risk açık noktaları (2026-12-07, K-051).** 8 kalemin tamamı giderildi:
+  - *Erişim kararı doğrulaması* (PLT-AN-12): `platform_access` kalemlerinde `apply_changes`, `apply_verified`;
+    "değiştirilsin" işareti hesabın şimdiki durumunu başlangıç görüntüsüyle karşılaştırır (rol, birim, dış denetçi,
+    erişim sonu, etkinlik); fark yoksa 409. Platform dışında yapılan değişiklik `outside` ile "doğrulanmadı" kaydedilir.
+    CSV'de "Doğrulanan değişiklik" sütunu.
+  - *Parametre kodu* (PLT-AN-21): kod değişmez, bilinmeyen kodla parametre açılmaz (`core.known_policy_codes`,
+    `EXTRA_POLICY_CODES`); formda kod alanı gizli.
+  - *Aktarım kimliği* (PLT-AN-38): düz değer kod/ad ile eşlenir, kayıt numarası yalnızca `#12`; dışa aktarım kodsuz bağı
+    `#12` yazar.
+  - *Okuma yazmaz* (PLT-AN-41): `control_tasks.ensure` kaldırıldı; İşlerim, görev panosu ve kontrol ayrıntısı görev üretmez.
+    Kontrol eklenince/görev alanı değişince yalnızca o kontrolün görevi (`Resource.after_update` kancası, `crud.update`).
+  - *Varsayılan şirket* (FRM-AN-06): `core.default_company` boş ya da etkin kendi şirketimiz; gösterilen şirket
+    pasifleştirilemez, müşteriye çevrilemez, kodu değişmez.
+  - *Firma adı kilidi* (FRM-AN-13): `db.lock("firm-name")`.
+  - *Angajman tedarikçi durumu* (FRM-AN-25): `engagement.supplier_statuses` (varsayılan prospect, active, suspended);
+    yalnızca yeni angajmanda veya tedarikçi değişiminde denetlenir.
+  - *Kaynak bulmada dört göz* (FRM-AN-41): onay geçişinde `four_eyes` koruması (ihtiyacı açan ve kazananı belirleyen
+    onaylayamaz); iş akışı korumaları `principal` alır; var olan `sourcing_default` sürümleri açılışta güncellenir;
+    Rol ve Yetki Matrisi'ne iki görev ayrılığı kuralı.
+  - Kılavuzlar 10, 20, 22 ve 30 güncellendi. Analiz notları eklendi; Bölüm 11'de giderilen sayısı 74.
+  - Demo: `volume_access_apply` (uygulanan kalemlere doğrulama bilgisi; açık ayrıcalıklı gözden geçirmede bir
+    "platform dışında, doğrulanmadı" ve bir bekleyen "değiştirilsin" kalemi), `volume_supplier_lifecycle` (üç tedarikçi
+    askıda, çıkış sürecinde ve sona erdi; sona erenin angajmanları kapalı). Kabul betiğine `platform_rules` denetimi
+    (yerel 29/29). Testler: `tests/test_acik_riskler.py`; `test_demo` iki bölümü de denetler.
+  - Arayüz düzeltmesi: seçili filtre çipi fareyle üzerine gelinince beyaz zemin üzerinde beyaz yazıya dönüyordu (`app.css`).
 
 ## Bilinen eksikler
 
@@ -696,8 +721,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      ~~Süreç analiz dokümanı~~ (2026-12-07, `docs/analiz/`, aşağıda).
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
      giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
-     grupları tamamlandı. Sırada: 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler, Bölüm 01'den);
-     11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
+     ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051). Sırada: Bölüm 03 [Risk] (PRF-AN-02, 03, 07, 15, 20, 22, 25, 31, 37), sonra
+     Bölüm 04 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

@@ -707,7 +707,8 @@ FIELDS.update({
     "platform_access_reviews.control_id": "Kanıtın bağlanacağı kontrol", "platform_access_reviews.summary": "Sonuç özeti",
     "review_id": "Gözden geçirme", "account_kind": "Hesap türü", "units": "Birimler", "last_login_at": "Son giriş",
     "flags": "Risk işaretleri", "applied": "Uygulandı", "applied_by": "Uygulayan", "applied_at": "Uygulama zamanı",
-    "apply_note": "Uygulama notu", "platform_access_items.expires_on": "Erişim sonu",
+    "apply_note": "Uygulama notu", "apply_changes": "Doğrulanan değişiklik", "apply_verified": "Değişiklik doğrulandı",
+    "platform_access_items.expires_on": "Erişim sonu",
     "platform_access_items.external": "Dış denetçi",
 })
 CHOICES.update({

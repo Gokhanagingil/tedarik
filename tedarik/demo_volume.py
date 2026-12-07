@@ -1917,6 +1917,73 @@ class VolumeSections:
         audit.log(db, system, "MIGRATE", "people", None, {"demo": changed}, description="Demo: kişi alanları "
                   "kullanıcıya bağlandı, angajman gözden geçirme takvimi (K-050)")
 
+    def volume_supplier_lifecycle(self):
+        """Tedarikçi yaşam döngüsü (K-051, FRM-AN-25): standart kritiklikte üç tedarikçi askıya alınır, çıkış sürecine
+        girer ve sona erer. Sona erenin angajmanları kapanır; bu firmaya yeni angajman açılamadığı ekranda ve kabul
+        testinde görülür."""
+        from . import audit, crud
+        from .schema import RESOURCES
+        db = self.db
+        system = Principal("demo-seed", "ADMIN", "system", "Demo yükleyici")
+        today = date.today().isoformat()
+        picks = rows(db, """SELECT s.id, s.name FROM tdr_suppliers s WHERE s.status='active' AND s.tier='standard'
+            AND s.relation_kinds='supplier' AND (SELECT COUNT(*) FROM tdr_engagements e WHERE e.supplier_id=s.id) <= 2
+            ORDER BY s.id DESC LIMIT 3""")
+        changed = {}
+        for firm, (status, note) in zip(picks, (
+                ("suspended", "Bilgi güvenliği değerlendirmesinde kritik açık; düzeltme planı onaylanana kadar askıda (sentetik)."),
+                ("offboarding", "Hizmet şirket içine alınıyor; devir planı yürütülüyor (sentetik)."),
+                ("terminated", "Sözleşme süresi doldu, yenilenmedi; hizmet başka tedarikçiye devredildi (sentetik)."))):
+            crud.update(db, RESOURCES["suppliers"], firm["id"], {"status": status}, system)
+            if status == "terminated":
+                for e in rows(db, "SELECT id FROM tdr_engagements WHERE supplier_id=? AND status<>'ended'", (firm["id"],)):
+                    db.execute("UPDATE tdr_engagements SET status='ended', end_date=COALESCE(end_date, ?) WHERE id=?",
+                               (today, e["id"]))
+            db.execute("UPDATE tdr_suppliers SET description=COALESCE(description || ' ', '') || ? WHERE id=?",
+                       (note, firm["id"]))
+            changed[firm["name"]] = status
+        audit.log(db, system, "MIGRATE", "suppliers", None, {"demo": changed},
+                  description="Demo: tedarikçi yaşam döngüsü (askıda, çıkış süreci, sona erdi)")
+
+    def volume_access_apply(self):
+        """Platform erişim kararlarının doğrulanmış uygulaması (K-051, PLT-AN-12): tamamlanmış gözden geçirmedeki uygulanmış
+        kararlara doğrulanan fark yazılır; süren ayrıcalıklı gözden geçirmede bir "değiştirilsin" kararı Entra ID'de
+        (platform dışında) yapılmış ve doğrulanmamış olarak, biri de uygulanmayı bekler halde bırakılır."""
+        from . import audit
+        from .modules import platform_access as P
+        db = self.db
+        system = Principal("demo-seed", "ADMIN", "system", "Demo yükleyici")
+        stamp = lambda ago: (date.today() - timedelta(days=ago)).isoformat() + "T10:15:00+00:00"   # noqa: E731
+        done = {"verified": 0, "outside": 0, "waiting": 0}
+        for item in rows(db, "SELECT * FROM tdr_platform_access_items WHERE applied=1 AND apply_verified IS NULL"):
+            changes = ["Hesap devre dışı"] if item["decision"] == "disable" else P._changes(item, *P._access_now(db, None, item["user_id"]))
+            db.execute("UPDATE tdr_platform_access_items SET apply_changes=?, apply_verified=? WHERE id=?",
+                       ("; ".join(changes) or None, 1 if changes else 0, item["id"]))
+            done["verified" if changes else "outside"] += 1
+        review = one(db, "SELECT id, reviewer FROM tdr_platform_access_reviews WHERE status='open' AND scope='privileged' "
+                         "ORDER BY id LIMIT 1")
+        if review:
+            # Karar bekleyenler önce; yetmezse "uygun" kararlı, uygulanmamış hesaplar (sentetik kararın yerine geçer)
+            pending = [i for i in rows(db, "SELECT * FROM tdr_platform_access_items WHERE review_id=? AND applied=0 "
+                                           "AND decision IN ('pending', 'keep') ORDER BY CASE WHEN decision='pending' "
+                                           "THEN 0 ELSE 1 END, username", (review["id"],))
+                       if i["username"] != review["reviewer"]]
+            if pending:
+                item = pending[0]
+                db.execute("UPDATE tdr_platform_access_items SET decision='modify', comment=?, decided_by=?, decided_at=?, "
+                           "applied=1, applied_by='selin.aydin', applied_at=?, apply_note=?, apply_verified=0 WHERE id=?",
+                           ("Yönetici rolü yalnızca Entra ID'deki ayrıcalıklı erişim grubu üzerinden verilsin (sentetik).",
+                            review["reviewer"], stamp(2), stamp(1), "Entra ID ayrıcalıklı erişim grubu üyeliği süreli yapıldı",
+                            item["id"]))
+                done["outside"] += 1
+            if len(pending) > 1:
+                db.execute("UPDATE tdr_platform_access_items SET decision='modify', comment=?, decided_by=?, decided_at=? "
+                           "WHERE id=?", ("Tedarikçi Yöneticisi rolü yerine Birim Kullanıcısı yeterli (sentetik).",
+                                          review["reviewer"], stamp(1), pending[1]["id"]))
+                done["waiting"] += 1
+        audit.log(db, system, "MIGRATE", "platform_access_items", None, {"demo": done},
+                  description="Demo: erişim kararlarının doğrulanmış uygulaması (K-051)")
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -1935,4 +2002,5 @@ NEW_PEOPLE = (("ayla.cetin", "Ayla Çetin", "UNIT_USER", "Finans"), ("nazli.er",
 VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
                    ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
                    ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"),
-                   ("volume_operations", "core"), ("volume_people", "core"))
+                   ("volume_operations", "core"), ("volume_people", "core"), ("volume_access_apply", "core"),
+                   ("volume_supplier_lifecycle", "core"))

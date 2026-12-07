@@ -95,6 +95,20 @@ Aktarım var olan kayıtta yalnızca boş alanları doldurur; platformda girilmi
 **İçe aktarımda bazı satırlar hata verdi.**
 **Dene (kayıt yazmaz)** sonucundaki satır numarası ve iletiyi okuyun; düzeltip yeniden deneyin. Hatalı satırlar yazılmaz, doğru satırlar uygulanır.
 
+**Bağ sütununa kayıt numarası yazdım, "kayıt bulunamadı" dedi.**
+Düz sayı kayıt numarası sayılmaz. Kaydın kodunu veya adını yazın; numarayla bağlamak için `#12` biçimini kullanın.
+
+## Yönetim
+
+**Erişim gözden geçirmesinde "değişiklik görünmüyor" uyarısı aldım.**
+"Değiştirilsin" kararını işaretlemeden önce hesabın rolünü, birimini, dış denetçi işaretini veya erişim sonunu Kullanıcılar ekranında değiştirin. Değişikliği Entra ID'de yaptıysanız **Değişiklik platform dışında yapıldı** kutusunu işaretleyin; kalem doğrulanmamış olarak kaydedilir.
+
+**Politika parametresinin kodunu değiştiremiyorum.**
+Kod modüllerin parametreyi okuduğu addır; yalnızca değer değiştirilir.
+
+**Tedarikçiye yeni angajman açamıyorum.**
+Tedarikçi durumu Çıkış sürecinde veya Sona erdi ise yeni angajman açılmaz. Durumu doğrulayın; kurum kararı farklıysa Yönetici `engagement.supplier_statuses` parametresini değiştirir.
+
 ## Bildirimler
 
 **E-posta gelmiyor.**

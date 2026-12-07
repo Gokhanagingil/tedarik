@@ -41,6 +41,7 @@ Kurallar:
 - **Tedarikçi ilişkisinin durumu** firmanın tedarikçi durumundan gelir (aday → Aday; aktif ve çıkış sürecinde → Sürüyor; askıda → Askıda; sona erdi → Sona erdi). Tedarikçi durumunu firmayı düzenleyerek değiştirin.
 - **Tedarikçi ilişkisi sonradan eklenirse** *Aday* veya *Sürüyor* (aktif) durumunda başlar; kaydedince kritiklik ve segment sorulur. Tedarikçi durumu, kritiklik ve segment yalnızca tedarikçi ilişkisi olan firmada değiştirilebilir.
 - Angajman, performans olayı ve değerlendirmesi, anket hedefi, BİA tedarikçi bağımlılığı, aday tedarikçi ve teklif yalnızca tedarikçi ilişkisi olan firmaya açılır; bu kural ekrandan da, programlı erişimden de geçerlidir.
+- Yeni angajman yalnızca tedarikçi durumu **Aday**, **Aktif** veya **Askıda** olan firmaya açılır (parametre `engagement.supplier_statuses`). **Çıkış sürecinde** ve **Sona erdi** durumundaki tedarikçiye yeni angajman açılmaz; mevcut angajmanlar düzenlenebilir ve kapatılabilir.
 - İlişkinin başlangıç tarihi boş bırakılırsa bugün yazılır. Değerlendirme takvimi, hiç değerlendirilmemiş tedarikçide süreyi tedarikçi ilişkisinin başlangıcından sayar.
 - Panodaki tedarikçi sayıları, değerlendirme takvimi, otomatik kontroller ve "tüm kritik tedarikçiler" anket hedefi yalnızca tedarikçi ilişkisi olan firmaları sayar.
 - Firma kodları sunucuda üretilir: yeni firmalar **FRM-** ile başlar. Firma modeline geçişten önce açılmış tedarikçiler eski **TED-** kodlarını korur, çünkü bu kodlar dış sistemlerde ve belgelerde kullanılıyor olabilir.
@@ -119,4 +120,4 @@ Tedarikçi yönetimi için tanımlı otomatik kontroller portal verisinden çal�
 
 ## Kaynak bulma (kapalı modül)
 
-İş ihtiyaçları ve teklifler ekranları kurumun süreç onayından sonra açılacaktır.
+İş ihtiyaçları ve teklifler ekranları kurumun süreç onayından sonra açılacaktır. Onay adımı dört gözle çalışır: ihtiyacı açan kişi ve kazananı belirleyen (mevcut tedarikçiyi seçen veya teklifler arasından kazananı bildiren) kişi onaylayamaz; onayı başka bir yönetici verir.

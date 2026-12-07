@@ -124,6 +124,11 @@ class Demo(Base):
         self.assertEqual(reviews["privileged"]["status"], "open")
         ctx = self.ok("GET", f"/platform_access_reviews/{reviews['all']['id']}/context")
         self.assertEqual(ctx["unapplied"], 0)
+        self.assertTrue(any(i["applied"] and i["apply_verified"] == 1 and i["apply_changes"] for i in ctx["items"]))
+        # K-051: sürende biri platform dışında (doğrulanmamış) uygulanmış, biri uygulanmayı bekleyen "değiştirilsin"
+        open_items = self.ok("GET", f"/platform_access_reviews/{reviews['privileged']['id']}/context")["items"]
+        self.assertTrue(any(i["decision"] == "modify" and i["applied"] and i["apply_verified"] == 0 for i in open_items))
+        self.assertTrue(any(i["decision"] == "modify" and not i["applied"] for i in open_items))
         # hacim bölümleri: zayıf kalan alanlar birkaç kat dolu, yaşam döngüsü durumları çeşitli ve 12+ aya yayılmış
         minimum = {"audits": 15, "audit_plans": 4, "audit_plan_items": 25, "workpapers": 20, "evidence_requests": 30,
                    "obligations": 25, "certifications": 10, "attestation_campaigns": 6, "attestations": 30,
@@ -143,6 +148,11 @@ class Demo(Base):
             self.assertEqual(len(codes), len(set(codes)))
             self.assertGreater(len({c[4:8] for c in codes}), 1)                             # yıllık kodlar başlangıç yılına göre
             self.assertFalse(rows(db, "SELECT id FROM tdr_bc_incidents WHERE status<>'closed'"))   # demoda süren kriz yok
+            # K-051: tedarikçi yaşam döngüsü; sona erenin açık angajmanı yok
+            supplier = {r["status"] for r in rows(db, "SELECT DISTINCT status FROM tdr_suppliers")}
+            self.assertLessEqual({"prospect", "active", "suspended", "offboarding", "terminated"}, supplier)
+            self.assertFalse(rows(db, "SELECT e.id FROM tdr_engagements e JOIN tdr_suppliers s ON s.id=e.supplier_id "
+                                      "WHERE s.status='terminated' AND e.status<>'ended'"))
             for k in rows(db, "SELECT id, last_value FROM tdr_kris"):                      # son değer son dönemle aynı
                 last = rows(db, "SELECT value FROM tdr_kri_values WHERE kri_id=? ORDER BY period DESC LIMIT 1", (k["id"],))
                 self.assertEqual(float(k["last_value"]), float(last[0]["value"]) if last else None)

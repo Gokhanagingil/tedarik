@@ -784,6 +784,9 @@ class AssuranceSections:
         # 1) tüm hesaplar — 150 gün önce tamamlandı (o günkü hesaplar: bugün açılmış sentetik hesaplar hariç)
         then = [dict(u, snap_login=stamp(153 + i % 25), flags=[f for f in u["flags"] if f in ("privileged", "external")])
                 for i, u in enumerate(P.platform_users(db, None)) if u["username"] not in ("stajyer.demo", "bagimsiz.denetci")]
+        for u in then:          # o gün Finans birimi de atanmıştı; karar sonrası kaldırıldı (uygulama doğrulanır, K-051)
+            if u["username"] == "ayse.yilmaz" and "Finans" not in u["units"]:
+                u["units"] = [*u["units"], "Finans"]
         first = crud.insert(db, P.REVIEWS, {"title": "Platform erişimleri — dönemsel gözden geçirme", "scope": "all",
                                             "reviewer": "can.ozturk", "due_date": day(-148), "control_id": ctl,
                                             "instructions": "İK çıkış listesiyle karşılaştırın; ayrıcalıklı rolleri gerekçelendirin. " + TAG}, admin)

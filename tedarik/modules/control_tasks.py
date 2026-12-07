@@ -202,12 +202,13 @@ def _open_task(db, control, values, principal=None, notify_text=None):
     return task
 
 
-def due_controls(db, today=None):
-    """Bu dönemin görevi açılmamış dönemsel kontroller: (kontrol, dönem)."""
+def due_controls(db, today=None, control_id=None):
+    """Bu dönemin görevi açılmamış dönemsel kontroller: (kontrol, dönem). control_id verilirse yalnızca o kontrol."""
     today = today or date.today()
     out = []
+    only = " AND id=?" if control_id else ""
     for control in rows(db, "SELECT * FROM tdr_controls WHERE active=1 AND task_trigger='schedule' AND "
-                            "execution_mode='manual' ORDER BY code"):
+                            "execution_mode='manual'" + only + " ORDER BY code", (control_id,) if control_id else ()):
         if control["frequency"] not in PERIODIC or not (control["performer"] or control["owner"]):
             continue
         if control["task_start"] and str(control["task_start"])[:10] > today.isoformat():
@@ -222,14 +223,14 @@ def due_controls(db, today=None):
     return [(c, p) for c, p in out if (c["id"], p[0]) not in have]
 
 
-def generate(db, today=None, principal=None):
+def generate(db, today=None, principal=None, control_id=None):
     """Eksik dönem görevlerini açar (kilit altında, tekrar açmaz). Açılan görev kimlikleri döner."""
     today = today or date.today()
-    if not due_controls(db, today):
+    if not due_controls(db, today, control_id):
         return []
     db.lock("control-tasks")
     created = []
-    for control, (key, start, end, label) in due_controls(db, today):
+    for control, (key, start, end, label) in due_controls(db, today, control_id):
         due = end + timedelta(days=control["task_due_days"] or 0)
         task = _open_task(db, control, {"title": f"{control['name']} — {label}"[:300], "trigger": "schedule",
                                         "period_key": key, "period_start": start.isoformat(),
@@ -246,10 +247,16 @@ def _system():
     return Principal("system", "ADMIN", "system", "Zamanlanmış görev")
 
 
-def ensure(db, app):
-    """Ekran açılırken eksik dönem görevlerini açar (yalnızca grc açıksa)."""
-    if app.enabled("grc"):
-        generate(db)
+# Görev üretimini etkileyen kontrol alanları: bunlardan biri yazılınca o kontrolün bu dönemki görevi hemen açılır.
+# Okuma istekleri (İşlerim, Kontrol Görevleri, kontrol ekranı) görev üretmez (PLT-AN-41); dönem değişimini günlük iş
+# (task_reminders) ve Yöneticinin "Görevleri üret" işlemi karşılar.
+TASK_FIELDS = ("task_trigger", "task_start", "task_due_days", "frequency", "active", "execution_mode", "owner",
+               "performer")
+
+
+def _control_written(db, control_id, data, current, principal):
+    if current is None or any(f in data for f in TASK_FIELDS):
+        generate(db, principal=principal, control_id=control_id)
 
 
 # ------------------------------------------------------------------ görünüm
@@ -363,7 +370,6 @@ VIEWS = {
 def board(c):
     """Kontrol Görevleri ekranı: görünüm (mine, review, open, overdue, done, all), özet ve kurulum bilgisi."""
     authz.check(c.principal, TASKS, "read")
-    ensure(c.db, c.app)
     db, today = c.db, date.today().isoformat()
     view = c.query.get("view") or "mine"
     if view not in VIEWS:

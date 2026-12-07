@@ -93,6 +93,9 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 1. **+ Gözden geçirme başlat**: başlık, kapsam (tüm hesaplar, ayrıcalıklı hesaplar, dış denetçi ve süreli hesaplar), gözden geçiren (etkin Yönetici veya iç Denetçi), son tarih ve kanıtın bağlanacağı kontrol. **Taslak oluştur** veya **Oluştur ve başlat**. Başlatınca kapsamdaki hesapların o anki rol, birim ve giriş bilgisi donar; gözden geçirene bildirim gider.
 2. Gözden geçiren her hesap için **Uygun**, **Değiştir** veya **Devre dışı** der. Değiştir ve devre dışı gerekçe ister. **Kendi hesabınıza karar veremezsiniz.** İşaretsiz hesaplar **İşaretsiz N hesabı uygun say** ile toplu onaylanabilir; işaretli hesaplar tek tek incelenir.
 3. Yönetici kararları uygular: **Devre dışı bırak** hesabı hemen kapatır ve açık oturumları sonlandırır; **Değişikliği yap** kullanıcı formunu açar, kaydedince ne yapıldığı not edilir. Uygulanan karar değişmez.
+   - İşaretlerken sistem hesabın rolünü, birimlerini, dış denetçi işaretini ve erişim sonunu gözden geçirme başladığındaki görüntüyle karşılaştırır. Fark yoksa işaret kabul edilmez ("değişiklik görünmüyor"); önce Kullanıcılar ekranında değişikliği yapın.
+   - Değişiklik platform dışında yapıldıysa (ör. Entra ID grubundan çıkarma; rol bir sonraki girişte yansır) **Değişiklik platform dışında yapıldı** kutusunu işaretleyin. Kalem "platform dışında, doğrulanmadı" olarak kaydedilir.
+   - Bulunan fark (ör. *Rol: Tedarikçi Yöneticisi → Birim Kullanıcısı*) kalemde, CSV kanıtında (*Doğrulanan değişiklik* sütunu) ve denetim izinde görünür.
 4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası (CSV) kanıt olarak kaydedilir ve seçilen kontrole bağlanır. Uygulanmamış karar kalırsa ekranda uyarı görünür.
 
 Son tarihi geçen gözden geçirme için gözden geçirene hatırlatma gider; açık gözden geçirmeler İşlerim'de ve GRC Takvimi'nde görünür.
@@ -154,6 +157,12 @@ Bir işin "gecikti" sayılacağı süre (saat) `jobs.max_age_hours` politikasın
 
 **Yönetim → Politika Parametreleri** süreç kurallarını tutar: tedarikçi değerlendirme ve anket sıklıkları, uyarı süreleri, KVKK başvuru süresi (30 gün), periyodik imha aralığı (en çok 6 ay), veri kalitesi eşikleri gibi. Değerler JSON biçimindedir; açıklama sütunu her değerin anlamını yazar. Değişiklik denetim izine girer.
 
+Parametreler modüllerle birlikte gelir: yalnızca **değeri** değiştirilir. Parametre kodu (ör. `schedule.warning_days`) düzenleme formunda görünmez ve değiştirilemez, çünkü modüller parametreyi bu kodla okur. Modüllerin tanımadığı bir kodla yeni parametre açılamaz.
+
+Şirket seçilmeden açılan kayıtların (ör. anket sinyalinden doğan risk) bağlanacağı şirket `core.default_company` parametresindedir. Değer etkin bir **kendi şirketimiz** kaydının kodu olmalıdır (ör. `SRK-0001`). Boş bırakılırsa tek etkin kendi şirketimiz kullanılır. Bu parametrede yazılı şirket pasifleştirilemez ve müşteri türüne çevrilemez; önce parametreyi başka bir şirkete çevirin.
+
+Yeni angajman açılabilecek tedarikçi durumları `engagement.supplier_statuses` parametresindedir (varsayılan Aday, Aktif ve Askıda). Çıkış sürecindeki ve sona ermiş tedarikçiye yeni angajman açılmaz; mevcut angajmanlar etkilenmez.
+
 Kişi alanlarının yalnızca platform kullanıcısı kabul etmesi `people.require_user` (varsayılan `true`) parametresindedir; geçiş döneminde `false` yapılırsa eşleşmeyen metin kaydedilir ve sağlık kontrolünde listelenir. Angajmanların iş sahibince gözden geçirilme sıklığı kritikliğe göre `engagement.review_months` (ay; varsayılan kritik 6, yüksek ve orta 12, düşük 24), CMDB kural risklerinin sahibi `cmdb.rules` → `risk_owner` (kullanıcı adı; boşsa ilk etkin Yönetici) parametresindedir.
 
 Veri yönetişimi göstergelerinin hedefleri `datagov.kpi_targets`, kataloglanma oranında sayılan CMDB sınıfları `datagov.catalog_ci_classes` parametresindedir. Kritiklik seviyeleri ve gizlilik sınıflarının tanımları ise parametre değil, **İş Sözlüğü → [Kritiklik ve gizlilik tanımları](#/glossary/levels)** ekranında düzenlenir ve kurumun veri politikası dokümanına bağlanır.
@@ -171,6 +180,8 @@ Yönetim menüsündeki diğer ekranlar: **Tedarikçi Tipleri**, **Değerlendirme
 3. Sonuç doğruysa **Uygula**.
 
 Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer korunur. Kodlar yalnızca var olan kaydı bulmak için okunur. **Tüm portal (tek Excel)** bütün verinin yedeğini tek dosyada verir.
+
+Başka kayda bağlanan sütunlara (ör. *Tedarikçi (kod veya ad)*, *Birim (kod veya ad)*) kaydın **kodunu** veya **adını** yazın. Kayıt numarasıyla bağlamak için `#12` biçimini kullanın. Düz sayı (ör. `12`) kayıt numarası sayılmaz, kod veya ad olarak aranır. Böylece adı "12" olmayan bir hücre yanlışlıkla 12 numaralı kayda bağlanmaz. Dışa aktarılan dosyada kodu olmayan bağlar `#12` biçiminde yazılır ve aynı dosya geri yüklenebilir.
 
 ## Standart kütüphanesi
 

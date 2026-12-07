@@ -10,7 +10,10 @@ Başka sistemlerin hesap–yetki listeleri Uyum → Erişim Gözden Geçirmeleri
   kalem olarak saklanır; gözden geçiren her hesap için "uygun / değiştirilsin / devre dışı bırakılsın" kararı verir.
   Kendi hesabı için karar veremez; işaretli hesaplar toplu "uygun" ile geçilemez.
 - Uygulama: "devre dışı" kararını Yönetici bu ekrandan uygular (hesap kapanır, oturumları düşer); "değiştirilsin"
-  kararı Kullanıcılar ekranında yapılır ve burada uygulandı olarak işaretlenir.
+  kararı Kullanıcılar ekranında yapılır ve burada uygulandı olarak işaretlenir. İşaretlerken hesabın güncel rolü,
+  birimleri, dış denetçi işareti ve erişim sonu gözden geçirme başladığındaki görüntüyle karşılaştırılır (PLT-AN-12):
+  fark yoksa işaret reddedilir; değişiklik platform dışında (Entra ID) yapıldıysa "platform dışında" olarak ve
+  doğrulanmamış diye kaydedilir.
 - Tamamlanınca sonuç CSV'si üretilir; grc modülü açıksa kanıt olarak seçilen kontrole bağlanır.
 - Sıklık politikalardadır: `platform_access.review_months`, `platform_access.privileged_review_months`;
   zamanı gelen veya geciken gözden geçirme Yöneticilere ve gözden geçirene hatırlatılır.
@@ -58,7 +61,7 @@ ITEMS = Resource("platform_access_items", "Platform Erişim Gözden Geçirme Kal
     "units": "TEXT", "external": "INTEGER NOT NULL DEFAULT 0", "expires_on": "DATE", "last_login_at": "TIMESTAMP",
     "flags": "TEXT", "decision": "TEXT NOT NULL DEFAULT 'pending'", "comment": "TEXT", "decided_by": "TEXT",
     "decided_at": "TIMESTAMP", "applied": "INTEGER NOT NULL DEFAULT 0", "applied_by": "TEXT", "applied_at": "TIMESTAMP",
-    "apply_note": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
+    "apply_note": "TEXT", "apply_changes": "TEXT", "apply_verified": "INTEGER", "created_at": "TIMESTAMP NOT NULL"},
     module=M, api=("list", "get"), search=("username", "display_name"), write="admin", read_roles=VIEW_ROLES,
     unique=(("review_id", "user_id"),),
     enums={"decision": ("pending", *DECISIONS), "account_kind": ("local", "entra")})
@@ -353,33 +356,76 @@ def apply(c):
     if item["user_id"] == c.principal.user_id:
         raise crud.Forbidden("Kendi hesabınıza ilişkin kararı başka bir Yönetici uygular")
     note = (c.body.get("note") or "").strip()
-    if item["decision"] == "modify" and not note:
-        raise crud.Invalid("Yapılan değişikliği kısaca yazın (ör. rol Görüntüleyici yapıldı)")
+    changes, verified = [], 1
+    if item["decision"] == "modify":
+        if not note:
+            raise crud.Invalid("Yapılan değişikliği kısaca yazın (ör. rol Görüntüleyici yapıldı)")
+        changes = _changes(item, *_access_now(c.db, c.app, item["user_id"]))
+        if not changes:
+            if c.body.get("outside") is not True:
+                raise crud.Conflict(NO_CHANGE)
+            verified = 0
     if item["decision"] == "disable":
         c.db.execute("UPDATE users SET is_active=0, updated_at=? WHERE id=?", (utcnow(), item["user_id"]))
         c.db.execute("DELETE FROM auth_sessions WHERE user_id=?", (item["user_id"],))
         audit.log(c.db, c.principal, "UPDATE", "users", item["user_id"],
                   {"is_active": 0, "source": f"platform_access_reviews:{review['code']}"})
         note = note or "Hesap devre dışı bırakıldı"
-    c.db.execute("UPDATE tdr_platform_access_items SET applied=1, applied_by=?, applied_at=?, apply_note=? WHERE id=?",
-                 (c.principal.username, utcnow(), note[:2000], item["id"]))
+        changes = ["Hesap devre dışı"]
+    c.db.execute("UPDATE tdr_platform_access_items SET applied=1, applied_by=?, applied_at=?, apply_note=?, "
+                 "apply_changes=?, apply_verified=? WHERE id=?",
+                 (c.principal.username, utcnow(), note[:2000], "; ".join(changes) or None, verified, item["id"]))
     audit.log(c.db, c.principal, "REMEDIATE", "platform_access_items", item["id"],
-              {"decision": item["decision"], "note": note, "username": item["username"]})
+              {"decision": item["decision"], "note": note, "username": item["username"], "changes": changes,
+               "verified": bool(verified)})
     return context_data(c.db, c.app, review["id"])
+
+
+NO_CHANGE = ("Hesabın rolü, birimleri, dış denetçi işareti ve erişim sonu gözden geçirme başladığındaki gibi; "
+             "değişiklik görünmüyor. Önce Kullanıcılar ekranında değişikliği yapın. Değişiklik platform dışında "
+             "(ör. Entra ID grubunda) yapıldıysa bunu belirterek işaretleyin.")
+
+
+def _changes(item, now, active):
+    """Gözden geçirme başladığındaki görüntü (kalem) ile hesabın güncel erişimi arasındaki farklar (PLT-AN-12)."""
+    if not active:
+        return ["Hesap devre dışı"]
+    if now is None:
+        return []
+    out = []
+    if now["role"] != item["role"]:
+        out.append(f"Rol: {authz.ROLES.get(item['role'], item['role'] or '—')} → "
+                   f"{authz.ROLES.get(now['role'], now['role'] or '—')}")
+    units = ", ".join(now["units"])
+    if units != (item["units"] or ""):
+        out.append(f"Birim: {item['units'] or '—'} → {units or '—'}")
+    if bool(now["external"]) != bool(item["external"]):
+        out.append("Dış denetçi: " + ("Evet → Hayır" if item["external"] else "Hayır → Evet"))
+    if (now["expires_on"] or None) != (_day(item["expires_on"]) or None):
+        out.append(f"Erişim sonu: {_day(item['expires_on']) or 'süresiz'} → {now['expires_on'] or 'süresiz'}")
+    return out
+
+
+def _access_now(db, app, user_id):
+    active = one(db, "SELECT is_active FROM users WHERE id=?", (user_id,))
+    now = next((u for u in platform_users(db, app) if u["user_id"] == user_id), None)
+    return now, bool(active and active["is_active"])
 
 
 def _csv(review, items):
     buffer = io.StringIO()
     writer = SafeCsv(buffer)
     writer.writerow(["Kullanıcı adı", "Ad", "Rol", "Birimler", "Dış denetçi", "Erişim sonu", "Son giriş", "İşaretler",
-                     "Karar", "Açıklama", "Karar veren", "Karar zamanı", "Uygulandı", "Uygulayan", "Uygulama notu"])
+                     "Karar", "Açıklama", "Karar veren", "Karar zamanı", "Uygulandı", "Uygulayan", "Uygulama notu",
+                     "Doğrulanan değişiklik"])
     for i in items:
         writer.writerow([i["username"], i["display_name"] or "", authz.ROLES.get(i["role"], i["role"] or "—"),
                          i["units"] or "", "Evet" if i["external"] else "", _day(i["expires_on"]) or "",
                          _day(i["last_login_at"]) or "", ", ".join(FLAGS[f][0] for f in (i["flags"] or "").split(",") if f in FLAGS),
                          DECISIONS.get(i["decision"], "Bekliyor"), i["comment"] or "", i["decided_by"] or "",
                          str(i["decided_at"] or "")[:16], "Evet" if i["applied"] else "", i["applied_by"] or "",
-                         i["apply_note"] or ""])
+                         i["apply_note"] or "", i["apply_changes"] or ("Platform dışında yapıldı (doğrulanmadı)"
+                                                                       if i["applied"] and i["apply_verified"] == 0 else "")])
     return ("﻿" + buffer.getvalue()).encode("utf-8")
 
 
@@ -428,8 +474,8 @@ def context_data(db, app, review_id):
         i["flags"] = [f for f in (i["flags"] or "").split(",") if f]
         now = current.get(i["user_id"])
         i["now_active"] = bool(active.get(i["user_id"]))
-        i["changed"] = bool(now and (now["role"] != i["role"] or ", ".join(now["units"]) != (i["units"] or "") or
-                                     (now["expires_on"] or None) != (_day(i["expires_on"]) or None)))
+        i["changes"] = _changes(i, now, i["now_active"]) if review["status"] != "draft" else []
+        i["changed"] = bool(now and i["changes"])
     order = {"pending": 0, "disable": 1, "modify": 2, "keep": 3}
     items.sort(key=lambda i: (order[i["decision"]], -sum(FLAGS[f][1] for f in i["flags"] if f in FLAGS),
                               (i["display_name"] or i["username"]).lower()))

@@ -47,7 +47,7 @@ DEFINITION = {
         {"action": "evaluate", "from": "quoting", "to": "evaluation",
          "guards": [{"name": "min_quotes", "params": {"policy": "sourcing.min_quotes"}}]},
         {"action": "award", "from": "evaluation", "to": "approval", "guards": ["winner_selected"]},
-        {"action": "approve", "from": "approval", "to": "completed", "min_level": "manage"},
+        {"action": "approve", "from": "approval", "to": "completed", "min_level": "manage", "guards": ["four_eyes"]},
         {"action": "reject", "from": "approval", "to": "candidate_review", "min_level": "manage"},
         {"action": "cancel", "from": "*", "to": "cancelled"},
     ],
@@ -67,13 +67,13 @@ def _selected(db, need_id, extra=""):
 
 
 @workflow.guard("existing_selected")
-def existing_selected(db, instance, params):
+def existing_selected(db, instance, params, principal=None):
     if _selected(db, instance["subject_id"], "AND origin='existing'") != 1:
         return "Mevcut tedarikçilerden tam olarak bir aday seçilmelidir"
 
 
 @workflow.guard("min_quotes")
-def min_quotes(db, instance, params):
+def min_quotes(db, instance, params, principal=None):
     needed = workflow.policy(db, params.get("policy", "sourcing.min_quotes"), 3)
     have = one(db, "SELECT COUNT(DISTINCT supplier_id) AS n FROM tdr_quotes WHERE need_id=?",
                (instance["subject_id"],))["n"]
@@ -82,7 +82,7 @@ def min_quotes(db, instance, params):
 
 
 @workflow.guard("winner_selected")
-def winner_selected(db, instance, params):
+def winner_selected(db, instance, params, principal=None):
     winners = rows(db, "SELECT supplier_id FROM tdr_need_candidates WHERE need_id=? AND selected=1",
                    (instance["subject_id"],))
     if len(winners) != 1:
@@ -90,6 +90,20 @@ def winner_selected(db, instance, params):
     if not one(db, "SELECT id FROM tdr_quotes WHERE need_id=? AND supplier_id=?",
                (instance["subject_id"], winners[0]["supplier_id"])):
         return "Seçilen tedarikçinin teklifi bulunmuyor"
+
+
+@workflow.guard("four_eyes")
+def four_eyes(db, instance, params, principal=None):
+    """Onay dört gözle (FRM-AN-41): ihtiyacı açan ve kazananı belirleyen (mevcut tedarikçiyi seçen veya teklifler
+    arasından kazananı bildiren) kişi onaylayamaz."""
+    me = principal.username if principal else None
+    need = one(db, "SELECT requester FROM tdr_needs WHERE id=?", (instance["subject_id"],))
+    if need and need["requester"] == me:
+        return "İhtiyacı açan kişi onaylayamaz; onayı başka bir yönetici verir (dört göz)"
+    decider = one(db, "SELECT actor FROM tdr_workflow_history WHERE instance_id=? AND action IN ('award','select_existing') "
+                      "ORDER BY id DESC LIMIT 1", (instance["id"],))
+    if decider and decider["actor"] == me:
+        return "Kazananı belirleyen kişi onaylayamaz; onayı başka bir yönetici verir (dört göz)"
 
 
 def create_need(c):
@@ -134,5 +148,13 @@ def register(app):
 def seed(db):
     db.execute("INSERT INTO tdr_workflow_definitions (code, name, version, definition_json) "
                "VALUES (?,?,1,?) ON CONFLICT DO NOTHING", (FLOW, "Kaynak Bulma (varsayılan)", json.dumps(DEFINITION, ensure_ascii=False)))
+    for stored in rows(db, "SELECT id, definition_json FROM tdr_workflow_definitions WHERE code=?", (FLOW,)):
+        spec = json.loads(stored["definition_json"])     # FRM-AN-41: her sürümün onay geçişinde dört göz koruması
+        approve = [t for t in spec.get("transitions", []) if t.get("action") == "approve"]
+        if any("four_eyes" not in t.get("guards", []) for t in approve):
+            for t in approve:
+                t["guards"] = [*t.get("guards", []), *(["four_eyes"] if "four_eyes" not in t.get("guards", []) else [])]
+            db.execute("UPDATE tdr_workflow_definitions SET definition_json=? WHERE id=?",
+                       (json.dumps(spec, ensure_ascii=False), stored["id"]))
     db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                ("sourcing.min_quotes", "3", "Mevcut tedarikçi seçilmediğinde alınması gereken en az teklif sayısı"))

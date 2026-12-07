@@ -125,9 +125,11 @@ def _firm_rules(db, data, current, principal):
 
 
 def _no_duplicate(db, name, tax_id, exclude=None):
-    """Aynı kurum iki kez girilmez: VKN tekildir (veritabanı); VKN'siz kayıtta aynı ad da başka firmada olamaz."""
+    """Aynı kurum iki kez girilmez: VKN tekildir (veritabanı); VKN'siz kayıtta aynı ad da başka firmada olamaz.
+    Denetim kilit altında yapılır: aynı adla eşzamanlı iki istek sıraya girer, ikincisi ilkini görür (FRM-AN-13)."""
     if not name:
         return
+    db.lock("firm-name")
     tax_id = str(tax_id).strip() if tax_id else None
     found = same_name(db, name, tax_id, exclude)     # VKN'li kayıt yalnızca VKN'siz aynı adlı kayıtla çakışır
     if found:

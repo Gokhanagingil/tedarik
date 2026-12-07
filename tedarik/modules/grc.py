@@ -536,7 +536,6 @@ def control_context_data(db, control_id, principal=None):
 
 def control_context(c):
     authz.check(c.principal, CONTROLS, "read")
-    _tasks.ensure(c.db, c.app)
     return control_context_data(c.db, c.params["id"], c.principal)
 
 
@@ -1451,3 +1450,6 @@ def seed(db):
 
 from . import access_reviews as _access, assurance as _assurance, compliance as _compliance  # noqa: E402
 from . import control_tasks as _tasks  # noqa: E402  (kaynak tanımları bu modülün tablolarına bağlıdır)
+# Kontrolün görev ayarı yazılınca bu dönemin görevi hemen açılır; okuma istekleri görev üretmez (PLT-AN-41).
+CONTROLS.after_insert = lambda db, record_id, data, principal: _tasks._control_written(db, record_id, data, None, principal)
+CONTROLS.after_update = _tasks._control_written

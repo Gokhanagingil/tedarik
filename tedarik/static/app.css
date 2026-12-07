@@ -127,7 +127,7 @@ tr.clickable{cursor:pointer}tr.selected td{background:var(--accent-soft)}td.num,
 .notice.warn{background:var(--warn-soft);border-color:#f5d9a8;color:#7a4600}.notice.success{background:var(--good-soft);border-color:#bfe6d3;color:#0b6b4a}
 .notice.bad{background:var(--bad-soft);border-color:#f6c3cb;color:#9c1023}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:12px;border-radius:6px;padding:4px 9px;background:#f0f1f3;color:var(--text2);border:1px solid transparent}
-button.chip{cursor:pointer}button.chip:hover{border-color:var(--stroke2);background:#fff}.chip.on{background:var(--ink);color:#fff}
+button.chip{cursor:pointer}button.chip:hover{border-color:var(--stroke2);background:#fff}.chip.on,button.chip.on:hover{background:var(--ink);color:#fff;border-color:transparent}
 button.chip.link{text-align:left}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--stroke);margin:-4px 0 16px;overflow-x:auto}
 .tab{border:0;background:transparent;padding:9px 12px;font-size:13px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}

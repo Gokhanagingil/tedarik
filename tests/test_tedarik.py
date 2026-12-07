@@ -690,7 +690,9 @@ class KaynakBulma(Base):
         self.assertEqual(self.step(need, "award")[0], 200)
         unit_user = self.make(role="UNIT_USER", modules="core,workflow,sourcing", units="1")
         self.assertEqual(self.step(need, "approve", app=unit_user)[0], 403)
-        self.assertEqual(self.step(need, "approve")[1]["state"], "completed")
+        self.assertEqual(self.step(need, "approve")[0], 409)            # ihtiyacı açan ve kazananı seçen onaylayamaz
+        approver = self.make(user="onaylayan", modules="core,workflow,sourcing")
+        self.assertEqual(self.step(need, "approve", app=approver)[1]["state"], "completed")
         context = self.ok("GET", f"/needs/{need}/context", app=self.full)
         self.assertEqual((context["state"], context["actions"], len(context["history"])), ("completed", [], 6))
 
