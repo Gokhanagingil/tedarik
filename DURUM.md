@@ -497,6 +497,14 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   360 alt listeleri kaynağın okuma iznine tabi. İlişki ekleme formunda önerilen durum seçilen türe göre değişir. Kılavuz 20
   güncellendi (kritikliğin risk gözden geçirme sıklığını belirlediği yanlış cümlesi düzeltildi). Testler: `test_firma` 13;
   tarayıcı duman testine sonradan tedarikçi ilişkisi ekleme adımı.
+- **Süreç analiz dokümanı (2026-12-07).** `docs/analiz/` altında 12 bölüm, yaklaşık 12.000 satır: giriş ve genel kabuller
+  (00), platform (01), firma ve tedarikçi (02), performans ve anket (03), risk (04), kontrol ve uyum (05), denetim ve güvence
+  (06), iş sürekliliği (07), süreç-doküman-CMDB (08), veri yönetişimi (09), kişisel veri ve yapay zekâ (10), açık noktalar
+  özeti ve öncelikler (11). Her alt süreç aynı iskeletle: amaç, kapsam, roller, akış diyagramı ve adım tablosu, durumlar,
+  iş kuralları (nasıl uygulandığıyla), kabuller, varsayımlar, istisnalar, veri, kontroller, diğer süreçlerle bağ, açık
+  noktalar. 141 Mermaid diyagramı (tamamı Mermaid 11 ile çizilerek denetlendi). Kaynak koddur; kılavuz veya karar metniyle
+  çelişen yerler "Çelişki" açık noktası olarak yazıldı. 450 açık nokta (129 risk); 11'i doküman hazırlanırken giderildi
+  (firma modeli düzeltmeleri, kılavuz 11 ve 20). Bölüm 11 `scripts/analiz_acik_noktalar.py` ile üretilir.
 
 ## Bilinen eksikler
 
@@ -559,8 +567,10 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      bağlı), KPI'lar (sözlük bağlanma oranı, CMDB'ye göre katalog kapsaması, eğilim), kayıt (satır) düzeyinde terim bağı~~ (K-041) ·
      ~~5. Politika istisnası tasarımının netleştirilmesi; Yönetim altında platform erişim gözden geçirmesi~~ (K-042) · ~~6. Görünürlük: ilişki
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · ~~7. Firma modeli (çoklu ilişki türü)~~ (K-044).
-     Sırada: süreç analiz dokümanı (her süreç için amaç, kapsam, roller, akış, iş kuralları, kabuller ve varsayımlar,
-     istisnalar, veri, kontroller, raporlama, açık noktalar).
+     ~~Süreç analiz dokümanı~~ (2026-12-07, `docs/analiz/`, aşağıda).
+     Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
+     giderilir; ilk grup Ö1 (yetki ve veri görünürlüğü). Her grup test, kılavuz, analiz bölümündeki "Giderildi" notu,
+     Bölüm 11'in yeniden üretilmesi (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz
      niteliğinde bir doküman istendi (her süreç için süreç akışı, kabuller, varsayımlar ve analizde olması gereken bölümler).
 12. **Kaynak bulma.** Süreç tasarımı onaylanınca `workflow,sourcing` modüllerini aç, ekranlarını yap.

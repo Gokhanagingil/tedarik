@@ -38,7 +38,7 @@ Kurallar:
 - **Aynı firma iki kez girilmez.** Vergi numarası tekildir; vergi numarası girilmemişse aynı adla (büyük/küçük harf ve Türkçe karakter farkı gözetilmeden) ikinci firma açılmaz. Aynı adlı ama farklı vergi numaralı iki tüzel kişi ayrı kaydedilebilir.
 - **İlişki silinmez, sona erdirilir.** İlişkiyi düzenleyip durumunu *Sona erdi* yapın; bitiş tarihi boşsa bugün yazılır. Sona ermiş ilişki geçmiş olarak görünür, listedeki rozetlerde yer almaz.
 - Bir firmada her ilişki türünden bir kayıt olur; sona ermiş ilişkiyi yeniden başlatmak için onu düzenleyin.
-- **Tedarikçi ilişkisinin durumu** firmanın tedarikçi durumundan gelir (aday, aktif, askıda, çıkış sürecinde → sürüyor, sonlandırıldı → sona erdi). Tedarikçi durumunu firmayı düzenleyerek değiştirin.
+- **Tedarikçi ilişkisinin durumu** firmanın tedarikçi durumundan gelir (aday → Aday; aktif ve çıkış sürecinde → Sürüyor; askıda → Askıda; sona erdi → Sona erdi). Tedarikçi durumunu firmayı düzenleyerek değiştirin.
 - **Tedarikçi ilişkisi sonradan eklenirse** *Aday* veya *Sürüyor* (aktif) durumunda başlar; kaydedince kritiklik ve segment sorulur. Tedarikçi durumu, kritiklik ve segment yalnızca tedarikçi ilişkisi olan firmada değiştirilebilir.
 - Angajman, performans olayı ve değerlendirmesi, anket hedefi, BİA tedarikçi bağımlılığı, aday tedarikçi ve teklif yalnızca tedarikçi ilişkisi olan firmaya açılır; bu kural ekrandan da, programlı erişimden de geçerlidir.
 - İlişkinin başlangıç tarihi boş bırakılırsa bugün yazılır. Değerlendirme takvimi, hiç değerlendirilmemiş tedarikçide süreyi tedarikçi ilişkisinin başlangıcından sayar.
@@ -61,7 +61,7 @@ Yönetim → Şirketler'deki müşteri kaydı, risk, BİA, plan ve CMDB öğeler
 2. **İlişki türlerini** işaretleyin (en az bir). Tedarikçi işaretliyse tedarikçi durumu, kritiklik ve segment alanları görünür.
 3. **Kritiklik** (yalnızca tedarikçi): *kritik*, *önemli* veya *standart*. Kritiklik, performans değerlendirmesi ve memnuniyet anketi sıklığını belirler (sıklıklar Yönetim → Politika Parametreleri'nde); kritik tedarikçiler ayrıca iç otomatik kontrollerin ve "tüm kritik tedarikçiler" anket hedefinin kapsamındadır.
 4. **Segment** (stratejik, kaldıraç, darboğaz, rutin) isteğe bağlıdır.
-5. Tedarikçi durumu: aday → aktif → askıda / çıkış sürecinde → sonlandırıldı.
+5. Tedarikçi durumu: aday → aktif → askıda / çıkış sürecinde → sona erdi.
 
 Var olan firmaya yeni ilişki eklemek için Firma 360 → İlişkiler → **+ İlişki ekle**; ilişki türü, durum, ilişki sahibi, başlangıç tarihi ve açıklama girilir. Tedarikçi ilişkisi eklediğinizde ardından **Tedarikçi bilgileri** penceresi açılır: kritiklik ve segmenti girin.
 
