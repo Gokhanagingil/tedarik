@@ -269,6 +269,33 @@ class Sozluk(Base):
                                                                  "replaced_by_id": repl}, app=owner)
         self.assertEqual((ctx["status"], ctx["replaced_by"]["id"]), ("retired", repl))
 
+    def test_onay_yazma_seviyesi_ve_onayli_terim_sahibi(self):
+        """VY-AN-13: sahip olarak yazılmış olsa da Denetçi veya Görüntüleyici terimi onaylayamaz, kaldıramaz.
+        VY-AN-14: onaylı terimin sahibini veri yöneticisi değiştiremez; mevcut sahip devreder veya yönetici atar."""
+        unit = self.ok("POST", "/org_units", {"name": "Finans"})["id"]
+        dom = self.ok("POST", "/data_domains", {"name": "Fatura", "org_unit_id": unit, "owner": "alan.sahibi"})["id"]
+        steward = self.make(role="UNIT_USER", user="veri.yoneticisi", units=str(unit))
+        term = self.ok("POST", "/glossary_terms", {"name": "Açık fatura", "definition": "Ödenmemiş fatura",
+                                                   "domain_id": dom, "owner": "terim.sahibi",
+                                                   "steward": "veri.yoneticisi"}, app=steward)["id"]
+        self.ok("POST", f"/glossary_terms/{term}/submit", {}, app=steward)
+        for role in ("AUDITOR", "VIEWER"):
+            reader = self.make(role=role, user="terim.sahibi")
+            self.assertEqual(self.call("POST", f"/glossary_terms/{term}/approve", {}, app=reader)[0], 403)
+            self.assertFalse(self.ok("GET", f"/glossary_terms/{term}/context", app=reader)["can"]["approve"])
+        owner = self.make(role="UNIT_USER", user="terim.sahibi", units=str(unit))
+        self.ok("POST", f"/glossary_terms/{term}/approve", {}, app=owner)
+        status, err = self.call("PATCH", f"/glossary_terms/{term}", {"owner": "veri.yoneticisi"}, app=steward)
+        self.assertEqual(status, 403, err)
+        self.assertIn("mevcut sahip", err["error"])
+        self.ok("PATCH", f"/glossary_terms/{term}", {"owner": "yeni.sahip"}, app=owner)             # sahip devreder
+        self.ok("PATCH", f"/glossary_terms/{term}", {"owner": "terim.sahibi"},
+                app=self.make(role="SUPPLIER_MANAGER", user="vy.yoneticisi"))                     # yönetici atar
+        self.assertEqual(self.call("POST", f"/glossary_terms/{term}/retire", {"note": "Kullanılmıyor"},
+                                   app=self.make(role="AUDITOR", user="terim.sahibi"))[0], 403)
+        self.assertEqual(self.ok("POST", f"/glossary_terms/{term}/retire", {"note": "Kullanılmıyor"},
+                                 app=owner)["status"], "retired")
+
     def test_terim_kolon_eslemesi_sahiplik_ve_saglik(self):
         unit = self.ok("POST", "/org_units", {"name": "Satış"})["id"]
         dom = self.ok("POST", "/data_domains", {"name": "Müşteri", "org_unit_id": unit, "owner": "veri.sahibi",

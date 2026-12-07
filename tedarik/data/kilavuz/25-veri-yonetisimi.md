@@ -41,8 +41,10 @@ Elle yükleme yerine **toplayıcı** ile otomatik toplama da yapılabilir (aşa�
 
 1. **+ Terim**: tanımı yazın, veri alanını seçin.
 2. **Onaya gönder**. Terimin veya veri alanının sahibi ya da veri yöneticisi **Onayla** veya **İade et** der. **Öneren kendi terimini onaylayamaz.**
+   Onay ve kullanım dışı bırakma en az **Birim Kullanıcısı** rolü ister; sahip olarak yazılmış olsa da Denetçi veya Görüntüleyici onaylayamaz.
 3. Onaylı terim doğrudan değiştirilmez: **Değişiklik öner** → onay. Her onaylı sürüm değiştirilemez geçmişte kalır; fark görünümü vardır.
 4. Kullanımdan kalkan terim **Kullanım dışı bırak** ile işaretlenir.
+5. Onaylı terimin **sahibi** sonraki değişikliklerin onaylayıcısıdır. Bu yüzden sahibi veri yöneticisi değiştiremez; yalnızca mevcut sahip başkasına devreder veya veri yönetişimi yöneticisi (Tedarikçi Yöneticisi ve üstü) atar.
 
 Terimi kolonlara ve tablolara bağlayın: "bu terim nerede kullanılıyor" sorusunun yanıtı terim ekranında görünür.
 

@@ -40,6 +40,10 @@ Sistem ekranında **Sınıflandır**. Risk sınıfı elle girilmez; yedi adıml�
 
 **Sınıflandır ve kaydet**: sonuç (yasaklı, yüksek risk, sınırlı risk, asgari risk), **dayanak maddeler** ve kurumun rolüne göre **yükümlülük listesi** kayda yazılır; kim, ne zaman sınıflandırdı görünür. Yanıtlar değiştiğinde yeniden sınıflandırın.
 
+**Uyum onayı.** Ek III alanı veya md. 6(3) istisnası seçilip sonuç yüksek risk dışında çıkarsa sınıflandırma **uyum onayı bekler** (politika `ai.classification_approval`: `derogation` varsayılan, `all` her sınıflandırma, `none` onay yok). Yönetici ve Tedarikçi Yöneticilerine bildirim gider; iş İşlerim'de **Onayımı bekleyen yapay zekâ sınıflandırmaları** olarak görünür. Sınıflandıran kişi onaylayamaz. Onaylayan **Sınıflandırmayı onayla** veya gerekçeyle **İade et** der; iade edilen sistemin sınıfı **Belirlenmedi**ye döner ve yeniden sınıflandırılır. Onay bekleyen sınıflandırma açıklar listesinde görünür.
+
+**Sınıflandırma geçmişi** panelinde her sınıflandırma, onay ve iade (kim, ne zaman, hangi sınıf, not) değiştirilemez kayıt olarak durur.
+
 Örnek: "Aday ön eleme asistanı" — Ek III madde 4 (istihdam), profil çıkarıyor → **yüksek risk**; kullanıcı olarak yükümlülükler: insan gözetimi (md. 26(2)), girdi verisinin uygunluğu (26(4)), izleme (26(5)), logları en az 6 ay saklama (26(6)), çalışanları bilgilendirme (26(7)), kişilere bildirim (26(11)), açıklama hakkı (md. 86).
 
 ## 3. Veri varlıkları

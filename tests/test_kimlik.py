@@ -193,8 +193,21 @@ class YerelOturum(Base):
         me_id = next(u["id"] for u in self.request("GET", "/api/tdr/users", cookie=admin)[1]
                      if u["username"] == own["username"])
         self.assertEqual(self.request("PATCH", f"/api/tdr/users/{me_id}", {"is_active": 0}, cookie=admin)[0], 400)
+        # PLT-AN-09: devre dışı hesaba parola verilmez; yeniden etkinleştirme gerekçe ister ve izde kalır
+        self.assertEqual(self.request("POST", f"/api/tdr/users/{created['id']}/reset-password", {},
+                                      cookie=admin)[0], 409)
+        self.assertEqual(self.request("PATCH", f"/api/tdr/users/{created['id']}", {"is_active": 1},
+                                      cookie=admin)[0], 400)
+        self.assertEqual(self.request("PATCH", f"/api/tdr/users/{created['id']}",
+                                      {"is_active": 1, "reason": "Görev değişikliği sonrası geri döndü"},
+                                      cookie=admin)[0], 200)
+        with self.app.database.connect() as db:
+            trail = db.execute("SELECT changes_json FROM tdr_audit_log WHERE object_type='users' AND object_id=? "
+                               "ORDER BY id DESC", (str(created["id"]),)).fetchone()
+        self.assertIn("Görev değişikliği", trail["changes_json"])
+        # PLT-AN-08: kendi rolünü değiştirme yok; son etkin yönetici düşürülemez
+        self.assertEqual(self.request("PATCH", f"/api/tdr/users/{me_id}", {"role": "VIEWER"}, cookie=admin)[0], 400)
         # yönetici geçici parola verir: eski parola ve oturum geçersiz, yeni parolayla ilk girişte değişim zorunlu
-        self.request("PATCH", f"/api/tdr/users/{created['id']}", {"is_active": 1}, cookie=admin)
         status, reset = self.request("POST", f"/api/tdr/users/{created['id']}/reset-password", {}, cookie=admin)
         self.assertEqual((status, reset["must_change_password"]), (200, True))
         self.assertNotEqual(reset["temporary_password"], created["temporary_password"])
@@ -205,6 +218,31 @@ class YerelOturum(Base):
         self.assertEqual(self.request("POST", f"/api/tdr/users/{me_id}/reset-password", {}, cookie=admin)[0], 400)
         self.assertEqual(self.request("POST", f"/api/tdr/users/{created['id']}/reset-password", {},
                                       cookie=zeynep)[0], 403)
+
+    def test_son_yonetici_ve_ayricalikli_rol_bildirimi(self):
+        """PLT-AN-08: ayrıcalıklı rol verilince diğer Yöneticiler haberdar olur; son etkin Yönetici korunur."""
+        from types import SimpleNamespace
+        from tedarik import crud, login
+        admin = self.ready("tdradmin", self.admin_password)
+        third = self.request("POST", "/api/tdr/users", {"username": "ucuncu.yonetici", "role": "ADMIN"},
+                             cookie=admin)[1]
+        with patch("tedarik.notify.enqueue") as sent:
+            second = self.request("POST", "/api/tdr/users", {"username": "ikinci.yonetici", "role": "VIEWER"},
+                                  cookie=admin)[1]
+            sent.assert_not_called()                                 # ayrıcalıksız rol bildirim üretmez
+            self.assertEqual(self.request("PATCH", f"/api/tdr/users/{second['id']}", {"role": "SUPPLIER_MANAGER"},
+                                          cookie=admin)[0], 200)
+        self.assertEqual(sent.call_args.args[1], "user.privileged_role")
+        self.assertEqual(sent.call_args.kwargs["users"], ["ucuncu.yonetici"])   # işlemi yapan hariç diğer Yöneticiler
+        self.assertIn("ikinci.yonetici", sent.call_args.args[2])
+        with self.app.database.connect() as db:
+            me = db.execute("SELECT id FROM users WHERE username='tdradmin'").fetchone()["id"]
+            stub = SimpleNamespace(db=db)
+            login._keep_an_admin(stub, me, {"role": "ADMIN", "is_active": 1})          # başka Yönetici var
+            db.execute("UPDATE users SET is_active=0 WHERE id=?", (third["id"],))
+            with self.assertRaises(crud.Conflict):
+                login._keep_an_admin(stub, me, {"role": "ADMIN", "is_active": 1})
+            login._keep_an_admin(stub, me, {"role": "VIEWER", "is_active": 1})         # Yönetici değilse serbest
 
     def test_tedarik_rolu_olmayan_hesap_giremez(self):
         with self.app.database.connect() as db:     # ortak users tablosunda KS GRC hesabı (K-013)

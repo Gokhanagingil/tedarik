@@ -72,6 +72,22 @@ class KanitTalepleri(GuvenceBase):
         self.ok("PATCH", f"/audits/{self.audit}", done, app=self.auditor)
 
 
+    def test_teslim_eden_denetci_kendi_teslimini_inceleyemez(self):
+        """DNT-AN-16: denetçi kanıtı sahibi adına teslim ederse kabul/iade kararını başka bir denetçi verir."""
+        rid = self.ok("POST", "/evidence_requests/bulk", {"audit_id": self.audit, "items": [{"control_id": self.ctl}]},
+                      app=self.auditor)["created"][0]
+        body = {"file_name": "yedek.txt", "content_base64": b64(b"sentetik gunluk\n"), "note": "Sahip adına yüklendi"}
+        self.ok("POST", f"/evidence_requests/{rid}/submit", body, app=self.auditor)
+        self.assertEqual(self.ok("GET", f"/evidence_requests/{rid}")["submitted_by"], "denetci")
+        self.assertNotIn(rid, [r["id"] for r in self.ok("GET", "/my-work", app=self.auditor)["evidence_to_review"]])
+        self.assertIn(rid, [r["id"] for r in self.ok("GET", "/my-work", app=self.auditor2)["evidence_to_review"]])
+        status, err = self.call("POST", f"/evidence_requests/{rid}/review", {"decision": "accept"}, app=self.auditor)
+        self.assertEqual(status, 403, err)
+        self.assertIn("teslim ettiğiniz", err["error"])
+        self.assertEqual(self.call("PATCH", f"/evidence_requests/{rid}", {"submitted_by": "x"}, app=self.auditor)[0], 400)
+        self.assertEqual(self.ok("POST", f"/evidence_requests/{rid}/review", {"decision": "accept"},
+                                 app=self.auditor2)["status"], "accepted")
+
 class CalismaKagidi(GuvenceBase):
     def test_ikinci_denetci_onayi_olmadan_denetim_kapanmaz(self):
         wp = self.ok("GET", "/workpapers/" + str(self.ok("POST", "/workpapers", {
@@ -141,6 +157,39 @@ class YillikPlan(Base):
         processes = self.ok("GET", f"/audits/{started['audit_id']}/context")["processes"]
         self.assertEqual([p["id"] for p in processes], [proc])
 
+
+    def test_plan_durumu_kapsami_ve_kapanisi(self):
+        """DNT-AN-01/02: plan durumu yalnızca onay ve kapanış uçlarından değişir; onaylı planda kapsam donar."""
+        units = [self.ok("POST", "/audit_universe", {"name": f"Birim {n}", "entity_type": "other", "inherent_rating": 3,
+                                                     "frequency_months": 12})["id"] for n in range(3)]
+        plan = self.ok("POST", "/audit_plans", {"year": date.today().year + 2, "title": "İki yıl sonraki plan"})
+        plan = self.ok("GET", f"/audit_plans/{plan['id']}")
+        self.assertEqual((plan["status"], plan["created_by"]), ("draft", "dev"))
+        self.assertEqual(self.call("POST", "/audit_plans", {"year": date.today().year + 3, "title": "X",
+                                                            "status": "approved"})[0], 400)
+        self.assertEqual(self.call("PATCH", f"/audit_plans/{plan['id']}", {"status": "approved"})[0], 400)
+        items = [self.ok("POST", "/audit_plan_items", {"plan_id": plan["id"], "universe_id": u, "quarter": "Q2"})["id"]
+                 for u in units[:2]]
+        self.ok("PATCH", f"/audit_plan_items/{items[0]}", {"quarter": "Q3"})         # taslakta serbest
+        self.assertEqual(self.call("POST", f"/audit_plan_items/{items[0]}/start", {})[0], 409)   # onaysız plan
+        self.ok("POST", f"/audit_plans/{plan['id']}/approve", {}, app=self.make(user="kurul"))
+        self.assertEqual(self.call("PATCH", f"/audit_plans/{plan['id']}", {"title": "Değişti"})[0], 409)
+        self.ok("PATCH", f"/audit_plans/{plan['id']}", {"notes": "Kurul toplantısında onaylandı"})
+        self.assertEqual(self.call("POST", "/audit_plan_items", {"plan_id": plan["id"], "universe_id": units[2]})[0], 409)
+        self.assertEqual(self.call("PATCH", f"/audit_plan_items/{items[0]}", {"quarter": "Q4"})[0], 409)
+        self.ok("PATCH", f"/audit_plan_items/{items[1]}", {"status": "deferred"})
+        self.assertEqual(self.call("POST", f"/audit_plan_items/{items[1]}/start", {})[0], 409)   # ertelenen kalem
+        self.ok("POST", f"/audit_plan_items/{items[0]}/start", {})
+        status, err = self.call("PATCH", f"/audit_plan_items/{items[0]}", {"status": "cancelled"})
+        self.assertEqual(status, 409, err)                                     # denetimi açılmış kalem iptal edilmez
+        self.assertEqual(self.call("POST", f"/audit_plans/{plan['id']}/close", {"note": "x"})[0], 400)
+        closed = self.ok("POST", f"/audit_plans/{plan['id']}/close", {"note": "Bir kalem ertelendi, biri tamamlandı"})
+        self.assertEqual(closed["status"], "closed")
+        self.assertIn("Kapanış: Bir kalem ertelendi", closed["notes"])
+        self.assertEqual(self.call("PATCH", f"/audit_plan_items/{items[1]}", {"status": "planned"})[0], 409)
+        self.assertEqual(self.call("POST", f"/audit_plans/{plan['id']}/close", {"note": "yeniden kapat"})[0], 409)
+        self.assertEqual(self.call("POST", f"/audit_plans/{plan['id']}/close", {"note": "Görüntüleyici"},
+                                   app=self.make(role="VIEWER", user="izleyici"))[0], 403)
 
 class Uyum(GuvenceBase):
     def test_yukumluluk_durumu_kontrollerden(self):

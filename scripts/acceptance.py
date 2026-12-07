@@ -314,6 +314,7 @@ def main():
                                  ("kabul.izleyici", "VIEWER", None)):
             if name in users:
                 admin.ok("PATCH", f"users/{users[name]['id']}", {"is_active": 1, "role": role,
+                                                                 "reason": f"Kabul testi {RUN} için yeniden açıldı",
                                                                  "org_unit_ids": [units[unit]] if unit else []})
                 reply = admin.ok("POST", f"users/{users[name]['id']}/reset-password", {})
             else:
@@ -553,15 +554,24 @@ def main():
         expect_status(m, "POST", "suppliers", 403, {"name": "KABUL-M"})
         expect_status(m, "GET", "export/suppliers?format=xlsx", 403)
         expect_status(Client(key="yanlis" * 8), "GET", "suppliers", 401)
-        sla = m.ok("GET", "sla_definitions?active=1&limit=1")[0]
+        # bu ay ölçümü olmayan bir SLA seçilir; önceki kabul çalıştırmaları ve tekrar önbelleğinin süresi (24 saat) sonucu
+        # etkilemez. Hepsi ölçülmüşse aynı dönemin ikinci ölçümünün reddedildiği denetlenir.
         period = date.today().replace(day=1).isoformat()
+        measured = {r["sla_id"] for r in m.ok("GET", f"sla_measurements?period_start={period}&limit=5000")}
+        slas = m.ok("GET", "sla_definitions?active=1&limit=1000")
+        sla = next((s for s in slas if s["id"] not in measured), slas[0])
         body = {"sla_id": sla["id"], "period_start": period, "actual_value": 99.71, "source": "mcp",
-                "note": "kabul testi", "idempotency_key": f"kabul-sla-{sla['id']}-{period}"}
+                "note": "kabul testi", "idempotency_key": f"kabul-sla-{sla['id']}-{period}-{RUN}"}
         status, first, _ = m.request("POST", "sla_measurements", body)
-        assert status in (200, 201), (status, first)
-        status, again, _ = m.request("POST", "sla_measurements", body)
-        assert status == 200 and again.get("replayed"), (status, again)
-        assert m.request("POST", "sla_measurements", {**body, "actual_value": 50})[0] == 409
+        if sla["id"] in measured:
+            assert status == 409, (status, first)
+            sla_note = "bu ay tüm SLA'lar ölçülmüş; aynı dönemin ikinci ölçümü reddedildi"
+        else:
+            assert status in (200, 201), (status, first)
+            status, again, _ = m.request("POST", "sla_measurements", body)
+            assert status == 200 and again.get("replayed"), (status, again)
+            assert m.request("POST", "sla_measurements", {**body, "actual_value": 50})[0] == 409
+            sla_note = "SLA ölçümü tekrar korumalı"
         controls = m.ok("GET", "controls?execution_mode=automatic&limit=200")
         auto = next(c for c in controls if not c["automation"] and c["active"])     # dış (MCP) otomatik kontrol
         manual = next(c for c in m.ok("GET", "controls?execution_mode=manual&limit=200"))
@@ -576,7 +586,7 @@ def main():
                                             "idempotency_key": f"kabul-exec-{RUN}"})
         assert replay["execution_id"] == result["execution_id"] and replay["replayed"]
         assert m.request("GET", f"evidence/{ctx['evidence']['id']}/files/1")[0] == 403
-        return "en az yetki; SLA ölçümü ve otomatik kontrol sonucu yazar, tekrar korumalı; manuel kontrole ve dosyaya erişemez"
+        return f"en az yetki; {sla_note}; otomatik kontrol sonucu tekrar korumalı; manuel kontrole ve dosyaya erişemez"
     check("MCP anahtarı: en az yetki ve tekrar koruması", mcp)
 
     # ------------------------------------------------------------ yanıt süreleri ve dar ekran

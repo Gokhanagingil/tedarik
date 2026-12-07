@@ -267,15 +267,45 @@ def _set_access(c, user_id, body):
         c.db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
 
 
+PRIVILEGED = ("ADMIN", "SUPPLIER_MANAGER")
+
+
+def _other_admins(c, user_id):
+    """Bu hesap dışındaki etkin, süresi geçmemiş Yöneticiler (yerel rol tablosu)."""
+    today = date.today().isoformat()
+    return [r["username"] for r in rows(c.db, """SELECT u.username FROM users u JOIN tdr_user_roles r ON r.user_id=u.id
+        LEFT JOIN tdr_user_access a ON a.user_id=u.id WHERE r.role='ADMIN' AND u.is_active=1 AND u.id<>?
+        AND (a.expires_on IS NULL OR a.expires_on >= ?) ORDER BY u.username""", (user_id, today))]
+
+
+def _keep_an_admin(c, user_id, current):
+    """Son etkin Yöneticinin rolü düşürülemez ve hesabı kapatılamaz (PLT-AN-08)."""
+    if current.get("role") == "ADMIN" and current.get("is_active") and not _other_admins(c, user_id):
+        raise crud.Conflict("Sistemde en az bir etkin Yönetici kalmalı; önce başka bir hesaba Yönetici rolü verin")
+
+
 def _set_role(c, user_id, role):
     if role not in authz.ROLES:
         raise crud.Invalid("role şunlardan biri olmalı: " + ", ".join(authz.ROLES))
+    previous = authz.stored_role(c.db, user_id, False)
+    if user_id == c.principal.user_id and previous and role != previous:
+        raise crud.Invalid("Kendi rolünüzü değiştiremezsiniz; başka bir Yönetici değiştirir")
     if role != "AUDITOR" and authz.access_of(c.db, user_id)["external"] and c.body.get("external", 1):
         raise crud.Invalid("Dış denetçi hesabının rolü Denetçi olmalı; rolü değiştirmek için önce dış denetçi "
                            "işaretini kaldırın")
     c.db.execute("INSERT INTO tdr_user_roles (user_id, role, assigned_by, assigned_at) VALUES (?,?,?,?) "
                  "ON CONFLICT(user_id) DO UPDATE SET role=excluded.role, assigned_by=excluded.assigned_by, "
                  "assigned_at=excluded.assigned_at", (user_id, role, c.principal.username, utcnow()))
+    if role in PRIVILEGED and role != previous:
+        # ayrıcalıklı rol tek kişinin işlemiyle verilir; diğer Yöneticiler hemen haberdar edilir (PLT-AN-08)
+        name = c.db.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()["username"]
+        from . import notify
+        notify.enqueue(c.db, "user.privileged_role", f"Ayrıcalıklı rol verildi: {name} → {authz.ROLES[role]}",
+                       f"{c.principal.username} kullanıcısı {name} hesabına {authz.ROLES[role]} rolünü verdi"
+                       f"{' (önceki rol: ' + authz.ROLES.get(previous, previous) + ')' if previous else ''}. Bu atamayı "
+                       "siz yapmadıysanız veya beklemiyorsanız Kullanıcılar ekranından ve denetim izinden doğrulayın.",
+                       users=[a for a in _other_admins(c, user_id) if a != c.principal.username],
+                       link="#/users", object_type="users", object_id=user_id)
 
 
 def _set_units(c, user_id, ids):
@@ -322,16 +352,26 @@ def update_user(c):
     user_id = c.params["id"]
     current = _user(c, user_id)
     body = c.body
-    allowed = {"is_active", "display_name", "email", "role", "org_unit_ids", "access_expires", "external", "audit_ids"}
-    if not body or set(body) - allowed:
-        raise crud.Invalid("Güncellenebilir alanlar: " + ", ".join(sorted(allowed)))
+    allowed = {"is_active", "display_name", "email", "role", "org_unit_ids", "access_expires", "external", "audit_ids",
+               "reason"}
+    if not body or set(body) - allowed or set(body) == {"reason"}:
+        raise crud.Invalid("Güncellenebilir alanlar: " + ", ".join(sorted(allowed - {"reason"})))
     fields = {}
     if "is_active" in body:
         if body["is_active"] not in (0, 1, True, False):
             raise crud.Invalid("Aktiflik 0 veya 1 olmalı")
         if not body["is_active"] and user_id == c.principal.user_id:
             raise crud.Invalid("Kendi hesabınızı devre dışı bırakamazsınız")
+        if not body["is_active"]:
+            _keep_an_admin(c, user_id, current)
+        elif not current["is_active"] and len(str(body.get("reason") or "").strip()) < 10:
+            # devre dışı hesabı yeniden açmak ayrı ve gerekçeli işlemdir (PLT-AN-09)
+            raise crud.Invalid("Devre dışı hesabı yeniden etkinleştirmenin gerekçesini yazın (en az 10 karakter)")
         fields["is_active"] = int(bool(body["is_active"]))
+    if "role" in body and user_id == c.principal.user_id and body["role"] != current.get("role"):
+        raise crud.Invalid("Kendi rolünüzü değiştiremezsiniz; başka bir Yönetici değiştirir")
+    if "role" in body and body["role"] != "ADMIN":
+        _keep_an_admin(c, user_id, current)
     for key in ("display_name", "email"):
         if key in body:
             if body[key] is not None and (not isinstance(body[key], str) or len(body[key]) > 254):
@@ -363,6 +403,9 @@ def reset_password(c):
         raise crud.Forbidden("Kurumsal hesabın parolası Entra ID'de yönetilir")
     if c.params["id"] == c.principal.user_id:
         raise crud.Invalid("Kendi parolanızı Parola değiştir ekranından değiştirin")
+    if not current["is_active"]:
+        # parola sıfırlama hesabı açmaz; erişim gözden geçirmesinde kapatılan hesap tek düğmeyle geri gelmez (PLT-AN-09)
+        raise crud.Conflict("Devre dışı hesaba parola verilemez; önce hesabı gerekçeyle yeniden etkinleştirin")
     password = session.provision(c.db, current["username"], current["display_name"], reset=True)
     audit.log(c.db, c.principal, "RESET_PASSWORD", "users", c.params["id"], {"username": current["username"]})
     return {**_user(c, c.params["id"]), "temporary_password": password, "must_change_password": True}

@@ -395,8 +395,9 @@ def my_work(c):
         WHERE owner IN ({marks}) AND response_status='pending' AND status IN ('open','in_progress') ORDER BY response_due""",
          names)
     if c.principal.role in ("ADMIN", "AUDITOR"):
-        take("evidence_to_review", "evidence_requests", f"""SELECT id, code, title, assignee, due_date FROM
-            tdr_evidence_requests WHERE status='submitted' AND assignee NOT IN ({marks}) ORDER BY due_date""", names)
+        take("evidence_to_review", "evidence_requests", f"""SELECT id, code, title, assignee, submitted_by, due_date FROM
+            tdr_evidence_requests WHERE status='submitted' AND assignee NOT IN ({marks})
+            AND COALESCE(submitted_by,'') NOT IN ({marks}) ORDER BY due_date""", (*names, *names))
         take("workpapers_to_review", "workpapers", f"""SELECT id, code, title, preparer FROM tdr_workpapers
             WHERE status='ready' AND COALESCE(preparer,'') NOT IN ({marks}) ORDER BY code""", names)
     if c.principal.role == "ADMIN":
@@ -479,6 +480,14 @@ def health(c):
                              "bulgu gerekiyorsa açılmaz.", "medium", stale_reviews(db), "control_tasks",
                              link="control-tasks?view=open",
                              population=_n(db, "SELECT COUNT(*) AS n FROM tdr_control_tasks WHERE status='submitted'")))
+        from .control_tasks import single_eye
+        lone, lone_population = single_eye(db)
+        checks.append(_check("controls_single_eye", "İkinci gözü (onaylayıcısı) tanımlı olmayan kontroller",
+                             "Uygulayıcı tanımlı değil veya sahiple aynı: icrayı yapan ile sonucu kontrol eden aynı kişi. "
+                             "Politikadaki kritiklikte (control_task.four_eyes_criticality) onay Yöneticiye düşer; "
+                             "diğerlerinde dört göz yoktur. Sahipten farklı bir uygulayıcı tanımlayın.",
+                             "high" if any(k["detail"].startswith("Onay") for k in lone) else "medium", lone, "controls",
+                             link="control-tasks", population=lone_population))
         checks.append(_check("controls_no_tasks", "Dönemsel icra görevi üretilmeyen manuel kontroller",
                              "Sıklığı belli manuel kontrolde görev açılmazsa sahibin icrası kayda geçmez; kontrolün "
                              "yalnızca denetçi testi görünür.", "low", untasked, "controls", link="control-tasks",

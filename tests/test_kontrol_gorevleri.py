@@ -135,6 +135,78 @@ class KontrolGorevleri(Base):
         auto = self.ok("POST", "/controls", {"name": "Otomatik", "execution_mode": "automatic", "owner": "ayse"})
         self.assertEqual(self.call("POST", f"/controls/{auto['id']}/tasks", {"trigger_note": "x"})[0], 409)
 
+    def test_dort_goz_kritik_kontrol_ve_vekaleten_onay(self):
+        """KNT-AN-09: politikadaki kritiklikte sahip kendi icrasını tek başına tamamlayamaz, onay Yöneticiye düşer.
+        KNT-AN-10: Yönetici atanmış onaylayıcının yerine ancak gerekçeyle ve vekâleten işaretli karar verir."""
+        crit = self.control(name="Ayrıcalıklı erişim onayı", frequency="on_demand", task_trigger="event",
+                            criticality="critical", task_condition="Her ayrıcalıklı erişim talebinde")
+        ayse, mehmet, zeynep = self.as_user("ayse", "SUPPLIER_MANAGER"), self.as_user("mehmet"), self.as_user("zeynep")
+        boss = self.as_user("yonetici2", "ADMIN")
+        task = self.call("POST", f"/controls/{crit['id']}/tasks", {"trigger_note": "Talep: ERS-77"}, app=ayse)[1]
+        out = self.ok("POST", f"/control_tasks/{task['id']}/perform", {"result": "effective", "population": 1}, app=ayse)
+        self.assertEqual((out["status"], out["four_eyes"], out["approver"]), ("submitted", True, None))
+        self.assertEqual(self.call("POST", f"/control_tasks/{task['id']}/review", {"decision": "approve"},
+                                   app=ayse)[0], 403)                          # kendi icrası
+        self.assertEqual(self.call("POST", f"/control_tasks/{task['id']}/review", {"decision": "approve"},
+                                   app=zeynep)[0], 403)
+        self.assertIn(task["id"], [t["id"] for t in self.ok("GET", "/my-work", app=boss)["control_tasks_to_review"]])
+        done = self.ok("POST", f"/control_tasks/{task['id']}/review", {"decision": "approve"}, app=boss)
+        self.assertEqual((done["status"], done["reviewed_by"], done["review_on_behalf"]), ("completed", "yonetici2", 0))
+        # yüksek kritiklik, uygulayıcı var: sahip onaylar; Yönetici yalnızca gerekçeyle vekâleten onaylar
+        high = self.control(name="Yedek doğrulama", frequency="on_demand", task_trigger="event", criticality="high",
+                            performer="mehmet", task_condition="Her yedekleme değişikliğinde")
+        t2 = self.call("POST", f"/controls/{high['id']}/tasks", {"trigger_note": "Değişiklik: DGS-5"}, app=ayse)[1]
+        sub = self.ok("POST", f"/control_tasks/{t2['id']}/perform", {"result": "effective", "population": 3}, app=mehmet)
+        self.assertEqual((sub["status"], sub["approver"]), ("submitted", "ayse"))
+        self.assertEqual([t["id"] for t in self.ok("GET", "/my-work", app=ayse)["control_tasks_to_review"]], [t2["id"]])
+        self.assertNotIn(t2["id"], [t["id"] for t in self.ok("GET", "/my-work", app=boss)["control_tasks_to_review"]])
+        status, err = self.call("POST", f"/control_tasks/{t2['id']}/review", {"decision": "approve"}, app=boss)
+        self.assertEqual(status, 400, err)
+        self.assertIn("vekâleten", err["error"])
+        done = self.ok("POST", f"/control_tasks/{t2['id']}/review",
+                       {"decision": "approve", "note": "Sahip izinde, kanıt yeterli"}, app=boss)
+        self.assertEqual((done["status"], done["review_on_behalf"]), ("completed", 1))
+        with self.db() as db:
+            trail = db.execute("SELECT changes_json FROM tdr_audit_log WHERE object_type='control_tasks' AND method='REVIEW' "
+                               "ORDER BY id DESC").fetchone()
+            self.assertIn('"on_behalf_of": "ayse"', trail["changes_json"])
+            # sağlık kontrolü: ikinci gözü tanımlı olmayan kontroller (uygulayıcısı olmayan kritik kontrol)
+            found, population = T.single_eye(db)
+        self.assertEqual([f["id"] for f in found], [crit["id"]])
+        self.assertEqual(found[0]["detail"], "Onay Yöneticiye düşer")
+        self.assertEqual(population, 2)
+        health = {x["key"]: x for x in self.ok("GET", "/health-check")["checks"]}
+        self.assertEqual(health["controls_single_eye"]["count"], 1)
+        # politika düzenlenebilir: liste boşsa sahip kritik kontrolü de doğrudan tamamlar
+        rule = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "control_task.four_eyes_criticality")
+        self.ok("PATCH", f"/policies/{rule['id']}", {"value_json": "[]"})
+        t3 = self.call("POST", f"/controls/{crit['id']}/tasks", {"trigger_note": "Talep: ERS-78"}, app=ayse)[1]
+        self.assertEqual(self.ok("POST", f"/control_tasks/{t3['id']}/perform", {"result": "effective", "population": 1},
+                                 app=ayse)["status"], "completed")
+
+    def test_kontrol_testi_bagimsizligi(self):
+        """KNT-AN-17: kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan/onaylayan kişi testi kaydedemez."""
+        k = self.control(name="Değişiklik onayı", frequency="on_demand", task_trigger="event", performer="mehmet",
+                         task_condition="Her üretim değişikliğinde")
+        ayse = self.as_user("ayse", "SUPPLIER_MANAGER")
+        task = self.call("POST", f"/controls/{k['id']}/tasks", {"trigger_note": "Değişiklik: DGS-9"}, app=ayse)[1]
+        self.ok("POST", f"/control_tasks/{task['id']}/assign", {"assignee": "zeynep", "note": "Vardiya"}, app=ayse)
+        self.ok("POST", f"/control_tasks/{task['id']}/perform", {"result": "effective", "population": 2},
+                app=self.as_user("zeynep"))
+        self.ok("POST", f"/control_tasks/{task['id']}/review", {"decision": "approve"}, app=ayse)
+        body = {"control_id": k["id"], "status": "pass", "details": "Örneklem uygun."}
+        for user, role in (("ayse", "ADMIN"), ("mehmet", "AUDITOR")):     # sahip, uygulayıcı
+            status, err = self.call("POST", "/executions", body, app=self.as_user(user, role))
+            self.assertEqual(status, 403, err)
+            self.assertIn("görev ayrılığı", err["error"])
+        zeynep = self.as_user("zeynep", "AUDITOR")             # örneklemdeki icrayı yapan
+        self.assertEqual(self.call("POST", "/executions", {**body, "task_ids": [task["id"]]}, app=zeynep)[0], 403)
+        self.ok("POST", "/executions", body, app=zeynep)                   # örneklem dışında bağımsız
+        self.ok("POST", "/executions", {**body, "task_ids": [task["id"]]}, app=self.as_user("can", "AUDITOR"))
+        rule = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "control_test.independence")
+        self.ok("PATCH", f"/policies/{rule['id']}", {"value_json": "false"})        # küçük ekip: bilinçli kabul
+        self.ok("POST", "/executions", body, app=self.as_user("ayse", "ADMIN"))
+
     def test_devretme_iptal_etkinlestirme_ve_gozetim(self):
         k = self.control(task_trigger="schedule")
         task = self.ok("GET", "/control_tasks/board?view=open")["items"][0]

@@ -53,6 +53,8 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "catalog.impact": ("Planlanan veri değişikliği: aşağı akıştaki sahiplere etki bildirimi", True, False),
     "dq.failed": ("Veri kalitesi kuralı başarısız / çalışmadı", True, False),
     "dq.anomaly": ("Veri hacmi anomalisi", True, False),
+    "user.privileged_role": ("Ayrıcalıklı rol verildi (diğer Yöneticilere)", True, True),
+    "ai.classification_review": ("Yapay zekâ sınıflandırması onay bekliyor / onaylandı / iade edildi", True, False),
 }
 
 

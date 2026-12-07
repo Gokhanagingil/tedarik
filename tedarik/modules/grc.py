@@ -575,6 +575,14 @@ def record_execution(db, principal, data, source=None):
         raise crud.Invalid("collection_status complete, partial veya error olmalı")
     if data.get("task_ids"):                    # denetçinin örneklemine giren icra kayıtları (K-038)
         provenance = {**provenance, "sampled_tasks": _tasks.sampled(db, control["id"], data["task_ids"])}
+    if not machine and source == "manual" and policy(db, "control_test.independence", True):
+        # üçüncü hat bağımsızlığı (KNT-AN-17): kontrolü işleten veya icrasını onaylayan kişi testini kaydedemez
+        involved = [control["owner"], control["performer"]]
+        for t in provenance.get("sampled_tasks") or []:
+            involved += [t.get("performed_by"), t.get("reviewed_by")]
+        if any(_tasks._is(db, principal, person) for person in involved if person):
+            raise crud.Forbidden("Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi "
+                                 "bu kontrolün testini kaydedemez (görev ayrılığı)")
     if collection in ("partial", "error") and status != "inconclusive":
         raise crud.Invalid("Eksik veya hatalı veri toplama yalnızca belirsiz sonuç olarak kaydedilebilir")
     if status == "fail" and not (data.get("details") or "").strip():
@@ -1344,6 +1352,9 @@ def register(app):
 
 DEFAULT_POLICIES = {
     "grc.evidence_warning_days": (30, "Kanıt geçerlilik sonu bu kadar gün içinde ise uyarı verilir."),
+    "control_test.independence": (True, "Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan "
+                                        "kişi o kontrolün testini (kontrol sonucu) elle kaydedemez; üçüncü hat "
+                                        "bağımsızlığı (KNT-AN-17). false yalnızca küçük ekiplerde bilinçli kabulle."),
 }
 
 

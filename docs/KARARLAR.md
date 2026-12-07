@@ -287,3 +287,23 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 **Bağlam.** RCSA yanıtı ve veri talebi kararı/uygulaması "adı yazılı kişi" kuralıyla çalışıyordu; sistem rolü denetlenmediğinden Görüntüleyici veya Denetçi rolündeki kişi adı yazılıysa kayıt değiştirebiliyordu (analiz RSK-AN-37, KVY-AN-15).
 **Karar.** Atanan kişi kuralı rol denetiminin yerine geçmez, ona eklenir. RCSA yanıtı, veri talebinin onayı, reddi, uygulanması, iptali ve kolon seçimi en az Yazma seviyesi (Birim Kullanıcısı ve üstü) ister. Görüntüleyici salt okurdur; Denetçi bağımsızlık gereği birinci hat işlemi yapmaz. Bu işler İşlerim ve sabah özetinde yalnızca yapabilecek kişiye listelenir.
 **Sonuç.** RCSA kampanyasında risk veya kontrol sahibi Görüntüleyici rolündeyse yanıt veremez; sahibin rolü yükseltilir veya sahip değiştirilir.
+
+## K-047 Görev ayrılığı ve onay: tek kişi aşamaz (analiz Ö2)
+**Bağlam.** Analizin Ö2 grubu, onay ve dört göz kurallarının tek kişi tarafından aşılabildiği 14 noktayı listeledi. Örnekler: denetim planının durumu düzenleme ekranından değişebiliyordu; iştah üstü risk tek kişiyle kapanabiliyordu; kontrol sahibi kendi icrasını onaylayabiliyordu; kontrolü işleten kişi testini de kaydedebiliyordu; Yönetici kendi rolünü değiştirebiliyordu; yapay zekâ sınıflandırması onaysız tamamlanıyordu (DNT-AN-01/02/16, RSK-AN-22/23, KNT-AN-09/10/17, VY-AN-13/14, PLT-AN-08/09, KVY-AN-29/37).
+**Karar.**
+1. Durum alanları yalnızca iş akışı uçlarından değişir. Yıllık denetim planı onay ve "Planı kapat" uçlarıyla ilerler. Onaylı planda yalnızca not ve kalem durumu değişir; kapanmış plan donar. Denetimi açılmış kalem ertelenmez.
+2. Onaylayan; hazırlayan, son düzenleyen, gönderen ve teslim eden kişiden farklıdır. Bu kural kanıt talebi incelemesi, VKED ve yapay zekâ sınıflandırması için geçerlidir. Sistem bu kişileri salt okunur alanlara kendisi yazar.
+3. Politikadaki kritiklik düzeyinde (`control_task.four_eyes_criticality`, varsayılan kritik ve yüksek) kontrol icrası her zaman ikinci kişinin onayına gider. Onaylayan; görevin onaylayıcısı, yoksa kontrol sahibidir; icrayı yapan kişi olamaz. İkinci kişi yoksa onay Yöneticiye düşer. Yönetici atanmış onaylayıcının yerine karar verirse gerekçe yazar ve kayıt "vekâleten" işaretlenir. Sağlık kontrolü, ikinci gözü tanımlı olmayan kontrolleri listeler.
+4. Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi o kontrolün testini elle kaydedemez (`control_test.independence`, varsayılan açık).
+5. Risk iştahı eşiği kategori beyanından veya `risk.default_appetite` politikasından gelir; yalnızca Yönetici değiştirir. İştah üstündeki riskin kapanışı, değerlendirmeyi yapandan farklı bir Yöneticinin onayını ve listeden seçilen bir kapanış nedenini ister.
+6. Terim onayı ve kullanım dışı bırakma en az Yazma seviyesi ister. Onaylı terimin sahibini yalnızca mevcut sahip devreder veya veri yönetişimi yöneticisi atar.
+7. Kullanıcı yönetimi:
+   - Yönetici kendi rolünü değiştiremez.
+   - Son etkin Yöneticinin rolü düşürülemez ve hesabı kapatılamaz.
+   - Ayrıcalıklı rol (Yönetici, Tedarikçi Yöneticisi) verildiğinde diğer Yöneticilere bildirim gider.
+   - Devre dışı hesaba parola verilmez. Yeniden etkinleştirme ayrı, gerekçeli bir işlemdir ve gerekçe denetim izine yazılır.
+8. Yapay zekâ sınıflandırması `ai.classification_approval` politikasına göre uyum onayına gider. Varsayılan: Ek III alanı veya md. 6(3) istisnası seçilip yüksek risk dışında çıkan sonuç. Onayı sınıflandıran dışındaki yönetim yetkili kullanıcı verir. İade edilen sınıf "Belirlenmedi"ye döner. Sınıflandırma geçmişi değiştirilemez kayıttır (`ai_classifications`).
+**Sonuç.**
+- Küçük ekiplerde bu kurallar daha çok Yönetici onayı demektir.
+- Dört gözün kapsamı, test bağımsızlığı ve yapay zekâ onay kapsamı politikadan düzenlenir. Gevşetme, bilinçli bir kurum kararıyla yapılmalıdır.
+- Mevcut kayıtlar değişmez; kurallar yeni işlemlere uygulanır.

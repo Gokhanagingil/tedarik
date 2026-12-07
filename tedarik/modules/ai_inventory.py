@@ -26,6 +26,7 @@ from ..files import SafeCsv
 from ..http import API, Raw
 from ..labels import CHOICES
 from ..schema import RESOURCES, Resource, fk
+from .core import policy
 from .datagov import M, _qualified
 
 RISK_CLASSES = ("prohibited", "high", "limited", "minimal", "unassessed")
@@ -39,6 +40,8 @@ SYSTEMS = Resource("ai_systems", "Yapay Zekâ Sistemleri", {
     "process_id": fk("processes", False), "org_unit_id": fk("org_units", False), "ci_id": fk("cmdb_cis", False),
     "affected_persons": "TEXT", "risk_class": "TEXT NOT NULL DEFAULT 'unassessed'", "risk_basis": "TEXT",
     "classification_json": "TEXT", "classified_by": "TEXT", "classified_at": "TIMESTAMP",
+    "classification_status": "TEXT", "classification_reviewer": "TEXT", "classification_reviewed_at": "TIMESTAMP",
+    "classification_note": "TEXT",
     "uses_personal_data": "INTEGER NOT NULL DEFAULT 0", "uses_special_data": "INTEGER NOT NULL DEFAULT 0",
     "automated_decision": "INTEGER NOT NULL DEFAULT 0", "human_oversight": "TEXT",
     "transparency_notice": "INTEGER NOT NULL DEFAULT 0", "log_retention_months": "INTEGER",
@@ -46,12 +49,19 @@ SYSTEMS = Resource("ai_systems", "Yapay Zekâ Sistemleri", {
     "last_evaluated_on": "DATE", "evaluation_summary": "TEXT", "monitoring": "TEXT", "review_date": "DATE",
     "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="YZS", write="write", search=("code", "name", "purpose"),
-    readonly=("risk_class", "risk_basis", "classification_json", "classified_by", "classified_at", "created_by"),
+    readonly=("risk_class", "risk_basis", "classification_json", "classified_by", "classified_at", "classification_status",
+              "classification_reviewer", "classification_reviewed_at", "classification_note", "created_by"),
     enums={"role": ("provider", "deployer", "provider_deployer", "importer", "distributor"),
            "source_type": ("in_house", "vendor", "open_source"),
            "model_type": ("classical_ml", "deep_learning", "llm", "computer_vision", "speech", "recommendation", "rules", "other"),
            "deployment": ("saas", "cloud", "on_prem", "hybrid", "edge"),
-           "lifecycle": ("idea", "development", "pilot", "production", "retired"), "risk_class": RISK_CLASSES})
+           "lifecycle": ("idea", "development", "pilot", "production", "retired"), "risk_class": RISK_CLASSES,
+           "classification_status": ("pending", "approved", "returned")})
+CLASSIFICATIONS = Resource("ai_classifications", "Yapay zekâ sınıflandırma geçmişi", {
+    "ai_system_id": fk("ai_systems"), "event": "TEXT NOT NULL", "risk_class": "TEXT NOT NULL", "answers_json": "TEXT",
+    "actor": "TEXT NOT NULL", "note": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, write="admin", api=("list", "get"), search=(), immutable=True,
+    enums={"event": ("classified", "submitted", "approved", "returned"), "risk_class": RISK_CLASSES})
 SYSTEM_TABLES = Resource("ai_system_tables", "Yapay zekâ sisteminin veri varlıkları", {
     "ai_system_id": fk("ai_systems"), "table_id": fk("data_tables"), "usage": "TEXT NOT NULL DEFAULT 'input'", "note": "TEXT",
     "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
@@ -252,6 +262,9 @@ def gaps(db, s, tables=None):
         return out
     if risk == "unassessed":
         gap("unassessed", "Risk sınıfı belirlenmemiş; sınıflandırma sihirbazını çalıştırın.", "high", "Tüzük md. 6")
+    if s.get("classification_status") == "pending":
+        gap("classification_pending", "Sınıflandırma uyum onayı bekliyor (Ek III alanı veya md. 6(3) istisnasıyla yüksek "
+            "risk dışı sonuç).", "high", "Tüzük md. 6(3), 6(4)")
     if risk == "prohibited":
         gap("prohibited", "Yasaklı uygulama olarak sınıflandı; sistem kullanılamaz.", "critical", "Tüzük md. 5")
     if not (s["owner"] or "").strip():
@@ -381,7 +394,28 @@ def context(c):
             "org_unit": ref("tdr_org_units", s["org_unit_id"], "id, name"), "ci": ref("tdr_cmdb_cis", s["ci_id"], "id, name"),
             "activity": ref("tdr_processing_activities", s["activity_id"], "id, code, name, legal_basis, status"),
             "dpia": ref("tdr_dpias", s["dpia_id"], "id, code, title, status"),
+            "history": rows(db, "SELECT event, risk_class, actor, note, created_at FROM tdr_ai_classifications "
+                                "WHERE ai_system_id=? ORDER BY id DESC LIMIT 20", (s["id"],)),
+            "can_review": can_review(c.principal, s) and c.principal.auth_type not in ("api_key", "collector"),
             "can_write": _can_write(c.principal, s)}
+
+
+def needs_approval(db, result):
+    """Sonuç uyum onayına gider mi (politika `ai.classification_approval`): derogation (varsayılan) Ek III alanı veya
+    md. 6(3) istisnası seçilip yüksek risk dışı çıkan sonuç; all her sınıflandırma; none hiçbiri (KVY-AN-37)."""
+    scope = policy(db, "ai.classification_approval", "derogation")
+    if scope == "all":
+        return True
+    if scope == "none":
+        return False
+    a = result["answers"]
+    return result["risk_class"] not in ("high", "prohibited") and bool(a.get("annex_iii") or a.get("derogation"))
+
+
+def _history(db, system_id, event, risk_class, actor, note=None, answers=None):
+    db.execute("""INSERT INTO tdr_ai_classifications (ai_system_id, event, risk_class, answers_json, actor, note, created_at)
+        VALUES (?,?,?,?,?,?,?)""", (system_id, event, risk_class, json.dumps(answers, ensure_ascii=False) if answers else None,
+                                    actor, note, utcnow()))
 
 
 def classify_route(c):
@@ -392,13 +426,75 @@ def classify_route(c):
     crud.check_scope(db, SYSTEMS, c.principal, s)
     result = classify(c.body.get("answers") or {}, s["role"])
     now = utcnow()
+    pending = needs_approval(db, result)
+    status = "pending" if pending else "approved"
     stored = {**result, "classified_by": c.principal.username, "classified_at": now}
     db.execute("""UPDATE tdr_ai_systems SET risk_class=?, risk_basis=?, classification_json=?, classified_by=?, classified_at=?,
+        classification_status=?, classification_reviewer=NULL, classification_reviewed_at=NULL, classification_note=NULL,
         updated_at=? WHERE id=?""", (result["risk_class"], "\n".join(result["basis"])[:4000], json.dumps(stored, ensure_ascii=False),
-                                     c.principal.username, now, now, s["id"]))
+                                     c.principal.username, now, status, now, s["id"]))
+    _history(db, s["id"], "submitted" if pending else "classified", result["risk_class"], c.principal.username,
+             answers=result["answers"])
     audit.log(db, c.principal, "CLASSIFY", "ai_systems", s["id"], {"from": s["risk_class"], "to": result["risk_class"],
-                                                                     "answers": result["answers"]})
-    return result
+                                                                     "answers": result["answers"], "status": status})
+    if pending:
+        from ..notify import enqueue
+        enqueue(db, "ai.classification_review", f"Yapay zekâ sınıflandırması onay bekliyor: {s['code']} {s['name']}",
+                f"{c.principal.username} sistemi '{result['risk_class']}' olarak sınıflandırdı; Ek III alanı veya md. 6(3) "
+                "istisnası seçildiği için uyum onayı gerekiyor.", users=[u for u in _reviewers(db) if u != c.principal.username],
+                link=f"#/aisystem/{s['id']}", object_type="ai_systems", object_id=s["id"])
+    return {**result, "classification_status": status}
+
+
+def _reviewers(db):
+    """Sınıflandırmayı onaylayabilecekler: Yönetici ve Tedarikçi Yöneticisi (yönetim seviyesi)."""
+    return [r["username"] for r in rows(db, """SELECT u.username FROM users u JOIN tdr_user_roles r ON r.user_id=u.id
+        WHERE r.role IN ('ADMIN','SUPPLIER_MANAGER') AND u.is_active=1 ORDER BY u.username""")]
+
+
+def can_review(principal, s):
+    return (s.get("classification_status") == "pending" and principal.auth_type not in ("api_key", "collector")
+            and not principal.external and principal.can("manage") and principal.username != s.get("classified_by"))
+
+
+def review_route(c):
+    """{decision: approve|return, note}: uyum onayı. Sınıflandıran onaylayamaz; iade edilen sınıf 'belirlenmedi'ye döner."""
+    authz.require_human(c.principal)
+    db = c.db
+    s = crud.get(db, SYSTEMS, c.params["id"])
+    if s["classification_status"] != "pending":
+        raise crud.Conflict("Onay bekleyen bir sınıflandırma yok")
+    if not c.principal.can("manage") or c.principal.external:
+        raise crud.Forbidden("Sınıflandırmayı yönetim yetkili kullanıcı (uyum sorumlusu) onaylar")
+    if c.principal.username == s["classified_by"]:
+        raise crud.Forbidden("Sınıflandırmayı yapan onaylayamaz (dört göz)")
+    decision, note = c.body.get("decision"), str(c.body.get("note") or "").strip()[:2000]
+    if decision not in ("approve", "return"):
+        raise crud.Invalid("decision: approve veya return")
+    if decision == "return" and len(note) < 5:
+        raise crud.Invalid("İade gerekçesini yazın")
+    now = utcnow()
+    if decision == "approve":
+        db.execute("""UPDATE tdr_ai_systems SET classification_status='approved', classification_reviewer=?,
+            classification_reviewed_at=?, classification_note=?, updated_at=? WHERE id=?""",
+                   (c.principal.username, now, note or None, now, s["id"]))
+    else:
+        db.execute("""UPDATE tdr_ai_systems SET risk_class='unassessed', classification_status='returned',
+            classification_reviewer=?, classification_reviewed_at=?, classification_note=?, updated_at=? WHERE id=?""",
+                   (c.principal.username, now, note, now, s["id"]))
+    _history(db, s["id"], "approved" if decision == "approve" else "returned", s["risk_class"], c.principal.username, note or None)
+    audit.log(db, c.principal, "REVIEW", "ai_systems", s["id"], {"decision": decision, "note": note,
+                                                                   "risk_class": s["risk_class"]})
+    from ..notify import enqueue
+    enqueue(db, "ai.classification_review", f"Yapay zekâ sınıflandırması {'onaylandı' if decision == 'approve' else 'iade edildi'}: "
+            f"{s['code']} {s['name']}", note or "Sınıflandırma onaylandı.", users=[s["classified_by"]],
+            link=f"#/aisystem/{s['id']}", object_type="ai_systems", object_id=s["id"])
+    return context_data(c, s["id"])
+
+
+def context_data(c, system_id):
+    c.params = {**c.params, "id": system_id}
+    return context(c)
 
 
 def tables_route(c):
@@ -473,6 +569,20 @@ def impact_systems(db, table_ids):
                 table_ids)
 
 
+DEFAULT_POLICIES = {
+    "ai.classification_approval": ("derogation", "Yapay zekâ sınıflandırmasının uyum onayına gideceği durum: derogation "
+                                                 "(Ek III alanı veya md. 6(3) istisnası seçilip yüksek risk dışı çıkan sonuç), "
+                                                 "all (her sınıflandırma), none (onay yok). Onaylayan yönetim yetkili ve "
+                                                 "sınıflandırandan farklı kişidir (KVY-AN-37)."),
+}
+
+
+def seed(db):
+    for code, (value, description) in DEFAULT_POLICIES.items():
+        db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                   (code, json.dumps(value), description))
+
+
 def my_work_items(db, principal, names):
     marks = ",".join("?" * len(names))
     soon = (date.today() + timedelta(days=30)).isoformat()
@@ -484,7 +594,11 @@ def my_work_items(db, principal, names):
         if g or due:
             items.append({"id": s["id"], "code": s["code"], "title": s["name"],
                           "detail": g[0]["text"] if g else f"Gözden geçirme {str(s['review_date'])[:10]}"})
-    return {"ai_systems": items}
+    review = [{"id": s["id"], "code": s["code"], "title": s["name"], "risk_class": s["risk_class"],
+               "classified_by": s["classified_by"]}
+              for s in rows(db, "SELECT * FROM tdr_ai_systems WHERE classification_status='pending' ORDER BY classified_at")
+              if can_review(principal, s)]
+    return {"ai_systems": items, "ai_classifications_to_review": review}
 
 
 def health_checks(db, check, count, readable=lambda name: True):
@@ -520,5 +634,6 @@ def register(app):
     app.route("GET", API + "/datagov/ai/export", export)
     app.route("GET", API + "/ai_systems/{id}/context", context)
     app.route("POST", API + "/ai_systems/{id}/classify", classify_route)
+    app.route("POST", API + "/ai_systems/{id}/classification-review", review_route)
     app.route("POST", API + "/ai_systems/{id}/tables", tables_route)
     app.route("GET", API + "/data_tables/{id}/ai-systems", table_systems)

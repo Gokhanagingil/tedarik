@@ -46,17 +46,33 @@ SEGREGATION = [   # (modül, kural, dayanak)
     ("grc", "Bulgu riskini yalnızca Yönetici kabul eder.", "Bulgu durumu 'Risk kabul edildi'"),
     ("grc", "Düzeltici faaliyet sahibi kendi faaliyetinin etkinliğini doğrulayamaz; doğrulamayı Yönetici veya Denetçi yapar.",
      "ISO 9001 10.2, IIA 2500"),
-    ("grc", "Denetim planını hazırlayan onaylayamaz.", "Dört göz"),
+    ("grc", "Denetim planını hazırlayan onaylayamaz; plan durumu yalnızca onay ve kapatma işlemiyle değişir, onaylı "
+            "planda yalnızca kalem durumu değişir.", "Dört göz, IIA 2020"),
+    ("grc", "Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi o kontrolün testini "
+            "kaydedemez.", "Üç hat modeli, IIA 1100 (politika: control_test.independence)"),
+    ("grc", "Kritik ve yüksek kontrolde icra her zaman ikinci kişinin onayına gider; Yönetici atanmış onaylayıcının "
+            "yerine yalnızca gerekçeyle ve 'vekâleten' işaretiyle onaylar.",
+     "Dört göz (politika: control_task.four_eyes_criticality)"),
+    ("grc", "Kanıt talebinde teslim eden ve talep edilen kişi kanıtı inceleyemez.", "IIA 2340"),
     ("grc", "Politika istisnasını talep eden veya istisna sahibi onaylayamaz.", "Dört göz"),
-    ("risks", "Risk iştahı istisnasını değerlendirmeyi yapandan farklı bir yönetici onaylar.", "ISO 31000, COSO ERM"),
+    ("risks", "Risk iştahı istisnasını ve iştah üstündeki riskin kapanışını değerlendirmeyi yapandan farklı bir "
+              "yönetici onaylar; riskin iştah eşiğini yalnızca Yönetici değiştirir.", "ISO 31000, COSO ERM"),
     ("risks", "Erişim gözden geçirmede kişi kendi erişimi hakkında karar veremez; kararı atanan gözden geçiren verir.",
      "ISO/IEC 27001 A.5.18"),
     ("documents", "Hazırlayan kendi dokümanını onaylayamaz; onaylayan atanmışsa yalnızca o kişi veya Yönetici onaylar.",
      "ISO 9001 7.5.2"),
     ("continuity", "BİA ve iş sürekliliği planını hazırlayan veya sahibi onaylayamaz.", "ISO 22301 8.2, 8.4"),
-    ("datagov", "Sözlük terimini öneren onaylayamaz; onay terimin veya veri alanının sahibi ya da yöneticisindedir.", "DAMA-DMBOK"),
+    ("datagov", "Sözlük terimini öneren onaylayamaz; onay terimin veya veri alanının sahibi ya da yöneticisindedir. Onay ve "
+                "kullanım dışı bırakma en az Birim Kullanıcısı rolü ister; onaylı terimin sahibini yalnızca mevcut sahip "
+                "devreder veya veri yönetişimi yöneticisi atar.", "DAMA-DMBOK"),
     ("datagov", "Veri talebini (erişim, maskeleme, veri çıkarma) talep eden onaylayamaz; onay veri sahibindedir.", "KVKK md. 12"),
-    ("datagov", "Veri koruma etki değerlendirmesini (VKED) hazırlayan onaylayamaz.", "GDPR Art. 35"),
+    ("datagov", "Veri koruma etki değerlendirmesini (VKED) hazırlayan, son düzenleyen veya onaya gönderen onaylayamaz.",
+     "GDPR Art. 35"),
+    ("datagov", "Ek III alanı veya md. 6(3) istisnasıyla yüksek risk dışı çıkan yapay zekâ sınıflandırmasını sınıflandıran "
+                "dışında yönetim yetkili bir kişi onaylar (politika: ai.classification_approval).", "AB Yapay Zekâ Tüzüğü md. 6(3), 6(4)"),
+    ("core", "Sistemde en az bir etkin Yönetici kalır; Yönetici kendi rolünü değiştiremez; Yönetici veya Tedarikçi "
+             "Yöneticisi rolü verildiğinde diğer Yöneticilere bildirim gider. Parola sıfırlama devre dışı hesabı açmaz; "
+             "yeniden etkinleştirme ayrı ve gerekçeli işlemdir.", "ISO/IEC 27001 A.5.15, A.5.18, A.8.2"),
     ("datagov", "Toplayıcı anahtarı bir kez gösterilir; platformda yalnızca özeti saklanır.", "K-030"),
 ]
 MODULE_LABELS = {
@@ -69,7 +85,7 @@ HIDDEN = {"idempotency", "evidence_blobs", "sequences"}
 # Yalnızca sistemin yazdığı izler (kullanıcı eylemlerinin yan ürünü); hiçbir rol doğrudan yazmaz.
 SYSTEM_RECORDS = {"audit_log", "cmdb_sync_runs", "import_rows", "catalog_imports", "catalog_changes", "collector_events",
                   "lineage_events", "dq_profiles", "dq_table_stats", "execution_evidence", "glossary_term_versions",
-                  "document_revisions"}
+                  "document_revisions", "ai_classifications"}
 ROLE_ORDER = ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "VIEWER")
 
 

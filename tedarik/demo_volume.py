@@ -1584,6 +1584,109 @@ class VolumeSections:
             relation(picks[2]["id"], "consultant", "kerem.aksoy", -150, "Sızma testi sonrası iyileştirme danışmanlığı.")
 
 
+    # -------------------------------------------------------------- görev ayrılığı ve onay örnekleri (K-047)
+    def volume_segregation(self):
+        """Dört gözlü kritik kontrol icraları (Yönetici onayı bekleyen ve vekâleten onaylanan), uyum onayı bekleyen ve
+        onaylanmış yapay zekâ sınıflandırmaları; önceki sürümde yüklenen kayıtlarda teslim eden, son düzenleyen ve onaya
+        gönderen alanları doldurulur."""
+        import json
+        from . import crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import ai_inventory as A, control_tasks as T
+        from .schema import RESOURCES
+        db = self.db
+
+        def unit(name):
+            return (one(db, "SELECT id FROM tdr_org_units WHERE name=?", (name,)) or {}).get("id")
+
+        def control(name, owner, performer, criticality, condition, unit_name):
+            found = one(db, "SELECT * FROM tdr_controls WHERE name=?", (name,))
+            if found:
+                return dict(found)
+            cid = crud.insert(db, RESOURCES["controls"], {
+                "name": name, "owner": owner, "performer": performer, "criticality": criticality,
+                "execution_mode": "manual", "frequency": "on_demand", "task_trigger": "event", "task_condition": condition,
+                "org_unit_id": unit(unit_name), "method": f"Talep kaydı, onay izi ve sistemdeki değişiklik karşılaştırılır. ({TAG})",
+                "expected_result": "Her değişiklik onaylı ve kayıtla tutarlı."}, None)
+            return dict(one(db, "SELECT * FROM tdr_controls WHERE id=?", (cid,)))
+
+        def task(ctl, note, days_ago, **fields):
+            tid = crud.insert(db, T.TASKS, {"control_id": ctl["id"], "trigger": "event", "title": f"{ctl['name']} — {note}",
+                                            "trigger_note": note, "due_date": day(5 - days_ago),
+                                            "assignee": ctl["performer"] or ctl["owner"], "reviewer": ctl["performer"] and ctl["owner"],
+                                            "org_unit_id": ctl["org_unit_id"], "created_by": ctl["owner"]}, None)
+            fields = {"created_at": stamp(days_ago, 9), "updated_at": stamp(max(days_ago - 1, 0), 15), **fields}
+            sets = ", ".join(f"{k}=?" for k in fields)
+            db.execute(f"UPDATE tdr_control_tasks SET {sets} WHERE id=?", (*fields.values(), tid))
+            return tid
+
+        # 1) kritik kontrol, uygulayıcı yok: sahibin icrası Yönetici onayını bekler (dört göz, ikinci kişi tanımlı değil)
+        crit = control("Ayrıcalıklı hesap erişim talebi onayı", "okan.yildiz", None, "critical",
+                       "Her ayrıcalıklı (yönetici) hesap talebinde", "Bilgi Güvenliği")
+        task(crit, "Talep ERS-2041: veritabanı yönetici hesabı", 3, status="submitted", result="effective", population=1,
+             exceptions=0, notes=f"Talep, yönetici onayı ve hesap açılışı karşılaştırıldı; uyumlu. ({TAG})",
+             performed_by="okan.yildiz", performed_at=stamp(2, 11))
+        done = task(crit, "Talep ERS-2017: güvenlik duvarı yönetici hesabı", 20, status="completed", result="effective",
+                    population=1, exceptions=0, notes=f"Onay izi ve hesap yetkileri uyumlu. ({TAG})",
+                    performed_by="okan.yildiz", performed_at=stamp(19, 11), reviewed_by="selin.aydin",
+                    reviewed_at=stamp(18, 16), review_note="Dört göz: ikinci kişi tanımlı olmadığı için Yönetici onayladı.")
+        # 2) yüksek kontrol, uygulayıcı var: sahip izindeyken Yönetici vekâleten onaylar (gerekçeli, işaretli)
+        high = control("Yedekten geri yükleme doğrulaması", "mehmet.kaya", "kerem.aksoy", "high",
+                       "Her kritik sistem geri yükleme testinde", "Operasyon")
+        behalf = task(high, "Geri yükleme testi GYT-118: ERP veritabanı", 12, status="completed", result="effective",
+                      population=3, exceptions=0, notes=f"Üç tablo karşılaştırıldı; kayıt sayıları ve sağlama toplamları aynı. ({TAG})",
+                      performed_by="kerem.aksoy", performed_at=stamp(11, 14), reviewed_by="selin.aydin",
+                      reviewed_at=stamp(9, 10), review_on_behalf=1,
+                      review_note="Kontrol sahibi yıllık izinde; tutanak ve sağlama toplamları yeterli.")
+        task(high, "Geri yükleme testi GYT-124: dosya sunucusu", 2, status="submitted", result="effective", population=2,
+             exceptions=0, notes=f"İki klasör geri yüklendi, dosya sayısı tutarlı. ({TAG})", performed_by="kerem.aksoy",
+             performed_at=stamp(1, 16))
+        for tid, actor, when, extra in ((done, "selin.aydin", stamp(18, 16), None),
+                                        (behalf, "selin.aydin", stamp(9, 10), "mehmet.kaya")):
+            db.execute("INSERT INTO tdr_audit_log (occurred_at, actor, auth_type, method, object_type, object_id, description, "
+                       "changes_json) VALUES (?,?,?,?,?,?,?,?)",
+                       (when, actor, "system", "REVIEW", "control_tasks", str(tid), "approve",
+                        json.dumps({"decision": "approve", "on_behalf_of": extra}, ensure_ascii=False)))
+
+        # 3) yapay zekâ: istisna ile yüksek risk dışı çıkan sınıflandırmalar uyum onayına gider
+        def ai(name, purpose, unit_name, owner, answers, by, days_ago, review=None):
+            if one(db, "SELECT id FROM tdr_ai_systems WHERE name=?", (name,)):
+                return
+            sid = self.add("ai_systems", {"name": name, "purpose": purpose, "role": "deployer", "lifecycle": "pilot",
+                                          "owner": owner, "org_unit_id": unit(unit_name), "review_date": day(150)}, days_ago + 5)
+            result = A.classify(answers, "deployer")
+            stored = {**result, "classified_by": by, "classified_at": stamp(days_ago, 11)}
+            status = "approved" if review else "pending"
+            db.execute("""UPDATE tdr_ai_systems SET risk_class=?, risk_basis=?, classification_json=?, classified_by=?,
+                classified_at=?, classification_status=?, classification_reviewer=?, classification_reviewed_at=?,
+                classification_note=? WHERE id=?""",
+                       (result["risk_class"], "\n".join(result["basis"]), json.dumps(stored, ensure_ascii=False), by,
+                        stamp(days_ago, 11), status, review and review[0], review and stamp(review[1], 15),
+                        review and review[2], sid))
+            history = [("submitted", by, None, days_ago, 11)]
+            if review:
+                history.append(("approved", review[0], review[2], review[1], 15))
+            for event, actor, note, ago, hour in history:
+                db.execute("""INSERT INTO tdr_ai_classifications (ai_system_id, event, risk_class, answers_json, actor, note,
+                    created_at) VALUES (?,?,?,?,?,?,?)""", (sid, event, result["risk_class"],
+                                                           json.dumps(result["answers"], ensure_ascii=False), actor, note,
+                                                           stamp(ago, hour)))
+
+        ai("Eğitim içerik önerici", "Çalışanlara rolüne göre eğitim modülü önerir; sınav sonucu veya terfi kararı vermez.",
+           "İnsan Kaynakları", "deniz.koc",
+           {"annex_iii": ["education"], "derogation": "preparatory"}, "deniz.koc", 2)
+        ai("Aday ilanı metin düzenleyici", "İş ilanı metnini dil ve kapsayıcılık açısından düzenler; aday seçmez.",
+           "İnsan Kaynakları", "zeynep.demir", {"annex_iii": ["employment"], "derogation": "narrow_procedural",
+                                     "transparency": ["synthetic"]}, "zeynep.demir", 25,
+           ("ayse.yilmaz", 21, "Aday değerlendirmesine girmediği ilan sürecinde doğrulandı; md. 6(4) kaydı dosyada."))
+
+        # 4) önceki sürümde yüklenen kayıtlar: teslim eden, son düzenleyen ve onaya gönderen
+        db.execute("UPDATE tdr_evidence_requests SET submitted_by=assignee WHERE submitted_by IS NULL "
+                   "AND status IN ('submitted','accepted','rejected')")
+        db.execute("UPDATE tdr_dpias SET last_edited_by=prepared_by WHERE last_edited_by IS NULL")
+        db.execute("UPDATE tdr_dpias SET submitted_by=prepared_by WHERE submitted_by IS NULL "
+                   "AND status IN ('in_review','approved','rejected')")
+
 VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
                    ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
-                   ("volume_firms", "core"))
+                   ("volume_firms", "core"), ("volume_segregation", "grc"))

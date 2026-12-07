@@ -14,6 +14,12 @@ Denetçi tüm kayıtları okur; denetim, kontrol testi sonucu, bulgu, kanıt ve 
 
 Plan kalemlerini seçin, planı onaya gönderin. **Planı hazırlayan onaylayamaz**; başka bir yetkili **Planı onayla** der. Plan kalemleri **Denetim aç** ile denetime dönüşür ve gerçekleşme izlenir.
 
+Planın durumu yalnızca bu düğmelerle değişir (Taslak → Onaylı → Kapalı):
+
+- **Taslak** planda kalem eklenir, çeyrek ve gün değiştirilir.
+- **Onaylı** planda kapsam donar: yeni kalem eklenmez, kalemin yalnızca durumu (Planda, Ertelendi, İptal) değişir. Kapsam değişikliği yeni plan onayı ister. Denetimi açılmış kalem ertelenmez veya iptal edilmez; gerekiyorsa denetimi iptal edin. Ertelenen veya iptal edilen kalemden denetim açılmaz.
+- Yıl sonunda **Planı kapat** gerçekleşmeyi ve ertelenen kalemleri anlatan bir kapanış notu ister. Kapalı planın kalemleri değişmez.
+
 ### 2. Denetimi kurmak
 
 Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, tedarikçi (tedarikçi denetimiyse). **Kapsamı oluştur** kapsamdaki maddeleri kontrol başına gruplar: her kontrol bir kez test edilir ve sonucu eşlendiği tüm standart maddelerine sayılır (entegre denetim). Kontrolü olmayan maddeler ilişkilerine göre soru gruplarına ayrılır.
@@ -24,6 +30,7 @@ Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, ted
 
 - **Plan kontrolleri için kanıt iste** veya kontrol satırından **Kanıt iste**. Talep kontrol başına açılır ve kanıtın sayılacağı tüm standart maddelerini listeler; böylece aynı kanıt farklı standartlar için tekrar istenmez.
 - Kişi yeni dosya yükler veya mevcut güncel kanıtı gösterir. Siz **Kabul et** veya gerekçeyle **İade et**.
+- Kanıtı kişinin yerine siz yüklediyseniz (Teslim eden: siz) kabul/iade kararını **başka bir denetçi** verir; teslim ettiğiniz talep İşlerim'deki inceleme listenize düşmez.
 - İncelenmemiş teslim varken denetim tamamlanamaz.
 
 ### 4. Test etmek ve sonuç yazmak
@@ -33,6 +40,8 @@ Kontrol satırında sonucu kaydedin: **başarılı, başarısız, belirsiz, uygu
 Otomatik kontroller (portal verisinden veya MCP ile) **Otomatik kontrolleri çalıştır** ile çalışır; sonuçları "sistem" kaynaklıdır.
 
 Kontrol sahibi kontrolü dönem dönem icra ediyorsa (kontrol görevleri), kontrol ekranının **İcra (görevler)** sekmesi dönemlerin sonucunu, icra edeni, onaylayanı ve kanıtları gösterir. Bu kayıtlar sizin test popülasyonunuzdur: **Test sonucu kaydet** formunda **Örnekleme alınan icra kayıtları** listesinden test ettiğiniz dönemleri işaretleyin; seçim test sonucuyla birlikte dondurulur. Zamanında yapılmayan, istisnalı veya "yapılamadı" icralar örneklem seçiminde öncelikli adaylardır.
+
+Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi o kontrolün test sonucunu kaydedemez (görev ayrılığı).
 
 ### 5. Çalışma kâğıtları
 

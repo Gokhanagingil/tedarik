@@ -43,6 +43,11 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 
 - **+ Kullanıcı** ile yerel hesap açın: kullanıcı adı, görünen ad, rol ve birimler. Oluşturunca **geçici parola bir kez gösterilir**; kopyalayıp güvenli bir kanalla iletin. Kullanıcı ilk girişte parolasını değiştirmek zorundadır.
 - Bir kullanıcıya tıklayıp rolünü, birimlerini ve e-posta adresini değiştirin. **Hesap aktif** işaretini kaldırmak açık oturumu hemen kapatır.
+- **Görev ayrılığı kuralları:**
+  - Kendi rolünüzü değiştiremezsiniz; başka bir Yönetici değiştirir.
+  - Sistemde en az bir etkin Yönetici kalır; son Yöneticinin rolü düşürülemez, hesabı kapatılamaz.
+  - Bir hesaba **Yönetici** veya **Tedarikçi Yöneticisi** rolü verildiğinde diğer Yöneticilere bildirim gider. Beklemediğiniz bir bildirim alırsanız Kullanıcılar ekranından ve denetim izinden doğrulayın.
+- **Devre dışı hesap:** geçici parola verilemez; parola sıfırlama hesabı yeniden açmaz. Hesabı yeniden etkinleştirmek ayrı bir işlemdir: **Hesabı yeniden etkinleştir** gerekçe ister (en az 10 karakter) ve gerekçe denetim izine yazılır.
 - **Geçici parola ver:** unutulan parola için. Eski parola ve açık oturumlar geçersiz olur. Kendi hesabınıza veremezsiniz.
 - **Erişim süresi / dış denetçi:** hesaba bitiş tarihi verin. "Dış denetçi" işaretli hesap salt okunurdur ve yalnızca atandığı denetimleri görür. İşaret yalnızca **Denetçi** rolündeki hesaba verilir; işaretli hesabın rolünü değiştirmek için önce işareti kaldırın. Kurumsal (Entra) hesapta rol Entra'dan gelir; Denetçi dışındaki bir uygulama rolüyle gelen dış denetçi hesabı oturum açamaz.
 

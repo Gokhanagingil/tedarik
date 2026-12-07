@@ -884,7 +884,7 @@ stateDiagram-v2
 
 ### Açık noktalar ve öneriler
 - `KVY-AN-28` **[Risk]** "İşleme yapılmamalı" kararlı onaylı VKED de faaliyet eksiğini kapatır; faaliyet "Etkin" yapılabilir. Öneri: bu kararda etkinleştirmeyi engellemek veya yüksek önemli eksik üretmek.
-- `KVY-AN-29` **[Risk]** Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. Öneri: son düzenleyeni ve göndereni de onaydan dışlamak.
+- `KVY-AN-29` **[Risk]** Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. Öneri: son düzenleyeni ve göndereni de onaydan dışlamak. **Giderildi (2026-12-07):** VKED'de son düzenleyen (`last_edited_by`) ve onaya gönderen (`submitted_by`) de sunucuda tutulur. Hazırlayan, son düzenleyen ve gönderen onaylayamaz veya reddedemez; üçü VKED panelinde görünür (K-047).
 - `KVY-AN-30` **[Eksik]** Onaylı VKED'nin gözden geçirme tarihi yoktur; faaliyete yeni kategori, aktarım veya profilleme eklenince geçerliliği sorgulanmaz; yüksek artık riskte ek onay veya risk kaydı yoktur. Öneri: gözden geçirme tarihi, önemli değişiklikte "yeniden değerlendirme gerekli" işareti, yüksek artık riskte risk kaydı.
 - `KVY-AN-31` **[Çelişki]** Kılavuz (26-kvkk) VKED'yi "güvencesiz yurt dışı aktarımda" gerekli sayar; kod yeterlilik kararı dışındaki her mekanizmada (standart sözleşme ve bağlayıcı şirket kuralları dâhil) gerekli sayar. Öneri: ölçütü kararla netleştirip kılavuz ile kodu eşitlemek.
 
@@ -1158,7 +1158,7 @@ Açıklar (KVY-İK-85):
 - Bölüm 09 veri varlıkları ve etki analizi (değişen tablonun sistemleri ve sahipleri); Bölüm 02 tedarikçi; Bölüm 08 süreç ve CMDB öğesi; 10.2 faaliyet, 10.7 VKED, 10.8 otomatik karar göstergesi.
 
 ### Açık noktalar ve öneriler
-- `KVY-AN-37` **[Risk]** Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. Öneri: Ek III alanı veya istisna seçilip yüksek risk dışı çıkan sonuçta uyum sorumlusu onayı.
+- `KVY-AN-37` **[Risk]** Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. Öneri: Ek III alanı veya istisna seçilip yüksek risk dışı çıkan sonuçta uyum sorumlusu onayı. **Giderildi (2026-12-07):** Ek III alanı veya md. 6(3) istisnası seçilip yüksek risk dışında çıkan sınıflandırma uyum onayı bekler. Kapsam `ai.classification_approval` politikasıyla belirlenir: derogation, all veya none. Onayı sınıflandıran dışındaki yönetim yetkili kullanıcı verir; iade edilen sınıf "Belirlenmedi"ye döner. Geçmiş değiştirilemez `ai_classifications` kaydında tutulur (K-047).
 - `KVY-AN-38` **[Çelişki]** Ek III alanı seçilip md. 6(3) istisnasıyla asgari çıkan sistemin dayanağına "yüksek riskli alan işaretlenmedi" anlamındaki asgari cümlesi de eklenir; iki dayanak satırı çelişir. Öneri: bu cümleyi yalnızca hiçbir seçim yokken eklemek.
 - `KVY-AN-39` **[Eksik]** İthalatçı ve dağıtıcıya Tüzük'ün bu rollere özgü yükümlülükleri listelenmez; sihirbaz bu rollerde FRIA gerekli diyebilir, ama FRIA açığı yalnızca kullanıcı ve sağlayıcı ve kullanıcı rolünde hesaplanır. Öneri: rol başına yükümlülük listesi ve tutarlı FRIA kuralı.
 - `KVY-AN-40` **[Risk]** VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. Öneri: Onaylı VKED ve Etkin faaliyet şartı.

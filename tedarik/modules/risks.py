@@ -6,7 +6,8 @@
   artık = içsel × (1 − katkı).
 - Kabul ve kapanış güncel değerlendirme ve karar gerekçesi ister; karar ayrı, değiştirilemez kayıttır.
   Değerlendirmeden sonra risk veya iştah değiştiyse yeniden değerlendirme gerekir.
-- İştah üstü kabulü, değerlendirmeyi yapandan farklı bir Yönetici ayrı istisna gerekçesiyle onaylar.
+- İştah üstü kabulü, değerlendirmeyi yapandan farklı bir Yönetici ayrı istisna gerekçesiyle onaylar; iştah üstü
+  riskin kapanışı da farklı Yönetici ve kapanış nedeni ister (K-047). İştah eşiğini yalnızca Yönetici değiştirir.
 - Kabul edilmiş veya kapalı risk değiştirilmeden önce yalnızca gerekçeyle yeniden açılır; yeniden açılan
   risk için yeni değerlendirme gerekir. Açık faaliyeti olan risk kapatılamaz.
 
@@ -29,7 +30,8 @@ from .core import default_company, engagement_or_supplier, policy, via
 M = "risks"
 WEIGHTS = {"low": Decimal("0.2"), "medium": Decimal("0.4"), "high": Decimal("0.6")}
 TERMINAL = ("accepted", "closed")
-DECISION_INPUT = {"assessment_id", "decision_rationale", "exception_rationale"}
+DECISION_INPUT = {"assessment_id", "decision_rationale", "exception_rationale", "closure_reason"}
+CLOSURE_REASONS = ("eliminated", "activity_ended", "transferred", "merged")
 STATEMENT = ("owner", "cause", "risk_event", "consequence")
 SNAPSHOT = ("code", "title", "supplier_id", "engagement_id", "entity_name", "company_id", "process_id", "owner", "cause", "risk_event", "consequence",
             "likelihood", "impact", "review_date", "response_strategy", "treatment")
@@ -84,8 +86,10 @@ DECISIONS = Resource("risk_decisions", "Risk Kararları", {
     "risk_id": fk("supplier_risks"), "assessment_id": fk("risk_assessments", False),
     "from_status": "TEXT NOT NULL", "to_status": "TEXT NOT NULL", "actor": "TEXT NOT NULL",
     "actor_role": "TEXT NOT NULL", "decided_at": "TIMESTAMP NOT NULL", "rationale": "TEXT NOT NULL",
-    "exception_rationale": "TEXT", "residual": "REAL", "appetite": "INTEGER", "review_date": "DATE"},
-    module=M, write="admin", api=("list", "get"), search=(), immutable=True)
+    "exception_rationale": "TEXT", "residual": "REAL", "appetite": "INTEGER", "review_date": "DATE",
+    "closure_reason": "TEXT"},
+    module=M, write="admin", api=("list", "get"), search=(), immutable=True,
+    enums={"closure_reason": CLOSURE_REASONS})
 
 ACTIONS = Resource("risk_actions", "Risk İşleme Faaliyetleri", {
     "code": "TEXT NOT NULL UNIQUE", "risk_id": fk("supplier_risks"), "title": "TEXT NOT NULL",
@@ -164,9 +168,16 @@ def _risk_fields(db, data, current, principal):
         if company is None:
             raise crud.Invalid("Şirket seçin (riskin ait olduğu kendi şirketimiz veya müşteri)")
         data["company_id"] = merged["company_id"] = company
-    if current is None and merged.get("appetite") is None:
+    if current is None:
         row = one(db, "SELECT appetite FROM tdr_risk_appetites WHERE category=? AND active=1", (merged.get("category"),))
-        data["appetite"] = merged["appetite"] = row["appetite"] if row else int(policy(db, "risk.default_appetite", 9))
+        derived = row["appetite"] if row else int(policy(db, "risk.default_appetite", 9))
+        if merged.get("appetite") is None:
+            data["appetite"] = merged["appetite"] = derived
+        elif principal is not None and principal.role != "ADMIN" and merged["appetite"] != derived:
+            raise crud.Forbidden(f"Risk iştahı eşiği kategorinin iştah beyanından gelir ({derived}); farklı eşiği "
+                                 "yalnızca Yönetici girer")
+    elif principal is not None and principal.role != "ADMIN" and "appetite" in data and data["appetite"] != current["appetite"]:
+        raise crud.Forbidden("Risk iştahı eşiğini yalnızca Yönetici değiştirir (RSK-AN-23)")
     for field in ("target_likelihood", "target_impact"):
         value = merged.get(field)
         if value is not None and (type(value) is not int or not 1 <= value <= 5):
@@ -266,19 +277,32 @@ def decide(db, current, proposal, details, principal):
         if status == "closed" and one(db, "SELECT 1 AS x FROM tdr_risk_actions WHERE risk_id=? "
                                           "AND status NOT IN ('completed','cancelled')", (current["id"],)):
             raise crud.Conflict("Açık işleme faaliyeti olan risk kapatılamaz")
-        if status == "accepted" and last["residual"] > last["appetite"]:
-            same_person = principal.username == last["assessor"] and principal.auth_type != "dev"
+        above = last["residual"] > last["appetite"]
+        same_person = principal.username == last["assessor"] and principal.auth_type != "dev"
+        if status == "accepted" and above:
             if principal.role != "ADMIN" or same_person:
                 raise crud.Forbidden("Risk iştahı istisnasını değerlendirmeyi yapandan farklı bir yönetici onaylamalı")
             exception = _text(exception, "Risk iştahının aşılması için ayrı istisna gerekçesi gerekli")
         elif exception:
             raise crud.Invalid("İstisna yalnızca iştah üzerindeki riskin kabulünde kullanılabilir")
+        closure = details.get("closure_reason") or None
+        if closure is not None and (status != "closed" or closure not in CLOSURE_REASONS):
+            raise crud.Invalid("Kapanış nedeni yalnızca kapanışta ve listeden seçilir")
+        if status == "closed" and above:                  # iştah üstü risk sessizce kapatılamaz (RSK-AN-22)
+            if principal.role != "ADMIN" or same_person:
+                raise crud.Forbidden("İştah üstündeki riskin kapanışını değerlendirmeyi yapandan farklı bir yönetici "
+                                     "onaylamalı")
+            if closure is None:
+                raise crud.Invalid("İştah üstündeki riskin kapanış nedenini seçin (ortadan kalktı, faaliyet sona erdi, "
+                                   "devredildi, birleştirildi)")
     return db.execute(
         "INSERT INTO tdr_risk_decisions (risk_id, assessment_id, from_status, to_status, actor, actor_role, "
-        "decided_at, rationale, exception_rationale, residual, appetite, review_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "decided_at, rationale, exception_rationale, residual, appetite, review_date, closure_reason) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (current["id"], last["id"] if last else None, old, status, principal.username,
          principal.role, utcnow(), rationale, exception or None, last["residual"] if last else None,
-         last["appetite"] if last else None, proposal.get("review_date"))).lastrowid
+         last["appetite"] if last else None, proposal.get("review_date"),
+         None if reopening else details.get("closure_reason") or None)).lastrowid
 
 
 def update_risk(c):

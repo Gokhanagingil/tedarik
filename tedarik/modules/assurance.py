@@ -31,11 +31,11 @@ REQUESTS = Resource("evidence_requests", "Kanıt Talepleri", {
     "control_id": fk("controls", False), "clause_id": fk("clauses", False), "assignee": "TEXT NOT NULL",
     "org_unit_id": fk("org_units", False), "due_date": "DATE NOT NULL", "status": "TEXT NOT NULL DEFAULT 'requested'",
     "evidence_id": fk("evidence", False), "response_note": "TEXT", "review_note": "TEXT", "requested_by": "TEXT",
-    "submitted_at": "TIMESTAMP", "reviewed_by": "TEXT", "reviewed_at": "TIMESTAMP",
+    "submitted_by": "TEXT", "submitted_at": "TIMESTAMP", "reviewed_by": "TEXT", "reviewed_at": "TIMESTAMP",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="KTT", code_yearly=True, search=("code", "title", "assignee"), write_roles=ASSURANCE,
-    readonly=("status", "evidence_id", "response_note", "review_note", "requested_by", "submitted_at", "reviewed_by",
-              "reviewed_at"),
+    readonly=("status", "evidence_id", "response_note", "review_note", "requested_by", "submitted_by", "submitted_at",
+              "reviewed_by", "reviewed_at"),
     enums={"status": ("requested", "submitted", "accepted", "rejected", "cancelled")})
 
 WORKPAPERS = Resource("workpapers", "Çalışma Kâğıtları", {
@@ -63,7 +63,7 @@ PLANS = Resource("audit_plans", "Yıllık Denetim Planları", {
     "capacity_days": "INTEGER", "approved_by": "TEXT", "approved_at": "TIMESTAMP", "notes": "TEXT",
     "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="DPL", search=("code", "title"), write_roles=ASSURANCE,
-    readonly=("approved_by", "approved_at", "created_by"), enums={"status": ("draft", "approved", "closed")})
+    readonly=("status", "approved_by", "approved_at", "created_by"), enums={"status": ("draft", "approved", "closed")})
 
 PLAN_ITEMS = Resource("audit_plan_items", "Denetim Planı Kalemleri", {
     "plan_id": fk("audit_plans", cascade=True), "universe_id": fk("audit_universe"), "quarter": "TEXT NOT NULL DEFAULT 'Q1'",
@@ -216,8 +216,9 @@ def submit(c):
             "expires_at": c.body.get("expires_at"), "created_by": c.principal.username}, None)
         store_file(c.db, evidence_id, filename, binary, c.principal.username)
     _evidence_links(c.db, evidence_id, links, replace=False)
-    c.db.execute("UPDATE tdr_evidence_requests SET status='submitted', evidence_id=?, response_note=?, submitted_at=?, "
-                 "updated_at=? WHERE id=?", (evidence_id, c.body.get("note"), utcnow(), utcnow(), req["id"]))
+    c.db.execute("UPDATE tdr_evidence_requests SET status='submitted', evidence_id=?, response_note=?, submitted_by=?, "
+                 "submitted_at=?, updated_at=? WHERE id=?",
+                 (evidence_id, c.body.get("note"), c.principal.username, utcnow(), utcnow(), req["id"]))
     audit.log(c.db, c.principal, "SUBMIT", "evidence_requests", req["id"], {"evidence_id": evidence_id})
     _notify(c.db, "evidence_request.reviewed", f"Kanıt teslim edildi: {req['title']}",
             f"{c.principal.display_name or c.principal.username} kanıtı teslim etti; incelemeniz bekleniyor.",
@@ -233,8 +234,8 @@ def review(c):
         raise crud.Forbidden("Kanıtı yalnızca denetçi veya yönetici inceler")
     if req["status"] != "submitted":
         raise crud.Conflict("İnceleme bekleyen bir yanıt yok")
-    if c.principal.username == req["assignee"]:
-        raise crud.Forbidden("Kendi teslim ettiğiniz kanıtı inceleyemezsiniz")
+    if c.principal.username in (req["assignee"], req["submitted_by"]):     # teslim eden inceleyemez (DNT-AN-16)
+        raise crud.Forbidden("Kendi teslim ettiğiniz veya size atanan kanıt talebini inceleyemezsiniz")
     decision, note = c.body.get("decision"), (c.body.get("note") or "").strip()
     if decision not in ("accept", "reject"):
         raise crud.Invalid("decision: accept veya reject")
@@ -612,14 +613,55 @@ def approve_plan(c):
     return plan_context_data(c.db, plan["id"])
 
 
+def close_plan(c):
+    """Onaylı yıllık planı kapatır (yıl sonu). Durum yalnızca onay ve kapatma uçlarından değişir (DNT-AN-01)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, PLANS, "write")
+    plan = crud.get(c.db, PLANS, c.params["id"])
+    if plan["status"] != "approved":
+        raise crud.Conflict("Yalnızca onaylı plan kapatılır")
+    note = (c.body.get("note") or "").strip()
+    if len(note) < 5:
+        raise crud.Invalid("Kapanış notunu yazın (gerçekleşme ve ertelenen kalemler)")
+    c.db.execute("UPDATE tdr_audit_plans SET status='closed', notes=?, updated_at=? WHERE id=?",
+                 ((plan["notes"] + "\n\n" if plan["notes"] else "") + "Kapanış: " + note[:2000], utcnow(), plan["id"]))
+    audit.log(c.db, c.principal, "CLOSE", "audit_plans", plan["id"], {"note": note})
+    return plan_context_data(c.db, plan["id"])
+
+
 def _plan_rules(db, data, current, principal):
     if current is None:
         data["created_by"] = principal.username if principal else "system"
-    elif current["status"] != "draft" and set(data) - {"status", "notes", "updated_at"}:
-        raise crud.Conflict("Onaylı planın kapsamı değiştirilemez; kalem durumlarını güncelleyin")
+    elif principal is not None and current["status"] != "draft" and set(data) - {"notes", "updated_at"}:
+        raise crud.Conflict("Onaylı veya kapanmış planın kapsamı değiştirilemez; kalem durumlarını güncelleyin")
+
+
+def _plan_item_rules(db, data, current, principal):
+    """Taslak planda kalem serbestçe düzenlenir; onaylı planda yalnızca kalemin durumu (Planda, Ertelendi, İptal)
+    değişir; kapanmış planın kalemi değişmez (DNT-AN-02)."""
+    if principal is None:
+        return
+    plan_id = data.get("plan_id") or (current or {}).get("plan_id")
+    plan = one(db, "SELECT status FROM tdr_audit_plans WHERE id=?", (plan_id,))
+    if not plan:
+        return
+    if current is None:
+        if plan["status"] != "draft":
+            raise crud.Conflict("Onaylı plana kalem eklenemez; değişiklik için yeni plan onayı gerekir")
+        return
+    changed = {k for k, v in data.items() if k != "updated_at" and v != current.get(k)}
+    if "plan_id" in changed:
+        raise crud.Invalid("Kalem başka bir plana taşınamaz")
+    if plan["status"] == "closed" and changed:
+        raise crud.Conflict("Kapanmış planın kalemi değiştirilemez")
+    if plan["status"] == "approved" and changed - {"status"}:
+        raise crud.Conflict("Onaylı planda yalnızca kalem durumu değiştirilebilir (Planda, Ertelendi, İptal)")
+    if "status" in changed and current["audit_id"] and data["status"] != "planned":
+        raise crud.Conflict("Denetimi açılmış kalem ertelenemez veya iptal edilemez; denetimi iptal edin")
 
 
 PLANS.before_save = _plan_rules
+PLAN_ITEMS.before_save = _plan_item_rules
 
 
 def start_item(c):
@@ -631,6 +673,10 @@ def start_item(c):
         raise crud.Conflict("Bu kalem için denetim zaten açılmış")
     u = crud.get(c.db, UNIVERSE, item["universe_id"])
     plan = crud.get(c.db, PLANS, item["plan_id"])
+    if plan["status"] != "approved":
+        raise crud.Conflict("Denetim yalnızca onaylı plandan açılır")
+    if item["status"] != "planned":
+        raise crud.Conflict("Ertelenen veya iptal edilen kalemden denetim açılamaz")
     q = int(item["quarter"][1])
     start = date(int(plan["year"]), 3 * (q - 1) + 1, 15)
     data = {"code": crud.next_code(c.db, AUDITS), "name": f"{u['name']} denetimi — {plan['year']} {item['quarter']}",
@@ -693,6 +739,7 @@ def register(app):
     app.route("GET", API + "/audit_plans/{id}/context", plan_context)
     app.route("POST", API + "/audit_plans/{id}/generate", generate_plan)
     app.route("POST", API + "/audit_plans/{id}/approve", approve_plan)
+    app.route("POST", API + "/audit_plans/{id}/close", close_plan)
     app.route("POST", API + "/audit_plan_items/{id}/start", start_item)
 
 

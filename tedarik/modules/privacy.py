@@ -101,10 +101,11 @@ Resource("processing_processors", "Veri işleyen / alıcı tedarikçi", {
 DPIAS = Resource("dpias", "Veri Koruma Etki Değerlendirmeleri", {
     "code": "TEXT UNIQUE", "activity_id": fk("processing_activities"), "title": "TEXT NOT NULL", "necessity": "TEXT",
     "risks": "TEXT", "measures": "TEXT", "residual_risk": "TEXT", "decision": "TEXT", "status": "TEXT NOT NULL DEFAULT 'draft'",
-    "prepared_by": "TEXT", "submitted_at": "TIMESTAMP", "approver": "TEXT", "approved_at": "TIMESTAMP", "review_note": "TEXT",
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "prepared_by": "TEXT", "last_edited_by": "TEXT", "submitted_by": "TEXT", "submitted_at": "TIMESTAMP", "approver": "TEXT",
+    "approved_at": "TIMESTAMP", "review_note": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="VKED", write_roles=PRIVACY_ROLES, search=("code", "title"),
-    readonly=("status", "prepared_by", "submitted_at", "approver", "approved_at", "review_note"),
+    readonly=("status", "prepared_by", "last_edited_by", "submitted_by", "submitted_at", "approver", "approved_at",
+              "review_note"),
     enums={"residual_risk": ("low", "medium", "high", "critical"),
            "decision": ("proceed", "proceed_with_measures", "do_not_proceed"),
            "status": ("draft", "in_review", "approved", "rejected")})
@@ -779,6 +780,8 @@ def _dpia_rules(db, data, current, principal):
         data["prepared_by"] = principal.username
     if current and principal is not None and current["status"] in ("in_review", "approved"):
         raise crud.Invalid("Onaydaki veya onaylı VKED değiştirilemez; yeni değerlendirme açın")
+    if principal is not None:
+        data["last_edited_by"] = principal.username        # dört göz son düzenleyeni de dışlar (KVY-AN-29)
 
 
 DPIAS.before_save = _dpia_rules
@@ -798,13 +801,13 @@ def dpia_action(action):
                        if not d[key]]
             if missing:
                 raise crud.Invalid("Onaya göndermeden önce doldurun: " + ", ".join(missing))
-            c.db.execute("UPDATE tdr_dpias SET status='in_review', submitted_at=?, review_note=NULL, updated_at=? WHERE id=?",
-                         (now, now, d["id"]))
+            c.db.execute("UPDATE tdr_dpias SET status='in_review', submitted_by=?, submitted_at=?, review_note=NULL, "
+                         "updated_at=? WHERE id=?", (c.principal.username, now, now, d["id"]))
         else:
             if d["status"] != "in_review":
                 raise crud.Conflict("Onay bekleyen bir VKED değil")
-            if d["prepared_by"] in _me(c.principal):
-                raise crud.Forbidden("VKED'yi hazırlayan onaylayamaz (dört göz)")
+            if {d["prepared_by"], d["last_edited_by"], d["submitted_by"]} & _me(c.principal):
+                raise crud.Forbidden("VKED'yi hazırlayan, son düzenleyen veya onaya gönderen onaylayamaz (dört göz)")
             if action == "approve":
                 c.db.execute("UPDATE tdr_dpias SET status='approved', approver=?, approved_at=?, updated_at=? WHERE id=?",
                              (c.principal.username, now, now, d["id"]))

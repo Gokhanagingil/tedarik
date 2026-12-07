@@ -551,6 +551,46 @@ class Risk(Base):
                                                             "owner": "a", "due_date": "2027-01-01"})[0], 409)
 
 
+    def test_istah_ustu_kapanis_ve_istah_esigi(self):
+        """RSK-AN-22: iştah üstü risk farklı bir yönetici onayı ve kapanış nedeniyle kapanır.
+        RSK-AN-23: iştah eşiği kategori beyanından gelir; yalnızca Yönetici değiştirir."""
+        *_, supplier, _ = self.base_data()
+        manager = self.make(role="SUPPLIER_MANAGER", user="zeynep")
+        body = {"title": "Eşik denemesi", "supplier_id": supplier, "category": "concentration", "owner": "ayse",
+                "likelihood": 4, "impact": 5, "review_date": "2099-01-01", **self.STATEMENT}
+        derived = self.ok("POST", "/supplier_risks", body, app=manager)
+        self.assertEqual(self.ok("GET", f"/supplier_risks/{derived['id']}")["appetite"], 9)   # risk.default_appetite
+        status, err = self.call("POST", "/supplier_risks", {**body, "appetite": 20}, app=manager)
+        self.assertEqual(status, 403, err)
+        self.assertEqual(self.call("PATCH", f"/supplier_risks/{derived['id']}", {"appetite": 20}, app=manager)[0], 403)
+        self.ok("PATCH", f"/supplier_risks/{derived['id']}", {"appetite": 12})              # Yönetici değiştirir
+        risk = self.new_risk(supplier)                                                         # iştah 6, artık 20
+        assessed = self.assess(risk, app=self.make(role="ADMIN", user="ayse"))
+        close = {"status": "closed", "decision_rationale": "Tedarikçi değişti", "assessment_id": assessed["id"]}
+        self.assertEqual(self.call("PATCH", f"/supplier_risks/{risk}", close, app=manager)[0], 403)
+        from tedarik.modules.risks import decide
+        with self.db() as db:   # oturumlu kullanıcı: değerlendirmeyi yapan Yönetici kapanışı kendisi onaylayamaz
+            current = one(db, "SELECT * FROM tdr_supplier_risks WHERE id=?", (risk,))
+            details = {"decision_rationale": "x", "assessment_id": assessed["id"], "closure_reason": "eliminated"}
+            with self.assertRaises(Forbidden):
+                decide(db, current, {**current, "status": "closed"}, details, Principal("ayse", "ADMIN", "session"))
+        admin = self.make(role="ADMIN", user="mert")
+        status, err = self.call("PATCH", f"/supplier_risks/{risk}", close, app=admin)
+        self.assertEqual(status, 400, err)
+        self.assertIn("kapanış nedenini", err["error"])
+        self.assertEqual(self.call("PATCH", f"/supplier_risks/{risk}", {**close, "closure_reason": "bilinmiyor"},
+                                   app=admin)[0], 400)
+        self.ok("PATCH", f"/supplier_risks/{risk}", {**close, "closure_reason": "activity_ended"}, app=admin)
+        decision = self.ok("GET", f"/supplier_risks/{risk}/context")["decisions"][0]
+        self.assertEqual((decision["actor"], decision["closure_reason"]), ("mert", "activity_ended"))
+        low = self.new_risk(supplier, appetite=25)                       # iştah içindeki risk: kapanış nedeni gerekmez
+        low_assessed = self.assess(low)
+        self.assertEqual(self.call("PATCH", f"/supplier_risks/{low}", {
+            "status": "accepted", "response_strategy": "accept", "decision_rationale": "İş kararı",
+            "assessment_id": low_assessed["id"], "closure_reason": "merged"})[0], 400)      # neden yalnızca kapanışta
+        self.ok("PATCH", f"/supplier_risks/{low}", {"status": "closed", "decision_rationale": "Tamamlandı",
+                                                    "assessment_id": low_assessed["id"]}, app=manager)
+
 class KaynakBulma(Base):
     def setUp(self):
         super().setUp()

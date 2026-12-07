@@ -22,7 +22,8 @@ class Icgoruler(Base):
         objective = self.ok("GET", f"/objectives/{self.objective}/context")
         self.assertEqual(([k["id"] for k in objective["controls"]], [r["id"] for r in objective["risks"]],
                           objective["process"]["id"]), ([self.control], [self.risk], self.process))
-        self.ok("POST", "/executions", {"control_id": self.control, "status": "pass"})
+        # test, kontrolün sahibinden bağımsız biri tarafından kaydedilir (KNT-AN-17)
+        self.ok("POST", "/executions", {"control_id": self.control, "status": "pass"}, app=self.make(user="ic.denetci"))
         self.assertEqual(self.ok("GET", f"/objectives/{self.objective}/context")["effectiveness"],
                          {"controls": 1, "tested": 1, "passed": 1})
         process = self.ok("GET", f"/processes/{self.process}/context")

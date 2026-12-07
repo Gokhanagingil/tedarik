@@ -1,22 +1,22 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 25 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 39 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
 | Bölüm | Risk | Eksik | Çelişki | Karar bekliyor | Toplam | Giderildi |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 4 |
+| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 6 |
 | [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 10 |
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 4 |
-| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 2 |
-| [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 0 |
-| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 3 |
+| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 4 |
+| [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 3 |
+| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 6 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 0 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 1 |
-| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 0 |
-| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 2 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **26** |
+| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 2 |
+| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 4 |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **40** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -52,24 +52,24 @@ Durum: 15 kalemden 15 tanesi giderildi.
 
 Onay, dört göz veya hat bağımsızlığı tek kişi tarafından aşılabiliyor. Denetimde kontrol tasarımının etkinliği sorgulanır.
 
-Durum: 14 kalemin tamamı açık.
+Durum: 14 kalemden 14 tanesi giderildi.
 
 | Kimlik | Tür | Konu | Öneri | Durum |
 | --- | --- | --- | --- | --- |
-| [DNT-AN-01](06-denetim-ve-guvence.md) | Risk | Planın Durum alanı genel güncelleme ucunda yazılabilir: Denetçi kendi taslak planını genel kayıt güncellemesiyle "Onaylı" yapabilir; Yönetici ve dört göz denetimi atlanır, Onaylayan boş kalır (geçici veritabanında doğrulandı). | Durumu salt okunur yapın; geçişleri yalnızca onay ve kapatma uçlarına bağlayın. | Açık |
-| [DNT-AN-02](06-denetim-ve-guvence.md) | Risk | Kalem kuralları onay ucunda değil kayıt düzeyinde eksik: onaylı plana genel uçtan kalem eklenebilir veya kalem değiştirilebilir; "Denetim aç" ucu plan durumunu ve kalem durumunu (Ertelendi, İptal) denetlemez, taslak plan kaleminden denetim açılabilir (doğrulandı). | Kalem için `before_save` (plan taslak değilse yalnızca durum) ve açma ucunda "plan Onaylı ve kalem Planda" koşulu. | Açık |
-| [RSK-AN-22](04-risk-yonetimi.md) | Risk | İştah üstü risk "Kapat" kararıyla, Yönetici onayı ve istisna gerekçesi olmadan sonlandırılabilir. | İştah üstü riskin kapanışını da farklı Yönetici onayına bağlamak veya kapanış gerekçesi türü (risk ortadan kalktı, faaliyet devredildi) istemek. | Açık |
-| [RSK-AN-23](04-risk-yonetimi.md) | Risk | Riskin "Risk iştahı eşiği" alanı yazma yetkisi olan herkesçe (Birim Kullanıcısı dahil) değiştirilebilir; iştah yükseltilip yeniden değerlendirilen risk iştah içi sayılır ve Yönetici onayı gerekmez. | Alanı yalnızca Yöneticinin değiştirebileceği ya da kategori beyanından okunan alana çevirmek. | Açık |
-| [KNT-AN-09](05-kontrol-ve-uyum.md) | Risk | Kontrolde uygulayıcı tanımlı değilse veya uygulayıcı sahiple aynıysa görev onaysız tamamlanır. | Kritik ve yüksek kontrollerde "uygulayıcı ≠ sahip" kuralını politika parametresiyle zorunlu kılın. | Açık |
-| [KNT-AN-10](05-kontrol-ve-uyum.md) | Risk | Yönetici her görevde onaylayıcının yerine onay verebilir. | Yönetici onayında gerekçe isteyin ve kayıtta "vekâleten onay" olarak ayırın. | Açık |
-| [KNT-AN-17](05-kontrol-ve-uyum.md) | Risk | Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. | Test kaydında kaydedenin kontrol sahibi, uygulayıcı veya örneklemdeki icrayı yapan ya da onaylayan olmasını reddedin. | Açık |
-| [VY-AN-13](09-veri-yonetisimi.md) | Risk | Onay hakkı sistem rolüne bakmaz: terim sahibi olarak yazılmış bir Denetçi veya Görüntüleyici terimi onaylayabilir ve kullanım dışı bırakabilir. | Onaylayıcıda en az yazma yetkisi aramak veya bunu bilinçli kabul olarak karar kaydına yazmak. | Açık |
-| [VY-AN-14](09-veri-yonetisimi.md) | Risk | Onaylı terimin veri yöneticisi, sürüm ve onay gerektirmeden terim sahibini değiştirebilir; kendini sahip yaparak sonraki önerilerin onaylayıcısı olur. | Sahip değişikliğini önerilebilir alana almak veya yalnızca yönetim yetkili kullanıcıya bırakmak. | Açık |
-| [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | "en az bir etkin Yönetici" kuralı ekleyin. | Açık |
-| [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Parola sıfırlama etkinlik durumunu değiştirmesin. | Açık |
-| [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Son düzenleyeni ve göndereni de onaydan dışlamak. | Açık |
-| [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Ek III alanı veya istisna seçilip yüksek risk dışı çıkan sonuçta uyum sorumlusu onayı. | Açık |
-| [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | `submitted_by` alanı ve inceleyen ≠ teslim eden. | Açık |
+| [DNT-AN-01](06-denetim-ve-guvence.md) | Risk | Planın Durum alanı genel güncelleme ucunda yazılabilir: Denetçi kendi taslak planını genel kayıt güncellemesiyle "Onaylı" yapabilir; Yönetici ve dört göz denetimi atlanır, Onaylayan boş kalır (geçici veritabanında doğrulandı). | Durumu salt okunur yapın; geçişleri yalnızca onay ve kapatma uçlarına bağlayın. | Giderildi |
+| [DNT-AN-02](06-denetim-ve-guvence.md) | Risk | Kalem kuralları onay ucunda değil kayıt düzeyinde eksik: onaylı plana genel uçtan kalem eklenebilir veya kalem değiştirilebilir; "Denetim aç" ucu plan durumunu ve kalem durumunu (Ertelendi, İptal) denetlemez, taslak plan kaleminden denetim açılabilir (doğrulandı). | Kalem için `before_save` (plan taslak değilse yalnızca durum) ve açma ucunda "plan Onaylı ve kalem Planda" koşulu. | Giderildi |
+| [RSK-AN-22](04-risk-yonetimi.md) | Risk | İştah üstü risk "Kapat" kararıyla, Yönetici onayı ve istisna gerekçesi olmadan sonlandırılabilir. | İştah üstü riskin kapanışını da farklı Yönetici onayına bağlamak veya kapanış gerekçesi türü (risk ortadan kalktı, faaliyet devredildi) istemek. | Giderildi |
+| [RSK-AN-23](04-risk-yonetimi.md) | Risk | Riskin "Risk iştahı eşiği" alanı yazma yetkisi olan herkesçe (Birim Kullanıcısı dahil) değiştirilebilir; iştah yükseltilip yeniden değerlendirilen risk iştah içi sayılır ve Yönetici onayı gerekmez. | Alanı yalnızca Yöneticinin değiştirebileceği ya da kategori beyanından okunan alana çevirmek. | Giderildi |
+| [KNT-AN-09](05-kontrol-ve-uyum.md) | Risk | Kontrolde uygulayıcı tanımlı değilse veya uygulayıcı sahiple aynıysa görev onaysız tamamlanır. | Kritik ve yüksek kontrollerde "uygulayıcı ≠ sahip" kuralını politika parametresiyle zorunlu kılın. | Giderildi |
+| [KNT-AN-10](05-kontrol-ve-uyum.md) | Risk | Yönetici her görevde onaylayıcının yerine onay verebilir. | Yönetici onayında gerekçe isteyin ve kayıtta "vekâleten onay" olarak ayırın. | Giderildi |
+| [KNT-AN-17](05-kontrol-ve-uyum.md) | Risk | Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. | Test kaydında kaydedenin kontrol sahibi, uygulayıcı veya örneklemdeki icrayı yapan ya da onaylayan olmasını reddedin. | Giderildi |
+| [VY-AN-13](09-veri-yonetisimi.md) | Risk | Onay hakkı sistem rolüne bakmaz: terim sahibi olarak yazılmış bir Denetçi veya Görüntüleyici terimi onaylayabilir ve kullanım dışı bırakabilir. | Onaylayıcıda en az yazma yetkisi aramak veya bunu bilinçli kabul olarak karar kaydına yazmak. | Giderildi |
+| [VY-AN-14](09-veri-yonetisimi.md) | Risk | Onaylı terimin veri yöneticisi, sürüm ve onay gerektirmeden terim sahibini değiştirebilir; kendini sahip yaparak sonraki önerilerin onaylayıcısı olur. | Sahip değişikliğini önerilebilir alana almak veya yalnızca yönetim yetkili kullanıcıya bırakmak. | Giderildi |
+| [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | "en az bir etkin Yönetici" kuralı ekleyin. | Giderildi |
+| [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Parola sıfırlama etkinlik durumunu değiştirmesin. | Giderildi |
+| [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Son düzenleyeni ve göndereni de onaydan dışlamak. | Giderildi |
+| [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Ek III alanı veya istisna seçilip yüksek risk dışı çıkan sonuçta uyum sorumlusu onayı. | Giderildi |
+| [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | `submitted_by` alanı ve inceleyen ≠ teslim eden. | Giderildi |
 
 ### Ö3. Kayıt bütünlüğü ve göstergelerin güvenilirliği
 
@@ -164,8 +164,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-05](01-platform.md) | Eksik | Kullanıcının kendi isteğiyle parola değiştireceği bir menü veya düğme yoktur. | Açık |
 | [PLT-AN-06](01-platform.md) | Karar bekliyor | Yerel modda çok etkenli doğrulama yoktur. | Açık |
 | [PLT-AN-07](01-platform.md) | Eksik | Giriş sayfasının sekme başlığı "Tedarik • Giriş", alt başlığı "Tedarikçi, angajman, performans ve risk yönetimi"dir. | Açık |
-| [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | Açık |
-| [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Açık |
+| [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | Giderildi |
+| [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Giderildi |
 | [PLT-AN-10](01-platform.md) | Karar bekliyor | Birim kapsamı okumayı sınırlamaz ve birim hiyerarşisini (`parent_id`) izlemez. | Açık |
 | [PLT-AN-11](01-platform.md) | Çelişki | Kayıp olayları (`loss_events`, OLY) `write` seviyesindedir ama birim kapsamı tanımlamaz. | Açık |
 | [PLT-AN-12](01-platform.md) | Risk | "Değiştirilsin" kararını uygularken sistem yalnızca not alır; rol veya birimin gerçekten değiştiğini doğrulamaz. | Açık |
@@ -321,8 +321,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-19](04-risk-yonetimi.md) | Risk | Değerlendirmeden sonra olasılık veya etki değişirse içsel puan güncellenir ama seviye eski artık puana göre kalır; ısı haritası (içsel) ile seviye dağılımı (artık) birbirini tutmaz. | Açık |
 | [RSK-AN-20](04-risk-yonetimi.md) | Eksik | Kırmızı KRİ, başarısız kontrol testi, yeni kayıp olayı veya RCSA sapması değerlendirme gerekliliği doğurmaz. | Açık |
 | [RSK-AN-21](04-risk-yonetimi.md) | Risk | Kod okumasına göre `risk.levels` değiştirildikten sonra kayıtlı seviyesi yeni sınırlarla hesaplanandan farklı olan kabul edilmiş veya kapalı risk yeniden açılamaz: sunucu seviyeyi yeniden hesaplayıp alan değişikliği sayar ve "Önce yalnızca risk durumunu Açık olarak değiştirin" iletisiyle reddeder. | Açık |
-| [RSK-AN-22](04-risk-yonetimi.md) | Risk | İştah üstü risk "Kapat" kararıyla, Yönetici onayı ve istisna gerekçesi olmadan sonlandırılabilir. | Açık |
-| [RSK-AN-23](04-risk-yonetimi.md) | Risk | Riskin "Risk iştahı eşiği" alanı yazma yetkisi olan herkesçe (Birim Kullanıcısı dahil) değiştirilebilir; iştah yükseltilip yeniden değerlendirilen risk iştah içi sayılır ve Yönetici onayı gerekmez. | Açık |
+| [RSK-AN-22](04-risk-yonetimi.md) | Risk | İştah üstü risk "Kapat" kararıyla, Yönetici onayı ve istisna gerekçesi olmadan sonlandırılabilir. | Giderildi |
+| [RSK-AN-23](04-risk-yonetimi.md) | Risk | Riskin "Risk iştahı eşiği" alanı yazma yetkisi olan herkesçe (Birim Kullanıcısı dahil) değiştirilebilir; iştah yükseltilip yeniden değerlendirilen risk iştah içi sayılır ve Yönetici onayı gerekmez. | Giderildi |
 | [RSK-AN-24](04-risk-yonetimi.md) | Eksik | "Etkinlik doğrulaması" durumunun doğrulayanı, görev ayrılığı ve çözüm zorunluluğu yoktur (DÖF'te vardır, K-015 4b). | Açık |
 | [RSK-AN-25](04-risk-yonetimi.md) | Eksik | Faaliyet atanınca veya hedef tarih geçince anlık bildirim yoktur; yalnızca İşlerim ve günlük özet vardır. | Açık |
 | [RSK-AN-26](04-risk-yonetimi.md) | Karar bekliyor | Kabulün gözden geçirme tarihi geçince risk kabul edilmiş kalır. | Açık |
@@ -369,15 +369,15 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KNT-AN-06](05-kontrol-ve-uyum.md) | Eksik | Kontrol sahibi ve uygulayıcı serbest metindir. | Açık |
 | [KNT-AN-07](05-kontrol-ve-uyum.md) | Eksik | Kontrolün sahibi, uygulayıcısı veya görev üretimi değiştiğinde açık görevlerin atananı ve onaylayıcısı güncellenmez; görevde eski değer kalır. | Açık |
 | [KNT-AN-08](05-kontrol-ve-uyum.md) | Eksik | Kontrol tasarım etkinliği (tasarım yeterli mi) ile işleyiş etkinliği ayrı kaydedilmez. | Açık |
-| [KNT-AN-09](05-kontrol-ve-uyum.md) | Risk | Kontrolde uygulayıcı tanımlı değilse veya uygulayıcı sahiple aynıysa görev onaysız tamamlanır. | Açık |
-| [KNT-AN-10](05-kontrol-ve-uyum.md) | Risk | Yönetici her görevde onaylayıcının yerine onay verebilir. | Açık |
+| [KNT-AN-09](05-kontrol-ve-uyum.md) | Risk | Kontrolde uygulayıcı tanımlı değilse veya uygulayıcı sahiple aynıysa görev onaysız tamamlanır. | Giderildi |
+| [KNT-AN-10](05-kontrol-ve-uyum.md) | Risk | Yönetici her görevde onaylayıcının yerine onay verebilir. | Giderildi |
 | [KNT-AN-11](05-kontrol-ve-uyum.md) | Çelişki | K-038 ve kılavuz 22 zamanında icra oranının gönderim tarihine göre hesaplandığını söyler. | Açık |
 | [KNT-AN-12](05-kontrol-ve-uyum.md) | Risk | İptal edilen görev zamanında icra oranının paydasından çıkar ve aynı dönem için yeni görev açılmaz. | Açık |
 | [KNT-AN-13](05-kontrol-ve-uyum.md) | Eksik | "Dönemde işlem yok" sonucu açıklama istemez ve kanıt gerektirmez. | Açık |
 | [KNT-AN-14](05-kontrol-ve-uyum.md) | Eksik | Devretmede hedef kişinin var olan, etkin ve görev yazma yetkili bir kullanıcı olduğu denetlenmez. | Açık |
 | [KNT-AN-15](05-kontrol-ve-uyum.md) | Eksik | Olaya bağlı görev, görev üretimi "Görev açılmaz" olan elle yapılan her kontrolde başlatılabilir. | Açık |
 | [KNT-AN-16](05-kontrol-ve-uyum.md) | Eksik | Tamamlanmış görev geri açılamaz ve düzeltilemez. | Açık |
-| [KNT-AN-17](05-kontrol-ve-uyum.md) | Risk | Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. | Açık |
+| [KNT-AN-17](05-kontrol-ve-uyum.md) | Risk | Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. | Giderildi |
 | [KNT-AN-18](05-kontrol-ve-uyum.md) | Eksik | Örnekleme desteği sınırlıdır. | Açık |
 | [KNT-AN-19](05-kontrol-ve-uyum.md) | Eksik | Test sonucu birinci hat sonuçlarını kendiliğinden hesaba katmaz. | Açık |
 | [KNT-AN-20](05-kontrol-ve-uyum.md) | Risk | Sistemde ikinci hat için ayrı rol yoktur. | Açık |
@@ -410,8 +410,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
-| [DNT-AN-01](06-denetim-ve-guvence.md) | Risk | Planın Durum alanı genel güncelleme ucunda yazılabilir: Denetçi kendi taslak planını genel kayıt güncellemesiyle "Onaylı" yapabilir; Yönetici ve dört göz denetimi atlanır, Onaylayan boş kalır (geçici veritabanında doğrulandı). | Açık |
-| [DNT-AN-02](06-denetim-ve-guvence.md) | Risk | Kalem kuralları onay ucunda değil kayıt düzeyinde eksik: onaylı plana genel uçtan kalem eklenebilir veya kalem değiştirilebilir; "Denetim aç" ucu plan durumunu ve kalem durumunu (Ertelendi, İptal) denetlemez, taslak plan kaleminden denetim açılabilir (doğrulandı). | Açık |
+| [DNT-AN-01](06-denetim-ve-guvence.md) | Risk | Planın Durum alanı genel güncelleme ucunda yazılabilir: Denetçi kendi taslak planını genel kayıt güncellemesiyle "Onaylı" yapabilir; Yönetici ve dört göz denetimi atlanır, Onaylayan boş kalır (geçici veritabanında doğrulandı). | Giderildi |
+| [DNT-AN-02](06-denetim-ve-guvence.md) | Risk | Kalem kuralları onay ucunda değil kayıt düzeyinde eksik: onaylı plana genel uçtan kalem eklenebilir veya kalem değiştirilebilir; "Denetim aç" ucu plan durumunu ve kalem durumunu (Ertelendi, İptal) denetlemez, taslak plan kaleminden denetim açılabilir (doğrulandı). | Giderildi |
 | [DNT-AN-03](06-denetim-ve-guvence.md) | Eksik | Denetim kapasitesi (adam-gün) planlanan adam-gün toplamıyla karşılaştırılmaz. | Açık |
 | [DNT-AN-04](06-denetim-ve-guvence.md) | Eksik | Uygulama, Yönetim sistemi, Birim ve Diğer türündeki evren öğelerinde risk ve bulgu bileşeni hesaplanmaz (yalnızca süreç, şirket, tedarikçi bağı okunur); birim bağı son denetim hesabına da girmez. | Açık |
 | [DNT-AN-05](06-denetim-ve-guvence.md) | Eksik | Puan ağırlıkları, eşik (45) ve kalem sınırı (12) kodda sabittir; CLAUDE.md süreç kuralının `policies` tablosunda olmasını ister. | Açık |
@@ -425,7 +425,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Açık |
 | [DNT-AN-14](06-denetim-ve-guvence.md) | Eksik | Durum geçişleri tabloyla sınırlanmaz: API'de Devam ediyor → İptal mümkün; Planlandı denetime test sonucu yazılabilir. | Açık |
 | [DNT-AN-15](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "Kapsamı oluştur" düğmesinden söz eder; arayüzde böyle bir düğme yok, gruplama Test planı sekmesinde kendiliğinden yapılır. | Açık |
-| [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | Açık |
+| [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | Giderildi |
 | [DNT-AN-17](06-denetim-ve-guvence.md) | Çelişki | `assurance.py` açıklaması "kabul edilen kanıt denetime ve kontrole bağlanır" der; kod bağı teslimde kurar, iade edilen kanıt da bağlı kalır ve test planında "güncel kanıt" sayılır. | Açık |
 | [DNT-AN-18](06-denetim-ve-guvence.md) | Risk | Kabul edilen kanıtın sürümü talepte saklanmaz; kabulden sonra yeni sürüm yüklenebilir. | Açık |
 | [DNT-AN-19](06-denetim-ve-guvence.md) | Eksik | "Kontrol başına tek açık talep" yalnızca toplu uçta uygulanır; tekil kayıt ucu aynı kontrole ikinci açık talep açar (doğrulandı). | Açık |
@@ -569,8 +569,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-10](09-veri-yonetisimi.md) | Eksik | Sahipliğin dönemsel teyidi (yeniden onay) yoktur. | Açık |
 | [VY-AN-11](09-veri-yonetisimi.md) | Eksik | Rol açıklamasındaki görevler (erişim kararı, kalite eşiği belirleme) sistemde bir onay veya görev olarak karşılık bulmaz. | Açık |
 | [VY-AN-12](09-veri-yonetisimi.md) | Çelişki | Kılavuz "terimin veya veri alanının sahibi ya da veri yöneticisi Onayla/İade et" der; kodda veri yöneticisi onaylayamaz, veri alanı sahibi yalnızca terimin sahibi boşsa onaylar. | Açık |
-| [VY-AN-13](09-veri-yonetisimi.md) | Risk | Onay hakkı sistem rolüne bakmaz: terim sahibi olarak yazılmış bir Denetçi veya Görüntüleyici terimi onaylayabilir ve kullanım dışı bırakabilir. | Açık |
-| [VY-AN-14](09-veri-yonetisimi.md) | Risk | Onaylı terimin veri yöneticisi, sürüm ve onay gerektirmeden terim sahibini değiştirebilir; kendini sahip yaparak sonraki önerilerin onaylayıcısı olur. | Açık |
+| [VY-AN-13](09-veri-yonetisimi.md) | Risk | Onay hakkı sistem rolüne bakmaz: terim sahibi olarak yazılmış bir Denetçi veya Görüntüleyici terimi onaylayabilir ve kullanım dışı bırakabilir. | Giderildi |
+| [VY-AN-14](09-veri-yonetisimi.md) | Risk | Onaylı terimin veri yöneticisi, sürüm ve onay gerektirmeden terim sahibini değiştirebilir; kendini sahip yaparak sonraki önerilerin onaylayıcısı olur. | Giderildi |
 | [VY-AN-15](09-veri-yonetisimi.md) | Eksik | Sahip, veri yöneticisi ve gözden geçirme tarihi değişikliği sürüm kaydı üretmez (yalnızca denetim izinde görünür); sürüm içeriği bu alanları onay anındaki haliyle tutar. | Açık |
 | [VY-AN-16](09-veri-yonetisimi.md) | Eksik | Gözden geçirme tarihi geldiğinde "gözden geçirildi, değişiklik yok" diye kayıt düşmenin bir yolu yoktur; tarih elle ileri alınır ve sürüm oluşmaz. | Açık |
 | [VY-AN-17](09-veri-yonetisimi.md) | Eksik | Terim kullanım dışı bırakıldığında bağlı kolon, kayıt kümesi ve kalite kuralları işaretlenmez; yerine geçen terime taşıma yardımı yoktur. | Açık |
@@ -637,7 +637,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KVY-AN-26](10-kisisel-veri-ve-yz.md) | Risk | "Kapat" penceresi "Alınan önlemler" alanını boş kutudaki yazıyla değiştirir; önceki metin yalnızca denetim izinde kalır. | Açık |
 | [KVY-AN-27](10-kisisel-veri-ve-yz.md) | Eksik | İlgililere bildirimin gerekip gerekmediği kararı ve gerekçesi tutulmaz; sağlık kontrolünde süresi aşılan ihlal maddesi yoktur. | Açık |
 | [KVY-AN-28](10-kisisel-veri-ve-yz.md) | Risk | "İşleme yapılmamalı" kararlı onaylı VKED de faaliyet eksiğini kapatır; faaliyet "Etkin" yapılabilir. | Açık |
-| [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Açık |
+| [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Giderildi |
 | [KVY-AN-30](10-kisisel-veri-ve-yz.md) | Eksik | Onaylı VKED'nin gözden geçirme tarihi yoktur; faaliyete yeni kategori, aktarım veya profilleme eklenince geçerliliği sorgulanmaz; yüksek artık riskte ek onay veya risk kaydı yoktur. | Açık |
 | [KVY-AN-31](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) VKED'yi "güvencesiz yurt dışı aktarımda" gerekli sayar; kod yeterlilik kararı dışındaki her mekanizmada (standart sözleşme ve bağlayıcı şirket kuralları dâhil) gerekli sayar. | Açık |
 | [KVY-AN-32](10-kisisel-veri-ve-yz.md) | Risk | Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. | Giderildi |
@@ -645,7 +645,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KVY-AN-34](10-kisisel-veri-ve-yz.md) | Risk | Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). | Açık |
 | [KVY-AN-35](10-kisisel-veri-ve-yz.md) | Risk | Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. | Açık |
 | [KVY-AN-36](10-kisisel-veri-ve-yz.md) | Eksik | Mevzuat skoru kartı üreten işlev (`overview_cards`) tanımlı ama kullanılmıyor; KVKK Panosu'nda skor görünmez. | Açık |
-| [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Açık |
+| [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Giderildi |
 | [KVY-AN-38](10-kisisel-veri-ve-yz.md) | Çelişki | Ek III alanı seçilip md. 6(3) istisnasıyla asgari çıkan sistemin dayanağına "yüksek riskli alan işaretlenmedi" anlamındaki asgari cümlesi de eklenir; iki dayanak satırı çelişir. | Açık |
 | [KVY-AN-39](10-kisisel-veri-ve-yz.md) | Eksik | İthalatçı ve dağıtıcıya Tüzük'ün bu rollere özgü yükümlülükleri listelenmez; sihirbaz bu rollerde FRIA gerekli diyebilir, ama FRIA açığı yalnızca kullanıcı ve sağlayıcı ve kullanıcı rolünde hesaplanır. | Açık |
 | [KVY-AN-40](10-kisisel-veri-ve-yz.md) | Risk | VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. | Açık |

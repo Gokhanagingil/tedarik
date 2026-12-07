@@ -48,13 +48,13 @@ TASKS = Resource("control_tasks", "Kontrol Görevleri", {
     "result": "TEXT", "population": "INTEGER", "exceptions": "INTEGER", "notes": "TEXT",
     "raise_finding": "INTEGER NOT NULL DEFAULT 0", "finding_severity": "TEXT", "finding_id": fk("findings", False),
     "performed_by": "TEXT", "performed_at": "TIMESTAMP", "reviewed_by": "TEXT", "reviewed_at": "TIMESTAMP",
-    "review_note": "TEXT", "status_note": "TEXT", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL",
-    "updated_at": "TIMESTAMP"},
+    "review_note": "TEXT", "review_on_behalf": "INTEGER NOT NULL DEFAULT 0", "status_note": "TEXT", "created_by": "TEXT",
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="KGR", code_yearly=True, api=("list", "get"), search=("code", "title", "assignee"),
     write_roles=CONTRIBUTORS, unique=(("control_id", "period_key"),), indexes=(("status", "due_date"), ("assignee",)),
     readonly=("trigger", "period_key", "period_start", "period_end", "reviewer", "status", "result", "population",
               "exceptions", "notes", "raise_finding", "finding_severity", "finding_id", "performed_by", "performed_at",
-              "reviewed_by", "reviewed_at", "review_note", "status_note", "created_by"),
+              "reviewed_by", "reviewed_at", "review_note", "review_on_behalf", "status_note", "created_by"),
     enums={"trigger": ("schedule", "event"), "status": ("open", "submitted", "returned", "completed", "cancelled"),
            "result": RESULTS, "finding_severity": ("low", "medium", "high", "critical")})
 Resource("control_task_evidence", "Kontrol görevine bağlı kanıtlar", {
@@ -65,6 +65,9 @@ DEFAULT_POLICIES = {
     "control_task.event_due_days": (5, "Olaya bağlı kontrol görevinde varsayılan tamamlama süresi (gün)."),
     "control_task.review_days": (5, "Uygulayıcının gönderdiği icranın kontrol sahibince onaylanması için süre (gün); "
                                     "aşılınca sahibe hatırlatma gider ve sağlık kontrolünde görünür."),
+    "control_task.four_eyes_criticality": (["critical", "high"], "Bu kritiklikteki kontrollerde icra her zaman ikinci "
+                                           "kişinin onayına gider: kontrol sahibi kendi icrasını tek başına tamamlamaz, "
+                                           "onaylayan yoksa Yönetici onaylar (KNT-AN-09). Boş liste kuralı kapatır."),
 }
 
 
@@ -137,6 +140,26 @@ def _is(db, principal, person):
 def _notify(db, *args, **kw):
     from .. import notify
     return notify.enqueue(db, *args, **kw)
+
+
+def four_eyes(db, control):
+    """Kontrolün kritikliği politikadaki listedeyse icra her zaman ikinci kişinin onayına gider."""
+    levels = policy(db, "control_task.four_eyes_criticality", ["critical", "high"])
+    return isinstance(levels, list) and bool(control) and (control.get("criticality") or "medium") in levels
+
+
+def designated(db, task, control):
+    """İcrayı onaylayacak kişi: görevin onaylayıcısı, yoksa kontrol sahibi; icrayı yapan kendisi olamaz.
+    None: atanmış onaylayıcı yok, Yönetici onaylar."""
+    for person in (task.get("reviewer"), (control or {}).get("owner")):
+        if person and not _same(db, person, task.get("performed_by")):
+            return person
+    return None
+
+
+def admins(db):
+    return [r["username"] for r in rows(db, """SELECT u.username FROM users u JOIN tdr_user_roles r ON r.user_id=u.id
+        WHERE r.role='ADMIN' AND u.is_active=1 ORDER BY u.username""")]
 
 
 # ------------------------------------------------------------------ kontrol tanımı kuralları
@@ -254,6 +277,7 @@ def _decorate(db, principal, task, control=None, names=None):
     owner = control["owner"] if control else None
     admin = principal.role == "ADMIN"
     mine = _is(db, principal, task["assignee"])
+    approver = designated(db, task, control) if task["status"] == "submitted" else None
     task.update({
         "control_code": control["code"] if control else None, "control_name": control["name"] if control else None,
         "control_owner": owner, "overdue": _late(task, today),
@@ -262,8 +286,10 @@ def _decorate(db, principal, task, control=None, names=None):
         "waiting_days": _waiting(task),
         **{f + "_name": names.get(task[f], task[f]) for f in ("assignee", "reviewer", "performed_by", "reviewed_by")},
         "can_perform": task["status"] in OPEN and (mine or _is(db, principal, owner)) and authz_human(principal),
-        "can_review": task["status"] == "submitted" and (_is(db, principal, task["reviewer"] or owner) or admin)
+        "can_review": task["status"] == "submitted" and ((approver and _is(db, principal, approver)) or admin)
                       and not _is(db, principal, task["performed_by"]) and authz_human(principal),
+        "approver": approver, "review_on_behalf_needed": bool(task["status"] == "submitted" and admin and approver
+                                                              and not _is(db, principal, approver)),
         "can_manage": task["status"] in ACTIVE and (admin or _is(db, principal, owner)) and authz_human(principal)})
     return task
 
@@ -365,6 +391,8 @@ def context(c):
     from .grc import evidence_filter, evidence_visible
     visible, args = evidence_filter(c.principal, "e")
     task["control"] = control
+    task["four_eyes"] = four_eyes(c.db, control)
+    task["approver_name"] = names.get(task["approver"], task["approver"]) if task.get("approver") else None
     task["evidence"] = rows(c.db, f"""SELECT e.id, e.code, e.title, e.current_version, e.confidentiality FROM tdr_evidence e
         JOIN tdr_control_task_evidence m ON m.evidence_id=e.id WHERE m.task_id=? AND {visible} ORDER BY e.id""",
                             (task["id"], *args))
@@ -484,7 +512,7 @@ def perform(c):
     if task["period_start"] and performed_on < str(task["period_start"])[:10] and task["trigger"] == "schedule":
         raise crud.Invalid("İcra tarihi görev döneminden önce olamaz")
     evidence = _evidence(c, task, control)
-    owner_did = _is(c.db, c.principal, control["owner"]) or not task["reviewer"]
+    owner_did = (_is(c.db, c.principal, control["owner"]) or not task["reviewer"]) and not four_eyes(c.db, control)
     status = "completed" if owner_did else "submitted"
     now = utcnow()
     performed_at = now if performed_on == date.today().isoformat() else performed_on + "T12:00:00+00:00"
@@ -500,9 +528,11 @@ def perform(c):
     if status == "completed" and raise_finding:
         finding_id = _finding(c.db, crud.get(c.db, TASKS, task["id"]), control, c.principal)
     if status == "submitted":
+        approver = designated(c.db, {**task, "performed_by": c.principal.username}, control)
         _notify(c.db, "control_task.review", f"Onayınızı bekleyen kontrol icrası: {task['title']}",
                 f"{c.principal.display_name or c.principal.username} icra kaydını gönderdi; sonucu kontrol edip onaylayın "
-                f"veya iade edin.", users=[username_of(c.db, task["reviewer"])], link=f"#/control-tasks?task={task['id']}",
+                f"veya iade edin.", users=[username_of(c.db, approver)] if approver else
+                [a for a in admins(c.db) if a != c.principal.username], link=f"#/control-tasks?task={task['id']}",
                 object_type="control_tasks", object_id=task["id"])
     out = context_data(c, task["id"])
     out["finding_created"] = finding_id
@@ -519,21 +549,28 @@ def review(c):
     task, control = _task(c)
     if task["status"] != "submitted":
         raise crud.Conflict("Onay bekleyen bir icra kaydı yok")
-    if not (_is(c.db, c.principal, task["reviewer"] or control["owner"]) or c.principal.role == "ADMIN"):
-        raise crud.Forbidden("İcrayı kontrol sahibi veya Yönetici onaylar")
     if _is(c.db, c.principal, task["performed_by"]):
         raise crud.Forbidden("Kendi icra kaydınızı onaylayamazsınız")
+    approver = designated(c.db, task, control)
+    if not ((approver and _is(c.db, c.principal, approver)) or c.principal.role == "ADMIN"):
+        raise crud.Forbidden("İcrayı kontrol sahibi veya Yönetici onaylar")
+    # Yönetici, atanmış onaylayıcının yerine karar verirse gerekçe ister ve kayıt vekâleten işaretlenir (KNT-AN-10)
+    on_behalf = bool(approver) and not _is(c.db, c.principal, approver)
     decision, note = c.body.get("decision"), str(c.body.get("note") or "").strip()
     if decision not in ("approve", "return"):
         raise crud.Invalid("decision: approve veya return")
     if decision == "return" and not note:
         raise crud.Invalid("İade gerekçesi gerekli")
+    if on_behalf and len(note) < 5:
+        raise crud.Invalid(f"Kontrol sahibinin ({approver}) yerine karar veriyorsunuz; vekâleten onay gerekçesini yazın")
     now = utcnow()
     status = "completed" if decision == "approve" else "returned"
-    c.db.execute("UPDATE tdr_control_tasks SET status=?, reviewed_by=?, reviewed_at=?, review_note=?, status_note=?, "
-                 "updated_at=? WHERE id=?", (status, c.principal.username, now, note or None,
-                                            note if decision == "return" else task["status_note"], now, task["id"]))
-    audit.log(c.db, c.principal, "REVIEW", "control_tasks", task["id"], {"decision": decision, "note": note})
+    c.db.execute("UPDATE tdr_control_tasks SET status=?, reviewed_by=?, reviewed_at=?, review_note=?, review_on_behalf=?, "
+                 "status_note=?, updated_at=? WHERE id=?",
+                 (status, c.principal.username, now, note or None, int(on_behalf),
+                  note if decision == "return" else task["status_note"], now, task["id"]))
+    audit.log(c.db, c.principal, "REVIEW", "control_tasks", task["id"],
+              {"decision": decision, "note": note, "on_behalf_of": approver if on_behalf else None})
     finding_id = None
     if status == "completed" and task["raise_finding"]:
         finding_id = _finding(c.db, crud.get(c.db, TASKS, task["id"]), control, c.principal)
@@ -663,16 +700,20 @@ def enable(c):
 # ------------------------------------------------------------------ İşlerim, takvim, sağlık, hatırlatma
 
 def my_work_items(db, principal, names):
-    marks = ",".join("?" * len(names))
     resolved = sorted(set(names) | {username_of(db, n) for n in names if n})
     rmarks = ",".join("?" * len(resolved))
     mine = rows(db, f"""SELECT t.id, t.code, t.title, t.status, t.due_date, t.trigger, k.code AS control_code
         FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id WHERE t.status IN ('open','returned')
         AND t.assignee IN ({rmarks}) ORDER BY t.due_date""", resolved)
-    review = [t for t in rows(db, f"""SELECT t.id, t.code, t.title, t.status, t.due_date, t.performed_by, t.performed_at,
-        t.result, t.reviewer, k.owner FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id
-        WHERE t.status='submitted' AND (t.reviewer IN ({rmarks}) OR k.owner IN ({marks})) ORDER BY t.performed_at""",
-                             (*resolved, *names)) if not _is(db, principal, t["performed_by"])]
+    review = []
+    for t in rows(db, """SELECT t.id, t.code, t.title, t.status, t.due_date, t.performed_by, t.performed_at, t.result,
+            t.reviewer, k.owner FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id
+            WHERE t.status='submitted' ORDER BY t.performed_at"""):
+        if _is(db, principal, t["performed_by"]):
+            continue
+        approver = designated(db, t, {"owner": t["owner"]})
+        if (approver and _is(db, principal, approver)) or (approver is None and principal.role == "ADMIN"):
+            review.append(t)
     days, directory = int(policy(db, "control_task.review_days", 5)), people(db)
     for t in review:                     # sahibin tarihi: gönderimden itibaren onay süresi (görevin son tarihi değil)
         sent = date.fromisoformat(str(t["performed_at"])[:10]) if t["performed_at"] else date.today()
@@ -691,9 +732,30 @@ def stale_reviews(db, today=None):
     """Sahibin onayını politika süresinden uzun bekleyen icralar."""
     today = today or date.today()
     days = int(policy(db, "control_task.review_days", 5))
-    return [t for t in rows(db, "SELECT id, code, title, reviewer, performed_at, status FROM tdr_control_tasks "
-                                "WHERE status='submitted' ORDER BY performed_at")
-            if (_waiting(t, today) or 0) > days]
+    out = []
+    for t in rows(db, "SELECT t.id, t.code, t.title, t.reviewer, t.performed_by, t.performed_at, t.status, k.owner "
+                      "FROM tdr_control_tasks t JOIN tdr_controls k ON k.id=t.control_id WHERE t.status='submitted' "
+                      "ORDER BY t.performed_at"):
+        if (_waiting(t, today) or 0) > days:
+            t["approver"] = designated(db, t, {"owner": t.pop("owner")})
+            out.append(t)
+    return out
+
+
+def single_eye(db):
+    """Görev üreten manuel kontrollerden icrayı onaylayacak ikinci kişisi tanımlı olmayanlar (uygulayıcı yok veya
+    sahiple aynı). Politikadaki kritiklikte onay Yöneticiye düşer; diğerlerinde sahip icrayı tek başına tamamlar."""
+    levels = policy(db, "control_task.four_eyes_criticality", ["critical", "high"])
+    levels = levels if isinstance(levels, list) else []
+    found = []
+    for k in rows(db, """SELECT id, code, name, owner, performer, criticality FROM tdr_controls WHERE active=1
+            AND COALESCE(task_trigger,'none')<>'none' AND execution_mode<>'automatic' ORDER BY code"""):
+        if not k["performer"] or not k["owner"] or _same(db, k["performer"], k["owner"]):
+            found.append({"id": k["id"], "code": k["code"], "title": k["name"], "criticality": k["criticality"],
+                          "detail": "Onay Yöneticiye düşer" if k["criticality"] in levels else "Sahip icrayı tek başına tamamlar"})
+    population = one(db, "SELECT COUNT(*) AS n FROM tdr_controls WHERE active=1 AND COALESCE(task_trigger,'none')<>'none' "
+                         "AND execution_mode<>'automatic'")["n"]
+    return found, population
 
 
 def health_items(db):
@@ -727,7 +789,8 @@ def task_reminders(db, app):
     for t in stale_reviews(db):
         n += _notify(db, "control_task.review", f"Onayınızı bekleyen kontrol icrası: {t['title']}",
                      f"İcra {_waiting(t)} gündür onayınızı bekliyor. Sonucu kontrol edip onaylayın veya gerekçeyle iade edin.",
-                     users=[username_of(db, t["reviewer"])], link=f"#/control-tasks?task={t['id']}",
+                     users=[username_of(db, t["approver"])] if t["approver"] else
+                     [a for a in admins(db) if not _same(db, a, t["performed_by"])], link=f"#/control-tasks?task={t['id']}",
                      object_type="control_tasks", object_id=t["id"], dedupe=f"kgr-onay:{t['id']}:{today}")
     return n
 
@@ -738,7 +801,8 @@ def sampled(db, control_id, task_ids):
         raise crud.Invalid("task_ids pozitif tam sayı listesi olmalı")
     if not task_ids:
         return []
-    found = rows(db, f"""SELECT id, code, period_key, result, exceptions, performed_by, performed_at FROM tdr_control_tasks
+    found = rows(db, f"""SELECT id, code, period_key, result, exceptions, performed_by, performed_at, reviewed_by
+        FROM tdr_control_tasks
         WHERE control_id=? AND status='completed' AND id IN ({','.join('?' * len(task_ids))}) ORDER BY id""",
                  (control_id, *task_ids))
     if len(found) != len(set(task_ids)):

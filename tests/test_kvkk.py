@@ -150,8 +150,16 @@ class Envanter(KvkkBase):
         dpia = self.ok("POST", "/dpias", {"activity_id": aid, "title": "CRM VKED", "necessity": "Sözleşme için gerekli",
                                           "risks": "Sağlık verisinin ifşası", "measures": "Ayrı şema ve maskeleme",
                                           "residual_risk": "medium", "decision": "proceed_with_measures"})["id"]
-        self.ok("POST", f"/dpias/{dpia}/submit", {})
+        self.ok("PATCH", f"/dpias/{dpia}", {"measures": "Ayrı şema, maskeleme ve erişim günlüğü"},
+                app=self.make(role="SUPPLIER_MANAGER", user="kvkk.uzmani"))
+        self.assertEqual(self.call("PATCH", f"/dpias/{dpia}", {"last_edited_by": "x"})[0], 400)
+        self.ok("POST", f"/dpias/{dpia}/submit", {}, app=self.make(role="SUPPLIER_MANAGER", user="kvkk.gonderen"))
         self.assertEqual(self.call("POST", f"/dpias/{dpia}/approve", {})[0], 403)          # hazırlayan onaylayamaz
+        for user in ("kvkk.uzmani", "kvkk.gonderen"):          # son düzenleyen ve onaya gönderen de (KVY-AN-29)
+            self.assertEqual(self.call("POST", f"/dpias/{dpia}/approve", {},
+                                       app=self.make(role="SUPPLIER_MANAGER", user=user))[0], 403)
+        d = self.ok("GET", f"/dpias/{dpia}")
+        self.assertEqual((d["prepared_by"], d["last_edited_by"], d["submitted_by"]), ("dev", "kvkk.uzmani", "kvkk.gonderen"))
         other = self.make(role="SUPPLIER_MANAGER", user="kvkk.sorumlusu")
         self.ok("POST", f"/dpias/{dpia}/approve", {}, app=other)
         self.assertNotIn("dpia", {g["key"] for g in self.ok("GET", f"/processing_activities/{aid}/context")["gaps"]})

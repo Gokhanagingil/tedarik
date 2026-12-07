@@ -67,12 +67,12 @@ DETAILS.evidence_requests = async function requestDetail(id) {
     section('Talep', kv([['İstenen', h('div', {class: 'clause-text', text: r.description || r.title})], ['Talep edilen', r.assignee], ['Talep eden', r.requested_by],
       ['Teslim tarihi', fmt.date(r.due_date)], ['Denetim', r.audit_id ? h('a', {href: '#/audit/' + r.audit_id + '?tab=requests', text: titleOf(refRecord('audits', r.audit_id)) || '#' + r.audit_id}) : null],
       ['Kontrol', r.control_id ? h('a', {href: '#/r/controls/' + r.control_id, text: titleOf(refRecord('controls', r.control_id)) || '#' + r.control_id}) : null]])),
-    r.evidence_id ? section('Teslim', kv([['Kanıt', h('a', {href: '#/r/evidence/' + r.evidence_id, text: 'Kanıtı aç'})], ['Not', r.response_note], ['Teslim', fmt.datetime(r.submitted_at)],
+    r.evidence_id ? section('Teslim', kv([['Kanıt', h('a', {href: '#/r/evidence/' + r.evidence_id, text: 'Kanıtı aç'})], ['Not', r.response_note], ['Teslim eden', r.submitted_by], ['Teslim', fmt.datetime(r.submitted_at)],
       ['İnceleyen', r.reviewed_by], ['İnceleme notu', r.review_note]])) : null);
   const buttons = [
     open && (mine || isAssurance()) ? btn('Kanıtı teslim et', () => submitEvidence(r, reload)) : null,
-    r.status === 'submitted' && isAssurance() && !mine ? btn('Kabul et', async () => { await api(`evidence_requests/${id}/review`, {method: 'POST', body: {decision: 'accept'}}); toast('Kanıt kabul edildi'); reload(); }) : null,
-    r.status === 'submitted' && isAssurance() && !mine ? btn('İade et', () => transition('Kanıtı iade et: ' + r.code, 'Neyin eksik olduğunu yazın; kişi aynı talebe yeniden teslim eder.', 'İade gerekçesi', 'İade et',
+    r.status === 'submitted' && isAssurance() && !mine && r.submitted_by !== S.me.username ? btn('Kabul et', async () => { await api(`evidence_requests/${id}/review`, {method: 'POST', body: {decision: 'accept'}}); toast('Kanıt kabul edildi'); reload(); }) : null,
+    r.status === 'submitted' && isAssurance() && !mine && r.submitted_by !== S.me.username ? btn('İade et', () => transition('Kanıtı iade et: ' + r.code, 'Neyin eksik olduğunu yazın; kişi aynı talebe yeniden teslim eder.', 'İade gerekçesi', 'İade et',
       note => api(`evidence_requests/${id}/review`, {method: 'POST', body: {decision: 'reject', note}}).then(reload)), 'secondary') : null,
     isAssurance() && !['accepted', 'cancelled'].includes(r.status) ? btn('İptal et', () => transition('Talebi iptal et', 'Gerekçe inceleme notuna yazılır.', 'Gerekçe', 'İptal et',
       note => api(`evidence_requests/${id}/cancel`, {method: 'POST', body: {note}}).then(reload), {required: false}), 'ghost') : null];
@@ -187,6 +187,17 @@ PAGES['audit-report'] = async function auditReport(parts) {
 };
 
 // ------------------------------------------------------------------ yıllık denetim planı
+function closePlan(p) {
+  const note = h('textarea', {id: 'planCloseNote', placeholder: 'Gerçekleşme özeti, ertelenen ve iptal edilen kalemlerin gerekçesi'});
+  Modal.open(`Planı kapat: ${p.code}`, h('div', {},
+    h('p', {class: 'intro', text: 'Kapanan planın kalemleri değiştirilemez ve plandan yeni denetim açılamaz. Not plan kaydına eklenir.'}),
+    h('label', {class: 'field', for: 'planCloseNote'}, h('span', {}, 'Kapanış notu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Planı kapat', async () => {
+      if (note.value.trim().length < 5) { note.focus(); throw new Error('Kapanış notunu yazın'); }
+      await api(`audit_plans/${p.id}/close`, {method: 'POST', body: {note: note.value.trim()}}); Modal.close(); toast('Plan kapatıldı'); render();
+    })]);
+}
 PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
   const [plans, prios] = await Promise.all([api('audit_plans?order=-year'), api('audit_universe/priorities')]);
   const thisYear = new Date().getFullYear();
@@ -209,7 +220,8 @@ PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
     planNode = h('div', {},
       h('div', {class: 'panel-title'}, h('h3', {}, `${p.code} · ${p.title} `, display('audit_plans', 'status', p.status)),
         h('div', {class: 'toolbar'}, can && p.status === 'draft' ? btn('Öncelikli birimleri ekle', async () => { const r = await api(`audit_plans/${p.id}/generate`, {method: 'POST', body: {limit: 12}}); toast(`${r.added} kalem eklendi`); render(); }, 'secondary') : null,
-          S.me.role === 'ADMIN' && p.status === 'draft' && p.items.length ? btn('Planı onayla', async () => { await api(`audit_plans/${p.id}/approve`, {method: 'POST', body: {}}); toast('Plan onaylandı'); render(); }) : null)),
+          S.me.role === 'ADMIN' && p.status === 'draft' && p.items.length ? btn('Planı onayla', async () => { await api(`audit_plans/${p.id}/approve`, {method: 'POST', body: {}}); toast('Plan onaylandı'); render(); }) : null,
+          can && p.status === 'approved' ? btn('Planı kapat', () => closePlan(p), 'ghost') : null)),
       p.approved_by ? h('div', {class: 'muted small', text: `Onaylayan: ${p.approved_by} · ${fmt.datetime(p.approved_at)}`}) : null,
       statStrip([['Kalem', fmt.num(p.items.length, 0)], ['Tamamlanan', fmt.num(p.counts.done || 0, 0), 'good'], ['Süren', fmt.num((p.counts.in_progress || 0) + (p.counts.scheduled || 0), 0)],
         ['Başlamayan', fmt.num(p.counts.not_started || 0, 0)], ['Gerçekleşme', fmt.pct(p.completion_pct)]]),

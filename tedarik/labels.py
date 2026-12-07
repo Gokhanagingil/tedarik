@@ -424,6 +424,7 @@ FIELDS.update({
     "synonyms": "Eş anlamlılar", "definition": "Tanım", "glossary_terms.parent_id": "Üst terim", "example": "Örnek",
     "format_rule": "Biçim / standart", "calculation": "Hesaplama kuralı", "source_reference": "Dayanak (mevzuat, standart, doküman)",
     "submitted_by": "Onaya gönderen", "glossary_terms.submitted_at": "Onaya gönderilme",
+    "evidence_requests.submitted_by": "Teslim eden",
     "pending_json": "Önerilen değişiklik", "pending_by": "Değişikliği öneren",
     "pending_note": "Değişiklik gerekçesi", "pending_at": "Öneri zamanı", "glossary_terms.review_note": "Son iade notu",
     "replaced_by_id": "Yerine geçen terim", "term_id": "Terim", "snapshot_json": "Sürüm içeriği", "change_note": "Değişiklik notu",
@@ -743,4 +744,21 @@ CHOICES.update({
                  "consultant": "Danışman", "certification_body": "Belgelendirme kuruluşu", "auditor": "Bağımsız denetçi",
                  "regulator": "Düzenleyici / denetleyici kurum", "group_company": "Grup şirketi", "other": "Diğer"},
     "firm_relations.status": {"prospect": "Aday", "active": "Sürüyor", "suspended": "Askıda", "ended": "Sona erdi"},
+})
+
+# K-047: görev ayrılığı ve onay (analiz Ö2)
+FIELDS.update({
+    "closure_reason": "Kapanış nedeni", "review_on_behalf": "Vekâleten onay (Yönetici)",
+    "last_edited_by": "Son düzenleyen", "dpias.submitted_by": "Onaya gönderen",
+    "classification_status": "Sınıflandırma onayı", "classification_reviewer": "Sınıflandırmayı onaylayan / iade eden",
+    "classification_reviewed_at": "Sınıflandırma onay zamanı", "classification_note": "Sınıflandırma onay notu",
+    "ai_classifications.event": "İşlem", "ai_classifications.actor": "İşlemi yapan", "answers_json": "Sihirbaz yanıtları",
+    "ai_classifications.risk_class": "Risk sınıfı", "ai_classifications.note": "Not",
+})
+CHOICES.update({
+    "closure_reason": {"eliminated": "Risk kaynağı ortadan kalktı", "activity_ended": "Faaliyet veya hizmet sona erdi",
+                       "transferred": "Risk devredildi (sigorta, sözleşme)", "merged": "Başka bir riskle birleştirildi"},
+    "classification_status": {"pending": "Uyum onayı bekliyor", "approved": "Onaylı", "returned": "İade edildi"},
+    "ai_classifications.event": {"classified": "Sınıflandırıldı", "submitted": "Sınıflandırıldı, onaya gönderildi",
+                                 "approved": "Onaylandı", "returned": "İade edildi"},
 })

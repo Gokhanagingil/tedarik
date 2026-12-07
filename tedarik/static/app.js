@@ -330,8 +330,10 @@ function kv(pairs) { return h('dl', {class: 'kv'}, pairs.filter(Boolean).map(([k
 function section(title, content, action) { return h('div', {class: 'section'}, h('h3', {}, h('span', {text: title}), action || null), content); }
 function tabs(items, initial, onchange) {
   const bar = h('div', {class: 'tabs', role: 'tablist'}); const body = h('div');
-  const show = key => {
-    if (onchange) onchange(key);
+  // onchange yalnızca kullanıcının sekme değiştirmesinde çağrılır. İlk çizimde çağrılırsa geç biten eski bir ekran,
+  // kullanıcı başka sayfaya geçtikten sonra adresi (replaceState) kendi adresine geri yazar ve yanlış sayfa çizilir.
+  const show = (key, initialShow) => {
+    if (onchange && !initialShow) onchange(key);
     bar.querySelectorAll('.tab').forEach(t => { const on = t.dataset.key === key; t.classList.toggle('active', on); t.setAttribute('aria-selected', on); });
     const item = items.find(i => i.key === key); clear(body); const r = item.render(); if (r instanceof Promise) r.then(n => append(body, [n])); else append(body, [r]);
     requestAnimationFrame(() => { // seçili sekme taşan çubukta görünür kalsın
@@ -342,7 +344,7 @@ function tabs(items, initial, onchange) {
   };
   for (const item of items) bar.append(h('button', {type: 'button', class: 'tab', role: 'tab', dataset: {key: item.key}, onclick: () => show(item.key)},
     item.label, item.count !== undefined ? h('span', {class: 'count', text: item.count}) : null));
-  show(initial || items[0].key);
+  show(initial || items[0].key, true);
   return h('div', {}, bar, body);
 }
 
@@ -1048,7 +1050,7 @@ const WEIGHT = {low: 0.2, medium: 0.4, high: 0.6};
 const RISK_FIELDS = ['title', 'company_id', 'risk_type', 'category', 'process_id', 'org_unit_id', 'supplier_id', 'engagement_id', 'entity_name', 'impact_area',
   'cause', 'risk_event', 'consequence', 'likelihood', 'impact', 'target_likelihood', 'target_impact', 'appetite', 'owner', 'consulted', 'response_strategy',
   'treatment', 'review_date', 'catalog_id', 'description'];
-CREATE.supplier_risks = defaults => recordForm('supplier_risks', null, {only: RISK_FIELDS, defaults: {likelihood: 3, impact: 3, appetite: 9, owner: S.me.username, ...defaults},
+CREATE.supplier_risks = defaults => recordForm('supplier_risks', null, {only: RISK_FIELDS, defaults: {likelihood: 3, impact: 3, owner: S.me.username, ...defaults},
   onsaved: r => { refreshList('supplier_risks'); openRecord('supplier_risks', r.id); },
   extra: h('div', {class: 'notice wide', text: 'Risk ifadesi KS GRC ile aynıdır: "… nedeniyle (neden), … olabilir (olay), bu da … sonucunu doğurur (etki)". Tedarikçi riski değilse etkilenen varlık / hizmeti yazın. Kabul ve kapanış için önce değerlendirme yapılır.'})});
 function assessRisk(risk, done) {
@@ -1083,8 +1085,10 @@ function assessRisk(risk, done) {
   update();
 }
 function decision(risk, target, done) {
-  const last = risk.assessments[0]; const above = target === 'accepted' && last && last.residual > last.appetite;
+  const last = risk.assessments[0]; const overLimit = last && last.residual > last.appetite;
+  const above = target === 'accepted' && overLimit; const aboveClose = target === 'closed' && overLimit;
   const rationale = h('textarea', {id: 'decisionRationale'}); const exception = h('textarea', {id: 'exceptionRationale'});
+  const reason = h('select', {id: 'closureReason'}, h('option', {value: '', text: aboveClose ? 'Seçin' : 'Belirtilmedi'}), ((META.def('risk_decisions')?.fields || []).find(f => f.name === 'closure_reason')?.options || []).map(o => h('option', {value: o.value, text: o.label})));
   const review = h('input', {type: 'date', id: 'reviewDate', value: risk.review_date && risk.review_date >= today() ? risk.review_date : today(180), min: today()});
   const titles = {accepted: 'Riski kabul et', closed: 'Riski kapat', open: 'Riski yeniden aç'};
   const notes = {accepted: 'Kabul kararı en son değerlendirmeye dayanır ve değiştirilemez bir karar kaydı oluşturur.',
@@ -1092,6 +1096,8 @@ function decision(risk, target, done) {
   Modal.open(titles[target] + ': ' + risk.code, h('div', {},
     h('p', {class: 'intro', text: notes[target]}),
     above ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(last.residual)}) iştah eşiğinin (${last.appetite}) üstünde. Bu kabulü değerlendirmeyi yapandan (${last.assessor}) farklı bir Yönetici ayrı istisna gerekçesiyle onaylar.`}) : null,
+    aboveClose ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(last.residual)}) iştah eşiğinin (${last.appetite}) üstünde. Bu kapanışı değerlendirmeyi yapandan (${last.assessor}) farklı bir Yönetici kapanış nedeniyle onaylar.`}) : null,
+    target === 'closed' ? h('label', {class: 'field', for: 'closureReason'}, h('span', {}, 'Kapanış nedeni', aboveClose ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, reason)) : null,
     target === 'accepted' ? h('label', {class: 'field', for: 'reviewDate'}, 'Gözden geçirme tarihi', h('div', {class: 'control'}, review)) : null,
     h('label', {class: 'field', for: 'decisionRationale'}, h('span', {}, 'Karar gerekçesi', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, rationale)),
     above ? h('label', {class: 'field', for: 'exceptionRationale'}, h('span', {}, 'İştah istisnası gerekçesi', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, exception)) : null), [
@@ -1102,6 +1108,8 @@ function decision(risk, target, done) {
       if (target !== 'open') body.assessment_id = last.id;
       if (target === 'accepted') { body.response_strategy = 'accept'; body.review_date = review.value; }
       if (above) body.exception_rationale = exception.value.trim();
+      if (target === 'closed' && reason.value) body.closure_reason = reason.value;
+      if (aboveClose && !reason.value) { reason.focus(); throw new Error('Kapanış nedenini seçin'); }
       await api(`supplier_risks/${risk.id}`, {method: 'PATCH', body}); Modal.close(); toast('Karar kaydedildi'); done();
     }, target === 'open' ? 'secondary' : '')]);
 }
@@ -1635,7 +1643,8 @@ function userForm(user, done = usersPage) {
   const username = h('input', {id: 'uName', value: user?.username || '', disabled: !isNew, autocomplete: 'off'});
   const display = h('input', {id: 'uDisplay', value: user?.display_name || ''});
   const email = h('input', {id: 'uEmail', type: 'email', value: user?.email || ''});
-  const role = h('select', {id: 'uRole', disabled: !local || user?.kind === 'entra'}, S.meta.roles.map(r => h('option', {value: r.value, text: r.label, selected: r.value === (user?.role || 'VIEWER')})));
+  const self = user && user.username === S.me.username;
+  const role = h('select', {id: 'uRole', disabled: !local || user?.kind === 'entra' || self}, S.meta.roles.map(r => h('option', {value: r.value, text: r.label, selected: r.value === (user?.role || 'VIEWER')})));
   const chosen = new Set(user?.org_unit_ids || []);
   const unitBox = h('div', {class: 'choices'}, (S.cache.org_units || []).map(u => h('label', {}, h('input', {type: 'checkbox', value: u.id, checked: chosen.has(u.id)}), titleOf(u))));
   const active = h('input', {type: 'checkbox', id: 'uActive', checked: user ? !!user.is_active : true});
@@ -1643,12 +1652,14 @@ function userForm(user, done = usersPage) {
     h('label', {class: 'field', for: 'uName'}, 'Kullanıcı adı', h('div', {class: 'control'}, username), isNew ? h('span', {class: 'hint', text: '3–60 karakter: harf, rakam, . _ -'}) : null),
     h('label', {class: 'field', for: 'uDisplay'}, 'Görünen ad', h('div', {class: 'control'}, display)),
     isNew ? null : h('label', {class: 'field', for: 'uEmail'}, 'E-posta', h('div', {class: 'control'}, email)),
-    h('label', {class: 'field', for: 'uRole'}, 'Rol', h('div', {class: 'control'}, role), !local || user?.kind === 'entra' ? h('span', {class: 'hint', text: 'Kurumsal kullanıcının rolü Entra uygulama rolünden gelir.'}) : null),
+    h('label', {class: 'field', for: 'uRole'}, 'Rol', h('div', {class: 'control'}, role), !local || user?.kind === 'entra' ? h('span', {class: 'hint', text: 'Kurumsal kullanıcının rolü Entra uygulama rolünden gelir.'})
+      : self ? h('span', {class: 'hint', text: 'Kendi rolünüzü başka bir Yönetici değiştirir.'}) : h('span', {class: 'hint', text: 'Yönetici ve Tedarikçi Yöneticisi rolü verildiğinde diğer Yöneticilere bildirim gider.'})),
     h('div', {class: 'field wide'}, 'Birimler', h('span', {class: 'hint', text: 'Birim Kullanıcısı yalnızca bu birimlerin kayıtlarına yazar.'}), h('div', {class: 'control'}, unitBox)),
-    isNew ? null : h('label', {class: 'toggle', for: 'uActive'}, active, 'Hesap aktif (devre dışı bırakmak açık oturumu hemen kapatır)'));
+    isNew ? null : h('label', {class: 'toggle', for: 'uActive'}, active, 'Hesap aktif (devre dışı bırakmak açık oturumu hemen kapatır)'),
+    !isNew && !user.is_active ? h('div', {class: 'notice wide', text: 'Hesap devre dışı. Yeniden etkinleştirmek ayrı bir karardır: kutuyu işaretleyip kaydettiğinizde gerekçe istenir. Devre dışı hesaba geçici parola verilmez.'}) : null);
   const showSecret = (r, title, text) => Modal.open(title, h('div', {}, h('p', {class: 'intro', text}), h('div', {class: 'secret', text: r.temporary_password})),
     [btn('Kopyala', async () => { await navigator.clipboard.writeText(r.temporary_password); toast('Kopyalandı'); }, 'secondary'), btn('Tamam', () => { Modal.close(); done(); })]);
-  const canReset = !isNew && local && user.kind !== 'entra' && user.username !== S.me.username;
+  const canReset = !isNew && local && user.kind !== 'entra' && user.username !== S.me.username && user.is_active;
   Modal.open(isNew ? 'Yeni kullanıcı' : user.display_name, body, [btn('Vazgeç', () => Modal.close(), 'secondary'),
     !isNew && typeof accessForm === 'function' ? btn('Erişim süresi / dış denetçi', () => accessForm(user, done), 'ghost') : null,
     canReset ? btn('Geçici parola ver', async () => {
@@ -1666,7 +1677,12 @@ function userForm(user, done = usersPage) {
       return;
     }
     const body2 = {display_name: display.value.trim() || null, email: email.value.trim() || null, org_unit_ids: ids, is_active: active.checked ? 1 : 0};
-    if (local && user.kind !== 'entra') body2.role = role.value;
+    if (local && user.kind !== 'entra' && !self) body2.role = role.value;
+    if (!user.is_active && active.checked) {
+      transition('Hesabı yeniden etkinleştir: ' + user.username, 'Devre dışı bırakılmış hesabı açmak ayrı bir karardır. Gerekçeyi yazın (ör. erişim gözden geçirme kararı değişti, kişi göreve döndü); denetim izine yazılır. Parola gerekiyorsa etkinleştirdikten sonra geçici parola verin.',
+        'Gerekçe (en az 10 karakter)', 'Etkinleştir', async reason => { await api('users/' + user.id, {method: 'PATCH', body: {...body2, reason}}); toast('Hesap yeniden etkinleştirildi'); done(); });
+      return;
+    }
     await api('users/' + user.id, {method: 'PATCH', body: body2}); Modal.close(); toast('Kaydedildi'); done();
   })]);
 }

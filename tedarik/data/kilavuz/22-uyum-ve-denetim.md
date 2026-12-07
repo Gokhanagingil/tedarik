@@ -75,7 +75,7 @@ Dönem görevleri ekran açıldığında ve her gün çalışan hatırlatma işi
    - **Kontrol yapılamadı:** nedeni yazılır; görev tamamlanınca **bulgu kendiliğinden açılır**.
    - **Dönemde işlem yok:** kontrol edilecek işlem oluşmadı (ör. bu ay ayrılan personel yok).
 3. Kanıt: kontrolün güncel kanıtlarından seçin veya yeni dosya yükleyin. Yüklenen dosya kontrolün kanıtı olur ve denetçi de görür.
-4. Kontrol sahibiyseniz **Kaydet ve tamamla**; uygulayıcıysanız **Kaydet ve onaya gönder**.
+4. Kontrol sahibiyseniz **Kaydet ve tamamla**; uygulayıcıysanız **Kaydet ve onaya gönder**. Kontrolün kritikliği **Kritik** veya **Yüksek** ise (politika `control_task.four_eyes_criticality`) sahip de **Kaydet ve onaya gönder** görür: icra her zaman ikinci bir kişinin onayına gider (dört göz).
 
 ### Kontrol sahibinin onayı
 
@@ -85,6 +85,12 @@ Uygulayıcının kaydettiği icra **Onayımı bekleyen** sekmesine ve sahibin İ
 - **İade et:** gerekçe zorunludur; görev "İade edildi" olarak uygulayıcıya döner, uygulayıcı **Yeniden icra et** ile düzeltir.
 
 Zamanında gönderilen icra onay beklerken **gecikmiş sayılmaz**; zamanında icra oranı gönderim tarihine göre hesaplanır. Onay 5 gün içinde verilmezse (politika `control_task.review_days`) sahibe her gün hatırlatma gider ve GRC Sağlık Kontrolü'nde "onayı uzun süredir bekleyen icralar" olarak görünür. Kişi kendi icrasını onaylayamaz. Sahip izindeyse görevi **Devret** ile başka birine aktarır; görev gerekmiyorsa (ör. kontrol bu dönem kapsam dışı) **İptal et** gerekçeyle kapatır. Devret ve İptal kontrol sahibi ile Yöneticiye açıktır.
+
+**Kim onaylar (dört göz).** Onaylayıcı, görevin onaylayıcısı, yoksa kontrol sahibidir; icrayı yapan kişi olamaz. Kritik veya yüksek kontrolde ikinci kişi tanımlı değilse (uygulayıcı yok ya da sahiple aynı kişi) icra **Yöneticinin** onayına düşer ve Yöneticilerin İşlerim'ine gelir. Görev ekranındaki **Onaylayacak** satırı kimin onaylayacağını gösterir.
+
+**Vekâleten onay.** Atanmış onaylayıcı yerinde değilse Yönetici **Vekâleten onayla** ile karar verebilir. Gerekçe zorunludur, kayıt "vekâleten" işaretlenir ve denetim izine kimin yerine onaylandığı yazılır.
+
+**İkinci gözü olmayan kontroller.** GRC Sağlık Kontrolü, görev üreten ama icrasını onaylayacak ikinci kişisi tanımlı olmayan kontrolleri listeler. Kritik/yüksek olanlarda onay Yöneticiye düşer; diğerlerinde sahip icrayı tek başına tamamlar. Bu kontrollere uygulayıcı atayın.
 
 ### Ekran ve göstergeler
 
@@ -99,6 +105,8 @@ Kontrol Görevleri ekranındaki **Görev ayarları** kutusu görev üretimi kapa
 ### Denetçi: icra kayıtlarını test etmek
 
 Kontrol ekranında **Test sonucu kaydet** formunda **Örnekleme alınan icra kayıtları** listesinden test ettiğiniz dönemleri işaretleyin. Seçilen icralar (kod, dönem, sonuç, icra eden, onaylayan) değiştirilemez test sonucunun kaynağına yazılır; böylece hangi icranın test edildiği kalıcı olarak görünür.
+
+**Test bağımsızlığı.** Kontrolün sahibi, uygulayıcısı veya örnekleme alınan icrayı yapan ya da onaylayan kişi o kontrolün test sonucunu kaydedemez (üçüncü hat bağımsızlığı). Kural `control_test.independence` politikasıyla yönetilir; yalnızca küçük ekiplerde bilinçli bir kararla kapatılmalıdır.
 
 ## Standart kütüphanesi ve çapraz eşleme
 

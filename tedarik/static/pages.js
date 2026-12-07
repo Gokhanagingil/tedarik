@@ -195,7 +195,7 @@ const WORK_GROUPS = [
   ['access_reviews', 'Erişim gözden geçirmelerim', 'access_reviews', r => [h('span', {class: 'chip', text: r.system})], 'due_date'],
   ['platform_access', 'Platform erişim gözden geçirmelerim', 'platform_access_reviews', r => [pill(`${r.pending} hesap karar bekliyor`, r.pending ? 'warn' : 'good')], 'due_date'],
   ['attestations', 'Okundu beyanı bekleyen politikalar', 'attestations', () => [pill('Beyan bekleniyor', 'warn')], 'due_date'],
-  ['evidence_to_review', 'İncelememi bekleyen kanıtlar', 'evidence_requests', r => [h('span', {class: 'chip', text: 'Teslim eden: ' + r.assignee})], 'due_date'],
+  ['evidence_to_review', 'İncelememi bekleyen kanıtlar', 'evidence_requests', r => [h('span', {class: 'chip', text: 'Teslim eden: ' + (r.submitted_by || r.assignee)})], 'due_date'],
   ['workpapers_to_review', 'Gözden geçirmemi bekleyen çalışma kâğıtları', 'workpapers', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.preparer || '—')})], null],
   ['exceptions_to_approve', 'Onayımı bekleyen politika istisnaları', 'policy_exceptions', r => [display('policy_exceptions', 'risk_level', r.risk_level)], 'due_date'],
   ['glossary_to_approve', 'Onayımı bekleyen sözlük terimleri', 'glossary_terms', r => [pill(r.kind === 'change' ? 'Değişiklik önerisi' : 'Yeni terim', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + (r.proposer || '—')})], null],
@@ -210,6 +210,7 @@ const WORK_GROUPS = [
   ['dq_failing', 'Başarısız veri kalitesi kurallarım', 'dq_rules', r => [pill(r.last_result === 'error' ? 'Çalışmadı' : 'Başarısız', 'bad'), r.last_message ? h('span', {class: 'chip', text: String(r.last_message).slice(0, 80)}) : null], null],
   ['collectors_attention', 'İlgilenmem gereken toplayıcılar', 'data_collectors', r => [pill(r.state === 'error' ? 'Hata' : 'Gecikti', r.state === 'error' ? 'bad' : 'warn')], null],
   ['ai_systems', 'Yapay zekâ sistemlerim', 'ai_systems', r => [h('span', {class: 'chip', text: String(r.detail || '').slice(0, 90)})], null],
+  ['ai_classifications_to_review', 'Onayımı bekleyen yapay zekâ sınıflandırmaları', 'ai_systems', r => [display('ai_systems', 'risk_class', r.risk_class), h('span', {class: 'chip', text: 'Sınıflandıran: ' + (r.classified_by || '—')})], null],
   ['exercises', 'Yöneteceğim tatbikatlar', 'bc_exercises', () => [], 'planned_date'],
   ['surveys', 'Yanıt bekleyen anketler', 'survey_campaigns', () => [], 'closes_on'],
   ['controls', 'Sahibi olduğum kontroller', 'controls', () => [], null],
@@ -219,7 +220,7 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
     ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
@@ -388,13 +389,15 @@ PAGES.risk = async function riskBoard(parts, params) {
 const RISK_FORM = ['title', 'company_id', 'risk_type', 'category', 'process_id', 'org_unit_id', 'supplier_id', 'engagement_id', 'entity_name', 'impact_area',
   'cause', 'risk_event', 'consequence', 'likelihood', 'impact', 'target_likelihood', 'target_impact', 'appetite', 'owner', 'consulted',
   'response_strategy', 'treatment', 'review_date', 'catalog_id', 'description'];
+// iştah eşiğini yalnızca Yönetici değiştirir; diğer rollerde kategorinin iştah beyanından gelir (RSK-AN-23)
+const riskForm = () => RISK_FORM.filter(f => f !== 'appetite' || S.me.role === 'ADMIN');
 CREATE.supplier_risks = async defaults => {
   await list('companies');
   const own = (S.cache.companies || []).filter(c => c.kind === 'own' && c.active);
   const pre = own.length === 1 ? {company_id: own[0].id} : {};
-  return recordForm('supplier_risks', null, {only: RISK_FORM, defaults: {likelihood: 3, impact: 3, owner: S.me.username, risk_type: 'threat', ...pre, ...defaults},
+  return recordForm('supplier_risks', null, {only: riskForm(), defaults: {likelihood: 3, impact: 3, owner: S.me.username, risk_type: 'threat', ...pre, ...defaults},
     onsaved: r => { refreshList('supplier_risks'); openRecord('supplier_risks', r.id); },
-    extra: h('div', {class: 'notice wide', text: 'Risk ifadesi: "… nedeniyle (neden), … olabilir (olay), bu da … sonucunu doğurur (etki)". Şirket, riskin kime ait olduğunu belirler (kendi şirketimiz veya müşterimiz). İştah boş bırakılırsa kategorinin iştah beyanından gelir. Hedef olasılık ve etki, işleme sonrası ulaşılmak istenen seviyedir.'})});
+    extra: h('div', {class: 'notice wide', text: 'Risk ifadesi: "… nedeniyle (neden), … olabilir (olay), bu da … sonucunu doğurur (etki)". Şirket, riskin kime ait olduğunu belirler (kendi şirketimiz veya müşterimiz). İştah eşiği kategorinin iştah beyanından gelir; farklı eşiği yalnızca Yönetici girer. Hedef olasılık ve etki, işleme sonrası ulaşılmak istenen seviyedir.'})});
 };
 DETAILS.supplier_risks = async function riskDetail(id, tab) {
   await Promise.all(['suppliers', 'engagements', 'companies', 'processes', 'org_units'].map(r => list(r).catch(() => [])));
@@ -457,7 +460,7 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
   const body = h('div', {}, h('div', {class: 'chips'}, levelPill(r.risk_level), display('supplier_risks', 'status', r.status), display('supplier_risks', 'category', r.category),
     r.risk_type === 'opportunity' ? pill('Fırsat', 'good') : null, r.source && r.source !== 'manual' ? pill(META.option('supplier_risks', 'source', r.source), 'purple') : null), h('br'), tabs(items, tab));
   Drawer.open(r.code + ' · ' + r.title, body, can ? (terminal ? [btn('Yeniden aç', () => decision(r, 'open', () => reload()), 'secondary')] : [
-    btn('Düzenle', () => recordForm('supplier_risks', r, {only: RISK_FORM, onsaved: () => reload()}), 'secondary'),
+    btn('Düzenle', () => recordForm('supplier_risks', r, {only: riskForm(), onsaved: () => reload()}), 'secondary'),
     typeof riskQuality === 'function' ? btn('İfade kalitesi', () => riskQuality(r, () => reload()), 'ghost', {title: 'Neden–olay–etki yapısını denetle; öneriyi onayla'}) : null,
     last ? btn('Kapat', () => decision(r, 'closed', () => reload()), 'secondary') : null, last ? btn('Kabul et', () => decision(r, 'accepted', () => reload()), 'secondary') : null,
     btn('Değerlendir', () => assessRisk(r, () => reload('assess')))]) : [], (r.supplier_id ? 'Tedarikçi riski' : 'Kurumsal risk') + (company ? ' · ' + company.name : ''));

@@ -58,6 +58,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   özeti. İçe aktarma hedefin yazma yetkisini ister. Tekrar koruması kullanıcıya bağlı 24 saatlik önbellek; `Resource.private`
   alanı API'de yer almaz. Dış denetçi yalnızca Denetçi rolünde. Oturum ve zamanlanmış iş aynı kimliği kurar (K-045).
   Atanan kişi işlemleri (RCSA yanıtı, veri talebi kararı) en az Yazma seviyesi ister (K-046).
+- Görev ayrılığı: onaylayan; hazırlayan, son düzenleyen, gönderen ve teslim edenden farklıdır. Kritik/yüksek kontrolde dört
+  göz, Yöneticinin vekâleten onayı gerekçeli. Test bağımsızlığı, iştah eşiği yalnızca Yönetici, son Yönetici korunur;
+  kapsamlar politikadan düzenlenir (K-047).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -529,6 +532,33 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - *Sabah özeti* oturumla aynı kimlik hesabını kullanır (`auth.principal_of`; PLT-AN-28).
   - Kılavuzlar 10, 13, 14, 20, 21 ve 26 güncellendi. Analiz bölümlerine "Giderildi" notları eklendi; Bölüm 11'in öncelik
     tablolarına durum sütunu eklendi.
+- **Ö2 — görev ayrılığı ve onay açıkları kapatıldı (2026-12-07, K-047).** 14 kalemin tamamı giderildi:
+  - *Denetim planı* (DNT-AN-01/02): durum yalnızca onay ve yeni **Planı kapat** uçlarıyla değişir. Onaylı planda kapsam
+    donar, yalnızca kalem durumu değişir. Kapalı plan donar. Denetim yalnızca onaylı planın "Planda" kaleminden açılır.
+  - *Kanıt talebi* (DNT-AN-16): `submitted_by` tutulur; teslim eden veya talep edilen kişi kabul/iade kararı veremez.
+  - *Risk* (RSK-AN-22/23): iştah eşiği kategori beyanından veya `risk.default_appetite` politikasından gelir ve yalnızca
+    Yönetici değiştirir. İştah üstü riskin kapanışı farklı bir Yönetici ve kapanış nedeni ister.
+  - *Kontrol görevleri* (KNT-AN-09/10): `control_task.four_eyes_criticality` (kritik, yüksek) kontrollerde icra her zaman
+    ikinci kişiye gider; ikinci kişi yoksa Yönetici onaylar. Yöneticinin onaylayıcı yerine kararı gerekçeli ve "vekâleten"
+    işaretlidir. Sağlık kontrolü ikinci gözü olmayan kontrolleri listeler.
+  - *Test bağımsızlığı* (KNT-AN-17): kontrolün sahibi, uygulayıcısı, örneklemdeki icrayı yapan veya onaylayan test
+    kaydedemez (`control_test.independence`). Rol matrisinin görev ayrılığı listesi genişledi.
+  - *İş sözlüğü* (VY-AN-13/14): onay ve kullanım dışı bırakma en az Yazma seviyesi ister; onaylı terimin sahibini yalnızca
+    mevcut sahip veya yönetici değiştirir.
+  - *Kullanıcılar* (PLT-AN-08/09): kendi rolünü değiştirme yok, son etkin Yönetici korunur, ayrıcalıklı rol bildirimi;
+    devre dışı hesaba parola verilmez, yeniden etkinleştirme gerekçeli ayrı işlemdir.
+  - *VKED* (KVY-AN-29): son düzenleyen ve onaya gönderen de onaylayamaz.
+  - *Yapay zekâ* (KVY-AN-37): istisna veya Ek III ile yüksek risk dışı çıkan sınıflandırma uyum onayı bekler
+    (`ai.classification_approval`). İade sınıfı "Belirlenmedi"ye döndürür. Değişmez sınıflandırma geçmişi (`ai_classifications`)
+    tutulur. İşlerim'de onay listesi var.
+  - Kılavuzlar 10, 13, 21, 22, 25, 26 ve 27 güncellendi. Analiz notları eklendi; Bölüm 11'de giderilen sayısı 40.
+  - Ö1 sunucu kabulünde bulunan iki hata da düzeltildi. **Sekmeli ekran adres hatası:** `tabs()` ilk açılışta da
+    `onchange` çağırıyordu. Geç biten bir çizim (ör. Süreç Haritası) başka ekrana geçtikten sonra adresi eski ekrana
+    döndürüyordu. Artık `onchange` yalnız kullanıcı sekme değiştirince çağrılır; tarayıcı testinde
+    `sekmeli_ekran_adres_korumasi` senaryosu var. **Kabul betiği:** MCP SLA adımı ölçümü olmayan SLA'yı seçer;
+    `kabul.*` hesapları gerekçeyle yeniden etkinleştirilir.
+  - Demo: `volume_segregation` bölümü dört göz ve vekâleten onay örneklerini, yapay zekâ onay örneklerini ve geçmiş kanıt
+    talepleri ile VKED'ler için hazırlayan/gönderen alanlarını ekler.
 
 ## Bilinen eksikler
 
@@ -593,7 +623,7 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · ~~7. Firma modeli (çoklu ilişki türü)~~ (K-044).
      ~~Süreç analiz dokümanı~~ (2026-12-07, `docs/analiz/`, aşağıda).
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
-     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → **Ö2 (görev ayrılığı ve onay)** → Ö3 → Ö4 → Ö5. Her grup
+     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → **Ö3 (kayıt bütünlüğü ve göstergeler)** → Ö4 → Ö5. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

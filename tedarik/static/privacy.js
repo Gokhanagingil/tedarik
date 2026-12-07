@@ -369,15 +369,19 @@ DETAILS.dpias = async function dpiaPanel(id) {
   await loadRefs('dpias');
   const reload = () => { refreshList('dpias'); DETAILS.dpias(id); };
   const act = async (action, note) => { await api(`dpias/${id}/${action}`, {method: 'POST', body: {note}}); toast('Kaydedildi'); reload(); };
-  const mine = [S.me.username, S.me.display_name].includes(d.prepared_by); const can = canWrite('dpias');
+  const me = [S.me.username, S.me.display_name];
+  const mine = [d.prepared_by, d.last_edited_by, d.submitted_by].some(x => x && me.includes(x)); const can = canWrite('dpias');
   const body = h('div', {}, h('div', {class: 'chips'}, display('dpias', 'status', d.status), d.residual_risk ? display('dpias', 'residual_risk', d.residual_risk) : null, d.decision ? display('dpias', 'decision', d.decision) : null),
     d.review_note && d.status === 'rejected' ? h('div', {class: 'notice warn', text: 'İade: ' + d.review_note}) : null,
     section('Değerlendirme', kv([['İşleme faaliyeti', h('a', {href: '#/activity/' + d.activity_id, text: display('dpias', 'activity_id', d.activity_id)})], ['Gereklilik ve orantılılık', d.necessity],
-      ['İlgili kişiler için riskler', d.risks], ['Önlemler', d.measures], ['Hazırlayan', d.prepared_by], ['Onaylayan', d.approver ? `${d.approver} · ${fmt.datetime(d.approved_at)}` : null]])));
+      ['İlgili kişiler için riskler', d.risks], ['Önlemler', d.measures], ['Hazırlayan', d.prepared_by],
+      d.last_edited_by && d.last_edited_by !== d.prepared_by ? ['Son düzenleyen', d.last_edited_by] : null,
+      d.submitted_by ? ['Onaya gönderen', `${d.submitted_by} · ${fmt.datetime(d.submitted_at)}`] : null, ['Onaylayan', d.approver ? `${d.approver} · ${fmt.datetime(d.approved_at)}` : null]])));
   Drawer.open(`${d.code} · ${d.title}`, body, can ? [
     ['draft', 'rejected'].includes(d.status) ? btn('Düzenle', () => recordForm('dpias', d, {only: ['title', 'necessity', 'risks', 'measures', 'residual_risk', 'decision'], onsaved: reload}), 'secondary') : null,
     ['draft', 'rejected'].includes(d.status) ? btn('Onaya gönder', () => act('submit')) : null,
     d.status === 'in_review' && !mine ? btn('Onayla', () => act('approve')) : null,
+    d.status === 'in_review' && mine ? h('span', {class: 'muted small', text: 'Hazırlayan, son düzenleyen veya onaya gönderen onaylayamaz; başka bir veri koruma rolü onaylar.'}) : null,
     d.status === 'in_review' && !mine ? btn('İade et', () => { const n = h('textarea', {id: 'dpNote'}); Modal.open('İade et', h('label', {class: 'field', for: 'dpNote'}, h('span', {text: 'Gerekçe'}), h('div', {class: 'control'}, n)),
       [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('İade et', async () => { await act('reject', n.value); Modal.close(); })]); }, 'secondary') : null] : [], 'VKED');
 };

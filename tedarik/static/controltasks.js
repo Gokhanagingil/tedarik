@@ -104,7 +104,7 @@ function kgSetup(board) {
 
 // ------------------------------------------------------------------ görev çekmecesi
 function kgSteps(t) {
-  const steps = t.reviewer ? ['open', 'submitted', 'completed'] : ['open', 'completed'];
+  const steps = t.reviewer || t.four_eyes ? ['open', 'submitted', 'completed'] : ['open', 'completed'];
   const at = t.status === 'returned' ? 0 : t.status === 'cancelled' ? -1 : steps.indexOf(t.status);
   return h('div', {class: 'steps'}, steps.map((st, i) => h('span', {class: 'step' + (i === at ? ' on' : i < at || (t.status === 'completed' && i === at) ? ' done' : '')},
     h('b', {text: i < at || t.status === 'completed' ? '✓' : String(i + 1)}), META.option('control_tasks', 'status', st))));
@@ -116,38 +116,40 @@ async function openTask(id) {
   const body = h('div', {}, kgSteps(t),
     t.overdue ? h('div', {class: 'notice bad', text: `Son tarih geçti (${dueText(t.due_date)}).`}) : null,
     t.status === 'submitted' ? h('div', {class: 'notice' + (t.waiting_days > t.review_days ? ' warn' : ''),
-      text: `İcra ${fmt.date(t.performed_at)} tarihinde ${t.late ? 'son tarihten sonra' : 'zamanında'} gönderildi; ${t.waiting_days ? t.waiting_days + ' gündür ' : ''}kontrol sahibinin onayını bekliyor` +
+      text: `İcra ${fmt.date(t.performed_at)} tarihinde ${t.late ? 'son tarihten sonra' : 'zamanında'} gönderildi; ${t.waiting_days ? t.waiting_days + ' gündür ' : ''}${t.approver ? (t.approver_name || t.approver) + ' onayını' : 'Yönetici onayını'} bekliyor` +
         (t.waiting_days > t.review_days ? ` (onay süresi ${t.review_days} gün).` : '.')}) : null,
     t.status === 'returned' ? h('div', {class: 'notice warn', text: 'İade edildi: ' + (t.status_note || '')}) : null,
     t.status === 'cancelled' ? h('div', {class: 'notice', text: 'İptal edildi: ' + (t.status_note || '')}) : null,
     section('Yapılacak', kv([['Kontrol', h('a', {href: '#/r/controls/' + k.id, text: `${k.code} · ${k.name}`})],
       ['Kontrol adımları', k.method ? h('div', {class: 'clause-text', text: k.method}) : null], ['Beklenen sonuç', k.expected_result],
       t.trigger === 'event' ? ['Olay', t.trigger_note] : ['Dönem', kgPeriod(t)], k.task_condition ? ['Başlatma koşulu', k.task_condition] : null,
-      ['Son tarih', kgDue(t)], ['Atanan', t.assignee_name || t.assignee], ['Onaylayacak', t.reviewer_name || t.reviewer || 'Gerekmiyor (icrayı kontrol sahibi yapıyor)']])),
+      ['Son tarih', kgDue(t)], ['Atanan', t.assignee_name || t.assignee], ['Onaylayacak', t.approver_name || t.reviewer_name || t.reviewer || (t.four_eyes ? 'Yönetici (kritik kontrolde dört göz; ikinci kişi tanımlı değil)' : 'Gerekmiyor (icrayı kontrol sahibi yapıyor)')]])),
     t.performed_at ? section('İcra kaydı', kv([['Sonuç', kgResult(t.result)], ['İncelenen / istisna', t.population === null && t.exceptions === null ? null : `${t.population ?? '—'} / ${t.exceptions ?? 0}`],
       ['Not', t.notes ? h('div', {class: 'clause-text', text: t.notes}) : null], ['İcra eden', t.performed_by_name || t.performed_by], ['İcra zamanı', fmt.datetime(t.performed_at)],
       ['Kanıtlar', t.evidence.length ? h('div', {class: 'chips'}, t.evidence.map(e => h('button', {type: 'button', class: 'chip link', text: e.code, title: e.title, onclick: () => openRecord('evidence', e.id)}))) : null],
       ['Bulgu', t.finding ? h('a', {href: '#/r/findings/' + t.finding.id, text: t.finding.code}) : t.raise_finding && t.status === 'submitted' ? 'Onaylanınca açılacak' : null]])) : null,
-    t.reviewed_at && t.reviewed_by !== t.performed_by ? section(t.status === 'returned' ? 'Kontrol sahibinin iadesi' : 'Kontrol sahibinin onayı', kv([[t.status === 'returned' ? 'İade eden' : 'Onaylayan', t.reviewed_by_name || t.reviewed_by], ['Zaman', fmt.datetime(t.reviewed_at)], ['Not', t.review_note]])) : null,
+    t.reviewed_at && t.reviewed_by !== t.performed_by ? section((t.status === 'returned' ? 'İade' : 'Onay') + (t.review_on_behalf ? ' (Yönetici, vekâleten)' : ''), kv([[t.status === 'returned' ? 'İade eden' : 'Onaylayan', t.reviewed_by_name || t.reviewed_by], ['Zaman', fmt.datetime(t.reviewed_at)], [t.review_on_behalf ? 'Vekâlet gerekçesi' : 'Not', t.review_note]])) : null,
     t.previous.length ? section('Önceki icralar', h('ul', {class: 'mini'}, t.previous.map(p => h('li', {class: 'link', onclick: () => openTask(p.id)},
       h('strong', {text: `${p.code} · ${p.title}`}), h('div', {class: 'chips'}, kgResult(p.result), h('span', {class: 'chip', text: fmt.date(p.performed_at)})))))) : null,
     t.history.length ? section('İşlem geçmişi', h('ul', {class: 'mini'}, t.history.map(x => h('li', {}, h('strong', {text: `${fmt.datetime(x.occurred_at)} · ${x.actor_name || x.actor}`}),
       h('span', {class: 'cell-sub', text: {PERFORM: 'İcra kaydı', REVIEW: 'Onay / iade', ASSIGN: 'Devredildi', CANCEL: 'İptal', CREATE: 'Görev başlatıldı'}[x.method] || x.method}))))) : null);
   Drawer.open(`${t.code} · ${t.title}`, body, [
     t.can_perform ? btn(t.status === 'returned' ? 'Yeniden icra et' : 'İcra et ve sonucu kaydet', () => performDialog(t, reload)) : null,
-    t.can_review ? btn('Onayla', async () => { const r = await api(`control_tasks/${id}/review`, {method: 'POST', body: {decision: 'approve'}}); toast(r.finding_created ? 'Onaylandı; bulgu açıldı' : 'Onaylandı'); invalidate('findings'); reload(); }) : null,
+    t.can_review && !t.review_on_behalf_needed ? btn('Onayla', async () => { const r = await api(`control_tasks/${id}/review`, {method: 'POST', body: {decision: 'approve'}}); toast(r.finding_created ? 'Onaylandı; bulgu açıldı' : 'Onaylandı'); invalidate('findings'); reload(); }) : null,
+    t.can_review && t.review_on_behalf_needed ? btn('Vekâleten onayla', () => transition('Vekâleten onay: ' + t.code, `Onay ${t.approver_name || t.approver} kişisine ait. Yönetici olarak onun yerine onaylıyorsunuz; gerekçe kayda "vekâleten onay" olarak yazılır.`, 'Vekâlet gerekçesi', 'Onayla',
+      note => api(`control_tasks/${id}/review`, {method: 'POST', body: {decision: 'approve', note}}).then(r => { toast(r.finding_created ? 'Onaylandı; bulgu açıldı' : 'Onaylandı'); invalidate('findings'); reload(); }))) : null,
     t.can_review ? btn('İade et', () => transition('İcrayı iade et: ' + t.code, 'Neyin eksik veya hatalı olduğunu yazın; görev uygulayıcıya geri döner.', 'İade gerekçesi', 'İade et',
       note => api(`control_tasks/${id}/review`, {method: 'POST', body: {decision: 'return', note}}).then(reload)), 'secondary') : null,
     t.can_manage && ['open', 'returned'].includes(t.status) ? btn('Devret', () => assignDialog(t, reload), 'secondary') : null,
     t.can_manage ? btn('İptal et', () => transition('Görevi iptal et: ' + t.code, 'Örneğin kontrol bu dönem kapsam dışıysa. Gerekçe görev geçmişine yazılır.', 'Gerekçe', 'İptal et',
       note => api(`control_tasks/${id}/cancel`, {method: 'POST', body: {note}}).then(reload)), 'ghost') : null,
-    t.status === 'submitted' && !t.can_review && kgMe(t.performed_by) ? h('span', {class: 'muted small', text: 'Kontrol sahibinin onayı bekleniyor'}) : null], 'Kontrol görevi');
+    t.status === 'submitted' && !t.can_review && kgMe(t.performed_by) ? h('span', {class: 'muted small', text: t.approver ? 'Kontrol sahibinin onayı bekleniyor' : 'Yönetici onayı bekleniyor'}) : null], 'Kontrol görevi');
 }
 DETAILS.control_tasks = id => openTask(id);
 
 // ------------------------------------------------------------------ icra penceresi
 async function performDialog(t, done) {
-  const willComplete = kgMe(t.control_owner) || !t.reviewer;
+  const willComplete = (kgMe(t.control_owner) || !t.reviewer) && !t.four_eyes;
   let result = t.result || 'effective';
   const notes = h('textarea', {id: 'kgNotes', value: t.notes || ''});
   const population = h('input', {type: 'number', id: 'kgPop', min: 0, value: t.population ?? ''});
@@ -183,7 +185,7 @@ async function performDialog(t, done) {
     h('label', {class: 'field wide', for: 'kgNotes'}, 'İcra notu', h('div', {class: 'control'}, notes)), findingBox, forced,
     evidence.length ? h('div', {class: 'field wide'}, 'Kontrolün güncel kanıtlarından bağla', h('div', {class: 'choices'}, evidence)) : null,
     h('label', {class: 'field wide', for: 'kgFile'}, 'Yeni kanıt dosyası (ekran görüntüsü, rapor, liste; isteğe bağlı)', h('div', {class: 'control'}, file)),
-    h('p', {class: 'small muted wide', text: willComplete ? 'Kontrol sahibi olarak kaydettiğiniz icra doğrudan tamamlanır.' : `Kayıt kontrol sahibinin (${t.reviewer}) onayına gider; sahip onaylar veya iade eder.`})), [
+    h('p', {class: 'small muted wide', text: willComplete ? 'Kontrol sahibi olarak kaydettiğiniz icra doğrudan tamamlanır.' : t.four_eyes && (kgMe(t.control_owner) || !t.reviewer) ? 'Kontrolün kritikliği nedeniyle icra ikinci kişinin onayına gider (dört göz); onaylayıcı tanımlı değilse Yönetici onaylar.' : `Kayıt kontrol sahibinin (${t.reviewer}) onayına gider; sahip onaylar veya iade eder.`})), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn(willComplete ? 'Kaydet ve tamamla' : 'Kaydet ve onaya gönder', async () => {
       if (['exceptions', 'not_performed'].includes(result) && !notes.value.trim()) { notes.focus(); throw new Error('İstisnaları veya kontrolün neden yapılamadığını açıklayın'); }

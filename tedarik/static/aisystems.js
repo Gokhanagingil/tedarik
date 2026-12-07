@@ -47,7 +47,7 @@ function aiClassifyDialog(sys, q, previous, reload) {
     step(7, 'Genel amaçlı model', null, flag('aiGpai', 'Kurum, genel amaçlı bir yapay zekâ modelinin sağlayıcısıdır (modeli kendisi geliştirip başkalarına sunar)', prev.gpai_provider)));
   Modal.open('Risk sınıflandırma sihirbazı', body, [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Sınıflandır ve kaydet', async () => {
     const r = await api(`ai_systems/${sys.id}/classify`, {method: 'POST', body: {answers: answers()}});
-    Modal.close(); toast('Risk sınıfı: ' + META.option('ai_systems', 'risk_class', r.risk_class)); reload();
+    Modal.close(); toast('Risk sınıfı: ' + META.option('ai_systems', 'risk_class', r.risk_class) + (r.classification_status === 'pending' ? ' · uyum onayına gönderildi' : '')); reload();
   })], true);
 }
 
@@ -128,12 +128,19 @@ PAGES.ai = async function aiPage(parts, params) {
 DETAILS.ai_systems = id => Router.go('aisystem/' + id);
 PAGES.aisystem = async function aiSystemPage(parts) {
   const r = await api(`ai_systems/${Number(parts[1])}/context`); const s = r.system; const reload = () => render();
+  const reviewAct = (decision, note) => api(`ai_systems/${s.id}/classification-review`, {method: 'POST', body: {decision, note}}).then(() => { toast(decision === 'approve' ? 'Sınıflandırma onaylandı' : 'Sınıflandırma iade edildi'); reload(); });
   setPage(s.name, `${s.code} · ${s.purpose}`, [
+    r.can_review ? btn('Sınıflandırmayı onayla', () => transition('Sınıflandırmayı onayla: ' + s.code, `Sonuç: ${META.option('ai_systems', 'risk_class', s.risk_class)}. Ek III alanı veya md. 6(3) istisnası seçildiği için yüksek risk dışı sonuç uyum onayı ister. Dayanağı kontrol edin.`, 'Onay notu', 'Onayla', note => reviewAct('approve', note), {required: false})) : null,
+    r.can_review ? btn('İade et', () => transition('Sınıflandırmayı iade et: ' + s.code, 'İade edilen sistemin risk sınıfı "belirlenmedi"ye döner; sınıflandıran sihirbazı yeniden çalıştırır.', 'İade gerekçesi', 'İade et', note => reviewAct('return', note)), 'secondary') : null,
     r.can_write ? btn('Sınıflandır', () => aiClassifyDialog(s, r.questions, r.classification, reload)) : null,
     r.can_write ? btn('Düzenle', () => aiForm(s, reload), 'secondary') : null,
     r.can_write ? btn('Veri varlıkları', () => aiTablesDialog(s, r.tables, reload), 'secondary') : null], [['Yapay Zekâ Envanteri', 'ai']]);
   const link = (x, route, text) => x ? h('a', {href: '#/' + route, text}) : null;
-  const facts = kv([['Risk sınıfı', aiClassPill(s.risk_class)], s.classified_at ? ['Sınıflandıran', `${s.classified_by} · ${fmt.datetime(s.classified_at)}`] : null,
+  const CLS_STATE = {pending: ['Uyum onayı bekliyor', 'warn'], approved: ['Onaylı', 'good'], returned: ['İade edildi', 'bad']};
+  const state = CLS_STATE[s.classification_status];
+  const facts = kv([['Risk sınıfı', h('span', {}, aiClassPill(s.risk_class), state ? [' ', pill(state[0], state[1])] : null)], s.classified_at ? ['Sınıflandıran', `${s.classified_by} · ${fmt.datetime(s.classified_at)}`] : null,
+    s.classification_reviewer ? [s.classification_status === 'returned' ? 'İade eden' : 'Onaylayan', `${s.classification_reviewer} · ${fmt.datetime(s.classification_reviewed_at)}`] : null,
+    s.classification_note ? ['Onay / iade notu', s.classification_note] : null,
     ['Kurumun rolü', META.option('ai_systems', 'role', s.role)], ['Kaynağı', META.option('ai_systems', 'source_type', s.source_type)],
     r.supplier ? ['Tedarikçi', link(r.supplier, 'r/suppliers/' + r.supplier.id, r.supplier.name)] : null,
     ['Model', [s.model_type ? META.option('ai_systems', 'model_type', s.model_type) : null, s.gpai_based ? 'genel amaçlı modele dayanıyor' : null].filter(Boolean).join(' · ') || null],
@@ -163,7 +170,10 @@ PAGES.aisystem = async function aiSystemPage(parts) {
     h('div', {class: 'muted small', text: 'Bağlı veri varlığı yok. "Veri varlıkları" ile eğitim ve girdi tablolarını bağlayın.'});
   content(h('div', {class: 'grid wide-left'},
     h('div', {}, panel('Açıklar', aiGapList(r.gaps), null, r.gaps.length ? `${r.gaps.length} açık` : ''), panel('AB Yapay Zekâ Tüzüğü', obligations, null, 'Tüzük (AB) 2024/1689'),
-      panel('Veri varlıkları', tables, r.can_write ? btn('Düzenle', () => aiTablesDialog(s, r.tables, reload), 'ghost small') : null)),
+      panel('Veri varlıkları', tables, r.can_write ? btn('Düzenle', () => aiTablesDialog(s, r.tables, reload), 'ghost small') : null),
+      r.history.length ? panel('Sınıflandırma geçmişi', h('ul', {class: 'mini'}, r.history.map(x => h('li', {}, h('strong', {text: `${fmt.datetime(x.created_at)} · ${x.actor}`}),
+        h('div', {class: 'chips'}, pill(META.option('ai_classifications', 'event', x.event), x.event === 'returned' ? 'bad' : x.event === 'submitted' ? 'warn' : 'neutral'), aiClassPill(x.risk_class)),
+        x.note ? h('span', {class: 'cell-sub', text: x.note}) : null)))) : null),
     h('div', {}, panel('Sistem', facts), panel('KVKK / GDPR ve gözetim', governance))));
 };
 

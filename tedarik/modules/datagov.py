@@ -234,6 +234,12 @@ def _term_rules(db, data, current, principal):
                 principal.can("manage") or _me(principal) & {current["owner"], current["steward"]}):
             raise crud.Invalid("Onaylı terimde sahip, veri yöneticisi ve gözden geçirme tarihini terimin sahibi, veri "
                                "yöneticisi veya veri yönetişimi yöneticisi değiştirebilir")
+        # sahip onaylayıcıdır: onaylı terimin sahibini veri yöneticisi değiştiremez; yalnızca mevcut sahip devreder
+        # veya veri yönetişimi yöneticisi atar (VY-AN-14)
+        if current["status"] == "approved" and "owner" in changed and not (
+                principal.can("manage") or (current["owner"] and current["owner"] in _me(principal))):
+            raise crud.Forbidden("Onaylı terimin sahibini yalnızca mevcut sahip devreder veya veri yönetişimi yöneticisi "
+                                 "atar; sahip, sonraki değişikliklerin onaylayıcısıdır")
     if "criticality_id" in data and not _same(data["criticality_id"], (current or {}).get("criticality_id")):
         # K-041: kritik veri öğesi işareti terimin kritiklik seviyesinden gelir (seviye tanımlarını kurum düzenler).
         if data["criticality_id"]:
@@ -1199,7 +1205,9 @@ def _approvers(db, term):
 
 
 def can_approve(db, principal, term, proposer):
-    if principal is None or principal.auth_type == "api_key":
+    # onay ve kullanım dışı bırakma en az Yazma seviyesi ister: Denetçi veya Görüntüleyici sahip olarak yazılmış
+    # olsa da onaylayamaz (VY-AN-13)
+    if principal is None or principal.auth_type in ("api_key", "collector") or not principal.can("write"):
         return False
     me = _me(principal)
     if proposer and proposer in me:
@@ -1363,8 +1371,9 @@ def term_propose(c):
 def term_retire(c):
     term = _term_action(c, ("approved", "draft"))
     authz.require_human(c.principal)
-    if not (c.principal.can("manage") or _me(c.principal) & _approvers(c.db, term)):
-        raise crud.Forbidden("Terimi sahibi veya veri yönetişimi yöneticisi kullanım dışı bırakabilir")
+    if not c.principal.can("write") or not (c.principal.can("manage") or _me(c.principal) & _approvers(c.db, term)):
+        raise crud.Forbidden("Terimi sahibi (en az Birim Kullanıcısı rolünde) veya veri yönetişimi yöneticisi kullanım "
+                             "dışı bırakabilir")
     note = (c.body.get("note") or "").strip()
     if len(note) < 5:
         raise crud.Invalid("Kullanım dışı bırakma gerekçesini yazın")
@@ -2130,6 +2139,7 @@ def seed(db):
     privacy.seed(db)
     collection.seed(db)
     quality.seed(db)
+    ai_inventory.seed(db)
 
 
 # Aynı modülün parçaları; tanımlar yukarıdakilere dayanır. Faz 2: KVKK ve sınıflandırma, Faz 3: otomatik toplama,

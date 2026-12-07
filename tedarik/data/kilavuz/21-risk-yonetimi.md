@@ -29,6 +29,8 @@ Kurumun tüm riskleri — operasyonel, bilgi güvenliği, tedarikçi, uyum, CMDB
 
 **Değerlendirme gir**: olasılık ve etkiyi (1–5) işaretleyin. Sistem içsel riski, bağlı kontrollerin katkısını ve artık riski hesaplar; artık riski kategorinin iştahıyla karşılaştırır. Her değerlendirme **değiştirilemez** bir kayıttır ve o anki iştahı da saklar; risk değiştikçe yeniden değerlendirilir.
 
+**İştah eşiği** riskin kategorisine ait iştah beyanından gelir (beyan yoksa kurum politikasındaki varsayılan). Eşiği yalnızca **Yönetici** değiştirebilir; diğer roller risk formunda bu alanı görmez. Böylece kişi kendi riskini iştah içine çekemez.
+
 Ölçeklerin kurumunuzdaki anlamı **Risk Kriterleri** ekranındadır (ör. etki 4 için "bir günü aşan kesinti" gibi bir tanım). Değerlendirmeyi kişisel yoruma değil bu tanımlara göre yapın; böylece farklı kişilerin puanları karşılaştırılabilir olur.
 
 ## İşlemek
@@ -38,6 +40,7 @@ Kurumun tüm riskleri — operasyonel, bilgi güvenliği, tedarikçi, uyum, CMDB
 - Riski kontrollerle ilişkilendirin; kontrol testi başarısız olursa risk değerlendirmesi yeniden ele alınmalıdır.
 - **Riski kabul et:** gözden geçirme tarihi ister. Artık risk iştahın üzerindeyse kabulü, değerlendirmeyi yapandan **farklı bir Yönetici** onaylar.
 - Açık faaliyeti olan risk kapanmaz.
+- **İştah üstündeki riskin kapanışı** da değerlendirmeyi yapandan farklı bir Yöneticinin onayını ister. Kapatırken **kapanış nedeni** seçilir: risk kaynağı ortadan kalktı, faaliyet veya hizmet sona erdi, risk devredildi (sigorta, sözleşme) ya da başka bir riskle birleştirildi. Neden karar kaydında saklanır.
 
 ## İzlemek
 

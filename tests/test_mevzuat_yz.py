@@ -256,6 +256,52 @@ class YapayZekaEnvanteri(KvkkBase):
         self.assertEqual(self.call("POST", f"/ai_systems/{mine}/tables", {"items": []}, app=viewer)[0], 403)
 
 
+    def test_siniflandirma_uyum_onayi_ve_gecmis(self):
+        """KVY-AN-37: Ek III alanı veya md. 6(3) istisnasıyla yüksek risk dışı çıkan sınıflandırma uyum onayına gider;
+        sınıflandıran onaylayamaz; iade sınıfı 'belirlenmedi'ye döndürür; geçmiş değişmez kayıttır."""
+        unit_user = self.make(role="UNIT_USER", user="birim.kullanici", units=str(self.unit))
+        sid = self.ok("POST", "/ai_systems", {"name": "Ders öneri motoru", "purpose": "Eğitim içeriği önerme",
+                                              "org_unit_id": self.unit}, app=unit_user)["id"]
+        derog = {"answers": {"annex_iii": ["education"], "derogation": "preparatory"}}
+        out = self.ok("POST", f"/ai_systems/{sid}/classify", derog, app=unit_user)
+        self.assertEqual((out["risk_class"], out["classification_status"]), ("minimal", "pending"))
+        ctx = self.ok("GET", f"/ai_systems/{sid}/context", app=unit_user)
+        self.assertFalse(ctx["can_review"])
+        self.assertIn("classification_pending", {g["key"] for g in ctx["gaps"]})
+        boss = self.make(role="SUPPLIER_MANAGER", user="uyum.sorumlusu")
+        self.assertIn(sid, [x["id"] for x in self.ok("GET", "/my-work", app=boss)["ai_classifications_to_review"]])
+        self.assertEqual(self.call("POST", f"/ai_systems/{sid}/classification-review", {"decision": "approve"},
+                                   app=unit_user)[0], 403)
+        self.assertEqual(self.call("POST", f"/ai_systems/{sid}/classification-review", {"decision": "approve"},
+                                   app=self.make(role="SUPPLIER_MANAGER", user="birim.kullanici"))[0], 403)  # sınıflandıran
+        self.assertEqual(self.call("POST", f"/ai_systems/{sid}/classification-review", {"decision": "return"},
+                                   app=boss)[0], 400)
+        back = self.ok("POST", f"/ai_systems/{sid}/classification-review",
+                       {"decision": "return", "note": "Öğrenci profili çıkarılıyor; istisna uygulanmaz"}, app=boss)
+        s = self.ok("GET", f"/ai_systems/{sid}")
+        self.assertEqual((s["risk_class"], s["classification_status"], s["classification_reviewer"]),
+                         ("unassessed", "returned", "uyum.sorumlusu"))
+        self.assertEqual(self.call("POST", f"/ai_systems/{sid}/classification-review", {"decision": "approve"},
+                                   app=boss)[0], 409)
+        self.assertEqual(self.call("PATCH", f"/ai_systems/{sid}", {"classification_status": "approved"})[0], 400)
+        self.ok("POST", f"/ai_systems/{sid}/classify", {"answers": {"annex_iii": ["education"], "profiling": True}},
+                app=unit_user)
+        s = self.ok("GET", f"/ai_systems/{sid}")
+        self.assertEqual((s["risk_class"], s["classification_status"]), ("high", "approved"))   # yüksek risk: onaysız
+        self.ok("POST", f"/ai_systems/{sid}/classify", derog, app=unit_user)
+        self.ok("POST", f"/ai_systems/{sid}/classification-review", {"decision": "approve"}, app=boss)
+        history = self.ok("GET", f"/ai_systems/{sid}/context")["history"]
+        self.assertEqual([h["event"] for h in history], ["approved", "submitted", "classified", "returned", "submitted"])
+        with self.db() as db:
+            with self.assertRaises(Exception):
+                db.execute("UPDATE tdr_ai_classifications SET note='x'")
+        # politika düzenlenebilir: none → onay istenmez
+        rule = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "ai.classification_approval")
+        self.ok("PATCH", f"/policies/{rule['id']}", {"value_json": json.dumps("none")})
+        self.assertEqual(self.ok("POST", f"/ai_systems/{sid}/classify", derog,
+                                 app=unit_user)["classification_status"], "approved")
+        self.assertIsNotNone(back)
+
 class RolMatrisi(Base):
     def test_matris_koddan_hesaplanir(self):
         m = self.ok("GET", "/roles/matrix")

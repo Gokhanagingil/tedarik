@@ -26,6 +26,7 @@ Faaliyet ekranında:
 - **Veri işleyenleri düzenle:** tedarikçiler ve rolleri (veri işleyen, ortak veri sorumlusu, alıcı), DPA imzalı mı.
 - **Açıklar listesi:** hukuki sebep yok, saklama süresi yok, aydınlatma metni yok, aktarım mekanizması yok, standart sözleşme Kurula 5 iş günü içinde bildirilmemiş, VKED gerekli ama onaylı değil… Bağlı kolonlarda envanterde olmayan kategori görünürse **Eksik kategorileri envantere ekle**.
 - **VKED başlat:** özel nitelikli veri, profilleme, büyük ölçek, yeni teknoloji veya güvencesiz yurt dışı aktarımda gerekir.
+- **VKED onayı (dört göz):** VKED hazırlanır, **Onaya gönder** ile onaya sunulur ve başka bir kişi **Onayla** veya **Reddet** der. Hazırlayan, **son düzenleyen** ve **onaya gönderen** onaylayamaz; üçü de VKED panelinde görünür. Onaylı VKED değiştirilemez.
 
 **VERBİS envanteri (Excel)** ile envanteri dışa aktarın.
 
