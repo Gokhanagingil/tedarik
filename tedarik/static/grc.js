@@ -614,7 +614,7 @@ PAGES.trace = async function tracePage(parts, params) {
   const row = r => h('tr', {class: r.applicable ? (r.gaps.includes('no_control') || r.gaps.includes('failing') ? 'trace-bad' : '') : 'trace-na'},
     h('td', {}, h('a', {href: '#', text: r.code, onclick: e => { e.preventDefault(); DETAILS.clauses(r.id); }}), h('span', {class: 'cell-sub', text: r.title})),
     h('td', {}, chainCell(r.controls, k => h('div', {class: 'trace-item'}, h('a', {href: '#', text: k.code, title: k.name, onclick: e => { e.preventDefault(); openRecord('controls', k.id); }}),
-      ' ', k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral'), h('span', {class: 'cell-sub', text: k.name + (k.owner ? ' · ' + k.owner : '')})))),
+      ' ', k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral'), h('span', {class: 'cell-sub', text: k.name + (k.owner ? ' · ' + personName(k.owner) : '')})))),
     h('td', {}, chainCell(r.objectives, o => h('div', {class: 'trace-item'}, h('a', {href: '#', text: o.code, onclick: e => { e.preventDefault(); openRecord('objectives', o.id); }}),
       h('span', {class: 'cell-sub', text: o.name})))),
     h('td', {}, d.risks_hidden ? h('span', {class: 'muted small', text: 'Yetki yok'}) : chainCell(r.risks, x => h('div', {class: 'trace-item'},

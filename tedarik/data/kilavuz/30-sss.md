@@ -48,6 +48,15 @@ Yüksek ve kritik istisna risk kaydıyla izlenir: mevcut riske bağlayın veya o
 İstisna kaydında **Yenileme talebi** açın; yeniden onaylanır. Yenileme sayısı sınırlıdır (`exceptions.max_renewals`); sürekli ihtiyaç gereksinimin değiştirilmesini gerektirir.
 
 
+**Sahip alanına ekip adını (ör. "SOC Ekibi") yazamıyorum.**
+Kişi alanları bir platform kullanıcısını gösterir; hatırlatma, bildirim ve İşlerim listesi kişiye gider. Ekipten hesap veren bir kişiyi seçin. Kurum dışı bir kişiyse kayıtta açıklamaya yazın.
+
+**"birden çok kullanıcıyla eşleşiyor" iletisi alıyorum.**
+Aynı görünen adda birden fazla hesap var. Öneri listesinden kullanıcı adını seçin.
+
+**İşlerim'de görmem gereken bir kayıt yok.**
+İşlerim kayıttaki kullanıcı adınıza göre hazırlanır. Kayıt eski bir adla veya ekip adıyla yazılmışsa görünmez; Yönetici sağlık kontrolündeki "Kişi alanında platform kullanıcısı olmayan değer" maddesinden düzeltir.
+
 **Kaydı nasıl silerim?**
 Silme yoktur. Durumu "iptal", "kullanım dışı", "kapatıldı" veya "geçersiz" yapın; geçmiş ve denetim izi korunur.
 

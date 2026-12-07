@@ -1,22 +1,22 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 61 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 65 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
 | Bölüm | Risk | Eksik | Çelişki | Karar bekliyor | Toplam | Giderildi |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 12 |
-| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 10 |
+| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 13 |
+| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 11 |
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 5 |
-| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 6 |
+| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 7 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 5 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 10 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 1 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
-| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 2 |
+| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **62** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **66** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -114,14 +114,14 @@ Durum: 5 kalemden 5 tanesi giderildi.
 
 Sahip, sorumlu ve onaylayıcı alanlarının çoğu serbest metin. İşlerim, bildirim ve görev ayrılığı kuralları ad eşleşmesine dayanıyor. Tek bir ortak değişiklikle birçok açık nokta birlikte kapanır.
 
-Durum: 4 kalemin tamamı açık.
+Durum: 4 kalemden 4 tanesi giderildi.
 
 | Kimlik | Tür | Konu | Öneri | Durum |
 | --- | --- | --- | --- | --- |
-| [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Kayıt düzeyindeki görev alanlarını kullanıcı kimliğine bağlayın ve eski metinleri göçle eşleyin. | Açık |
-| [RSK-AN-08](04-risk-yonetimi.md) | Risk | Risk sahibi serbest metindir; CMDB riskleri ekip adıyla ("Bilgi Güvenliği") açılır ve hiçbir kullanıcının İşlerim'ine veya RCSA yanıtına düşmez. | Sahibi kullanıcı (veya rol/ekip tablosu) seçimine çevirmek; `cmdb.rules` risk sahibini kullanıcı olarak doğrulamak. | Açık |
-| [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Alanı kullanıcı seçimiyle doldurmak veya kaydederken eşleşmeyen adı uyarmak; pasif kullanıcıyı sağlık kontrolüne almak. | Açık |
-| [FRM-AN-27](02-firma-ve-tedarikci.md) | Eksik | İş sahibi ve sorumluluk kişisi kullanıcı kaydına bağlı değil; İşlerim'de angajman veya sorumluluk görevi yok. | Kişi alanları kullanıcı seçicisiyle doldurulsun; sahibin angajman gözden geçirmesi İşlerim'e düşsün. | Açık |
+| [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Kayıt düzeyindeki görev alanlarını kullanıcı kimliğine bağlayın ve eski metinleri göçle eşleyin. | Giderildi |
+| [RSK-AN-08](04-risk-yonetimi.md) | Risk | Risk sahibi serbest metindir; CMDB riskleri ekip adıyla ("Bilgi Güvenliği") açılır ve hiçbir kullanıcının İşlerim'ine veya RCSA yanıtına düşmez. | Sahibi kullanıcı (veya rol/ekip tablosu) seçimine çevirmek; `cmdb.rules` risk sahibini kullanıcı olarak doğrulamak. | Giderildi |
+| [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Alanı kullanıcı seçimiyle doldurmak veya kaydederken eşleşmeyen adı uyarmak; pasif kullanıcıyı sağlık kontrolüne almak. | Giderildi |
+| [FRM-AN-27](02-firma-ve-tedarikci.md) | Eksik | İş sahibi ve sorumluluk kişisi kullanıcı kaydına bağlı değil; İşlerim'de angajman veya sorumluluk görevi yok. | Kişi alanları kullanıcı seçicisiyle doldurulsun; sahibin angajman gözden geçirmesi İşlerim'e düşsün. | Giderildi |
 
 ## 11.3 Kurumun karar vermesi gereken konular
 
@@ -198,7 +198,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-39](01-platform.md) | Eksik | Parti durumu ekranda Türkçe etiket almaz (`dry_run`, `applied`). | Açık |
 | [PLT-AN-40](01-platform.md) | Risk | Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. | Giderildi |
 | [PLT-AN-41](01-platform.md) | Risk | İşlerim'in okuma isteği kontrol görevlerini üretir; GET isteği veri yazar. | Açık |
-| [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Açık |
+| [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Giderildi |
 | [PLT-AN-43](01-platform.md) | Eksik | Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. | Açık |
 | [PLT-AN-44](01-platform.md) | Eksik | Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). | Açık |
 | [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Giderildi |
@@ -235,7 +235,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [FRM-AN-24](02-firma-ve-tedarikci.md) | Eksik | "Müşteri şirket" bağı isteğe bağlı, türü (Müşteri) denetlenmiyor ve müşteri adıyla ilişkilendirilmiyor; K-044'ün "aynı kurum iki kez girilmez" hedefi angajmanda serbest metinle delinir. | Açık |
 | [FRM-AN-25](02-firma-ve-tedarikci.md) | Risk | Tedarikçi ilişkisi sona ermiş (Sona erdi) firmaya yeni angajman açılabiliyor; kural yalnızca ilişkinin varlığına bakıyor. | Açık |
 | [FRM-AN-26](02-firma-ve-tedarikci.md) | Eksik | Kullanan birim değişikliğinde önceki liste denetim izine yazılmıyor (yalnızca yeni liste); kim hangi birimi çıkardı ancak ardışık izlerden çıkarılabiliyor. | Açık |
-| [FRM-AN-27](02-firma-ve-tedarikci.md) | Eksik | İş sahibi ve sorumluluk kişisi kullanıcı kaydına bağlı değil; İşlerim'de angajman veya sorumluluk görevi yok. | Açık |
+| [FRM-AN-27](02-firma-ve-tedarikci.md) | Eksik | İş sahibi ve sorumluluk kişisi kullanıcı kaydına bağlı değil; İşlerim'de angajman veya sorumluluk görevi yok. | Giderildi |
 | [FRM-AN-28](02-firma-ve-tedarikci.md) | Çelişki | Kılavuz angajman, SLA, performans değerlendirmesi ve anketin yalnızca tedarikçi ilişkisi olan firmada açıldığını söyler; sunucu bu kuralı yalnızca angajmanda (dolayısıyla angajmana bağlı SLA'da) uygular. | Giderildi |
 | [FRM-AN-29](02-firma-ve-tedarikci.md) | Eksik | Sözleşme durumu tarihe göre güncellenmiyor ve göstergeler yalnızca "Aktif" durumu izliyor; bitişi geçmiş "Aktif" sözleşme pano ve otomatik kontrolde görünmüyor (Firma 360 uyarısı ise onu yanlış biçimde "90 gün içinde bitiyor" diye sayıyor), "Süresi doluyor" seçilen sözleşme izlemeden çıkıyor. | Açık |
 | [FRM-AN-30](02-firma-ve-tedarikci.md) | Eksik | Sözleşmede bitiş ≥ başlangıç ve seçilen angajmanın aynı firmaya ait olması denetlenmiyor. | Açık |
@@ -307,7 +307,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-05](04-risk-yonetimi.md) | Eksik | Senaryonun olasılık ve etkisi ile kriter seviye numarası 1–5 aralığında denetlenmez; aralık dışı senaryodan açılan risk kayıtta reddedilir. | Açık |
 | [RSK-AN-06](04-risk-yonetimi.md) | Eksik | İştah beyanının gözden geçirme tarihi takvimde, İşlerim'de veya sağlık kontrolünde yer almaz. | Açık |
 | [RSK-AN-07](04-risk-yonetimi.md) | Karar bekliyor | Kategori listesi kodda sabittir; kurumun risk taksonomisine göre düzenlenemez. | Açık |
-| [RSK-AN-08](04-risk-yonetimi.md) | Risk | Risk sahibi serbest metindir; CMDB riskleri ekip adıyla ("Bilgi Güvenliği") açılır ve hiçbir kullanıcının İşlerim'ine veya RCSA yanıtına düşmez. | Açık |
+| [RSK-AN-08](04-risk-yonetimi.md) | Risk | Risk sahibi serbest metindir; CMDB riskleri ekip adıyla ("Bilgi Güvenliği") açılır ve hiçbir kullanıcının İşlerim'ine veya RCSA yanıtına düşmez. | Giderildi |
 | [RSK-AN-09](04-risk-yonetimi.md) | Eksik | Risk Kaydı dosyadan içe aktarılamaz (yalnızca dışa aktarılır); K-015'in öngördüğü KS GRC Excel aktarımı yapılmamıştır. | Açık |
 | [RSK-AN-10](04-risk-yonetimi.md) | Çelişki | Kaynak listesinde "Denetim bulgusu" ve "İş etki analizi" vardır ama hiçbir yol bu değeri üretmez; veri varlığından aktarılan risk ise "Elle" görünür. | Açık |
 | [RSK-AN-11](04-risk-yonetimi.md) | Çelişki | Anket sinyalinden açılan risk iştahı istekte verilmezse 9 alır; kategorinin iştah beyanı ve `risk.default_appetite` atlanır. | Açık |
@@ -563,7 +563,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-04](09-veri-yonetisimi.md) | Çelişki | Kılavuz Excel dışa aktarımının "tablo veya kaynak ekranından" alındığını söyler; kodda düğme yalnızca kaynak ekranındadır. | Açık |
 | [VY-AN-05](09-veri-yonetisimi.md) | Eksik | Kullanıcı "Kaynakta kaldırıldı" tabloyu "Kullanımda" durumuna geri alabilir (yalnızca kaldırıldı seçimi engellenir). | Açık |
 | [VY-AN-06](09-veri-yonetisimi.md) | Eksik | Kaynaklar için katalog tazeliği ölçülmez (son içe aktarımdan bu yana geçen süre için eşik ve sağlık kontrolü yok; toplayıcıda gecikme vardır). | Açık |
-| [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Açık |
+| [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Giderildi |
 | [VY-AN-08](09-veri-yonetisimi.md) | Çelişki | Kılavuz Sahiplik Matrisi'nden "toplu atama yapılır" der; kodda matris salt okunurdur, toplu atama Veri Kataloğu'nun toplu işlem çubuğundadır. | Açık |
 | [VY-AN-09](09-veri-yonetisimi.md) | Risk | Etkin sorumlu iki farklı yolla hesaplanır: tablo ekranı ve sağlık kontrolleri dışındaki ayrıntı ekranları 10 düzeye kadar üst veri alanı gezer; liste, süzgeç, gösterge ve sağlık kontrolü sorguları yalnızca alan ve bir üst alanı okur. | Açık |
 | [VY-AN-10](09-veri-yonetisimi.md) | Eksik | Sahipliğin dönemsel teyidi (yeniden onay) yoktur. | Açık |

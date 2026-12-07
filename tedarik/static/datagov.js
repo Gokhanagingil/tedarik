@@ -636,7 +636,7 @@ PAGES.stewardship = async function stewardshipPage() {
     [['Veri Yönetişimi', 'datagov']]);
   const roleText = r => [r.domains ? `${r.domains} alan` : null, r.sources ? `${r.sources} kaynak` : null, r.tables ? `${fmt.num(r.tables)} veri kümesi` : null, r.terms ? `${r.terms} terim` : null].filter(Boolean).join(' · ') || '—';
   const people = d.people.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kişi', 'Veri sahibi (A)', 'Veri yöneticisi (R)', 'Teknik sorumlu'].map(x => h('th', {text: x})))),
-    h('tbody', {}, d.people.map(p => h('tr', {}, h('td', {}, h('strong', {text: p.person})), h('td', {class: 'small', text: roleText(p.owner)}), h('td', {class: 'small', text: roleText(p.steward)}), h('td', {class: 'small', text: roleText(p.custodian)})))))) :
+    h('tbody', {}, d.people.map(p => h('tr', {}, h('td', {}, h('strong', {text: personName(p.person)})), h('td', {class: 'small', text: roleText(p.owner)}), h('td', {class: 'small', text: roleText(p.steward)}), h('td', {class: 'small', text: roleText(p.custodian)})))))) :
     empty('Atama yok', 'Veri alanlarına, kaynaklara ve tablolara sahip ve veri yöneticisi atayın.');
   const domains = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Veri alanı', 'Üst alan', 'Sorumlu birim', 'Veri sahibi', 'Veri yöneticisi'].map(x => h('th', {text: x})))),
     h('tbody', {}, d.domains.map(x => h('tr', {class: 'link', onclick: () => openRecord('data_domains', x.id)}, h('td', {}, h('strong', {text: x.name}), h('div', {class: 'cell-sub', text: x.code})), h('td', {text: x.parent_name || '—'}),

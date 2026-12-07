@@ -67,6 +67,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - İşletim: her zamanlanmış iş `job_runs` kaydına yazar, hata Yöneticilere bildirilir, gecikme sağlık kontrolünde; yedeğin
   şifreli sunucu dışı kopyası ve aylık geri yükleme denemesi; kapalı kanal "atlandı" kaydı; rol alıcıları giriş rolünün
   kaynağından; geçici parola süreli, parola geçmişi (K-049).
+- Kişi alanları (sahip, sorumlu, gözden geçiren...) kullanıcı adını tutar; yazılırken kullanıcıya çevrilir, eşleşmeyen ad
+  kişinin işleminde reddedilir; İşlerim ve görev eşleşmesi yalnızca kullanıcı adıyla; eski metinler göçle eşlenir; angajman
+  iş sahibince dönemsel gözden geçirilir (K-050).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -606,6 +609,25 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Test sunucusu (2026-12-07, `restore_test` seçeneğiyle): kurulum öncesi yedek ağsız geçici konteynere geri yüklendi
     (188 tablo, 58 firma, 19 kullanıcı); kabul 27/27, en yavaş yanıt 687 ms. Sunucu dışı kopya hedefi tanımlı değil
     (iş "atlandı"); kurum yedek sertifikası ve hedef sunucu verince açılır.
+- **Ö5 — kişi alanlarının kullanıcıya bağlanması (2026-12-07, K-050).** 4 kalemin tamamı giderildi:
+  - *Kişi alanları* (PLT-AN-42, VY-AN-07): `tedarik/people.py` (`FIELDS`, `EXCLUDED`, `lookup`, `normalize`, `require`,
+    `migrate`, `health_items`, `policy_items`, `directory`); `Resource.people` özelliği; `crud.insert/update` doğrulamadan
+    sonra `people.normalize` çağırır. Sıkı ret yalnızca oturum ve API anahtarı işleminde (`people.require_user`, varsayılan
+    true); demo, aktarım, toplayıcı, sistem ve yerel geliştirici kimliği çevirir ama reddetmez. Eşleştirme yalnızca
+    kullanıcı adıyla: İşlerim, kontrol görevleri, dokümanlar, veri yönetişimi, RCSA. Açılışta `people.migrate`
+    (değişmez ve kilitli satırlar hariç, denetim izine `MIGRATE people`). Sağlık kontrolü: `people_unlinked`,
+    `people_inactive` (yalnızca yönetim seviyesi). `GET /people`, meta veride `people`; arayüz görünen adı gösterir,
+    pasif hesapta "(pasif)", öneri listesinde yalnızca etkin kullanıcılar.
+  - *CMDB risk sahibi* (RSK-AN-08): `cmdb.rules.risk_owner` varsayılanı boş, doluysa etkin kullanıcı olmalı
+    (`core.POLICY_DB_RULES`); yoksa ilk etkin Yönetici ve açıklamaya not.
+  - *Angajman gözden geçirmesi* (FRM-AN-27): `review_date`, `last_reviewed_at`, `last_reviewed_by`;
+    `engagement.review_months` politikası; `POST /engagements/{id}/review`; İşlerim'de "Gözden geçirmem gereken
+    angajmanlar" (iş sahibi ve RACI "A", tarihe 30 gün veya bitişe 60 gün kala); angajman ayrıntısında **Gözden geçirdim**.
+  - Kılavuzlar 00, 10, 12, 20, 21, 24 ve 30 güncellendi. Analiz notları eklendi (VY-V-04 varsayımı da); Bölüm 11'de
+    giderilen sayısı 66.
+  - Demo: `volume_people` bölümü üç birim yöneticisine hesap açar (ayla.cetin, nazli.er, emre.tan), ekip adlı sahipleri
+    kullanıcıya atar (iki süreç ekip adıyla kalır), `cmdb.rules.risk_owner` → okan.yildiz, ayrılan personelin
+    (eski.personel) üzerinde üç açık iş bırakır, angajmanlara gözden geçirme takvimi verir. Testler: `tests/test_kisiler.py`.
 
 ## Bilinen eksikler
 
@@ -670,7 +692,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · ~~7. Firma modeli (çoklu ilişki türü)~~ (K-044).
      ~~Süreç analiz dokümanı~~ (2026-12-07, `docs/analiz/`, aşağıda).
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
-     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → **Ö5 (kişi alanlarının kullanıcıya bağlanması)**. Her grup
+     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
+     grupları tamamlandı. Sırada: 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler, Bölüm 01'den);
+     11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

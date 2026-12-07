@@ -15,9 +15,10 @@ Birim Kullanıcısı platformdaki kayıtların çoğunu **okur**, ancak **yalnı
 - Yönetim yanıtı beklenen bulgular,
 - Öz değerlendirme (RCSA) yanıtları, erişim gözden geçirmeleri, okundu beyanı bekleyen politikalar,
 - Kontrolünüzü veya onayınızı bekleyen dokümanlar,
+- İş sahibi olduğunuz angajmanların dönemsel gözden geçirmesi ve bitiş tarihi yaklaşanlar,
 - Yanıt bekleyen anketler, gözden geçirme zamanı gelen kayıtlar.
 
-Tarihi geçenler kırmızıdır. Bir satıra tıklayınca kayıt açılır.
+Tarihi geçenler kırmızıdır. Bir satıra tıklayınca kayıt açılır. Liste kayıttaki **kullanıcı adınıza** göre hazırlanır; ekip adıyla veya başka bir adla yazılmış kayıt burada görünmez. Size ait olması gereken bir işi göremiyorsanız kaydın sahibinin siz olarak seçildiğini kontrol ettirin.
 
 ## Sık yaptığınız işler
 

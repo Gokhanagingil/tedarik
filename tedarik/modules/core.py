@@ -5,6 +5,7 @@ firms.py). "Hangi birim, hangi ürün/hizmeti, kimin için,
 kimin sahipliğinde alıyor" bilgisi Angajman kaydında durur. Performans, anket ve risk angajmana bağlanır.
 """
 import json
+from datetime import date
 from pathlib import Path
 
 from .. import audit, auth as authz, crud
@@ -12,6 +13,7 @@ from ..db import fold, one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
 from . import firms, integrations, operations, platform_access   # kaynak tanımları göç (sync) öncesi yüklenmeli
+from .. import people
 
 M = "core"
 ACTIVE = "INTEGER NOT NULL DEFAULT 1"
@@ -29,6 +31,8 @@ def policy(db, code, default=None):
 
 # Modüllerin kendi politika kodları için doğrulayıcılar: kod -> işlev(değer); geçersizse crud.Invalid fırlatır.
 POLICY_RULES = {}
+# Veritabanına bakması gereken doğrulayıcılar (ör. değer bir kullanıcıyı gösteriyor mu): kod -> işlev(db, değer)
+POLICY_DB_RULES = {}
 
 
 def _policy_rules(db, data, current, principal):
@@ -37,9 +41,12 @@ def _policy_rules(db, data, current, principal):
             value = json.loads(data["value_json"])
         except (TypeError, ValueError):
             raise crud.Invalid("Değer geçerli JSON olmalı (ör. 3 veya {\"critical\": 6})") from None
-        rule = POLICY_RULES.get(data.get("code") or (current or {}).get("code"))
+        code = data.get("code") or (current or {}).get("code")
+        rule = POLICY_RULES.get(code)
         if rule:
             rule(value)
+        if POLICY_DB_RULES.get(code):
+            POLICY_DB_RULES[code](db, value)
 
 
 POLICIES.before_save = _policy_rules
@@ -229,8 +236,11 @@ ENGAGEMENTS = Resource("engagements", "Angajmanlar", {
     "customer_company_id": fk("companies", False), "process_id": fk("processes", False),
     "business_owner": "TEXT", "criticality": "TEXT NOT NULL DEFAULT 'medium'",
     "status": "TEXT NOT NULL DEFAULT 'active'", "start_date": "DATE", "end_date": "DATE", "description": "TEXT",
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP",
+    # FRM-AN-27 (K-050): iş sahibinin dönemsel gözden geçirmesi; sıklık engagement.review_months politikasından
+    "review_date": "DATE", "last_reviewed_at": "TIMESTAMP", "last_reviewed_by": "TEXT"},
     module=M, write="write", search=("code", "description", "customer_name"), machine="r", code_prefix="ANG",
+    readonly=("last_reviewed_at", "last_reviewed_by"),
     enums={"beneficiary": ("internal", "customer"), "criticality": ("critical", "high", "medium", "low"),
            "status": ("planned", "active", "ending", "ended")})
 
@@ -257,6 +267,8 @@ def _engagement_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     if merged.get("beneficiary") == "customer" and not merged.get("customer_name"):
         raise crud.Invalid("Müşteriye sunulan hizmette customer_name zorunludur")
+    if not merged.get("review_date") and (merged.get("status") or "active") in REVIEWABLE:     # varsayılan: active
+        data["review_date"] = next_engagement_review(db, merged.get("criticality"))
 
 
 def _responsibility_rules(db, data, current, principal):
@@ -266,6 +278,49 @@ def _responsibility_rules(db, data, current, principal):
 
 
 ENGAGEMENTS.before_save = _engagement_rules
+REVIEWABLE = ("planned", "active", "ending")
+REVIEW_MONTHS = {"critical": 6, "high": 12, "medium": 12, "low": 24}
+
+
+def add_months(day, months):
+    y, m = day.year + (day.month - 1 + months) // 12, (day.month - 1 + months) % 12 + 1
+    return date(y, m, min(day.day, 28))
+
+
+def next_engagement_review(db, criticality, start=None):
+    """Angajmanın sonraki gözden geçirme tarihi: kritikliğe göre engagement.review_months politikası (ay)."""
+    months = {**REVIEW_MONTHS, **(policy(db, "engagement.review_months", {}) or {})}
+    return add_months(start or date.today(), int(months.get(criticality or "medium", 12))).isoformat()
+
+
+def review_engagement(c):
+    """İş sahibi (veya Tedarikçi Yöneticisi) angajmanı gözden geçirdiğini kaydeder: hizmet hâlâ gerekli mi, sahip,
+    kritiklik ve bitiş tarihi doğru mu (FRM-AN-27). Sonraki tarih politikaya göre ileri alınır; not denetim izine yazılır."""
+    authz.require_human(c.principal)
+    authz.require(c.principal, "write")
+    record = crud.get(c.db, ENGAGEMENTS, c.params["id"])
+    owner = people.is_me(c.principal, record["business_owner"])
+    if not owner:
+        authz.require(c.principal, "manage")
+        crud.check_scope(c.db, ENGAGEMENTS, c.principal, record)
+    if record["status"] not in REVIEWABLE:
+        raise crud.Invalid("Sona ermiş angajman gözden geçirilmez")
+    note = str((c.body or {}).get("note") or "").strip()[:2000]
+    if not owner and not note:
+        raise crud.Invalid("İş sahibi adına kaydedilen gözden geçirmede açıklama zorunludur")
+    nxt = next_engagement_review(c.db, record["criticality"])
+    c.db.execute("UPDATE tdr_engagements SET review_date=?, last_reviewed_at=?, last_reviewed_by=?, updated_at=? "
+                 "WHERE id=?", (nxt, utcnow(), c.principal.username, utcnow(), record["id"]))
+    audit.log(c.db, c.principal, "REVIEW", ENGAGEMENTS.name, record["id"],
+              {"önceki": {"review_date": record["review_date"]}, "yeni": {"review_date": nxt}},
+              description=note or "Angajman gözden geçirildi")
+    return crud.get(c.db, ENGAGEMENTS, record["id"])
+
+
+def people_directory(c):
+    """Kişi alanlarının görünen adları ve seçici (K-050): kullanıcı adı, görünen ad, etkin mi. Parola, rol bilgisi yok."""
+    authz.require(c.principal, "read")
+    return people.directory(c.db)
 
 
 # ---- birim kapsamı: Birim Kullanıcısı yalnızca kendi biriminin angajmanına ve ona bağlı kayıtlara yazar.
@@ -457,6 +512,8 @@ def register(app):
     app.route("POST", API + "/engagements/{id}/users", lambda c: _replace_map(
         c, ENGAGEMENTS, "tdr_engagement_users", "engagement_id", "org_unit_id", "org_unit_ids"))
     app.route("GET", API + "/reports/usage", usage_report)
+    app.route("POST", API + "/engagements/{id}/review", review_engagement)
+    app.route("GET", API + "/people", people_directory)
     integrations.register(app)
     operations.register(app)
     platform_access.register(app)
@@ -481,6 +538,10 @@ DEFAULT_POLICIES = (
     ("auth.temp_password_hours", 72, "Yöneticinin verdiği geçici parolanın geçerlilik süresi (saat); süresi dolan "
      "geçici parolayla giriş yapılamaz, Yönetici yeni parola verir"),
     ("auth.password_history", 5, "Yeni parola son bu kadar paroladan (şimdiki dahil) biri olamaz"),
+    ("people.require_user", True, "Kişi alanlarına (sahip, sorumlu, gözden geçiren...) yalnızca platform kullanıcısı "
+     "yazılır; değer kullanıcı adına çevrilir. false: eşleşmeyen metin kabul edilir ve sağlık kontrolünde listelenir"),
+    ("engagement.review_months", dict(REVIEW_MONTHS), "Kritikliğe göre angajmanın iş sahibi tarafından gözden "
+     "geçirilme sıklığı (ay); tarih yaklaşınca İşlerim'de görünür"),
     ("jobs.max_age_hours", dict(operations.DEFAULT_MAX_AGE), "Zamanlanmış işin en geç kaç saatte bir başarıyla "
      "çalışması beklenir (iş adı → saat; 0: izlenmez). Aşılırsa sağlık kontrolünde \"periyodik iş gecikti\" görünür"),
 )
@@ -498,7 +559,23 @@ POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklı
                      "platform_access.dormant_days": _positive_int(730, "Gün sayısı"),
                      "auth.temp_password_hours": _positive_int(720, "Süre (saat)"),
                      "auth.password_history": _positive_int(24, "Parola geçmişi"),
-                     "jobs.max_age_hours": operations.max_age_rule})
+                     "jobs.max_age_hours": operations.max_age_rule,
+                     "people.require_user": lambda v: _bool_rule(v, "Değer"),
+                     "engagement.review_months": lambda v: _months_rule(v)})
+
+
+def _bool_rule(value, label):
+    if type(value) is not bool:
+        raise crud.Invalid(f"{label} true veya false olmalı")
+
+
+def _months_rule(value):
+    if not isinstance(value, dict) or set(value) - set(REVIEW_MONTHS):
+        raise crud.Invalid("Değer kritiklik → ay eşlemesi olmalı (ör. {\"critical\": 6, \"high\": 12, \"medium\": 12, "
+                           "\"low\": 24})")
+    for key, months in value.items():
+        if type(months) is not int or not 1 <= months <= 60:
+            raise crud.Invalid(f"{key}: ay 1–60 arasında tamsayı olmalı")
 
 
 def default_company(db):

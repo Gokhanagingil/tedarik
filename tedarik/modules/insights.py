@@ -345,10 +345,10 @@ def calendar(c):
 # ------------------------------------------------------------------ İşlerim
 
 def my_work(c):
-    """Oturumdaki kişiye atanmış açık işler. Sahip alanları kullanıcı adı veya görünen adla eşleşir."""
+    """Oturumdaki kişiye atanmış açık işler. Kişi alanları kullanıcı adını tutar (K-050); görünen ad eşleştirilmez,
+    eş adlı iki kişi birbirinin işini görmez (PLT-AN-42)."""
     authz.require_human(c.principal)
-    me = {c.principal.username, c.principal.display_name or c.principal.username}
-    names = sorted(me)
+    names = [c.principal.username]
     marks = ",".join("?" * len(names))
     db, today = c.db, date.today().isoformat()
     soon = (date.today() + timedelta(days=30)).isoformat()
@@ -386,6 +386,15 @@ def my_work(c):
         facilitator IN ({marks}) AND status='planned' ORDER BY planned_date""", names)
     take("controls", "controls", f"""SELECT id, code, name FROM tdr_controls WHERE owner IN ({marks}) AND active=1
         ORDER BY code""", names)
+    later = (date.today() + timedelta(days=60)).isoformat()      # FRM-AN-27: iş sahibi gözden geçirmesi ve bitiş
+    take("engagements", "engagements", f"""SELECT e.id, e.code, s.name AS title, e.criticality, e.status, e.review_date,
+        e.end_date, CASE WHEN e.end_date IS NOT NULL AND e.end_date <= ? AND (e.review_date IS NULL OR e.end_date <
+        e.review_date) THEN e.end_date ELSE e.review_date END AS due_date FROM tdr_engagements e
+        JOIN tdr_suppliers s ON s.id=e.supplier_id WHERE e.status IN ('planned','active','ending')
+        AND (e.business_owner IN ({marks}) OR e.id IN (SELECT engagement_id FROM tdr_responsibilities
+             WHERE engagement_id IS NOT NULL AND raci='A' AND person IN ({marks})))
+        AND (e.review_date <= ? OR (e.end_date IS NOT NULL AND e.end_date <= ?)) ORDER BY due_date""",
+         (later, *names, *names, soon, later))
     if _readable(c, "control_tasks"):
         from .control_tasks import ensure, my_work_items as task_items
         ensure(db, c.app)
@@ -430,7 +439,7 @@ def my_work(c):
             JOIN tdr_survey_campaigns c ON c.id=i.campaign_id WHERE i.respondent=? AND i.status='pending'
             AND c.status='open'""", (c.principal.username,))
     out["overdue"] = sum(1 for key in ("risk_actions", "capa", "findings", "evidence_requests", "finding_responses",
-                                       "control_tasks")
+                                       "control_tasks", "engagements")
                          for r in out.get(key, [])
                          if r.get("due_date") and str(r["due_date"]) < today)
     out["total"] = sum(len(v) for k, v in out.items() if isinstance(v, list) and k != "controls")
@@ -451,6 +460,24 @@ def _check(key, title, why, severity, items, resource, link=None, population=Non
     """population: kuralın uygulandığı kayıt sayısı; puan ihlal oranıyla hesaplanır (tek kayıt tüm puanı sıfırlamaz)."""
     return {"key": key, "title": title, "why": why, "severity": severity, "count": len(items),
             "population": max(population or 0, len(items)), "items": items[:25], "resource": resource, "link": link}
+
+
+def people_checks(c):
+    """Kişi alanları (K-050, PLT-AN-42): kullanıcıya bağlı olmayan değerler ve devre dışı / erişimi bitmiş kullanıcıya
+    atanmış açık kayıtlar. Maddeler kendi kaynağını taşır; okunamayan kaynak listelenmez."""
+    from .. import people
+    unlinked, inactive, population = people.health_items(c.db, lambda name: _readable(c, name))
+    policy_items = people.policy_items(c.db) if c.app.enabled("cmdb") and c.principal.role == "ADMIN" else []
+    return [
+        _check("people_unlinked", "Kişi alanında platform kullanıcısı olmayan değer",
+               "Sahip, sorumlu, gözden geçiren gibi alanlar kullanıcı adını tutar; kullanıcıya bağlı olmayan değer "
+               "(ekip adı, ayrılmış kişinin adı, yazım farkı) kimsenin İşlerim listesinde görünmez, hatırlatma ve "
+               "bildirim kimseye gitmez. Kaydı açıp listeden bir kullanıcı seçin (K-050).", "high",
+               policy_items + unlinked, None, population=population + len(policy_items)),
+        _check("people_inactive", "Devre dışı veya erişim süresi dolmuş kullanıcıya atanmış açık kayıt",
+               "Ayrılan veya erişimi biten kişinin üzerindeki risk, kontrol, aksiyon ve gözden geçirmeler sahipsiz "
+               "kalır. Kaydı açıp sahibini değiştirin; hesabı geri açmak çözüm değildir.", "high", inactive, None,
+               population=population)]
 
 
 def health(c):
@@ -630,6 +657,8 @@ def health(c):
                          "politikasındadır (K-049).", "high", late_jobs, "job_runs", link="jobs",
                          population=watched_jobs))
     checks = [x for x in checks if _readable(c, x["resource"])]
+    if c.principal.can("manage") and c.principal.role != "MACHINE":
+        checks += people_checks(c)
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     checks.sort(key=lambda x: (x["count"] == 0, order[x["severity"]], -x["count"]))
     weights = {"critical": 4, "high": 3, "medium": 2, "low": 1}

@@ -23,7 +23,7 @@
 import json
 from datetime import date, timedelta
 
-from .. import audit, auth as authz, crud, files
+from .. import audit, auth as authz, crud, files, people as person_fields
 from ..db import fold, one, rows, utcnow
 from ..http import API, MAX_UPLOAD_BODY
 from ..schema import RESOURCES, Resource, fk
@@ -118,7 +118,9 @@ def previous(frequency, day):
 # ------------------------------------------------------------------ kişiler
 
 def _names(principal):
-    return {principal.username, principal.display_name or principal.username}
+    """Oturumdaki kişinin kişi alanlarındaki karşılığı: kullanıcı adı (K-050). Görünen ad eşleştirilmez; eş adlı iki kişi
+    birbirinin işini görmez (PLT-AN-42)."""
+    return {principal.username}
 
 
 def username_of(db, person):
@@ -127,7 +129,7 @@ def username_of(db, person):
         return None
     if one(db, "SELECT id FROM users WHERE username=?", (person,)):
         return person
-    found = rows(db, "SELECT username FROM users WHERE display_name=? AND is_active=1", (person,))
+    found = rows(db, "SELECT username FROM users WHERE tdr_fold(display_name)=tdr_fold(?) AND is_active=1", (person,))
     return found[0]["username"] if len(found) == 1 else person
 
 
@@ -366,7 +368,7 @@ def board(c):
     view = c.query.get("view") or "mine"
     if view not in VIEWS:
         raise crud.Invalid("Görünüm: " + ", ".join(VIEWS))
-    names = sorted(_names(c.principal) | {n for n in (username_of(db, c.principal.display_name),) if n})
+    names = sorted(_names(c.principal))
     sql = VIEWS[view].replace("{names}", ",".join("?" * len(names)))
     args = names if view == "mine" else [today] if view == "overdue" else []
     where, params = [sql], list(args)
@@ -614,7 +616,7 @@ def assign(c):
     assignee = str(c.body.get("assignee") or "").strip()
     if not assignee or len(assignee) > 200:
         raise crud.Invalid("Görevin devredileceği kişiyi seçin")
-    assignee = username_of(c.db, assignee)
+    assignee = person_fields.require(c.db, assignee, "Görevi devralacak kişi", c.principal)       # kullanıcı adı (K-050)
     reviewer = control["owner"] if control["owner"] and not _same(c.db, assignee, control["owner"]) else None
     c.db.execute("UPDATE tdr_control_tasks SET assignee=?, reviewer=?, updated_at=? WHERE id=?",
                  (assignee, username_of(c.db, reviewer) if reviewer else None, utcnow(), task["id"]))
@@ -666,7 +668,7 @@ def start(c):
     values = {"title": f"{control['name']} — {note[:80]}"[:300], "trigger": "event", "trigger_note": note[:2000],
               "period_start": date.today().isoformat(), "due_date": due}
     if c.body.get("assignee"):
-        values["assignee"] = username_of(c.db, str(c.body["assignee"]).strip()[:200])
+        values["assignee"] = person_fields.require(c.db, str(c.body["assignee"]).strip()[:200], "Görevi yapacak kişi", c.principal)
     task = _open_task(c.db, control, values, c.principal, notify_text=f"Olay: {note[:500]}\n")
     audit.log(c.db, c.principal, "CREATE", "control_tasks", task["id"], {"trigger": "event", "note": note[:500]})
     return 201, context_data(c, task["id"])

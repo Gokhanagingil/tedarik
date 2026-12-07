@@ -101,13 +101,24 @@ const META = {
 const FLAGS = new Set(['active', 'required', 'is_primary', 'anonymous', 'met', 'selected', 'disabled', 'certified', 'is_critical', 'is_primary_key', 'nullable',
   'special', 'foreign_transfer', 'profiling', 'large_scale', 'new_technology', 'identity_verified', 'dpa_signed',
   'gpai_based', 'uses_personal_data', 'uses_special_data', 'automated_decision', 'transparency_notice', 'cde', 'dq_required']);
-// Kişi alanları: formda kullanıcı dizininden öneri (serbest metin de girilebilir; sahip alanları kullanıcı adı veya görünen adla eşleşir)
-const PERSON = new Set(['owner', 'performer', 'steward', 'custodian', 'approver', 'assignee', 'reviewer', 'facilitator', 'preparer', 'respondent', 'business_owner', 'responsible', 'technical_owner']);
+// Kişi alanları (K-050): değer kullanıcı adıdır; ekranda görünen ad gösterilir, devre dışı hesap "pasif" işaretlenir.
+// Hangi alanların kişi alanı olduğunu sunucu bildirir (META.def(res).people); işlem izi alanları (hazırlayan, onaylayan...) da adla gösterilir.
+const ACTOR_FIELDS = new Set(['prepared_by', 'checked_by', 'approved_by', 'archived_by', 'performed_by', 'last_reviewed_by', 'requested_by', 'submitted_by',
+  'preparer', 'classified_by', 'proposer', 'decided_by', 'closed_by', 'accepted_by', 'reviewed_by']);
+const isPerson = (res, name) => (META.def(res)?.people || []).includes(name);
+function personName(value) {
+  const p = S.people && S.people[value];
+  return p ? p.display_name + (p.active ? '' : ' (pasif)') : value;
+}
+async function loadPeople() {
+  try { S.people = Object.fromEntries((await api('people')).map(p => [p.username, p])); } catch { S.people = S.people || {}; }
+}
 async function ensurePeople() {
   if (document.getElementById('peopleList') || !META.can('write')) return;
-  const people = await api('directory').catch(() => []);
+  if (!S.people) await loadPeople();
   if (document.getElementById('peopleList')) return;
-  document.body.append(h('datalist', {id: 'peopleList'}, people.map(p => h('option', {value: p.username, label: p.display_name || p.username}))));
+  const active = Object.values(S.people).filter(p => p.active).sort((a, b) => a.display_name.localeCompare(b.display_name, TR));
+  document.body.append(h('datalist', {id: 'peopleList'}, active.map(p => h('option', {value: p.username, label: p.display_name}))));
 }
 const LONG = new Set(['value_json', 'description', 'cause', 'risk_event', 'consequence', 'treatment', 'note', 'comment', 'intro', 'outro',
   'help', 'rationale', 'resolution', 'decision_rationale', 'exception_rationale', 'text', 'details', 'method', 'expected_result',
@@ -157,6 +168,7 @@ function display(res, name, value) {
   if (f.kind === 'TIMESTAMP') return fmt.datetime(value);
   if (f.kind === 'DECIMAL') return fmt.money(value);
   if (f.kind === 'REAL') return fmt.num(value, 2);
+  if (isPerson(res, name) || ACTOR_FIELDS.has(name)) return personName(value);
   const text = String(value);
   return text.length > 160 ? text.slice(0, 157) + '…' : text;
 }
@@ -379,7 +391,7 @@ function inputFor(res, f, value) {
     control = h('input', {id, name: f.name, type: 'number', step: f.kind === 'INTEGER' ? '1' : 'any', value: value ?? ''});
   } else {
     control = h('input', {id, name: f.name, type: f.name === 'email' ? 'email' : f.name === 'website' ? 'url' : 'text', value: value ?? '', autocomplete: 'off',
-      list: PERSON.has(f.name) ? 'peopleList' : null});
+      list: isPerson(res, f.name) ? 'peopleList' : null, placeholder: isPerson(res, f.name) ? 'Kullanıcı seçin (ad veya kullanıcı adı yazın)' : null});
   }
   return h('label', {class: 'field' + (LONG.has(f.name) ? ' wide' : ''), for: id},
     h('span', {}, f.label, f.required ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, control));
@@ -418,7 +430,7 @@ function editableFields(res, {only, skip = []} = {}) {
 /** Kayıt formu: oluşturma ve düzenleme. Yalnızca değişen alanlar gönderilir. */
 async function recordForm(res, record = null, {defaults = {}, only, skip, title, onsaved, extra, choices, collect, oncancel} = {}) {
   const def = META.def(res); const fields = editableFields(res, {only, skip});
-  await Promise.all([loadRefs(res, fields.map(f => f.name)), fields.some(f => PERSON.has(f.name)) ? ensurePeople() : null]);
+  await Promise.all([loadRefs(res, fields.map(f => f.name)), fields.some(f => isPerson(res, f.name)) ? ensurePeople() : null]);
   const form = h('form', {class: 'formgrid', novalidate: true});
   form.append(h('div', {class: 'notice bad wide form-error hidden', role: 'alert'}));
   if (def.unit_scoped && S.me.role === 'UNIT_USER') form.append(h('div', {class: 'notice wide', text: 'Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz.'}));
@@ -942,7 +954,7 @@ DETAILS.suppliers = async function supplierDetail(id) {
       gauge(card.sla.rate, 'SLA başarısı', {suffix: '%', good: 95, mid: 85, sub: `${card.sla.met}/${card.sla.total} ölçüm`}),
       gauge(card.review.score === null ? null : (card.review.score - 1) * 25, 'Değerlendirme puanı', {sub: card.review.score === null ? 'Değerlendirme yok' : `${fmt.num(card.review.score, 2)} / 5 · ${card.review.reviews} değerlendirme`}))) : null);
   const engagementsTab = () => h('div', {}, ctx.engagements.length ? h('ul', {class: 'mini'}, ctx.engagements.map(e => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord('engagements', e.id)},
-    h('strong', {text: e.code + ' · ' + e.item_name}), h('span', {class: 'cell-sub', text: `${e.unit_name} · ${META.option('engagements', 'beneficiary', e.beneficiary)}${e.customer_name ? ' (' + e.customer_name + ')' : ''} · ${e.business_owner || 'iş sahibi yok'}`}),
+    h('strong', {text: e.code + ' · ' + e.item_name}), h('span', {class: 'cell-sub', text: `${e.unit_name} · ${META.option('engagements', 'beneficiary', e.beneficiary)}${e.customer_name ? ' (' + e.customer_name + ')' : ''} · ${e.business_owner ? personName(e.business_owner) : 'iş sahibi yok'}`}),
     h('div', {class: 'chips'}, display('engagements', 'criticality', e.criticality), display('engagements', 'status', e.status)))))
     : empty('Angajman yok', 'Hangi birimin bu tedarikçiden ne aldığını kaydedin.'),
   META.def('engagements')?.can_write ? h('p', {}, btn('+ Angajman ekle', () => createRecord('engagements', {supplier_id: id}), 'secondary small')) : null);
@@ -984,7 +996,7 @@ function firmRelations(ctx) {
     return h('li', {class: 'rel-row' + (r.status === 'ended' ? ' ended' : '')},
       h('div', {class: 'rel-head'}, h('span', {class: 'pill rel-' + r.relation, text: META.option('firm_relations', 'relation', r.relation)}), display('firm_relations', 'status', r.status),
         can ? h('button', {type: 'button', class: 'btn ghost small', text: 'Düzenle', 'aria-label': META.option('firm_relations', 'relation', r.relation) + ' ilişkisini düzenle', onclick: () => editFirmRelation(ctx, r)}) : null),
-      h('span', {class: 'cell-sub', text: [r.owner ? 'Sahip: ' + r.owner : null, when, r.note].filter(Boolean).join(' · ')}),
+      h('span', {class: 'cell-sub', text: [r.owner ? 'Sahip: ' + personName(r.owner) : null, when, r.note].filter(Boolean).join(' · ')}),
       linked ? h('a', {class: 'small', href: '#/r/companies/' + linked.id, text: `Risk kapsamı: ${linked.code} · ${linked.name}`}) :
         r.relation === 'customer' && r.status !== 'ended' && META.def('companies')?.can_write ? h('button', {type: 'button', class: 'btn ghost small', text: 'Risk kapsamı için şirket kaydı aç',
           onclick: () => createRecord('companies', {kind: 'customer', name: ctx.name, tax_id: ctx.tax_id, country: ctx.country, firm_id: ctx.id})}) : null);
@@ -1553,7 +1565,7 @@ async function schedulePage(params) {
     metric('Geciken anket', String(sm.survey_overdue || 0), `${sm.survey_due_soon || 0} tanesi ${data.warning_days} gün içinde`, sm.survey_overdue ? 'bad' : 'good'),
     metric('Gözden geçirmesi geçen risk', String(sm.risk_overdue || 0), `${sm.risk_due_soon || 0} tanesi yaklaşıyor`, sm.risk_overdue ? 'warn' : 'good'));
   const table = data.items.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Tedarikçi', 'Kritiklik', 'İş', 'Son yapılan', 'Vade', 'Durum', ''].map(t => h('th', {text: t})))),
-    h('tbody', {}, data.items.map(i => h('tr', {}, h('td', {class: 'cell-primary'}, h('a', {href: '#/r/suppliers/' + i.supplier_id, text: i.name}), h('span', {class: 'cell-sub', text: i.owner ? 'Sahip: ' + i.owner : 'İlişki sahibi yok'})),
+    h('tbody', {}, data.items.map(i => h('tr', {}, h('td', {class: 'cell-primary'}, h('a', {href: '#/r/suppliers/' + i.supplier_id, text: i.name}), h('span', {class: 'cell-sub', text: i.owner ? 'Sahip: ' + personName(i.owner) : 'İlişki sahibi yok'})),
       h('td', {}, display('suppliers', 'tier', i.tier)), h('td', {text: `${kindLabel[i.kind]} · ${i.cadence_months} ayda bir`}),
       h('td', {}, i.never ? pill('Hiç yapılmadı', 'warn') : fmt.date(i.last)), h('td', {text: fmt.date(i.due)}), h('td', {}, stateCell(i)), h('td', {}, action(i)))))))
     : empty('Geciken veya yaklaşan iş yok', all ? '' : 'Tüm tedarikçileri görmek için yukarıdaki düğmeyi kullanın.');
@@ -1840,7 +1852,7 @@ DETAILS.controls = async function controlDetail(id) {
   const findingsTab = () => h('div', {}, c.findings.length ? h('ul', {class: 'mini'}, c.findings.map(f => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord('findings', f.id)},
     h('strong', {text: f.code + ' · ' + f.title}), h('div', {class: 'chips'}, display('findings', 'severity', f.severity), display('findings', 'status', f.status), f.recurrence > 1 ? pill(f.recurrence + ' kez tekrarladı', 'warn') : null))))
     : empty('Bulgu yok', ''), c.actions.length ? section('Düzeltici faaliyetler', h('ul', {class: 'mini'}, c.actions.map(a => h('li', {class: 'link', onclick: () => openRecord('grc_actions', a.id)},
-      h('strong', {text: a.code + ' · ' + a.title}), h('span', {class: 'cell-sub', text: `${a.owner} · ${fmt.date(a.due_date)}`}), display('grc_actions', 'status', a.status))))) : null);
+      h('strong', {text: a.code + ' · ' + a.title}), h('span', {class: 'cell-sub', text: `${personName(a.owner)} · ${fmt.date(a.due_date)}`}), display('grc_actions', 'status', a.status))))) : null);
   const evidenceTab = () => h('div', {}, c.evidence.length ? h('ul', {class: 'mini'}, c.evidence.map(e => h('li', {class: 'link', onclick: () => openRecord('evidence', e.id)},
     h('strong', {text: e.code + ' · ' + e.title}), h('div', {class: 'chips'}, display('evidence', 'status', e.status), e.current_version ? h('span', {class: 'chip', text: 's' + e.current_version}) : pill('Dosyasız', 'neutral'),
       e.expires_at ? h('span', {class: 'chip', text: 'Geçerlilik ' + fmt.date(e.expires_at)}) : null)))) : empty('Kanıt yok', ''),
@@ -1871,6 +1883,25 @@ EXTRA_ACTIONS.performance_reviews = r => {
     extra: h('div', {class: 'notice wide', text: 'Yeni değerlendirme taslak açılır; puanları girip tamamladığınızda karnede ' + (r.code || '#' + r.id) + ' yerine bu sayılır. Eski kayıt ve puanları iz için saklanır.'}),
     onsaved: x => { refreshList('performance_reviews'); openRecord('performance_reviews', x.id); }}), 'secondary')];
 };
+// FRM-AN-27 (K-050): iş sahibinin dönemsel gözden geçirmesi. İş sahibi kendi adına, Tedarikçi Yöneticisi açıklamayla onun adına kaydeder.
+EXTRA_ACTIONS.engagements = r => {
+  if (!['planned', 'active', 'ending'].includes(r.status) || !META.can('write')) return [];
+  const owner = r.business_owner === S.me.username;
+  if (!owner && !META.can('manage')) return [];
+  return [btn('Gözden geçirdim', () => reviewEngagement(r, owner), 'secondary')];
+};
+function reviewEngagement(r, owner) {
+  const note = h('textarea', {id: 'engReviewNote', rows: 3, placeholder: owner ? 'İsteğe bağlı: ne değişti, neden devam ediyor?' : 'İş sahibi adına kaydediyorsunuz: kiminle görüştünüz, sonuç ne?'});
+  Modal.open('Angajmanı gözden geçir: ' + (r.code || '#' + r.id), h('div', {},
+    h('p', {class: 'intro', text: 'Hizmete hâlâ ihtiyaç var mı, iş sahibi, kritiklik, bitiş tarihi ve kullanan birimler doğru mu? Değişiklik gerekiyorsa önce "Düzenle" ile güncelleyin. Kayıt sonraki gözden geçirme tarihini kritikliğe göre ileri alır (engagement.review_months).'}),
+    h('label', {class: 'field wide', for: 'engReviewNote'}, h('span', {}, 'Açıklama', owner ? null : h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Gözden geçirildi olarak kaydet', async () => {
+      let x; try { x = await api(`engagements/${r.id}/review`, {method: 'POST', body: {note: note.value}}); } catch (e) { toast(e.message, false); return; }
+      Modal.close(); invalidate('engagements'); toast('Kaydedildi; sonraki gözden geçirme ' + fmt.date(x.review_date)); refreshList('engagements'); openRecord('engagements', r.id);
+      if (S.meta.modules.includes('insights')) api('my-work').then(w => { S.myWork = w.total; navigation(); }).catch(() => {});
+    })]);
+}
 function completeReview(r) {
   Modal.open('Değerlendirmeyi tamamla', h('p', {class: 'intro', text: 'Tamamlanan değerlendirme ve puanları bir daha değiştirilemez; karnede ve değerlendirme takviminde sayılır. Devam edilsin mi?'}), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
@@ -1981,7 +2012,7 @@ DETAILS.findings = async function findingDetail(id) {
     f.execution ? section('Kaynak test sonucu', h('div', {}, h('div', {class: 'chips'}, resultPill(f.execution.status), display('executions', 'source', f.execution.source), h('span', {class: 'chip', text: fmt.datetime(f.execution.executed_at)})),
       btn('Test ayrıntısı', () => showExecution(f.execution.id), 'ghost small'))) : null,
     section(`Düzeltici faaliyetler (${f.actions.length})`, f.actions.length ? h('ul', {class: 'mini'}, f.actions.map(a => h('li', {class: 'link', onclick: () => openRecord('grc_actions', a.id)},
-      h('strong', {text: a.code + ' · ' + a.title}), h('span', {class: 'cell-sub', text: `${a.owner} · ${fmt.date(a.due_date)}`}), h('div', {class: 'chips'}, display('grc_actions', 'priority', a.priority), display('grc_actions', 'status', a.status)))))
+      h('strong', {text: a.code + ' · ' + a.title}), h('span', {class: 'cell-sub', text: `${personName(a.owner)} · ${fmt.date(a.due_date)}`}), h('div', {class: 'chips'}, display('grc_actions', 'priority', a.priority), display('grc_actions', 'status', a.status)))))
       : h('div', {class: 'muted small', text: open ? 'Henüz faaliyet yok. Bulguyu gidermek için DÖF açın.' : 'Faaliyet yok'}),
       open && META.def('grc_actions')?.can_write ? btn('+ DÖF', () => createRecord('grc_actions', {finding_id: id, owner: f.owner || '', due_date: f.due_date || today(30)}), 'ghost small') : null));
   const buttons = !can ? [] : open ? [
@@ -2159,6 +2190,7 @@ async function start() {
   });
   try { S.meta = await api('metadata'); } catch (e) { content(h('div', {class: 'notice bad', text: e.message})); return; }
   S.me = S.meta.user;
+  await loadPeople();
   append(clear($('identity')), [h('strong', {text: S.me.display_name || S.me.username}), h('span', {class: 'role', text: S.me.role_label})]);
   $('avatar').textContent = (S.me.display_name || S.me.username).split(/[\s.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toLocaleUpperCase(TR)).join('');
   $('brandName').textContent = S.meta.app_name || 'GRC Platformu';

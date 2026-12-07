@@ -132,7 +132,7 @@ CMDB uygulama ve altyapı öğelerini (CI) tutar. Kayıtlar ServiceNow CMDB'den 
 | Eksik kritik yama | Kritik yama süresi aşılmış sunucular |
 | Uzun süre yeniden başlatılmama | Eşikten uzun süredir açık kalan sunucular |
 
-Eşikler Yönetim → Politika Parametreleri'ndedir. Kurallar her senkronun ardından ve Yönetici **Kuralları değerlendir** dediğinde çalışır; kural CI düzeyinde **maruziyet** kaydı açar ve şirket bazında bir kurumsal riskte toplar; etkilenen CI'lar riske bağlanır. Sorun giderilince maruziyet kendiliğinden kapanır. Kural riski kapatıldıktan sonra sorun yeniden oluşursa kapalı risk yeniden kullanılmaz: yeni risk açılır, CI'lar ona bağlanır ve eski riskin sahibine bildirim gider. Kapanış sırasında süren maruziyet yeni risk açmaz.
+Eşikler ve kural risklerinin sahibi (`risk_owner`, bir kullanıcı adı) Yönetim → Politika Parametreleri → `cmdb.rules` içindedir; kullanıcı olmayan bir değer (ör. ekip adı) kaydedilmez. Kurallar her senkronun ardından ve Yönetici **Kuralları değerlendir** dediğinde çalışır; kural CI düzeyinde **maruziyet** kaydı açar ve şirket bazında bir kurumsal riskte toplar; etkilenen CI'lar riske bağlanır. Sorun giderilince maruziyet kendiliğinden kapanır. Kural riski kapatıldıktan sonra sorun yeniden oluşursa kapalı risk yeniden kullanılmaz: yeni risk açılır, CI'lar ona bağlanır ve eski riskin sahibine bildirim gider. Kapanış sırasında süren maruziyet yeni risk açmaz.
 
 ### CI'lar nerede kullanılır
 

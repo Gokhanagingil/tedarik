@@ -17,6 +17,8 @@ FIELDS = {
     "external_name": "Kaynak sistemdeki ad", "last_seen_at": "Son görülme", "catalog_item_id": "Ürün / hizmet",
     "org_unit_id": "Birim", "beneficiary": "Faydalanan", "customer_name": "Müşteri adı",
     "business_owner": "İş sahibi (hesap veren)", "criticality": "Kritiklik", "start_date": "Başlangıç tarihi",
+    "engagements.review_date": "Sonraki gözden geçirme", "last_reviewed_at": "Son gözden geçirme",
+    "last_reviewed_by": "Son gözden geçiren",
     "end_date": "Bitiş tarihi", "engagement_id": "Angajman", "raci": "RACI", "person": "Kişi",
     "notice_days": "Fesih ihbar süresi (gün)",
     # performans

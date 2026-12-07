@@ -145,7 +145,8 @@ EFF_COLS = """COALESCE(t.owner, d.owner, pd.owner, s.owner) AS eff_owner,
 
 
 def _me(principal):
-    return {principal.username, principal.display_name or principal.username} - {None, ""}
+    """Kişi alanlarında oturumdaki kişinin karşılığı: kullanıcı adı (K-050, PLT-AN-42)."""
+    return {principal.username} - {None, ""}
 
 
 def _same(a, b):

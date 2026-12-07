@@ -332,6 +332,8 @@ def build(config):
         for mod in loaded:
             if hasattr(mod, "seed"):
                 mod.seed(db)
+        from . import people
+        people.migrate(db, config.modules)          # K-050: eski görünen ad metinleri kullanıcı adına
     return app
 
 

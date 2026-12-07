@@ -68,10 +68,10 @@ function kgTable(items, compact = false) {
   const heads = compact ? ['Görev', 'Dönem / olay', 'Son tarih', 'Durum'] : ['Görev', 'Kontrol', 'Dönem / olay', 'Son tarih', 'Atanan', 'Durum'];
   return h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, heads.map(t => h('th', {text: t})))),
     h('tbody', {}, items.map(t => {
-      const tr = h('tr', {class: 'clickable', tabindex: '0'}, h('td', {class: 'cell-primary'}, t.code, h('span', {class: 'cell-sub', text: compact ? (t.assignee_name || t.assignee) : t.title})),
+      const tr = h('tr', {class: 'clickable', tabindex: '0'}, h('td', {class: 'cell-primary'}, t.code, h('span', {class: 'cell-sub', text: compact ? (t.assignee_name || personName(t.assignee)) : t.title})),
         compact ? null : h('td', {}, t.control_code, h('span', {class: 'cell-sub', text: t.control_name})),
         h('td', {class: 'small', text: compact && t.trigger !== 'event' ? (t.title.split(' — ').pop() || kgPeriod(t)) : kgPeriod(t)}), h('td', {}, kgDue(t)),
-        compact ? null : h('td', {text: t.assignee_name || t.assignee}), h('td', {}, h('div', {class: 'chips'}, kgStatus(t), t.status === 'returned' ? null : kgResult(t.result),
+        compact ? null : h('td', {text: t.assignee_name || personName(t.assignee)}), h('td', {}, h('div', {class: 'chips'}, kgStatus(t), t.status === 'returned' ? null : kgResult(t.result),
           t.overdue ? pill('Gecikti', 'bad') : t.late ? pill('Geç icra', 'warn') : null,
           t.waiting_days > 0 ? pill(`${t.waiting_days} gündür onayda`, t.waiting_days > KG.reviewDays ? 'warn' : 'neutral') : null)));
       const go = () => openTask(t.id);

@@ -406,3 +406,57 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Arka planda çalışan her iş izlenir; sessiz hata kalmaz.
 - Yedeğin sunucu dışı şifreli kopyası ve düzenli geri yükleme kanıtı vardır.
 - Yeni bağımlılık yok: şifreleme sunucudaki `openssl`, gönderim `scp` ile yapılır.
+
+## K-050 Kişi alanları kullanıcıya bağlıdır (analiz Ö5)
+**Bağlam.** Analizin Ö5 grubu (PLT-AN-42, RSK-AN-08, VY-AN-07, FRM-AN-27):
+- Sahip, sorumlu, gözden geçiren gibi alanlar serbest metindi. İşlerim, kontrol görevleri, dokümanlar ve veri yönetişimi bu metni kullanıcı adıyla **veya görünen adla** eşleştiriyordu. Aynı görünen addaki iki kişi birbirinin işini görüyordu; görünen ad değişince iş kişiden kopuyordu.
+- Ekip adı veya ayrılmış kişinin adı yazılmış kayıt kimsenin listesine düşmüyor, hatırlatma kimseye gitmiyordu.
+- CMDB kural risklerinin sahibi politika varsayılanı "Bilgi Güvenliği" metniydi.
+- Angajmanın iş sahibince dönemsel gözden geçirilmesi yoktu.
+
+**Karar.**
+1. **Tek kayıt.**
+   - `tedarik/people.py` kişi alanlarını kaynak bazında listeler (`FIELDS`). `Resource.people` bu listeden gelir; arayüz alan listesini meta veriden alır.
+   - Değer platform kullanıcısının **kullanıcı adıdır**.
+2. **Yazarken doğrulama.**
+   - `crud.insert` ve `crud.update`, doğrulamadan sonra ve `before_save` kancasından önce `people.normalize` çağırır.
+   - Değer şu sırayla kullanıcı adına çevrilir:
+     - kullanıcı adı aynen;
+     - görünen ad veya kullanıcı adı (`tdr_fold` ile büyük/küçük harf ve Türkçe harf farkı gözetmeden) tek bir etkin kullanıcıyla eşleşirse o kullanıcı.
+   - Eşleşmeyen, birden çok kullanıcıyla eşleşen, devre dışı veya erişim süresi dolmuş kullanıcıyı gösteren değer reddedilir. Bu ret, kişinin oturumla veya API/MCP anahtarıyla yaptığı işlemde ve `people.require_user` politikası (varsayılan `true`) açıkken uygulanır.
+   - Sistem yolları reddetmez, yalnızca çevirebildiğini çevirir. Bu yollar: demo, veri taşıma, otomatik kurallar, toplayıcı ve yalnızca yerelde açılan geliştirici kimliği. Çevrilemeyen değer sağlık kontrolünde görünür.
+   - Kayıt başka bir alanı için düzenlenirken değişmeyen eski değer yeniden denetlenmez.
+   - Özel uç noktalar `people.require` kullanır: kontrol görevi devri ve olayla başlatma, mevzuat değerlendirmesi sorumlusu.
+3. **Eşleştirme yalnızca kullanıcı adıyla.**
+   - Şu ekranlar görünen adı eşleştirmez: İşlerim, kontrol görevleri, dokümanlar, veri yönetişimi ve RCSA yanıtlayıcısı.
+   - Eski metin için görev ayrılığı karşılaştırması tek bir etkin kullanıcıya çevrilebilen görünen adı tanımaya devam eder. Böylece daha temkinli davranır.
+4. **Göç.**
+   - `people.migrate` uygulama açılışında ve demo yüklemesinde eski metinleri eşler. Görünen adı tek bir kullanıcıyla (etkin veya pasif) eşleşen değer kullanıcı adına çevrilir. Belirsiz ve eşleşmeyen değerler olduğu gibi kalır.
+   - Değişmez kayıtlar ve `locked_when` ile kilitlenmiş satırlar değiştirilmez.
+   - Değişiklik varsa tek bir denetim izi kaydı yazılır (`MIGRATE people`). Göç tekrar çalıştırılabilir.
+5. **Sağlık kontrolü.** Yalnızca yönetim seviyesine iki madde eklenir. Maddeler kendi kaynağını taşır; okunamayan kaynak listelenmez.
+   - `people_unlinked`: açık kayıtta kullanıcıya bağlı olmayan değer ve kullanıcı olmayan `cmdb.rules.risk_owner`.
+   - `people_inactive`: devre dışı veya erişimi bitmiş kullanıcıya atanmış açık kayıt.
+6. **Arayüz.**
+   - `GET /people` (okuma seviyesi) kullanıcı adı, görünen ad ve etkinlik bilgisini verir.
+   - Kişi alanında yalnızca etkin kullanıcılar önerilir.
+   - Kayıtlarda ve listelerde görünen ad gösterilir; pasif hesabın yanında "(pasif)" yazar.
+7. **CMDB.**
+   - `cmdb.rules.risk_owner` varsayılanı boştur. Doludur ise etkin bir kullanıcı olmalıdır; politika kaydında veritabanına bakan doğrulayıcı (`POLICY_DB_RULES`) bunu denetler.
+   - Kural riski açılırken sahip yoksa veya etkin değilse risk ilk etkin Yöneticiye atanır ve açıklamaya not düşülür.
+8. **Angajman gözden geçirmesi (FRM-AN-27).**
+   - `review_date`, `last_reviewed_at` ve `last_reviewed_by` alanları eklenir. Tarih açılışta kritikliğe göre verilir (`engagement.review_months`).
+   - `POST /engagements/{id}/review` iş sahibi tarafından yapılır. Tedarikçi Yöneticisi veya Yönetici de yapabilir; bu durumda açıklama zorunludur ve birim kapsamı denetlenir. Gözden geçirme sonraki tarihi ileri alır ve denetim izine yazılır.
+   - İşlerim, iş sahibine ve RACI "A" kişisine tarihe 30 gün kala veya bitişe 60 gün kala angajmanı gösterir.
+9. **Kapsam dışı.** Şu alanlar kurum dışı kişi, rol veya dış sistem değeri tuttuğu için serbest metin kalır (`EXCLUDED`):
+   - CMDB CI sahibi (ServiceNow);
+   - erişim gözden geçirmesindeki dış sistem hesap sahibi;
+   - anket yanıtlayıcısı;
+   - süreklilik planı ve kriz adımı sorumlusu (rol);
+   - denetimin baş denetçisi ve ekibi.
+
+**Sonuç.**
+- İş, görünen ad değişse de kişiden kopmaz; eş adlı kişiler birbirinin işini görmez.
+- Ayrılan çalışanın üzerindeki açık işler listelenir.
+- Ekip adıyla yazılmış sahiplik geçiş döneminde görünür kalır.
+- Yeni bağımlılık yok.

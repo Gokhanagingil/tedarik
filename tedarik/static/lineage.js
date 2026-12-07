@@ -309,7 +309,7 @@ PAGES.impact = async function impactPage(parts, params) {
         r.risks.length ? section('Açık riskler', simple(r.risks, x => h('li', {class: 'link', onclick: () => openRecord('supplier_risks', x.id)}, h('strong', {text: `${x.code} ${x.title}`})), '')) : null))),
     (r.ai_systems || []).length ? panel('Yapay zekâ sistemleri', simple(r.ai_systems, x => h('li', {class: 'link', onclick: () => Router.go('aisystem/' + x.id)},
       h('div', {class: 'chips'}, h('strong', {text: `${x.code} ${x.name}`}), pill(META.option('ai_systems', 'risk_class', x.risk_class), x.risk_class === 'high' || x.risk_class === 'prohibited' ? 'bad' : 'neutral')),
-      h('span', {class: 'cell-sub', text: x.owner ? 'Sahip: ' + x.owner : 'Sahip atanmamış'})), ''), null, 'Etkilenen veriyle eğitilen veya çalışan modeller') : null);
+      h('span', {class: 'cell-sub', text: x.owner ? 'Sahip: ' + personName(x.owner) : 'Sahip atanmamış'})), ''), null, 'Etkilenen veriyle eğitilen veya çalışan modeller') : null);
 };
 
 // ------------------------------------------------------------------ tablo sayfası ve kolon paneli

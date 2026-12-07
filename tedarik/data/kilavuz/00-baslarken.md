@@ -55,7 +55,7 @@ Menüdeki kayıt ekranlarının çoğu aynı biçimde çalışır:
 
 - Zorunlu alanlar işaretlidir; eksik alan kaydı engeller ve ileti Türkçe olarak neyin eksik olduğunu söyler.
 - **Kayıt kodları (ör. RSK-0001, BLG-2026-0007) sistem tarafından verilir** ve değiştirilemez.
-- Kişi alanlarında (sahip, sorumlu, onaylayan) yazmaya başladığınızda kullanıcı dizininden öneri gelir.
+- **Kişi alanları** (sahip, sorumlu, gözden geçiren, onaylayan, iş sahibi, veri yöneticisi...) bir platform kullanıcısını gösterir. Yazmaya başladığınızda etkin kullanıcılar ad ve kullanıcı adıyla önerilir; listeden seçin. Görünen adı yazarsanız (büyük/küçük harf ve Türkçe harf farkı önemli değil) tek bir kullanıcıyla eşleşiyorsa kullanıcı adına çevrilir. Ekip adı, kurum dışı kişi, devre dışı veya erişim süresi bitmiş hesap kabul edilmez; aynı görünen adda iki kişi varsa kullanıcı adını seçmeniz istenir. Kayıtta kullanıcı adı saklanır, ekranda görünen ad gösterilir; hesabı kapatılmış kişinin adının yanında "(pasif)" yazar.
 - Bazı alanlar yalnızca iş akışıyla değişir (ör. onay durumu, risk sınıfı, kapanış tarihi); formda görünmez veya kilitlidir.
 - **Değiştirilemez kayıtlar** vardır: kontrol test sonuçları, risk kararları, doküman revizyonları, tamamlanmış periyodik imha, denetim izi. Bunlar düzeltilmez; yeni kayıtla güncellenir. Bu, denetimde kanıt değeri taşır.
 

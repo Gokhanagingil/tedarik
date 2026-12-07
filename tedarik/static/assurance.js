@@ -116,7 +116,7 @@ AUDIT_TABS.splice(2, 0,
         canWrite('evidence_requests') && open ? btn('Plan kontrolleri için kanıt iste', () => requestEvidence(a, a.controls.filter(c => c.planned && c.active), ctx.reload), 'secondary small') : null),
         r.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Kontrol', 'Talep edilen', 'Teslim', 'Durum'].map(t => h('th', {text: t})))),
           h('tbody', {}, r.map(x => h('tr', {class: 'clickable', onclick: () => openRecord('evidence_requests', x.id)}, h('td', {class: 'cell-primary', text: x.code}),
-            h('td', {text: x.control_code || '—'}), h('td', {text: x.assignee}), h('td', {class: late(x.due_date) && ['requested', 'rejected'].includes(x.status) ? 'late' : '', text: fmt.date(x.due_date)}),
+            h('td', {text: x.control_code || '—'}), h('td', {text: personName(x.assignee)}), h('td', {class: late(x.due_date) && ['requested', 'rejected'].includes(x.status) ? 'late' : '', text: fmt.date(x.due_date)}),
             h('td', {}, display('evidence_requests', 'status', x.status)))))))
           : empty('Kanıt talebi yok', 'Test planındaki her kontrol için tek talep açın; kanıt kontrolün eşlendiği tüm maddelere sayılır.')));
   }},

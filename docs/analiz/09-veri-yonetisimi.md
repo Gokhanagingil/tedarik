@@ -235,7 +235,7 @@ flowchart TD
 - `VY-KB-06` Sorumluluk alt düzeyde boşsa üst düzeyden devralınır; böylece her tabloya tek tek atama gerekmez (K-043, devralma sırası).
 
 ### Varsayımlar
-- `VY-V-04` Sorumlu alanlarına yazılan ad, platform kullanıcısının kullanıcı adı veya görünen adıyla birebir aynıdır. Geçersizse: onay hakkı (9.3), İşlerim kalemleri ve bildirimler o kişiye ulaşmaz; hata görünmez.
+- `VY-V-04` Sorumlu alanları platform kullanıcısının kullanıcı adını tutar; değer kaydedilirken kullanıcıya çevrilir, eşleşmeyen ad reddedilir (K-050). Geçersizse (ör. `people.require_user` kapatılmış, eski kayıt): onay hakkı (9.3), İşlerim kalemleri ve bildirimler o kişiye ulaşmaz; değer sağlık kontrolünde "kullanıcıya bağlı olmayan değer" olarak görünür.
 - `VY-V-05` Veri alanı hiyerarşisi kurumun organizasyonuyla uyumludur. Geçersizse: devralınan sahip yanlış kişi olur ve Birim Kullanıcısı kapsamı yanlış birime açılır.
 
 ### İstisnalar ve hata durumları
@@ -256,7 +256,7 @@ flowchart TD
 - Etkin sorumlular şema değişikliği (9.1), toplayıcı (9.6), etki analizi (9.7) ve kalite (9.8) bildirimlerinin alıcısıdır; varsayılan kural sahibi etkin veri yöneticisidir. Veri alanının sorumlu birimi Birim Kullanıcısı kapsamını belirler (bkz. Bölüm 01).
 
 ### Açık noktalar ve öneriler
-- `VY-AN-07` **[Risk]** Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. Öneri: alanı kullanıcı seçimiyle doldurmak veya kaydederken eşleşmeyen adı uyarmak; pasif kullanıcıyı sağlık kontrolüne almak.
+- `VY-AN-07` **[Risk]** Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. Öneri: alanı kullanıcı seçimiyle doldurmak veya kaydederken eşleşmeyen adı uyarmak; pasif kullanıcıyı sağlık kontrolüne almak. **Giderildi (2026-12-07):** Sahip, veri yöneticisi ve teknik sorumlu alanları kaydedilirken kullanıcıya çevrilir; eşleşmeyen veya belirsiz ad reddedilir, öneri listesi yalnızca etkin kullanıcıları gösterir (K-050). Sağlık kontrolüne iki madde eklendi: kullanıcıya bağlı olmayan değer ile devre dışı veya erişimi bitmiş kullanıcıya atanmış açık kayıt. Ayrılan personel sorumlu olarak sessizce kalmaz.
 - `VY-AN-08` **[Çelişki]** Kılavuz Sahiplik Matrisi'nden "toplu atama yapılır" der; kodda matris salt okunurdur, toplu atama Veri Kataloğu'nun toplu işlem çubuğundadır. Öneri: kılavuzu düzeltmek veya matrise atama eklemek.
 - `VY-AN-09` **[Risk]** Etkin sorumlu iki farklı yolla hesaplanır: tablo ekranı ve sağlık kontrolleri dışındaki ayrıntı ekranları 10 düzeye kadar üst veri alanı gezer; liste, süzgeç, gösterge ve sağlık kontrolü sorguları yalnızca alan ve bir üst alanı okur. Üç ve daha derin hiyerarşide ekran "sahibi var" derken gösterge ve sağlık kontrolü "sahipsiz" sayar. Öneri: iki hesabı tek tanıma indirmek.
 - `VY-AN-10` **[Eksik]** Sahipliğin dönemsel teyidi (yeniden onay) yoktur. Öneri: veri sahibinden yıllık sahiplik teyidi isteyen bir görev ve takvim olayı eklemek (DAMA-DMBOK2 bl. 3).

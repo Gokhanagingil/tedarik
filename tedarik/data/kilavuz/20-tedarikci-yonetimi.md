@@ -67,6 +67,16 @@ Var olan firmaya yeni ilişki eklemek için Firma 360 → İlişkiler → **+ İ
 
 Listede **İlişki türü** süzgeciyle yalnızca müşterileri, iş ortaklarını veya belgelendirme kuruluşlarını görebilirsiniz.
 
+### Angajmanın dönemsel gözden geçirmesi
+
+Her angajmanın bir **iş sahibi** (hesap veren kişi, platform kullanıcısı) ve **sonraki gözden geçirme** tarihi vardır. Tarih angajman açılırken kritikliğe göre verilir (`engagement.review_months`: kritik 6, yüksek ve orta 12, düşük 24 ay); isterseniz formda değiştirirsiniz.
+
+1. Tarihe 30 gün kala veya angajmanın **bitiş tarihine** 60 gün kala angajman, iş sahibinin ve sorumluluklarda **A (hesap veren)** olarak yazılmış kişinin **[İşlerim](#/my-work)** → *Gözden geçirmem gereken angajmanlar* listesine gelir.
+2. Angajmanı açın; hizmete hâlâ ihtiyaç var mı, iş sahibi, kritiklik, bitiş tarihi ve kullanan birimler doğru mu kontrol edin. Değişiklik gerekiyorsa önce **Düzenle** ile güncelleyin.
+3. **Gözden geçirdim** düğmesine basın; isterseniz kısa bir açıklama yazın. Son gözden geçirme ve gözden geçiren kaydedilir, sonraki tarih kritikliğe göre ileri alınır; açıklama denetim izine yazılır.
+
+İş sahibi dışında yalnızca Tedarikçi Yöneticisi ve Yönetici gözden geçirmeyi kaydedebilir; bu durumda açıklama zorunludur (kiminle görüşüldü, sonuç ne). Sona ermiş angajman gözden geçirilmez.
+
 ## Firma 360
 
 Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İlişkiler** (tür, durum, sahip, tarih aralığı, bağlı risk kapsamı şirketi), angajmanlar (tedarikçide), riskler, anketler (tedarikçide), sözleşmeler, kişiler, **kişisel veri** (veri işleyen veya alıcı olduğu KVKK işleme faaliyetleri ve veri işleme sözleşmesi (DPA) durumu) ve **yapay zekâ** (sağladığı yapay zekâ sistemleri). Tedarikçiye özgü uyarılar (ilişki sahibi yok, kritik tedarikçide risk yok) yalnızca tedarikçi ilişkisi olan firmada çıkar.

@@ -443,6 +443,20 @@ def main():
         return ", ".join(f"{j['job']}={j['state']}" for j in jobs)
     check("Zamanlanmış işlerin son durumu kayıtlı, hata veren iş yok (K-049)", scheduled_jobs)
 
+    def people_fields():
+        directory = {p["username"]: p for p in admin.ok("GET", "people")}
+        assert directory["ayla.cetin"]["active"] and not directory["eski.personel"]["active"], "demo kişileri"
+        checks = {c["key"]: c for c in admin.ok("GET", "health-check", timed="sağlık kontrolü")["checks"]}
+        unlinked, inactive = checks["people_unlinked"], checks["people_inactive"]
+        assert inactive["count"] >= 1 and all(i.get("resource") for i in unlinked["items"] + inactive["items"])
+        viewer_checks = {c["key"] for c in viewer.ok("GET", "health-check")["checks"]}
+        assert not {"people_unlinked", "people_inactive"} & viewer_checks
+        assert admin.ok("GET", "metadata")["resources"]["engagements"]["people"] == ["business_owner"]
+        expect_status(admin, "POST", "org_units", 400, {"name": "Kabul birimi", "manager": "Kabul Ekibi (kullanıcı değil)"})
+        return (f"{len(directory)} kişi; kullanıcıya bağlı olmayan {unlinked['count']}, pasif kullanıcıya atanmış "
+                f"{inactive['count']} açık kayıt; eşleşmeyen ad reddedildi")
+    check("Kişi alanları kullanıcıya bağlı, eşleşmeyen ad reddedilir (K-050)", people_fields)
+
     def compliance():
         data = admin.ok("GET", "grc/overview", timed="GRC genel bakış")
         assert len(data["standards"]) >= 3 and data["controls"]["total_controls"] >= 30

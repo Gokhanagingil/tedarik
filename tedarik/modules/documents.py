@@ -349,13 +349,17 @@ DOCUMENTS.custom_code = True
 
 # ------------------------------------------------------------------ kişiler ve süreç bazlı erişim
 def _names(principal):
-    return {principal.username, principal.display_name or principal.username}
+    """Kişi alanlarında oturumdaki kişinin karşılığı: kullanıcı adı (K-050, PLT-AN-42)."""
+    return {principal.username}
 
 
 def _username(db, person):
+    """Eski (göç edilmemiş) metin için: kullanıcı adı ya da tek bir etkin kullanıcının görünen adı."""
     if not person:
         return None
-    found = rows(db, "SELECT username FROM users WHERE (username=? OR display_name=?) AND is_active=1", (person, person))
+    if one(db, "SELECT id FROM users WHERE username=?", (person,)):
+        return person
+    found = rows(db, "SELECT username FROM users WHERE tdr_fold(display_name)=tdr_fold(?) AND is_active=1", (person,))
     return found[0]["username"] if len(found) == 1 else person
 
 

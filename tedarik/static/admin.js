@@ -293,7 +293,7 @@ PAGES['platform-access'] = async function platformAccessPage(parts) {
     h('tbody', {}, d.reviews.map(r => { const done = r.total ? Math.round((r.total - r.pending) / r.total * 100) : 0;
       return h('tr', {class: 'clickable', tabindex: '0', onclick: () => Router.go('platform-access/' + r.id)},
         h('td', {class: 'cell-primary', text: r.code}), h('td', {text: r.title}), h('td', {class: 'small', text: META.option('platform_access_reviews', 'scope', r.scope)}),
-        h('td', {text: r.reviewer}), h('td', {class: r.status === 'open' && r.due_date < ymd() ? 'late' : '', text: fmt.date(r.due_date)}),
+        h('td', {text: personName(r.reviewer)}), h('td', {class: r.status === 'open' && r.due_date < ymd() ? 'late' : '', text: fmt.date(r.due_date)}),
         h('td', {}, r.total ? h('div', {class: 'pa-progress'}, progressBar(done, done >= 100 ? '#0f8a5f' : '#64748b'), h('span', {class: 'cell-sub', text: `${r.total - r.pending}/${r.total} karar` + (r.unapplied ? ` · ${r.unapplied} uygulanacak` : '')})) : h('span', {class: 'muted small', text: 'Başlatılmadı'})),
         h('td', {}, display('platform_access_reviews', 'status', r.status))); }))))) :
     empty('Henüz gözden geçirme yok', 'İlk gözden geçirmeyi başlatın; o anki erişimler kaydedilir ve gözden geçirene atanır.', admin ? btn('+ Gözden geçirme başlat', () => platformReviewForm(d)) : null);

@@ -322,7 +322,7 @@ def rcsa_launch(c):
 
 
 def _is_respondent(principal, item):
-    return item["respondent"] in (principal.username, principal.display_name) or principal.role == "ADMIN"
+    return item["respondent"] == principal.username or principal.role == "ADMIN"     # kullanıcı adı (K-050)
 
 
 def rcsa_respond(c):

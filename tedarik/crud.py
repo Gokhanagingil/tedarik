@@ -2,6 +2,7 @@
 import re
 from datetime import date, datetime, timezone
 
+from . import people
 from .db import fold, one, rows, utcnow
 
 TEXT_LIMIT = 20000
@@ -156,6 +157,8 @@ def insert(db, res, payload, principal=None):
     if res.code_prefix and not data.get("code") and not res.custom_code:
         data["code"] = next_code(db, res)
     validate(res, data)
+    if res.people:
+        people.normalize(db, res, data, None, principal)
     if res.before_save:
         res.before_save(db, data, None, principal)
     check_scope(db, res, principal, data)
@@ -176,6 +179,8 @@ def update(db, res, record_id, payload, principal=None):
     if not data:
         raise Invalid("Güncellenecek alan yok")
     validate(res, data, partial=True)
+    if res.people:
+        people.normalize(db, res, data, current, principal)
     if res.before_save:
         res.before_save(db, data, current, principal)
     check_scope(db, res, principal, current)

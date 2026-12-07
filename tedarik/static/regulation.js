@@ -72,7 +72,7 @@ function regArticle(d, a, reload) {
     a.indicators.length ? section('Platform göstergeleri', h('div', {class: 'reg-inds'}, a.indicators.map(i => regIndicator(i, !!i.gaps)))) : null,
     section('Eşlenen kontroller', a.controls.length ? h('ul', {class: 'mini'}, a.controls.map(k => h('li', {class: 'link', onclick: () => openRecord('controls', k.id)},
       h('div', {class: 'chips'}, k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral'), h('strong', {text: `${k.code} ${k.name}`})),
-      h('span', {class: 'cell-sub', text: k.owner ? 'Sahip: ' + k.owner : ''})))) :
+      h('span', {class: 'cell-sub', text: k.owner ? 'Sahip: ' + personName(k.owner) : ''})))) :
       h('div', {class: 'muted small', text: 'Bu maddeye eşlenmiş kontrol yok. Kontrol ekranında "Madde eşle" ile bağlayın; kontrol testi madde durumunu besler.'})),
     section('Madde metni', h('div', {class: 'reg-text', text: a.text || '—'})));
   Drawer.open(`${a.code} ${a.title}`, body, [

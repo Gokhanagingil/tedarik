@@ -27,7 +27,7 @@ def describe(res, principal):
             # rol listeli kaynakların yazması özel uç noktadandır (ör. denetim, kontrol sonucu)
             "can_write": can_write and ("create" in res.api or "update" in res.api or res.write_roles is not None),
             "search": list(res.search), "filters": sorted(res.filters), "unit_scoped": res.scope is not None,
-            "fields": fields}
+            "people": list(res.people), "fields": fields}
 
 
 def metadata(c):

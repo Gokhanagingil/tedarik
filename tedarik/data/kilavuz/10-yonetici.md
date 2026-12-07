@@ -52,6 +52,8 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 - Kullanıcı listesinin durum sütunu geçici parolası olan hesapları gösterir: **Geçici parola · son** (bitiş zamanı), **Geçici parolanın süresi doldu** veya **Süresiz geçici parola (yenileyin)**. Süresiz olanlar bu kural gelmeden verilmiş parolalardır; güvenlik için yeni geçici parola verin.
 - **Erişim süresi / dış denetçi:** hesaba bitiş tarihi verin. "Dış denetçi" işaretli hesap salt okunurdur ve yalnızca atandığı denetimleri görür. İşaret yalnızca **Denetçi** rolündeki hesaba verilir; işaretli hesabın rolünü değiştirmek için önce işareti kaldırın. Kurumsal (Entra) hesapta rol Entra'dan gelir; Denetçi dışındaki bir uygulama rolüyle gelen dış denetçi hesabı oturum açamaz.
 
+**Kişi alanları ve ayrılan çalışanlar (K-050).** Sahip, sorumlu, gözden geçiren gibi alanlar kullanıcı adını tutar; bu yüzden kişinin görünen adı değişse de işleri ondan kopmaz, eş adlı iki kişi birbirinin işini görmez. Bir çalışan ayrıldığında hesabını devre dışı bırakmadan önce (veya hemen ardından) [GRC Sağlık Kontrolü](#/health) → **Devre dışı veya erişim süresi dolmuş kullanıcıya atanmış açık kayıt** maddesini açın ve kayıtların sahibini değiştirin; hesabı yeniden açmak çözüm değildir. **Kişi alanında platform kullanıcısı olmayan değer** maddesi ekip adıyla veya eski bir adla yazılmış sahipleri listeler. Eski kayıtlardaki görünen adlar uygulama her açıldığında tek bir kullanıcıyla eşleşiyorsa kullanıcı adına çevrilir (denetim izine "Kişi alanları kullanıcı adına eşlendi" kaydı düşer); eşleşmeyenler bu listede kalır. Sonuçlanıp kilitlenmiş ve değiştirilemez kayıtlar tarihsel olduğu için değiştirilmez. Kurum dışı kişi veya rol tutan alanlar bilinçli olarak serbest metindir: CMDB'den gelen CI sahibi, erişim gözden geçirmesinde dış sistemin hesap sahibi, anket yanıtlayıcısı, süreklilik planı adımının sorumlusu (rol), denetimin baş denetçisi ve ekibi.
+
 **Kurumsal giriş (Entra ID) açıksa** kullanıcı ilk girişte otomatik açılır; rol Entra uygulama rolünden gelir (`KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Viewer`). Burada yalnızca birim ataması yapılır ve hesap devre dışı bırakılır.
 
 ## Rol ve yetki matrisi
@@ -152,6 +154,8 @@ Bir işin "gecikti" sayılacağı süre (saat) `jobs.max_age_hours` politikasın
 
 **Yönetim → Politika Parametreleri** süreç kurallarını tutar: tedarikçi değerlendirme ve anket sıklıkları, uyarı süreleri, KVKK başvuru süresi (30 gün), periyodik imha aralığı (en çok 6 ay), veri kalitesi eşikleri gibi. Değerler JSON biçimindedir; açıklama sütunu her değerin anlamını yazar. Değişiklik denetim izine girer.
 
+Kişi alanlarının yalnızca platform kullanıcısı kabul etmesi `people.require_user` (varsayılan `true`) parametresindedir; geçiş döneminde `false` yapılırsa eşleşmeyen metin kaydedilir ve sağlık kontrolünde listelenir. Angajmanların iş sahibince gözden geçirilme sıklığı kritikliğe göre `engagement.review_months` (ay; varsayılan kritik 6, yüksek ve orta 12, düşük 24), CMDB kural risklerinin sahibi `cmdb.rules` → `risk_owner` (kullanıcı adı; boşsa ilk etkin Yönetici) parametresindedir.
+
 Veri yönetişimi göstergelerinin hedefleri `datagov.kpi_targets`, kataloglanma oranında sayılan CMDB sınıfları `datagov.catalog_ci_classes` parametresindedir. Kritiklik seviyeleri ve gizlilik sınıflarının tanımları ise parametre değil, **İş Sözlüğü → [Kritiklik ve gizlilik tanımları](#/glossary/levels)** ekranında düzenlenir ve kurumun veri politikası dokümanına bağlanır.
 
 ## Ana veri ekranları
@@ -203,3 +207,4 @@ Sonuçlanmış kayıtlar veritabanında kilitlidir: tamamlanan imha çalıştır
 - [Zamanlanmış İşler](#/jobs) ekranında hata veren veya geciken iş olmadığını, ayın geri yükleme denemesinin başarılı olduğunu doğrulayın.
 - [Platform Erişim Gözden Geçirmesi](#/platform-access) → Güncel erişimler: işaretli hesapları (uzun süredir giriş yok, süresi geçmiş, birimsiz) inceleyin; ayrılan çalışanları devre dışı bırakın.
 - Süresi dolacak dış denetçi hesaplarını kontrol edin.
+- Sağlık kontrolünde kişi alanı maddeleri (kullanıcıya bağlı olmayan değer, devre dışı kullanıcıya atanmış açık kayıt) boş mu bakın; ayrılan çalışanların işlerini devredin.

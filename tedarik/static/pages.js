@@ -34,7 +34,7 @@ function recordList(res, items, {sub, chips, none = 'Kayıt yok', open} = {}) {
   return h('ul', {class: 'mini'}, items.map(it => {
     const li = h('li', {class: 'link', tabindex: '0'}, h('strong', {text: [it.code, it.name || it.title].filter(Boolean).join(' · ')}),
       sub ? h('span', {class: 'cell-sub', text: sub(it)}) : null, chips ? h('div', {class: 'chips'}, chips(it)) : null);
-    const go = () => (open ? open(it) : openRecord(res, it.id));
+    const go = () => (open ? open(it) : it.resource === 'policies' ? Router.go('r/policies') : openRecord(it.resource || res, it.id));
     li.addEventListener('click', go); li.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     return li;
   }));
@@ -176,16 +176,16 @@ PAGES.home = async function overview() {
 // ------------------------------------------------------------------ İşlerim
 const WORK_GROUPS = [
   ['control_tasks', 'Kontrol görevlerim (icra)', 'control_tasks', r => [display('control_tasks', 'status', r.status), h('span', {class: 'chip', text: r.control_code})], 'due_date'],
-  ['control_tasks_to_review', 'Onayımı bekleyen kontrol icraları', 'control_tasks', r => [pill(META.option('control_tasks', 'result', r.result), r.result === 'effective' ? 'good' : 'warn'), h('span', {class: 'chip', text: 'İcra eden: ' + (r.performed_by_name || r.performed_by || '—')})], 'due_date'],
+  ['control_tasks_to_review', 'Onayımı bekleyen kontrol icraları', 'control_tasks', r => [pill(META.option('control_tasks', 'result', r.result), r.result === 'effective' ? 'good' : 'warn'), h('span', {class: 'chip', text: 'İcra eden: ' + (r.performed_by_name || personName(r.performed_by) || '—')})], 'due_date'],
   ['risks', 'Gözden geçirmem gereken riskler', 'supplier_risks', r => [levelPill(r.risk_level), r.last_assessed_at ? null : pill('Değerlendirilmedi', 'warn'), r.needs_reassessment ? pill('Yeniden değerlendirilmeli', 'warn') : null], 'review_date'],
   ['risk_actions', 'Risk işleme faaliyetlerim', 'risk_actions', r => [display('risk_actions', 'status', r.status)], 'due_date'],
   ['findings', 'Bana atanmış bulgular', 'findings', r => [display('findings', 'severity', r.severity), display('findings', 'status', r.status)], 'due_date'],
   ['capa', 'Düzeltici faaliyetlerim (DÖF)', 'grc_actions', r => [display('grc_actions', 'status', r.status)], 'due_date'],
-  ['capa_validation', 'Etkinlik doğrulaması bekleyen DÖF', 'grc_actions', r => [h('span', {class: 'chip', text: 'Sahibi: ' + r.owner})], 'due_date'],
-  ['documents_to_check', 'Kontrolümü bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.prepared_by || '—')})], null],
-  ['documents_to_approve', 'Onayımı bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.prepared_by || '—')}), r.checked_by ? h('span', {class: 'chip', text: 'Kontrol eden: ' + r.checked_by}) : null], null],
+  ['capa_validation', 'Etkinlik doğrulaması bekleyen DÖF', 'grc_actions', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], 'due_date'],
+  ['documents_to_check', 'Kontrolümü bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.prepared_by || '—'))})], null],
+  ['documents_to_approve', 'Onayımı bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.prepared_by || '—'))}), r.checked_by ? h('span', {class: 'chip', text: 'Kontrol eden: ' + personName(r.checked_by)}) : null], null],
   ['documents_to_review', 'Gözden geçirme zamanı gelen dokümanlarım', 'documents', () => [], 'review_date'],
-  ['bias_to_approve', 'Onay bekleyen İş Etki Analizleri', 'bias', r => [h('span', {class: 'chip', text: 'Sahibi: ' + r.owner})], null],
+  ['bias_to_approve', 'Onay bekleyen İş Etki Analizleri', 'bias', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], null],
   ['bias_to_review', 'Gözden geçirme zamanı gelen BİA\'larım', 'bias', () => [], 'review_date'],
   ['evidence_requests', 'Benden istenen kanıtlar', 'evidence_requests', r => [display('evidence_requests', 'status', r.status)], 'due_date'],
   ['finding_responses', 'Yönetim yanıtı beklenen bulgularım', 'findings', r => [display('findings', 'severity', r.severity)], 'due_date'],
@@ -195,14 +195,14 @@ const WORK_GROUPS = [
   ['access_reviews', 'Erişim gözden geçirmelerim', 'access_reviews', r => [h('span', {class: 'chip', text: r.system})], 'due_date'],
   ['platform_access', 'Platform erişim gözden geçirmelerim', 'platform_access_reviews', r => [pill(`${r.pending} hesap karar bekliyor`, r.pending ? 'warn' : 'good')], 'due_date'],
   ['attestations', 'Okundu beyanı bekleyen politikalar', 'attestations', () => [pill('Beyan bekleniyor', 'warn')], 'due_date'],
-  ['evidence_to_review', 'İncelememi bekleyen kanıtlar', 'evidence_requests', r => [h('span', {class: 'chip', text: 'Teslim eden: ' + (r.submitted_by || r.assignee)})], 'due_date'],
-  ['workpapers_to_review', 'Gözden geçirmemi bekleyen çalışma kâğıtları', 'workpapers', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + (r.preparer || '—')})], null],
+  ['evidence_to_review', 'İncelememi bekleyen kanıtlar', 'evidence_requests', r => [h('span', {class: 'chip', text: 'Teslim eden: ' + personName((r.submitted_by || r.assignee))})], 'due_date'],
+  ['workpapers_to_review', 'Gözden geçirmemi bekleyen çalışma kâğıtları', 'workpapers', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.preparer || '—'))})], null],
   ['exceptions_to_approve', 'Onayımı bekleyen politika istisnaları', 'policy_exceptions', r => [display('policy_exceptions', 'risk_level', r.risk_level)], 'due_date'],
-  ['glossary_to_approve', 'Onayımı bekleyen sözlük terimleri', 'glossary_terms', r => [pill(r.kind === 'change' ? 'Değişiklik önerisi' : 'Yeni terim', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + (r.proposer || '—')})], null],
+  ['glossary_to_approve', 'Onayımı bekleyen sözlük terimleri', 'glossary_terms', r => [pill(r.kind === 'change' ? 'Değişiklik önerisi' : 'Yeni terim', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + personName((r.proposer || '—'))})], null],
   ['glossary_returned', 'İade edilen sözlük terimlerim', 'glossary_terms', r => [h('span', {class: 'chip', text: (r.review_note || '').slice(0, 80)})], null],
   ['glossary_review', 'Gözden geçirme zamanı gelen terimlerim', 'glossary_terms', () => [], 'review_date'],
   ['subject_requests', 'İlgili kişi başvurularım (30 gün)', 'subject_requests', r => [display('subject_requests', 'request_type', r.title)], 'due_date'],
-  ['data_requests_to_approve', 'Onayımı bekleyen veri talepleri', 'data_requests', r => [h('span', {class: 'chip', text: 'Talep eden: ' + (r.requested_by || '—')})], null],
+  ['data_requests_to_approve', 'Onayımı bekleyen veri talepleri', 'data_requests', r => [h('span', {class: 'chip', text: 'Talep eden: ' + personName((r.requested_by || '—'))})], null],
   ['data_requests_to_fulfill', 'Uygulamamı bekleyen veri talepleri', 'data_requests', () => [pill('Onaylandı', 'good')], null],
   ['dpias_to_approve', 'Onayımı bekleyen VKED', 'dpias', () => [], null],
   ['disposals', 'Periyodik imha işlerim', 'disposal_runs', () => [], 'due_date'],
@@ -210,9 +210,10 @@ const WORK_GROUPS = [
   ['dq_failing', 'Başarısız veri kalitesi kurallarım', 'dq_rules', r => [pill(r.last_result === 'error' ? 'Çalışmadı' : 'Başarısız', 'bad'), r.last_message ? h('span', {class: 'chip', text: String(r.last_message).slice(0, 80)}) : null], null],
   ['collectors_attention', 'İlgilenmem gereken toplayıcılar', 'data_collectors', r => [pill(r.state === 'error' ? 'Hata' : 'Gecikti', r.state === 'error' ? 'bad' : 'warn')], null],
   ['ai_systems', 'Yapay zekâ sistemlerim', 'ai_systems', r => [h('span', {class: 'chip', text: String(r.detail || '').slice(0, 90)})], null],
-  ['ai_classifications_to_review', 'Onayımı bekleyen yapay zekâ sınıflandırmaları', 'ai_systems', r => [display('ai_systems', 'risk_class', r.risk_class), h('span', {class: 'chip', text: 'Sınıflandıran: ' + (r.classified_by || '—')})], null],
+  ['ai_classifications_to_review', 'Onayımı bekleyen yapay zekâ sınıflandırmaları', 'ai_systems', r => [display('ai_systems', 'risk_class', r.risk_class), h('span', {class: 'chip', text: 'Sınıflandıran: ' + personName((r.classified_by || '—'))})], null],
   ['exercises', 'Yöneteceğim tatbikatlar', 'bc_exercises', () => [], 'planned_date'],
   ['surveys', 'Yanıt bekleyen anketler', 'survey_campaigns', () => [], 'closes_on'],
+  ['engagements', 'Gözden geçirmem gereken angajmanlar', 'engagements', r => [display('engagements', 'criticality', r.criticality), r.end_date && r.due_date === r.end_date ? pill('Bitiş yaklaşıyor', 'warn') : pill('Dönemsel gözden geçirme', 'neutral')], 'due_date'],
   ['controls', 'Sahibi olduğum kontroller', 'controls', () => [], null],
 ];
 PAGES['my-work'] = async function myWork() {
@@ -221,7 +222,7 @@ PAGES['my-work'] = async function myWork() {
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
     ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
-    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length, 0)]]);
+    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.engagements || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
     const d = dateKey ? r[dateKey] : null;
@@ -829,7 +830,7 @@ function processBands(d) {
       p.suppliers ? h('span', {class: 'tag', text: `${p.suppliers} tedarikçi`}) : null,
       ins + outs ? h('span', {class: 'tag', text: `${ins} girdi · ${outs} çıktı`}) : null].filter(Boolean);
     const b = h('button', {type: 'button', class: 'proc', title: [p.description, cat ? 'Kategori: ' + categoryLabel(cat) : null, p.inputs ? 'Diğer girdiler: ' + p.inputs : null, p.outputs ? 'Diğer çıktılar: ' + p.outputs : null].filter(Boolean).join('\n')},
-      h('span', {class: 'proc-code', text: p.code}), h('strong', {text: p.name}), h('span', {class: 'cell-sub', text: p.owner || 'Sahip atanmadı'}),
+      h('span', {class: 'proc-code', text: p.code}), h('strong', {text: p.name}), h('span', {class: 'cell-sub', text: p.owner ? personName(p.owner) : 'Sahip atanmadı'}),
       kids.length ? h('span', {class: 'cell-sub', text: 'Alt süreçler: ' + kids.map(k => k.name).join(', ')}) : null, h('div', {class: 'meta'}, tags));
     b.addEventListener('click', () => openRecord('processes', p.id));
     return b;

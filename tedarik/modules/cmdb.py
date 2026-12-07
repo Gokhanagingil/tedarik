@@ -30,7 +30,8 @@ from urllib.parse import urlparse
 
 from ..mcp_client import DEFAULT_SETTINGS as MCP_DEFAULTS
 from ..servicenow import Client, ServiceNowError, display, value
-from .core import policy
+from .. import people
+from .core import POLICY_DB_RULES, policy
 
 M = "cmdb"
 REQUIRES = ("risks",)
@@ -115,7 +116,7 @@ DEFAULT_RULES = {
                 "likelihood": 3},
     "patch": {"enabled": True, "classes": ["server", "database"], "max_days": 35, "likelihood": 4},
     "uptime": {"enabled": True, "classes": ["server"], "max_days": 100, "likelihood": 3},
-    "risk_owner": "Bilgi Güvenliği",
+    "risk_owner": "",          # kural risklerinin sahibi: kullanıcı adı (K-050); boşsa ilk etkin Yönetici
 }
 RULE_TEXT = {
     "os_eos": ("İşletim sistemi destek süresi bitmiş sunucular", "technology",
@@ -505,6 +506,29 @@ def _hits(ci, rules, today):
     return found
 
 
+def rule_risk_owner(db, rules):
+    """Kural riskinin sahibi (RSK-AN-08, K-050): cmdb.rules risk_owner etkin bir kullanıcıysa o; değilse ilk etkin
+    Yönetici (açıklamaya not düşülür; sağlık kontrolü politikayı listeler). Dönüş: (kullanıcı adı, açıklama eki)."""
+    wanted = str(rules.get("risk_owner") or "").strip()
+    username = people.lookup(db, wanted)[0] if wanted else None
+    if username:
+        return username, ""
+    admins = authz.role_holders(db, ("ADMIN",))
+    note = (f" Politikadaki risk sahibi («{wanted}») etkin bir kullanıcı değil" if wanted else
+            " Politikada risk sahibi tanımlı değil") + "; risk Yöneticiye atandı, sahibini atayın."
+    return (admins[0] if admins else wanted or "admin"), note
+
+
+def _rules_check(db, value):
+    owner = str((value or {}).get("risk_owner") or "").strip() if isinstance(value, dict) else ""
+    if owner and not people.lookup(db, owner)[0]:
+        raise crud.Invalid(f"risk_owner: «{owner}» etkin bir platform kullanıcısı değil; kullanıcı adı yazın "
+                           "(boş bırakılırsa kural riskleri Yöneticiye atanır)")
+
+
+POLICY_DB_RULES["cmdb.rules"] = _rules_check
+
+
 def evaluate_rules(db, principal):
     """Tüm CI'ları kurallara göre değerlendirir; maruziyetleri ve şirket bazındaki kurumsal riskleri günceller."""
     from .risks import base_ref, origin_risk, recurrence_ref, signal_recurred
@@ -555,16 +579,17 @@ def evaluate_rules(db, principal):
             title, category, cause, event, consequence = RULE_TEXT[rule]
             company = one(db, "SELECT name FROM tdr_companies WHERE id=?", (company_id,))
             impact = max(IMPACT_BY_CRITICALITY.get(ci["business_criticality"], 3) for ci in cis)
+            owner, fallback = rule_risk_owner(db, rules)
             risk_id = crud.insert(db, risks_res, {
                 "title": f"{title} — {company['name']}"[:300], "category": category, "company_id": company_id,
-                "owner": rules.get("risk_owner", "Bilgi Güvenliği"), "likelihood": int(rules.get(rule, {}).get(
+                "owner": owner, "likelihood": int(rules.get(rule, {}).get(
                     "likelihood", 3)), "impact": impact, "cause": cause, "risk_event": event,
                 "consequence": consequence, "origin_ref": recurrence_ref(db, ref), "impact_area": "operational",
                 "entity_name": "CMDB konfigürasyon öğeleri (etkilenen CI listesi riske bağlı)",
                 "review_date": (today + timedelta(days=30)).isoformat(),
                 "description": "CMDB kuralıyla açıldı; etkilenen CI listesi CMDB senkronuyla güncellenir. Puanı risk "
                                "sahibi değerlendirir." + (f" Kural, kapatılmış {closed['code']} riskinden sonra "
-                                                         "yeniden tetiklendi." if closed else "")})
+                                                         "yeniden tetiklendi." if closed else "") + fallback})
             audit.log(db, principal, "CREATE", risks_res.name, risk_id, {"origin_ref": ref})
             if closed:
                 signal_recurred(db, closed, risk_id, principal, "CMDB kuralı kapanıştan sonra yeniden tetiklendi.")
@@ -676,7 +701,8 @@ def register(app):
 DEFAULT_POLICIES = (
     ("cmdb.servicenow", DEFAULT_MAPPING, "ServiceNow CMDB tablo ve alan eşlemesi. u_ ile başlayan alanlar kurumunuzun "
                                          "özel alan adlarıyla değiştirilmelidir."),
-    ("cmdb.rules", DEFAULT_RULES, "CI risk kuralları: ortamlar, sınıflar, gün sınırları, önerilen olasılık, risk sahibi"),
+    ("cmdb.rules", DEFAULT_RULES, "CI risk kuralları: ortamlar, sınıflar, gün sınırları, önerilen olasılık, risk sahibi "
+                                  "(risk_owner: kullanıcı adı; boşsa ilk etkin Yönetici)"),
     ("cmdb.mcp", MCP_DEFAULTS, "ServiceNow MCP sunucusu (K-021): CMDB tablosu okuyan aracın adı (tool), argüman şablonu "
                        "({table}, {query}, {fields}, {fields_list}, {limit}, {offset}), kayıt yolu (records_path) ve sayfa "
                        "boyutu (page_size). Boşsa varsayılan: query_table aracı. CMDB Panosu'ndaki 'MCP bağlantısını sına' "

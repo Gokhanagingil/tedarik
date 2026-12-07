@@ -15,7 +15,7 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from .. import audit, auth as authz, crud
+from .. import audit, auth as authz, crud, people
 from ..db import one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
@@ -409,7 +409,8 @@ def assess(c):
     if due:
         due = crud.normalize("due_date", ASSESSMENTS.columns["due_date"], due)
     now = utcnow()
-    values = {"status": status, "note": note or None, "owner": (c.body.get("owner") or "").strip() or None, "due_date": due,
+    owner = people.require(c.db, c.body.get("owner"), "Sorumlu", c.principal)       # kullanıcı adı (K-050)
+    values = {"status": status, "note": note or None, "owner": owner, "due_date": due,
               "assessed_by": c.principal.username, "assessed_at": now}
     cur = one(c.db, "SELECT id FROM tdr_regulation_assessments WHERE clause_id=?", (cl["id"],))
     if cur:

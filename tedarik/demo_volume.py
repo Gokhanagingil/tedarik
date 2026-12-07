@@ -1845,7 +1845,94 @@ class VolumeSections:
                        (job, start.isoformat(), end.isoformat(), status, summary, error))
 
 
+    def volume_people(self):
+        """Kişi alanları kullanıcıya bağlanır (K-050): adı kayıtlarda geçen üç birim yöneticisine hesap açılır, ekip adıyla
+        yazılmış sahipler kullanıcıya atanır (iki süreç ekip adıyla kalır), ayrılan personelin üzerinde birkaç açık iş
+        bırakılır ve angajmanlara gözden geçirme takvimi verilir (FRM-AN-27): bir kısmı gecikmiş, bir kısmı yaklaşan."""
+        from . import audit, people
+        from .db import utcnow
+        from .modules.core import next_engagement_review
+        from .schema import RESOURCES
+        from .session import provision
+        db, now = self.db, utcnow()
+        rng = random.Random(50)
+        system = Principal("demo-seed", "ADMIN", "system", "Demo yükleyici")
+        for username, name, role, unit in NEW_PEOPLE:
+            if one(db, "SELECT id FROM users WHERE username=?", (username,)):
+                continue
+            provision(db, username, name)            # geçici parola kimseye verilmez; Yönetici gerekirse yeni parola verir
+            user_id = one(db, "SELECT id FROM users WHERE username=?", (username,))["id"]
+            db.execute("INSERT INTO tdr_user_roles (user_id, role, assigned_by, assigned_at) VALUES (?,?,?,?)",
+                       (user_id, role, system.username, now))
+            org = one(db, "SELECT id FROM tdr_org_units WHERE name=?", (unit,))
+            if org:
+                db.execute("INSERT INTO tdr_user_units (user_id, org_unit_id, assigned_by, assigned_at) VALUES (?,?,?,?) "
+                           "ON CONFLICT DO NOTHING", (user_id, org["id"], system.username, now))
+        users = {r["username"] for r in rows(db, "SELECT username FROM users")}
+        remap = {k: v for k, v in PEOPLE_REMAP.items() if v in users}
+        changed = {}
+        for res in (RESOURCES[n] for n in people.FIELDS if n in RESOURCES):
+            if not res.people or res.immutable or not self.enabled(res.module):
+                continue
+            lock = f" AND NOT ({res.locked_when.replace('OLD.', '')})" if res.locked_when else ""
+            for name in res.people:
+                for old, new in remap.items():
+                    n = db.execute(f"UPDATE {res.table} SET {name}=? WHERE {name}=?{lock}", (new, old)).rowcount
+                    if n:
+                        changed[f"{res.name}.{name}"] = changed.get(f"{res.name}.{name}", 0) + n
+        if self.enabled("cmdb"):
+            row = one(db, "SELECT id, value_json FROM tdr_policies WHERE code='cmdb.rules'")
+            value = json.loads(row["value_json"]) if row else None
+            if value is not None and not people.lookup(db, value.get("risk_owner") or "")[0]:
+                value["risk_owner"] = "okan.yildiz"
+                db.execute("UPDATE tdr_policies SET value_json=? WHERE id=?", (json.dumps(value, ensure_ascii=False), row["id"]))
+                changed["policies.cmdb.rules.risk_owner"] = 1
+        changed.update(people.migrate(db, self.app.config.modules, system))
+        # ayrılan personel (hesabı kapalı): üzerinde kalan açık işler sağlık kontrolünde "devre dışı kullanıcıya atanmış"
+        if one(db, "SELECT id FROM users WHERE username='eski.personel' AND is_active=0"):
+            for table, where in (("tdr_risk_actions", "status IN ('open','in_progress')"),
+                                 ("tdr_glossary_terms", "status='approved'"), ("tdr_controls", "active=1")):
+                res = RESOURCES.get(table[4:])
+                if res is None or not self.enabled(res.module):
+                    continue
+                field = "steward" if table == "tdr_glossary_terms" else "performer" if table == "tdr_controls" else "owner"
+                pick = one(db, f"SELECT id FROM {table} WHERE {where} AND {field} IS NOT NULL ORDER BY id DESC LIMIT 1")
+                if pick:
+                    db.execute(f"UPDATE {table} SET {field}='eski.personel' WHERE id=?", (pick["id"],))
+                    changed[f"{res.name}.{field} (ayrılan personel)"] = 1
+        # angajman gözden geçirme takvimi: üçte biri gecikmiş veya 30 gün içinde, kalanı son gözden geçirmeden ileri
+        today = date.today()
+        reviewable = rows(db, "SELECT id, criticality, business_owner FROM tdr_engagements WHERE status IN "
+                              "('planned','active','ending') AND last_reviewed_at IS NULL ORDER BY id")
+        for i, e in enumerate(reviewable):
+            if i % 3 == 0:
+                due, last = today + timedelta(days=rng.randint(-45, 28)), None
+            else:
+                last = today - timedelta(days=rng.randint(20, 150))
+                due = date.fromisoformat(next_engagement_review(db, e["criticality"], last))
+            db.execute("UPDATE tdr_engagements SET review_date=?, last_reviewed_at=?, last_reviewed_by=? WHERE id=?",
+                       (due.isoformat(), f"{last.isoformat()}T09:30:00+00:00" if last else None,
+                        e["business_owner"] if last else None, e["id"]))
+        changed["engagements.review_date"] = len(reviewable)
+        audit.log(db, system, "MIGRATE", "people", None, {"demo": changed}, description="Demo: kişi alanları "
+                  "kullanıcıya bağlandı, angajman gözden geçirme takvimi (K-050)")
+
+
+# K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
+PEOPLE_REMAP = {
+    "Altyapı Planlama": "mehmet.kaya", "Altyapı ve CMDB": "mehmet.kaya", "BT Varlık": "mehmet.kaya",
+    "Değişiklik Yönetimi": "kerem.aksoy", "Operasyon Merkezi": "kerem.aksoy", "Servis Masası": "kerem.aksoy",
+    "Servis Yönetimi": "kerem.aksoy", "Hizmet Tasarım": "deniz.koc", "Uygulama Operasyon": "deniz.koc",
+    "Yazılım Güvence": "deniz.koc", "IAM Ekibi": "okan.yildiz", "SOC": "okan.yildiz", "Zafiyet Yönetimi": "okan.yildiz",
+    "Bilgi Güvenliği": "okan.yildiz", "Satın Alma": "ayse.yilmaz", "Tedarik Yönetimi": "ayse.yilmaz",
+    "Ticari Operasyon": "ayse.yilmaz", "Süreklilik Ekibi": "zeynep.demir", "GRC Kontrol Otomasyonu": "mehmet.kaya",
+    "BT Yönetişim / İç Denetim": "selin.aydin",
+}
+# Kurumsal hesabı sonradan açılan birim yöneticileri (birimleri ve kayıtları demo verisinde görünen adla duruyordu)
+NEW_PEOPLE = (("ayla.cetin", "Ayla Çetin", "UNIT_USER", "Finans"), ("nazli.er", "Nazlı Er", "UNIT_USER", "İnsan Kaynakları"),
+              ("emre.tan", "Emre Tan", "UNIT_USER", "Hukuk ve Uyum"))
+
 VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
                    ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
                    ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"),
-                   ("volume_operations", "core"))
+                   ("volume_operations", "core"), ("volume_people", "core"))
