@@ -16,6 +16,7 @@ import json
 import math
 import random
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 
 from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
@@ -565,6 +566,14 @@ def quant_latest(c):
     return {"run": run}
 
 
+@lru_cache(maxsize=128)
+def _portfolio_sample(run_id, inputs_json, years):
+    """Bir analiz çalıştırmasının portföy örneklemi (sıralı yıllık kayıplar). Çalıştırma değiştirilemez kayıt olduğundan
+    sonuç süreç içinde saklanır; tohum çalıştırmaya bağlıdır, panodaki sırası değişse de örneklem aynı kalır."""
+    seed = int(hashlib.sha256(json.dumps([run_id, inputs_json, years]).encode()).hexdigest()[:12], 16)
+    return tuple(simulate(json.loads(inputs_json), years, seed))
+
+
 def _cause_groups(db, app, risks):
     """Ortak nedeni paylaşan riskleri gruplar: aynı tedarikçi, aynı süreç veya (CMDB açıksa) aynı CI. Dönüş: grup no listesi."""
     parent = list(range(len(risks)))
@@ -619,7 +628,7 @@ def quant_summary(c):
     groups = _cause_groups(c.db, c.app, chosen)
     orders = {}
     for i, run in enumerate(chosen):
-        losses = simulate(json.loads(run["inputs_json"]), years, 7919 * (i + 1))      # sıralı yıllık kayıplar
+        losses = _portfolio_sample(run["id"], run["inputs_json"], years)              # sıralı yıllık kayıplar
         shuffled = list(losses)
         random.Random(i).shuffle(shuffled)   # nosec B311 - bağımsız riskleri birleştirmek için karıştırma
         independent = [a + b for a, b in zip(independent, shuffled)]

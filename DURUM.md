@@ -746,6 +746,11 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Kabul betiğine `risk_rules` denetimi (veri yazmaz: geçersiz seviye sınırı, benzetim sayısı ve katkı sınırı 400;
     beyan farkları; uygulanamaz risk kimliği 400; kursuz dövizli kayıp 400; dövizli kayıpların TL karşılığı; ikinci RCSA
     bulgusu 409; portföy kapsamı).
+  - Sunucu (dağıtım 47917285673, demo bölümü yüklendi): kabulde 30/31; yalnız "Nicel risk özeti" 1.566 ms (sınır 1,5 sn).
+    Neden: portföy her çağrıda bütün çalıştırmaları yeniden benzetiyordu. Düzeltme: `incidents._portfolio_sample`
+    çalıştırma başına örneklemi süreç içinde saklar (değiştirilemez kayıt; tohum çalıştırma kimliği ve girdiden, panodaki
+    sıradan bağımsız). Yerelde PostgreSQL'de ilk çağrı ~160 ms, sonrakiler ~15 ms; testte önbellek isabeti denetlenir.
+    `test_demo` iz birleşiminde PostgreSQL için `CAST(m.risk_id AS TEXT)`.
 
 ## Bilinen eksikler
 

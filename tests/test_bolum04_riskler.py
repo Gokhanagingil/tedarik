@@ -10,6 +10,7 @@ import json
 import unittest
 from datetime import date, timedelta
 
+from tedarik.modules import incidents as I
 from test_kvkk import KvkkBase
 from test_tedarik import Base
 
@@ -303,6 +304,9 @@ class NicelPortfoy(RiskTabani):
         self.assertEqual((pf["common_cause"]["groups"], pf["common_cause"]["linked_risks"]), (1, 2))
         self.assertAlmostEqual(pf["common_cause"]["mean"], pf["mean"], delta=0.05)
         self.assertGreaterEqual(pf["common_cause"]["p95"], pf["p95"])
+        hits = I._portfolio_sample.cache_info().hits                     # çalıştırma örneklemi yeniden hesaplanmaz
+        self.assertEqual(self.ok("GET", "/risks/quant-summary")["portfolio"], pf)
+        self.assertGreaterEqual(I._portfolio_sample.cache_info().hits - hits, 4)
         self.assertEqual(self.policy("quant.portfolio_max", 3)[0], 200)
         cov = self.ok("GET", "/risks/quant-summary")["coverage"]
         self.assertEqual((cov["included"], cov["excluded_quantified"], cov["limit"]), (3, 1, 3))
