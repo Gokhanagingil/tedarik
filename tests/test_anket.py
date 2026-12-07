@@ -10,6 +10,8 @@ class AnketTabani(Base):
         super().setUp()
         self.unit, self.item, self.supplier, self.engagement = self.base_data()
         self.other = self.ok("POST", "/suppliers", {"name": "İkinci Tedarikçi", "tier": "critical"})["id"]
+        with self.db() as db:          # bu testler az yanıtla sinyal kurar; en az yanıt kuralı test_bolum03'te sınanır
+            db.execute("UPDATE tdr_policies SET value_json='1' WHERE code='survey.signal_min_responses'")
 
     def as_user(self, name, role="VIEWER"):
         return self.make(role=role, user=name)

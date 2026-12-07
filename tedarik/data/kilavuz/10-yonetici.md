@@ -165,6 +165,8 @@ Yeni angajman açılabilecek tedarikçi durumları `engagement.supplier_statuses
 
 Kişi alanlarının yalnızca platform kullanıcısı kabul etmesi `people.require_user` (varsayılan `true`) parametresindedir; geçiş döneminde `false` yapılırsa eşleşmeyen metin kaydedilir ve sağlık kontrolünde listelenir. Angajmanların iş sahibince gözden geçirilme sıklığı kritikliğe göre `engagement.review_months` (ay; varsayılan kritik 6, yüksek ve orta 12, düşük 24), CMDB kural risklerinin sahibi `cmdb.rules` → `risk_owner` (kullanıcı adı; boşsa ilk etkin Yönetici) parametresindedir.
 
+Tedarikçi değerlendirme ve anket sıklıkları `review.cadence_months` ve `survey.cadence_months` parametrelerindedir. Değer kritiklik seviyesi → ay eşlemesidir (ör. `{"critical": 6, "important": 12, "standard": 24}`): seviyeler `critical`, `important`, `standard`; ay 1–60 arası tamsayı. Yazılmayan seviye takvime girmez; boş eşleme, bilinmeyen seviye veya geçersiz ay kaydedilmez. Yaklaşan iş penceresi `schedule.warning_days` (1–365 gün) parametresindedir. Anket sonucunda bir tedarikçi için risk sinyali oluşması için gereken en az yanıt `survey.signal_min_responses` (1–100; varsayılan 3) parametresindedir.
+
 Veri yönetişimi göstergelerinin hedefleri `datagov.kpi_targets`, kataloglanma oranında sayılan CMDB sınıfları `datagov.catalog_ci_classes` parametresindedir. Kritiklik seviyeleri ve gizlilik sınıflarının tanımları ise parametre değil, **İş Sözlüğü → [Kritiklik ve gizlilik tanımları](#/glossary/levels)** ekranında düzenlenir ve kurumun veri politikası dokümanına bağlanır.
 
 ## Ana veri ekranları

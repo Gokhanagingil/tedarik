@@ -85,23 +85,37 @@ Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İli�
 ## Hizmet seviyesi (SLA)
 
 1. **SLA Tanımları → + Yeni**: angajman, ad, birim (%, saat, dakika, adet), hedef, yön (yüksek iyi / düşük iyi), dönem.
-2. **SLA Ölçümleri → + Yeni**: dönem başlangıcı ve gerçekleşen değer. "Karşılandı" sistemce hesaplanır. Ölçümler dosyayla (Yönetim → Aktarım) veya MCP entegrasyonuyla da gelebilir.
-3. Art arda kaçırılan SLA, uyum modülündeki otomatik kontrolde başarısızlık olarak görünür.
+2. **SLA Ölçümleri → + Yeni**: dönem başlangıcı ve gerçekleşen değer. "Karşılandı" sistemce hesaplanır. Ölçümler MCP entegrasyonuyla da gelebilir; SLA ölçümü için dosya aktarımı yoktur (dosyayla yalnızca SLA tanımları aktarılır).
+   - **Kaynak** alanını sistem doldurur: ekrandan girilen ölçüm *Elle*, entegrasyonla gelen *MCP* olur. *İçe aktarım* kaynağı veri taşımasıyla gelen eski kayıtlarda görünür. Kaynak sonradan değişmez.
+3. **Düzeltme.** Kaydedilen ölçüm düzenlenmez; yanlış değer, ölçüm kartındaki **Düzelt** düğmesiyle düzeltilir.
+   - Yeni değeri ve gerekçeyi yazın (en az 20 karakter: neden yanlıştı, doğru değer nereden geldi). İsterseniz notu güncelleyin.
+   - "Karşılandı" yeniden hesaplanır. Eski ve yeni değer, hedef sonucu, kaynak ve gerekçe kartın **SLA Ölçüm Düzeltmeleri** bölümünde değişmez satır olarak kalır; ölçümde düzelten kişi ve zaman görünür.
+   - Kişinin düzelttiği ölçümün kaynağı *Elle* olur. Entegrasyon (MCP) o ölçümü artık değiştiremez; yalnızca kendi yazdığı ölçümü gerekçeyle düzeltebilir.
+4. Art arda kaçırılan SLA, uyum modülündeki otomatik kontrolde başarısızlık olarak görünür.
 
 ## Performans
 
-- **Performans Olayları:** SLA ihlali, kesinti, gecikme, eskalasyon ve takdir kayıtları.
+- **Performans Olayları:** SLA ihlali, kesinti, gecikme, eskalasyon ve takdir kayıtları. Olayın kaynağı (Elle, İçe aktarım, MCP) sistemce yazılır ve değişmez; entegrasyonun yazdığı olayı entegrasyon, ekrandan girilen olayı kullanıcı günceller.
+- **Angajman seçimi:** olayda ve değerlendirmede angajman isteğe bağlıdır; seçilirse aynı tedarikçinin angajmanı olmalıdır. Başka tedarikçinin angajmanı seçilirse kayıt reddedilir.
 - **Performans Değerlendirmeleri:** dönem başı ve sonu, kriter bazında puan (kriterler ve ağırlıkları Yönetim → Değerlendirme Kriterleri'nde) ve yorum. Değerlendirme **Taslak** açılır; değerlendiren kişi kartta **Değerlendirme Puanları → + Ekle** ile puanları girer ve **Tamamla** ile kapatır (en az bir puan gerekir). Taslağı yalnızca değerlendiren (veya Yönetici) değiştirir. Tamamlanan değerlendirme ve puanları **değişmez**. Hata varsa kartta **Düzeltme değerlendirmesi** ile aynı dönem için gerekçeli (en az 20 karakter) yeni değerlendirme açın; tamamlandığında karnede eskisinin yerine sayılır, eski kayıt iz için durur. Karne, değerlendirme takvimi ve otomatik kontrol yalnızca tamamlanmış değerlendirmeleri sayar.
 - **[Değerlendirme takvimi](#/schedule):** kritiklik seviyesine göre zamanı gelen ve geciken değerlendirme ve anketler.
 
 ## Anketler
 
 1. **Anket Şablonları → + Yeni**: amaç (memnuniyet, risk değerlendirme veya genel) ve sorular. **+ Soru ekle**: 1–5 ölçek, tavsiye (0–10), evet/hayır, tek seçim, çoklu seçim, metin, sayı, tarih. Seçeneklere puan verilebilir; "olumsuz soru" işaretli sorularda "Evet" düşük puan alır. **Önizle** ile katılımcının göreceği formu görün.
+   - **Gösterim koşulu:** bir soru, kendisinden *önce* gösterilen bir sorunun yanıtına bağlanabilir. Sıra bölüm sırasına göredir; bölümsüz sorular en sonda gösterilir. Sonra gelen soruya bağlanan koşul, koşulu bozan sıralama ve başka bir sorunun koşulunda kullanılan sorunun kaldırılması reddedilir. Soru kodu (S1, S2…) ilk kayıttan sonra değişmez.
+   - Yayımlarken ve kampanya açılırken koşullar yeniden denetlenir; bozuk koşul varsa hangi soruda olduğu yazılır.
 2. **Kampanya başlat**: değerlendirilen tedarikçiler, davetliler veya herkese açık katılım, açılış ve kapanış tarihleri.
 3. Davetliler **Anketlerim** ekranında yanıtlar; yanıt taslak olarak kaydedilir, gönderildikten sonra değişmez.
-4. Kampanya ekranında yanıt oranı ve tedarikçi bazında sonuçlar görünür. Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir: **Risk sinyalleri** tablosunda seçip **Seçilenler için risk aç**. Açık riski olan sinyal ikinci kez risk açmaz. Sinyalin riski **Kapatıldı** ise seçilebilir; kapatılmış risk yeniden kullanılmaz, yeni risk açılır ve eski riskin sahibine bildirim gider.
+4. **Kapanış tarihi** geçince yanıt alınmaz; davet İşlerim'den düşer. Kampanya ertesi sabahki zamanlanmış işte kendiliğinden kapanır; kapanış denetim izine "kendiliğinden kapandı" olarak yazılır ve kampanya sahibine bildirim gider. Kampanyanın sürmesi gerekiyorsa tarih geçmeden **Ayarlar**'dan kapanış tarihini uzatın.
+5. Kampanya ekranında yanıt oranı ve tedarikçi bazında sonuçlar görünür. Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir: **Risk sinyalleri** tablosunda seçip **Seçilenler için risk aç**. Açık riski olan sinyal ikinci kez risk açmaz. Sinyalin riski **Kapatıldı** ise seçilebilir; kapatılmış risk yeniden kullanılmaz, yeni risk açılır ve eski riskin sahibine bildirim gider.
+   - Bir tedarikçi için risk sinyali, en az **`survey.signal_min_responses`** (varsayılan 3) yanıt geldiğinde oluşur. Daha az yanıtı olan tedarikçi sayısı sonuç ekranında belirtilir. Anonim kampanyada kampanyanın en az yanıt eşiği daha büyükse o eşik geçerlidir.
+   - Kampanya açıkken sonuçlar **ara sonuçtur**; ekranda belirtilir. Ara sonuçla açılan riskin açıklamasına "Ara sonuç: kampanya açıkken N yanıtla açıldı" yazılır; kapanmış kampanyadan açılan riskte yanıt sayısı yazılır.
+   - Açılan riskin iştah eşiği, riskin kategorisi için yayımlanmış iştah beyanından (yoksa `risk.default_appetite` parametresinden) gelir; sinyalden risk açmak için Yönetici olmak gerekmez.
 
 Şablon yayımlandıktan sonra değiştirilmez; değişiklik için **Yeni sürüm oluştur**.
+
+**Kullanımdan kaldırma.** Artık kullanılmayacak şablonda **Kullanımdan kaldır** düğmesine basın (onay istenir). Kaldırılan şablonla yeni kampanya açılamaz ve taslak kampanya başlatılamaz; taslak kampanyada **Ayarlar**'dan şablonun yeni sürümünü seçin. Açık kampanya sürer ve düzenlenebilir (ör. kapanış tarihi uzatılır); sonuçlar korunur. Kampanya ekranında şablonun kaldırıldığı uyarısı görünür.
 
 **Anonim kampanya.** Kimin yanıtladığı (davet listesi) görünür, ne yanıtladığı hiçbir yerde kişiyle eşleşmez:
 

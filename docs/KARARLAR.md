@@ -504,3 +504,55 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Parametre adı yanlışlıkla kopmaz; içe aktarım tek anlamlıdır.
 - GET istekleri yan etki üretmez; görev üretimi denetim izinde iz bırakan yazma işlemlerine bağlıdır.
 - Yeni bağımlılık yok.
+
+## K-052 Performans ve anket kuralları: ölçüm düzeltmesi izli, kaynak sunucuda, koşul bütün, kampanya kendiliğinden kapanır (analiz Ö7)
+**Bağlam.** Analizin Bölüm 03'ündeki açık [Risk] maddeleri (PRF-AN-02, 03, 07, 15, 20, 22, 25, 31, 37):
+- SLA ölçümü her zaman güncellenebiliyordu. "Kaydeden" alanı son güncelleyenle değişiyor, MCP anahtarı `source=mcp` vererek elle girilmiş ölçümü değiştirebiliyordu.
+- Kaynak (Elle, İçe aktarım, MCP) kullanıcı için doğrulanmıyordu; kullanıcı formda "MCP" seçebiliyordu.
+- Performans olayında ve değerlendirmede seçilen angajmanın kayıttaki tedarikçiye ait olduğu denetlenmiyordu.
+- `review.cadence_months`, `survey.cadence_months` ve `schedule.warning_days` parametrelerinin doğrulayıcısı yoktu; geçersiz değer takvimi sessizce boşaltıyordu.
+- Anket koşulu sonra gelen soruya bağlanabiliyordu. Kaynak soru kaldırılabiliyor, kodu değiştirilebiliyordu. Yayımlamada koşul bütünlüğü sınanmıyordu.
+- Kullanımdan kaldırma yalnızca API'deydi. Kaldırılmış şablona bağlı açık kampanya düzenlenemiyor, taslak kampanya ise açılabiliyordu; şablon ikinci kez "kaldırılabiliyordu".
+- Kapanış tarihi geçen kampanya açık kalıyor, bekleyen davet İşlerim'de ve günlük özette görünmeye devam ediyordu.
+- Sinyalden risk açılırken iştah istekte yoksa 9 gönderiliyordu: kategori iştah beyanı devre dışı kalıyor, Yönetici olmayan kullanıcı 403 alıyordu.
+- Tek bir yanıt risk sinyali üretiyordu; açık kampanyanın ara sonucundan açılan risk bunu belirtmiyordu.
+
+**Karar.**
+1. **SLA ölçümü değiştirilmez, gerekçeyle düzeltilir (PRF-AN-02).**
+   - `sla_measurements` kaynağında genel güncelleme yoktur (`api=("list","get","create")`).
+   - Düzeltme `POST /sla_measurements/{id}/correct` ile yapılır: yeni değer, en az 20 karakter gerekçe, isteğe bağlı not. Değer aynıysa 409 döner.
+   - "Karşılandı" yeniden hesaplanır. Eski ve yeni değer, hedef sonucu, eski ve yeni kaynak, gerekçe, düzelten ve zaman değişmez `sla_measurement_corrections` satırına yazılır. Ölçümde `corrected_by` ve `corrected_at` dolar; `recorded_by` korunur. Denetim izine `CORRECT` yazılır.
+   - MCP anahtarı yalnızca `source=mcp` ölçümü düzeltir. Kişinin düzelttiği ölçümün kaynağı "Elle" olur; MCP o ölçümü artık değiştiremez.
+2. **Kaynak sunucuda yazılır ve değişmez (PRF-AN-03).**
+   - Kullanıcı oturumundaki yeni kayıtta kaynak "Elle" olur. Kullanıcı MCP veya İçe aktarım gönderirse kayıt reddedilir.
+   - MCP anahtarı yalnızca `source=mcp` ile yazar ve yalnızca kendi yazdığı kaydı değiştirir. Ölçüm ve olay için dosya aktarımı yoktur; "İçe aktarım" kaynağını yalnızca sistem yolları (veri taşıma, demo) yazar.
+   - Var olan kaydın kaynağı değişmez. Arayüz kaynak alanını formda göstermez.
+3. **Angajman kayıttaki tedarikçiye ait olmalı (PRF-AN-07).** Performans olayında ve değerlendirmede angajman seçilirse, yeni kayıtta ve tedarikçi veya angajman değiştiğinde denetlenir.
+4. **Takvim parametreleri doğrulanır (PRF-AN-15).**
+   - `review.cadence_months` ve `survey.cadence_months`: boş olmayan eşleme; anahtarlar `critical`, `important`, `standard`; değerler 1–60 tamsayı.
+   - `schedule.warning_days`: 1–365 tamsayı.
+5. **Koşul bütünlüğü (PRF-AN-20).**
+   - Koşulun kaynağı aynı şablonda etkin ve yanıtlayana *daha önce* gösterilen soru olmalıdır. Sıra: bölüm sırası (bölümsüz sorular en sonda), soru sırası, kayıt sırası. Kaynak hep önce geldiği için döngü oluşamaz.
+   - Başka bir sorunun koşulunda kullanılan soru kaldırılamaz. Soru kodu ilk kayıttan sonra değişmez.
+   - Sıralama yeni koşul hatası doğurmaz. Yayımlama ve taslak şablonla kampanya açılışı koşulları yeniden denetler.
+6. **Kullanımdan kaldırma yalnızca yeni veri toplamayı durdurur (PRF-AN-22).**
+   - Kaldırılmış şablonla yeni kampanya açılmaz, taslak kampanya başlatılmaz (409). Taslak kampanyada yeni sürüm seçilebilir.
+   - Açık kampanya sürer ve izin verilen alanları düzenlenebilir (ör. kapanış tarihi).
+   - Kaldırılmış şablonu yeniden kaldırmak 409 döner. Denetim izine önceki durum ile açık ve taslak kampanya sayıları yazılır.
+   - Şablon kurucusuna onaylı **Kullanımdan kaldır** düğmesi eklenir. Kampanya ekranı kaldırılmış şablon için uyarı gösterir.
+7. **Kapanış tarihi geçen kampanya kendiliğinden kapanır (PRF-AN-25).**
+   - Sabah hatırlatmalarında (`notify.digest` öncesi) `closes_on` bugünden önce olan açık kampanya kapanır.
+   - Denetim izine sistem adına `CLOSE` yazılır: kendiliğinden, kapanış tarihi, gönderilen yanıt, davet ve bekleyen davet sayısı.
+   - Kampanya sahibine `survey.closed` olayı bildirilir.
+   - Kapanana kadar İşlerim kapanış tarihi geçmiş daveti göstermez; kampanya ekranı uyarır.
+8. **Sinyalden risk açarken iştah gönderilmez (PRF-AN-31).** İştah istekte açıkça verilmedikçe risk modülü kategori iştah beyanını veya `risk.default_appetite` değerini kullanır.
+9. **Sinyal için en az yanıt; ara sonuç belirtilir (PRF-AN-37).**
+   - Tedarikçi başına en az `survey.signal_min_responses` yanıt (varsayılan 3, 1–100) gerekir. Anonim kampanyada kampanyanın en az yanıt eşiği daha büyükse o geçerlidir.
+   - Sonuç, eşiğin altında kalan tedarikçi sayısını ve ara sonuç olup olmadığını döner.
+   - Açık kampanyadan açılan riskin açıklamasına "Ara sonuç: kampanya açıkken N yanıtla açıldı" yazılır. Ara sonuçtan risk açmak yasaklanmaz: erken uyarı değerlidir, ancak iz bırakır.
+
+**Sonuç.**
+- SLA ölçümünün ve performans olayının kaynağı güvenilir izdir. Düzeltme gerekçesiyle görünür ve geri izlenebilir.
+- Yanıtlayanın göremeyeceği koşullu soru oluşmaz. Kaldırılan şablon açık işi kilitlemez.
+- Süresi geçen davet kullanıcının iş listesini kirletmez. Tek yanıt risk kaydı doğurmaz.
+- Yeni tablo `tdr_sla_measurement_corrections` (değişmez), yeni bildirim olayı `survey.closed`, yeni politika `survey.signal_min_responses`. Yeni bağımlılık yok.

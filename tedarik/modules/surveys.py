@@ -27,9 +27,12 @@ import secrets
 from datetime import date
 
 from .. import audit, auth as authz, crud
+from ..auth import Principal
 from ..db import one, rows, utcnow
 from ..http import API, guard_readonly
 from ..schema import RESOURCES, Resource, fk
+from . import reminder
+from .core import POLICY_RULES, policy
 from .firms import require_supplier, supplier_only
 
 M = "surveys"
@@ -39,6 +42,21 @@ RISK_CATEGORIES = ("continuity", "security", "compliance", "financial", "concent
                    "privacy", "reputation", "exit")
 YES_NO = [{"value": "yes", "label": "Evet", "score": 100}, {"value": "no", "label": "Hayır", "score": 0}]
 TEXT_LIMIT = 5000
+SYSTEM = Principal("system", "ADMIN", "system", "Zamanlanmış görev")
+
+DEFAULT_POLICIES = {
+    "survey.signal_min_responses": (3, "Bir tedarikçide risk sinyali oluşması ve sinyalden risk açılabilmesi için gereken "
+                                       "en az gönderilmiş yanıt sayısı (1–100); anonim kampanyada kampanyanın eşiği "
+                                       "daha yüksekse o geçerlidir"),
+}
+
+
+def _signal_min_rule(value):
+    if type(value) is not int or not 1 <= value <= 100:
+        raise crud.Invalid("En az yanıt sayısı 1–100 arasında tamsayı olmalı")
+
+
+POLICY_RULES["survey.signal_min_responses"] = _signal_min_rule
 
 TEMPLATES = Resource("survey_templates", "Anket Şablonları", {
     "code": "TEXT NOT NULL", "name": "TEXT NOT NULL", "purpose": "TEXT NOT NULL DEFAULT 'general'",
@@ -137,11 +155,54 @@ def _options(kind, raw):
     return options
 
 
+def _order(db, template_id):
+    """Yanıtlayanın gördüğü sıra: bölüm sırası (bölümsüz sorular en sonda), sonra soru sırası ve kayıt sırası."""
+    sections = {r["id"]: i for i, r in enumerate(rows(
+        db, "SELECT id FROM tdr_survey_sections WHERE template_id=? ORDER BY position, id", (template_id,)))}
+    return lambda q: (sections.get(q.get("section_id"), len(sections)), q.get("position") or 1, q.get("id") or 10 ** 12)
+
+
+def condition_problems(db, template_id):
+    """Koşul bütünlüğü (PRF-AN-20): koşullu sorunun kaynağı aynı şablonda etkin bir soru olmalı ve yanıtlayana ondan
+    önce gösterilmeli. Kaynak hep önce geldiği için döngüsel bağımlılık oluşamaz."""
+    key = _order(db, template_id)
+    questions = rows(db, "SELECT id, code, section_id, position, disabled, show_if_json FROM tdr_survey_questions "
+                         "WHERE template_id=?", (template_id,))
+    active = {q["code"]: q for q in questions if not q["disabled"]}
+    problems = []
+    for q in questions:
+        if q["disabled"] or not q["show_if_json"]:
+            continue
+        source = (_json(q["show_if_json"]) or {}).get("question")
+        if source not in active or source == q["code"]:
+            problems.append(f"{q['code']}: koşuldaki {source} sorusu şablonda yok veya kaldırılmış")
+        elif key(active[source]) >= key(q):
+            problems.append(f"{q['code']}: koşuldaki {source} sorusu bu sorudan sonra gösteriliyor")
+    return problems
+
+
+def _require_conditions(db, template_id, before=()):
+    problems = [p for p in condition_problems(db, template_id) if p not in before]
+    if problems:
+        raise crud.Invalid("Koşul hatası: " + "; ".join(problems[:5]) + ". Koşulun kaynağı olan soru, koşullu sorudan "
+                           "önce gelmeli ve kaldırılmamış olmalı.")
+
+
 def _question_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     _template_draft(db, merged["template_id"])
     if current and data.get("template_id") not in (None, current["template_id"]):
         raise crud.Invalid("Soru başka şablona taşınamaz")
+    if current and data.get("code") not in (None, current["code"]):
+        raise crud.Invalid("code: Soru kodu ilk kayıttan sonra değiştirilemez; koşullar ve sonuç raporları bu kodu kullanır")
+    if current and merged.get("disabled") and not current["disabled"]:
+        used = [q["code"] for q in rows(db, "SELECT code, show_if_json FROM tdr_survey_questions WHERE template_id=? "
+                                            "AND disabled=0 AND show_if_json IS NOT NULL AND id<>?",
+                                        (current["template_id"], current["id"]))
+                if (_json(q["show_if_json"]) or {}).get("question") == current["code"]]
+        if used:
+            raise crud.Invalid(f"Bu soru {', '.join(used)} sorusunun gösterim koşulunda kullanılıyor; önce o koşulu "
+                               "kaldırın veya değiştirin")
     kind = merged.get("kind") or "scale_1_5"
     if "options_json" in data or "kind" in data or current is None:
         options = _options(kind, data.get("options_json", merged.get("options_json")))
@@ -178,6 +239,10 @@ def _question_rules(db, data, current, principal):
                      (merged["template_id"], rule["question"]))
         if not source or (current and source["id"] == current["id"]):
             raise crud.Invalid("Koşuldaki soru bu şablonda bulunamadı")
+        key = _order(db, merged["template_id"])
+        if key(source) >= key(merged):
+            raise crud.Invalid(f"Koşuldaki soru ({source['code']}) bu sorudan önce gösterilmeli; koşulu daha önceki bir "
+                               "soruya bağlayın veya soruyu kaynağın altına taşıyın")
         data["show_if_json"] = json.dumps(rule, ensure_ascii=False)
 
 
@@ -199,8 +264,8 @@ def _campaign_rules(db, data, current, principal):
         if data.get("min_responses") is not None and data["min_responses"] < current["min_responses"]:
             raise crud.Conflict("Açılmış kampanyada en az yanıt eşiği düşürülemez, yalnızca artırılabilir")
     template = crud.get(db, TEMPLATES, merged["template_id"])
-    if template["status"] == "retired":
-        raise crud.Invalid("Kullanımdan kalkmış şablonla kampanya açılamaz")
+    if template["status"] == "retired" and (current is None or merged["template_id"] != current["template_id"]):
+        raise crud.Invalid("Kullanımdan kaldırılmış şablonla yeni kampanya açılamaz; şablonun yeni sürümünü seçin")
     if merged.get("min_responses") is not None and not 1 <= merged["min_responses"] <= 100:
         raise crud.Invalid("En az yanıt sayısı 1–100 olmalı")
     if merged.get("anonymous") not in (None, 0, 1):
@@ -288,6 +353,7 @@ def publish(c):
         raise crud.Conflict("Yalnızca taslak şablon yayımlanır")
     if not one(c.db, "SELECT 1 AS x FROM tdr_survey_questions WHERE template_id=? AND disabled=0", (template["id"],)):
         raise crud.Invalid("Yayımlamak için en az bir soru ekleyin")
+    _require_conditions(c.db, template["id"])
     c.db.execute("UPDATE tdr_survey_templates SET status='published', updated_at=? WHERE id=?",
                  (utcnow(), template["id"]))
     audit.log(c.db, c.principal, "PUBLISH", TEMPLATES.name, template["id"])
@@ -295,12 +361,21 @@ def publish(c):
 
 
 def retire(c):
+    """Kullanımdan kaldırma (PRF-AN-22) yalnızca yeni veri toplamayı durdurur: yeni kampanya açılmaz, taslak kampanya
+    başlatılmaz. Açık kampanya sürer ve düzenlenebilir (ör. kapanış tarihi uzatılır); sonuçlar korunur."""
     _manage(c, TEMPLATES)
     template = crud.get(c.db, TEMPLATES, c.params["id"])
+    if template["status"] == "retired":
+        raise crud.Conflict("Şablon zaten kullanımdan kaldırılmış")
+    counts = one(c.db, """SELECT COALESCE(SUM(CASE WHEN status='open' THEN 1 ELSE 0 END), 0) AS open,
+        COALESCE(SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END), 0) AS draft FROM tdr_survey_campaigns
+        WHERE template_id=?""", (template["id"],))
     c.db.execute("UPDATE tdr_survey_templates SET status='retired', updated_at=? WHERE id=?",
                  (utcnow(), template["id"]))
-    audit.log(c.db, c.principal, "RETIRE", TEMPLATES.name, template["id"])
-    return crud.get(c.db, TEMPLATES, template["id"])
+    audit.log(c.db, c.principal, "RETIRE", TEMPLATES.name, template["id"],
+              {"from": template["status"], "open_campaigns": counts["open"], "draft_campaigns": counts["draft"]})
+    return {**crud.get(c.db, TEMPLATES, template["id"]), "open_campaigns": counts["open"],
+            "draft_campaigns": counts["draft"]}
 
 
 def copy_template(c):
@@ -341,6 +416,7 @@ def reorder(c):
     items = c.body.get("questions")
     if not isinstance(items, list):
         raise crud.Invalid("questions listesi gerekli")
+    before = condition_problems(c.db, template["id"])
     owned = {r["id"] for r in rows(c.db, "SELECT id FROM tdr_survey_questions WHERE template_id=? AND disabled=0",
                                    (template["id"],))}
     sections = {r["id"] for r in rows(c.db, "SELECT id FROM tdr_survey_sections WHERE template_id=?",
@@ -353,6 +429,7 @@ def reorder(c):
             raise crud.Invalid("Bölüm bu şablona ait değil")
         c.db.execute("UPDATE tdr_survey_questions SET position=?, section_id=? WHERE id=?",
                      (position, section, item["id"]))
+    _require_conditions(c.db, template["id"], before)       # sıralama yeni koşul hatası doğurmaz (PRF-AN-20)
     audit.log(c.db, c.principal, "REORDER", TEMPLATES.name, template["id"])
     return structure(c.db, template["id"])
 
@@ -369,6 +446,13 @@ def campaign_context(c):
                                            "AND disabled=0", (campaign["template_id"],)):
         campaign["warnings"].append("Şablonda serbest metin sorusu var. Anonim kampanyada metin yanıtları olduğu gibi "
                                     "gösterilir; üslup veya içerik yazanı belli edebilir.")
+    if campaign["template"]["status"] == "retired":
+        campaign["warnings"].append("Şablon kullanımdan kaldırıldı. " + (
+            "Bu taslak kampanya başlatılamaz; Ayarlar'dan şablonun yeni sürümünü seçin." if campaign["status"] == "draft"
+            else "Kampanya sürer ve düzenlenebilir; bu şablonla yeni kampanya açılamaz."))
+    if campaign["status"] == "open" and campaign["closes_on"] and str(campaign["closes_on"])[:10] < date.today().isoformat():
+        campaign["warnings"].append("Kapanış tarihi geçti; yanıt alınmıyor. Kampanya sabah işinde kendiliğinden kapanır; "
+                                    "sürmesi gerekiyorsa Ayarlar'dan kapanış tarihini uzatın.")
     campaign["targets"] = rows(c.db, """SELECT t.*, s.code AS supplier_code, s.name AS supplier_name, s.tier,
         e.code AS engagement_code FROM tdr_survey_targets t JOIN tdr_suppliers s ON s.id=t.supplier_id
         LEFT JOIN tdr_engagements e ON e.id=t.engagement_id WHERE t.campaign_id=? ORDER BY s.name""",
@@ -444,10 +528,14 @@ def open_campaign(c):
     if campaign["status"] != "draft":
         raise crud.Conflict(f"Kampanya '{campaign['status']}' durumunda; açılamaz")
     template = crud.get(c.db, TEMPLATES, campaign["template_id"])
+    if template["status"] == "retired":
+        raise crud.Conflict("Şablon kullanımdan kaldırılmış; taslak kampanya başlatılamaz. Kampanyada şablonun yeni "
+                            "sürümünü seçin")
     if template["status"] == "draft":           # açılış şablonu dondurur
         if not one(c.db, "SELECT 1 AS x FROM tdr_survey_questions WHERE template_id=? AND disabled=0",
                    (template["id"],)):
             raise crud.Invalid("Şablonda soru yok")
+        _require_conditions(c.db, template["id"])
         c.db.execute("UPDATE tdr_survey_templates SET status='published', updated_at=? WHERE id=?",
                      (utcnow(), template["id"]))
     if campaign["subject"] != "none" and not one(c.db, "SELECT 1 AS x FROM tdr_survey_targets WHERE campaign_id=?",
@@ -774,7 +862,8 @@ def results(c):
         own = [q["average_score"] for q in questions if q["section_id"] == section["id"] and q["average_score"] is not None]
         sections.append({"id": section["id"], "title": section["title"],
                          "average_score": round(sum(own) / len(own), 1) if own else None})
-    targets, signals = [], []
+    signal_min = max(least, int(policy(c.db, "survey.signal_min_responses", 3) or 1))
+    targets, signals, short = [], [], 0
     for target in rows(c.db, """SELECT t.id, t.supplier_id, t.engagement_id, s.name AS supplier_name, s.code AS
             supplier_code, s.tier, e.code AS engagement_code FROM tdr_survey_targets t JOIN tdr_suppliers s
             ON s.id=t.supplier_id LEFT JOIN tdr_engagements e ON e.id=t.engagement_id WHERE t.campaign_id=?
@@ -786,6 +875,9 @@ def results(c):
         targets.append(target)
         if len(own) < least:             # az yanıtlı hedefin puanı ve sinyali gizli: davet listesiyle kişiye bağlanır
             target.update(average_score=None, hidden=bool(own))
+            continue
+        if len(own) < signal_min:        # PRF-AN-37: tek tük yanıt risk sinyali üretmez
+            short += bool(own)
             continue
         for q in form["questions"]:
             if q["risk_category"] is None or q["risk_threshold"] is None:
@@ -803,11 +895,12 @@ def results(c):
                                 "supplier_name": target["supplier_name"], "question_id": q["id"],
                                 "question": q["text"], "category": q["risk_category"],
                                 "average_score": round(sum(points) / len(points), 1), "threshold": q["risk_threshold"],
-                                "origin_ref": ref, "risk": existing})
+                                "responses": len(points), "origin_ref": ref, "risk": existing})
     if campaign["subject"] == "none" and not c.app.enabled("risks"):
         signals = []
     return {**base, "hidden": False, "average_score": round(sum(scores) / len(scores), 1) if scores else None,
             "questions": questions, "sections": sections, "targets": targets, "risk_signals": signals,
+            "signal_min_responses": signal_min, "signal_short_targets": short, "interim": campaign["status"] == "open",
             "response_ids": ids if not campaign["anonymous"] else None}
 
 
@@ -834,16 +927,20 @@ def apply_signals(c):
         closed = signal["risk"] if signal["risk"] and signal["risk"]["status"] == "closed" else None
         if signal["risk"] and not closed:
             continue
-        risk_id = crud.insert(c.db, risks, {
+        interim = (f" Ara sonuç: kampanya açıkken {signal['responses']} yanıtla açıldı."
+                   if campaign["status"] == "open" else f" {signal['responses']} yanıt.")
+        record = {
             "title": f"Anket sinyali: {signal['question']}"[:300],
             "supplier_id": signal["supplier_id"], "category": signal["category"], "owner": c.principal.username,
-            "appetite": int(c.body.get("appetite", 9)), "origin_ref": recurrence_ref(c.db, ref),
+            "origin_ref": recurrence_ref(c.db, ref),
             "description": (f"'{campaign['name']}' anketinde ortalama puan {signal['average_score']}, "
-                            f"eşik {signal['threshold']}." + (f" Bu sinyal için açılan {closed['code']} riski "
-                                                              "kapatılmıştı." if closed else "")),
+                            f"eşik {signal['threshold']}." + interim + (f" Bu sinyal için açılan {closed['code']} riski "
+                                                                        "kapatılmıştı." if closed else "")),
             "cause": "Anket yanıtlarında tedarikçi bu konuda eşiğin altında değerlendirildi",
-            "risk_event": signal["question"], "consequence": "Değerlendirilmeli: hizmet, uyum veya süreklilik etkisi"},
-            c.principal)
+            "risk_event": signal["question"], "consequence": "Değerlendirilmeli: hizmet, uyum veya süreklilik etkisi"}
+        if c.body.get("appetite") is not None:   # PRF-AN-31: verilmezse kategorinin iştah beyanı / risk.default_appetite
+            record["appetite"] = c.body["appetite"]
+        risk_id = crud.insert(c.db, risks, record, c.principal)
         audit.log(c.db, c.principal, "CREATE", risks.name, risk_id, {"origin_ref": ref})
         if closed:
             signal_recurred(c.db, closed, risk_id, c.principal, "Anket sinyali için yeniden risk açıldı.")
@@ -868,6 +965,35 @@ def supplier_surveys(c):
         elif item["score"] is not None:
             item["score"] = round(item["score"], 1)
     return found
+
+
+@reminder
+def close_expired_campaigns(db, app):
+    """Kapanış tarihi geçen açık kampanyayı kapatır (PRF-AN-25); bekleyen davetler İşlerim'den ve günlük özetten düşer.
+    Sahibine bildirilir. Sabah özetinden önce çalışır."""
+    if not app.enabled("surveys"):
+        return 0
+    from .. import notify
+    sent, today = 0, date.today().isoformat()
+    for k in rows(db, "SELECT id, code, name, owner, closes_on FROM tdr_survey_campaigns WHERE status='open' "
+                      "AND closes_on IS NOT NULL AND closes_on < ? ORDER BY id", (today,)):
+        db.execute("UPDATE tdr_survey_campaigns SET status='closed', closed_at=? WHERE id=? AND status='open'",
+                   (utcnow(), k["id"]))
+        counts = one(db, """SELECT COUNT(*) AS invited, COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END), 0)
+            AS pending FROM tdr_survey_invitations WHERE campaign_id=?""", (k["id"],))
+        submitted = one(db, "SELECT COUNT(*) AS n FROM tdr_survey_responses WHERE campaign_id=? AND status='submitted'",
+                        (k["id"],))["n"]
+        audit.log(db, SYSTEM, "CLOSE", CAMPAIGNS.name, k["id"],
+                  {"automatic": True, "closes_on": str(k["closes_on"])[:10], "submitted": submitted, **counts},
+                  description="Kapanış tarihi geçtiği için kendiliğinden kapandı")
+        if k["owner"]:
+            sent += notify.enqueue(
+                db, "survey.closed", f"Anket kampanyası kapandı: {k['code']}",
+                f"'{k['name']}' kampanyası kapanış tarihi ({str(k['closes_on'])[:10]}) geçtiği için kapandı. "
+                f"Gönderilen yanıt: {submitted}; yanıtlamayan davet: {counts['pending']}. Sonuçları ve risk "
+                "sinyallerini kampanya ekranında inceleyin.", users=[k["owner"]], link=f"#/surveys/{k['id']}",
+                object_type="survey_campaigns", object_id=k["id"], dedupe=f"survey:closed:{k['id']}")
+    return sent
 
 
 def register(app):
@@ -917,6 +1043,9 @@ STARTERS = [
 
 
 def seed(db):
+    for code, (value, description) in DEFAULT_POLICIES.items():
+        db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                   (code, json.dumps(value), description))
     for _key, name, purpose, description, sections in STARTERS:     # adla tekil; kod sunucuda (K-017)
         if one(db, "SELECT 1 AS x FROM tdr_survey_templates WHERE name=?", (name,)):
             continue

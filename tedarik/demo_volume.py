@@ -1380,12 +1380,55 @@ class VolumeSections:
                        "WHERE id=?", (stamp(ago, end_hour), stamp(max(ago - 2, 0), 12), summary, lessons, stamp(ago, 2), incident))
 
     # -------------------------------------------------------------- anket kampanyaları (memnuniyet ve risk geçmişi)
-    def volume_surveys(self):
+    def _survey_answer(self, r, camp, target_id, username, level, submitted_ago, invitation=None):
+        """Yanıtı uygulamanın kendi işlevleriyle (görünürlük, değer denetimi, puan) yazar ve gönderir."""
         import json as _json
-        from . import crud
         from .demo import COMMENTS
-        from .demo_platform import TAG, day, stamp
+        from .demo_platform import stamp
         from .modules import surveys as SV
+        db = self.db
+        form = SV.structure(db, camp["template_id"])
+        values, scored = {}, []
+        for q in form["questions"]:
+            if q["show_if"] and not SV.visible(q, {x["code"]: values.get(x["id"]) for x in form["questions"]
+                                                   if x["id"] in values}):
+                continue
+            kind = q["kind"]
+            if kind == "scale_1_5":
+                value = max(1, min(5, round(r.gauss(1 + 4 * level, 0.7))))
+            elif kind == "nps_0_10":
+                value = max(0, min(10, round(r.gauss(10 * level, 1.5))))
+            elif kind == "yes_no":
+                good = [o["value"] for o in q["options"] if o["score"] == 100][0]
+                value = good if r.random() < level else [o["value"] for o in q["options"] if o["value"] != good][0]
+            elif kind == "text":
+                if r.random() < 0.6:
+                    continue
+                value = r.choice(COMMENTS)
+            else:
+                continue
+            values[q["id"]] = value
+        response_id = db.execute(
+            "INSERT INTO tdr_survey_responses (campaign_id, target_id, invitation_id, respondent, respondent_key, status, "
+            "started_at) VALUES (?,?,?,?,?,'draft',?)",
+            (camp["id"], target_id, None if camp["anonymous"] else invitation, None if camp["anonymous"] else username,
+             SV._key(camp, username, target_id), stamp(submitted_ago + 1))).lastrowid
+        by_id = {q["id"]: q for q in form["questions"]}
+        for qid, value in values.items():
+            text, number, many, score = SV.check_value(by_id[qid], value)
+            db.execute("INSERT INTO tdr_survey_answers (response_id, question_id, value_text, value_number, values_json, "
+                       "score) VALUES (?,?,?,?,?,?)", (response_id, qid, text, number, _json.dumps(many) if many else None,
+                                                       score))
+            if score is not None and by_id[qid]["weight"]:
+                scored.append((by_id[qid]["weight"], score))
+        total = sum(w for w, _ in scored)
+        db.execute("UPDATE tdr_survey_responses SET status='submitted', score=?, submitted_at=? WHERE id=?",
+                   (round(sum(w * s for w, s in scored) / total, 1) if total else None, stamp(submitted_ago), response_id))
+        return response_id
+
+    def volume_surveys(self):
+        from . import crud
+        from .demo_platform import TAG, day, stamp
         from .schema import RESOURCES
         db, r = self.db, random.Random(20261206)
         templates = {t["purpose"]: t["id"] for t in rows(db, "SELECT id, purpose FROM tdr_survey_templates WHERE status='published' "
@@ -1401,43 +1444,7 @@ class VolumeSections:
         people = ["mehmet.kaya", "deniz.koc", "okan.yildiz", "zeynep.demir", "kerem.aksoy", "ayse.yilmaz"]
 
         def answer(camp, target_id, username, level, submitted_ago, invitation=None):
-            form = SV.structure(db, camp["template_id"])
-            values, scored = {}, []
-            for q in form["questions"]:
-                if q["show_if"] and not SV.visible(q, {x["code"]: values.get(x["id"]) for x in form["questions"]
-                                                       if x["id"] in values}):
-                    continue
-                kind = q["kind"]
-                if kind == "scale_1_5":
-                    value = max(1, min(5, round(r.gauss(1 + 4 * level, 0.7))))
-                elif kind == "nps_0_10":
-                    value = max(0, min(10, round(r.gauss(10 * level, 1.5))))
-                elif kind == "yes_no":
-                    good = [o["value"] for o in q["options"] if o["score"] == 100][0]
-                    value = good if r.random() < level else [o["value"] for o in q["options"] if o["value"] != good][0]
-                elif kind == "text":
-                    if r.random() < 0.6:
-                        continue
-                    value = r.choice(COMMENTS)
-                else:
-                    continue
-                values[q["id"]] = value
-            response_id = db.execute(
-                "INSERT INTO tdr_survey_responses (campaign_id, target_id, invitation_id, respondent, respondent_key, status, "
-                "started_at) VALUES (?,?,?,?,?,'draft',?)",
-                (camp["id"], target_id, None if camp["anonymous"] else invitation, None if camp["anonymous"] else username,
-                 SV._key(camp, username, target_id), stamp(submitted_ago + 1))).lastrowid
-            by_id = {q["id"]: q for q in form["questions"]}
-            for qid, value in values.items():
-                text, number, many, score = SV.check_value(by_id[qid], value)
-                db.execute("INSERT INTO tdr_survey_answers (response_id, question_id, value_text, value_number, values_json, "
-                           "score) VALUES (?,?,?,?,?,?)", (response_id, qid, text, number, _json.dumps(many) if many else None,
-                                                           score))
-                if score is not None and by_id[qid]["weight"]:
-                    scored.append((by_id[qid]["weight"], score))
-            total = sum(w for w, _ in scored)
-            db.execute("UPDATE tdr_survey_responses SET status='submitted', score=?, submitted_at=? WHERE id=?",
-                       (round(sum(w * s for w, s in scored) / total, 1) if total else None, stamp(submitted_ago), response_id))
+            self._survey_answer(r, camp, target_id, username, level, submitted_ago, invitation)
 
         def half(ago):
             when = date.fromisoformat(day(-ago))
@@ -1495,6 +1502,121 @@ class VolumeSections:
         for campaign_id, closed_at in closing:
             db.execute("UPDATE tdr_survey_campaigns SET status='closed', closed_at=? WHERE id=?", (closed_at, campaign_id))
 
+
+    def volume_sla_corrections(self):
+        """SLA ölçüm düzeltmeleri (K-052, PRF-AN-02/03). Entegrasyon (MCP) kendi yazdığı üç ölçümü kaynak rapor yeniden
+        üretilince düzeltir. Tedarikçi Yöneticisi içe aktarılmış iki çözüm süresini tedarikçinin düzeltilmiş raporuyla
+        düzeltir; kaynak "Elle" olur. Bir MCP ölçümü mutabakat toplantısı sonrası elle düzeltilir; MCP o ölçümü artık
+        değiştiremez. Düzeltmeler uygulamanın kendi işleviyle yazılır (değişmez satır + denetim izi)."""
+        from .modules import performance as P
+        db, r = self.db, random.Random(20261207)
+        mcp = Principal("mcp", "MACHINE", "api_key", "MCP")
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+        ops = Principal("mehmet.kaya", "SUPPLIER_MANAGER", "session", "Mehmet Kaya")
+        base = """SELECT m.*, d.target_value, d.direction FROM tdr_sla_measurements m JOIN tdr_sla_definitions d
+            ON d.id=m.sla_id WHERE m.corrected_at IS NULL AND m.source=? AND d.unit=? ORDER BY m.period_start DESC, m.id"""
+        missed = [m for m in rows(db, base, ("mcp", "percent")) if not m["met"]][:4]
+        imported = rows(db, base, ("import", "hours"))[:2]
+        plan = []
+        for m in missed[:3]:
+            plan.append((mcp, m, round(min(99.99, m["target_value"] + r.uniform(0.05, 0.35)), 2),
+                         "ServiceNow erişilebilirlik raporu yeniden üretildi; onaylı bakım penceresi yanlışlıkla kesinti "
+                         "sayılmıştı (sentetik).", "approved-query:availability:v3"))
+        for m in imported:
+            plan.append((manager, m, round(m["actual_value"] + r.uniform(1.2, 2.4), 1),
+                         "Tedarikçinin aylık hizmet raporunda P1 çözüm süresi yanlış aktarılmış; düzeltilmiş rapor "
+                         "tedarikçiden e-postayla alındı (sentetik).", "Düzeltilmiş tedarikçi raporu, ek: aylık rapor v2"))
+        if len(missed) > 3:
+            m = missed[3]
+            plan.append((ops, m, round(m["actual_value"] + 0.12, 2),
+                         "Tedarikçiyle mutabakat toplantısında kesinti süresi 40 dakika olarak uzlaşıldı; ServiceNow "
+                         "kaydı kapanmadığı için değer elle düzeltildi (sentetik).", None))
+        for principal, m, value, reason, note in plan:
+            if value != m["actual_value"]:
+                P.apply_correction(db, principal, m, value, reason, note)
+
+    def volume_survey_lifecycle(self):
+        """Anket şablonu yaşam döngüsü ve kampanya kapanışı (K-052, PRF-AN-22/25/31/37).
+        - Memnuniyet şablonunun 2. sürümü yayımlanır, taslak kampanyalar yeni sürüme alınır, 1. sürüm kullanımdan
+          kaldırılır. Açık "Bulut hizmet sağlayıcıları" kampanyası sürer; eski sürüme bağlı bir taslak kampanya
+          başlatılamaz (kampanya ekranında uyarı).
+        - Kapanış tarihi geçen bir kampanya sabah işiyle kendiliğinden kapanır (denetim izi ve sahibine bildirim).
+        - Süren çeyrek risk değerlendirmesinde yanıtı en az eşiğe ulaşan tedarikçi için ara sonuçla risk açılır;
+          az yanıtlı tedarikçiler sinyal üretmez."""
+        from types import SimpleNamespace
+        from . import audit, crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import surveys as SV
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261208)
+        campaigns = RESOURCES["survey_campaigns"]
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+
+        def ctx(record_id, body=None):
+            return SimpleNamespace(db=db, principal=manager, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+        old = one(db, "SELECT * FROM tdr_survey_templates WHERE purpose='satisfaction' AND status='published' "
+                      "ORDER BY version, id LIMIT 1")
+        risk_template = one(db, "SELECT * FROM tdr_survey_templates WHERE purpose='risk' AND status='published' "
+                                "ORDER BY version DESC, id DESC LIMIT 1")
+        if not old or not risk_template:
+            return
+        standard = rows(db, "SELECT id FROM tdr_suppliers WHERE tier='standard' AND status='active' ORDER BY id LIMIT 4")
+        important = rows(db, "SELECT id FROM tdr_suppliers WHERE tier='important' AND status='active' ORDER BY id DESC "
+                             "LIMIT 4")
+        critical = rows(db, "SELECT id FROM tdr_suppliers WHERE tier='critical' AND status='active' ORDER BY id")
+        people = ["mehmet.kaya", "deniz.koc", "okan.yildiz", "zeynep.demir", "kerem.aksoy", "ayse.yilmaz"]
+
+        def campaign(name, template_id, targets, created_ago, description=TAG):
+            camp = self.add("survey_campaigns", {
+                "name": name, "template_id": template_id, "subject": "supplier", "audience": "invited", "anonymous": 0,
+                "min_responses": 3, "owner": "ayse.yilmaz", "description": description,
+                "period_start": day(-created_ago - 90), "period_end": day(-created_ago)}, created_days_ago=created_ago)
+            return camp, [self.add("survey_targets", {"campaign_id": camp, "supplier_id": s["id"]}) for s in targets]
+
+        def run(camp_id, target_ids, opened, closes_on, answers):
+            db.execute("UPDATE tdr_survey_campaigns SET status='open', opened_at=?, closes_on=? WHERE id=?",
+                       (stamp(opened), closes_on, camp_id))
+            camp = crud.get(db, campaigns, camp_id)
+            for target_id, (count, level) in zip(target_ids, answers):
+                for i, person in enumerate(r.sample(people, 4)):
+                    inv = self.add("survey_invitations", {"campaign_id": camp_id, "respondent": person,
+                                                          "target_id": target_id})
+                    if i < count:
+                        ago = r.randint(1, max(opened - 1, 1))
+                        self._survey_answer(r, camp, target_id, person, level + r.uniform(-0.05, 0.05), ago, inv)
+                        db.execute("UPDATE tdr_survey_invitations SET status='answered', answered_at=? WHERE id=?",
+                                   (stamp(ago), inv))
+            return camp
+
+        # 1) eski sürüme bağlı taslak (kaldırmadan önce açılır; kaldırıldıktan sonra başlatılamaz)
+        campaign("Lojistik ve kurye hizmetleri memnuniyeti", old["id"], standard[:3], 20,
+                 TAG + ". Şablonun kaldırılan 1. sürümüne bağlı; başlatmak için Ayarlar'dan 2. sürümü seçin.")
+        # 2) 2. sürüm: kopyala, giriş metnini güncelle, yayımla; diğer taslakları yeni sürüme al
+        _, copy = SV.copy_template(ctx(old["id"]))
+        db.execute("UPDATE tdr_survey_templates SET intro=?, description=? WHERE id=?",
+                   ("Anket yaklaşık 3 dakika sürer. Yanıtlarınız tedarikçi değerlendirmesinde kullanılır.",
+                    (old["description"] or "") + " Sürüm 2: giriş metni eklendi (sentetik).", copy["id"]))
+        SV.publish(ctx(copy["id"]))
+        for k in rows(db, "SELECT id FROM tdr_survey_campaigns WHERE template_id=? AND status='draft' AND name<>?",
+                      (old["id"], "Lojistik ve kurye hizmetleri memnuniyeti")):
+            crud.update(db, campaigns, k["id"], {"template_id": copy["id"]}, manager)
+            audit.log(db, manager, "UPDATE", campaigns.name, k["id"], {"template_id": [old["id"], copy["id"]]},
+                      description="Taslak kampanya şablonun yeni sürümüne alındı")
+        SV.retire(ctx(old["id"]))
+        # 3) kapanış tarihi geçen kampanya: sabah işi kapatır, sahibine bildirir
+        expired, targets = campaign("Ofis ve tesis hizmetleri yarıyıl memnuniyeti", copy["id"], important, 45)
+        run(expired, targets, 38, day(-2), [(2, 0.7), (1, 0.6), (3, 0.8), (0, 0)])
+        SV.close_expired_campaigns(db, self.app)
+        # 4) süren çeyrek risk değerlendirmesi: ara sonuçla risk (en az yanıt eşiğine ulaşan tedarikçi)
+        if critical and self.enabled("risks"):
+            camp_id, targets = campaign("Kritik tedarikçiler güvenlik ve süreklilik ara değerlendirmesi",
+                                        risk_template["id"], critical[:5], 14)
+            run(camp_id, targets, 12, day(18), [(3, 0.18), (2, 0.3), (1, 0.85), (3, 0.82), (2, 0.6)][:len(targets)])
+            signals = SV.results(ctx(camp_id)).get("risk_signals", [])
+            picked = [s["origin_ref"] for s in signals if s["category"] == "security" and not s["risk"]][:1]
+            if picked:
+                SV.apply_signals(ctx(camp_id, {"origin_refs": picked}))
 
     # -------------------------------------------------------------- firmalar ve çoklu ilişki türü (K-044)
     def volume_firms(self):
@@ -2003,4 +2125,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
                    ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"),
                    ("volume_operations", "core"), ("volume_people", "core"), ("volume_access_apply", "core"),
-                   ("volume_supplier_lifecycle", "core"))
+                   ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
+                   ("volume_survey_lifecycle", "surveys"))

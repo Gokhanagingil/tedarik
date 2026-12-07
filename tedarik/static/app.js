@@ -98,7 +98,7 @@ const META = {
   option: (res, name, value) => (META.field(res, name)?.options || []).find(o => o.value === value)?.label ?? value,
   can: need => !!S.meta.permissions[need],
 };
-const FLAGS = new Set(['active', 'required', 'is_primary', 'anonymous', 'met', 'selected', 'disabled', 'certified', 'is_critical', 'is_primary_key', 'nullable',
+const FLAGS = new Set(['active', 'required', 'is_primary', 'anonymous', 'met', 'old_met', 'new_met', 'selected', 'disabled', 'certified', 'is_critical', 'is_primary_key', 'nullable',
   'special', 'foreign_transfer', 'profiling', 'large_scale', 'new_technology', 'identity_verified', 'dpa_signed',
   'gpai_based', 'uses_personal_data', 'uses_special_data', 'automated_decision', 'transparency_notice', 'cde', 'dq_required']);
 // Kişi alanları (K-050): değer kullanıcı adıdır; ekranda görünen ad gösterilir, devre dışı hesap "pasif" işaretlenir.
@@ -542,6 +542,7 @@ const COLUMNS = {
   source_refs: ['supplier_id', 'source_system', 'external_id', 'external_name', 'last_seen_at'],
   sla_definitions: ['code', 'name', 'engagement_id', 'target_value', 'unit', 'direction', 'period', 'active'],
   sla_measurements: ['sla_id', 'period_start', 'actual_value', 'met', 'source', 'recorded_by'],
+  sla_measurement_corrections: ['measurement_id', 'corrected_by', 'corrected_at', 'source', 'old_value', 'new_value', 'new_met'],
   performance_events: ['occurred_at', 'supplier_id', 'event_type', 'severity', 'description', 'source'],
   performance_reviews: ['supplier_id', 'engagement_id', 'period_start', 'period_end', 'reviewer', 'status'],
   review_scores: ['review_id', 'criterion_id', 'score', 'note'],
@@ -700,6 +701,7 @@ const RELATED = {
   engagements: [['sla_definitions', 'engagement_id'], ['responsibilities', 'engagement_id'], ['supplier_risks', 'engagement_id'],
     ['performance_events', 'engagement_id'], ['contracts', 'engagement_id']],
   sla_definitions: [['sla_measurements', 'sla_id']], performance_reviews: [['review_scores', 'review_id']],
+  sla_measurements: [['sla_measurement_corrections', 'measurement_id']],
   org_units: [['engagements', 'org_unit_id']], catalog_items: [['engagements', 'catalog_item_id']],
   import_batches: [['import_rows', 'batch_id']], supplier_types: [], contracts: [],
   standards: [['clauses', 'standard_id']],
@@ -708,6 +710,8 @@ const RELATED = {
   companies: [['supplier_risks', 'company_id'], ['bias', 'company_id'], ['bc_plans', 'company_id'], ['cmdb_cis', 'company_id'], ['risk_cycles', 'company_id']],
   risk_appetites: [], risk_criteria: [], cmdb_sync_runs: [], ci_exposures: [],
 };
+// İlgili kayıt listesinde kodu ve adı olmayan kayıtların özeti
+const RELATED_TITLE = {sla_measurement_corrections: c => `${fmt.num(c.old_value, 2)} → ${fmt.num(c.new_value, 2)}`};
 const EXTRA_ACTIONS = {}; // genel detay paneline kaynağa özgü düğmeler
 const LOCKED = {};        // kaynak → kayıt kilitli mi (Düzenle ve alt kayıt ekleme gizlenir); sunucu yine reddeder
 const FORM_SKIP = {};     // genel formda gösterilmeyen alanlar (özel akışla doldurulur)
@@ -904,7 +908,7 @@ async function openRecord(res, id) {
     const cols = (COLUMNS[child] || []).filter(c => c !== key).slice(0, 3);
     body.append(section(`${META.def(child).label} (${items.length})`,
       items.length ? h('ul', {class: 'mini'}, items.map(it => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord(child, it.id)},
-        h('strong', {text: titleOf(it) || '#' + it.id}), ' ', cols.map(c => [' · ', display(child, c, it[c])])))) : h('div', {class: 'muted small', text: 'Kayıt yok'}),
+        h('strong', {text: (RELATED_TITLE[child] || titleOf)(it) || '#' + it.id}), ' ', cols.map(c => [' · ', display(child, c, it[c])])))) : h('div', {class: 'muted small', text: 'Kayıt yok'}),
       !locked && META.def(child).can_write && META.def(child).api.includes('create') ? btn('+ Ekle', () => createRecord(child, {[key]: id}), 'ghost small') : null));
   }
   if (res === 'engagements' && def.can_write) body.append(section('Kullanan diğer birimler', h('div', {class: 'muted small', text: 'Angajmandan yararlanan diğer birimler raporlarda görünür.'}),
@@ -1235,13 +1239,18 @@ async function templateBuilder(id) {
       if (!await confirmDialog('Şablonu yayımla', 'Yayımlanan şablon dondurulur; soru eklenemez ve değiştirilemez. Değişiklik için yeni sürüm oluşturulur.', 'Yayımla')) return;
       await api(`survey_templates/${id}/publish`, {method: 'POST', body: {}}); toast('Şablon yayımlandı'); templateBuilder(id);
     }, 'secondary') : null,
-    can && t.status !== 'retired' ? btn('Kampanya başlat', () => createRecord('survey_campaigns', {template_id: id})) : null],
+    can && t.status !== 'retired' ? btn('Kampanya başlat', () => createRecord('survey_campaigns', {template_id: id})) : null,
+    can && t.status !== 'retired' ? btn('Kullanımdan kaldır', async () => {   // PRF-AN-22: yalnızca yeni veri toplamayı durdurur
+      if (!await confirmDialog('Şablonu kullanımdan kaldır', 'Bu şablonla yeni kampanya açılamaz ve taslak kampanyalar başlatılamaz. Açık kampanyalar kapanış tarihine kadar sürer ve düzenlenebilir; geçmiş sonuçlar korunur. Gerekirse "Yeni sürüm oluştur" ile devam edilir.', 'Kullanımdan kaldır', 'danger')) return;
+      const r = await api(`survey_templates/${id}/retire`, {method: 'POST', body: {}});
+      toast('Şablon kullanımdan kaldırıldı' + (r.open_campaigns ? `; ${r.open_campaigns} açık kampanya sürüyor` : '')); templateBuilder(id);
+    }, 'ghost') : null],
   [['Anket şablonları', 'r/survey_templates']]);
   const active = t.questions.filter(q => !q.disabled);
   const header = h('div', {class: 'panel'}, h('div', {class: 'chips'}, display('survey_templates', 'status', t.status), display('survey_templates', 'purpose', t.purpose),
     pill(active.length + ' soru', 'neutral'), t.parent_id ? h('a', {class: 'chip', href: '#/templates/' + t.parent_id, text: 'Önceki sürüm'}) : null),
   t.description ? h('p', {class: 'intro', text: t.description}) : null,
-  !draft ? h('div', {class: 'notice', text: t.status === 'retired' ? 'Bu şablon kullanımdan kaldırıldı.' : 'Bu şablon yayımlandı ve donduruldu. Değiştirmek için "Yeni sürüm oluştur".'}) :
+  !draft ? h('div', {class: 'notice', text: t.status === 'retired' ? 'Bu şablon kullanımdan kaldırıldı: yeni kampanya açılamaz, taslak kampanyalar başlatılamaz. Açık kampanyalar kapanış tarihine kadar sürer; geçmiş sonuçlar korunur. Devam etmek için yayımlanmış yeni sürümü kullanın veya "Yeni sürüm oluştur".' : 'Bu şablon yayımlandı ve donduruldu. Değiştirmek için "Yeni sürüm oluştur".'}) :
     h('div', {class: 'notice', text: 'Soruları ekleyin, sıralayın, koşul ve risk eşiği verin. "Önizle" ile yanıtlayan gibi görün. Kampanya açıldığında şablon kendiliğinden yayımlanır.'}));
   const move = async (q, dir) => {
     const order = active.slice(); const i = order.findIndex(x => x.id === q.id); const j = i + dir; if (j < 0 || j >= order.length) return;
@@ -1287,7 +1296,11 @@ function previewTemplate(t) {
 }
 function questionEditor(t, q, sectionId) {
   const isNew = !q; q = q || {kind: 'scale_1_5', required: 1, weight: 1, section_id: sectionId ?? null, options: null, show_if: null};
-  const earlier = t.questions.filter(x => !x.disabled && x.id !== q.id && (isNew || x.position <= q.position || x.id < q.id));
+  // PRF-AN-20: koşulun kaynağı yanıtlayana bu sorudan önce gösterilen soru olabilir (bölüm sırası, sonra soru sırası)
+  const rank = x => { const i = t.sections.findIndex(sec => sec.id === (x.section_id ?? null)); return [i < 0 ? t.sections.length : i, x.position || 1, x.id ?? Infinity]; };
+  const before = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+  const mine = rank(isNew ? {section_id: q.section_id ?? null, position: t.questions.length + 1} : q);
+  const earlier = t.questions.filter(x => !x.disabled && x.id !== q.id && before(rank(x), mine));
   const text = h('textarea', {id: 'qText', value: q.text || '', placeholder: 'Soru metni'});
   const help = h('input', {id: 'qHelp', value: q.help || '', placeholder: 'İsteğe bağlı açıklama'});
   const kind = h('select', {id: 'qKind'}, Object.entries(KIND_INFO).map(([k, [l, d]]) => h('option', {value: k, text: `${l} — ${d}`, selected: k === q.kind})));
@@ -1386,7 +1399,7 @@ async function campaignPage(id, tab) {
   const k = await api(`survey_campaigns/${id}/context`); const can = META.def('survey_campaigns').can_write;
   const submitted = k.response_counts.submitted;
   setPage(k.name, `${k.code} · ${k.template.name} (sürüm ${k.template.version})`, [
-    can && k.status === 'draft' ? btn('Kampanyayı aç', async () => {
+    can && k.status === 'draft' && k.template.status !== 'retired' ? btn('Kampanyayı aç', async () => {
       if (!await confirmDialog('Kampanyayı aç', 'Kampanya açılınca şablon dondurulur ve davetliler anketi "Anketlerim" sayfasında görür.', 'Aç')) return;
       await api(`survey_campaigns/${id}/open`, {method: 'POST', body: {}}); toast('Kampanya açıldı'); campaignPage(id);
     }) : null,
@@ -1486,12 +1499,15 @@ async function campaignResults(k) {
     .map(t => ({label: t.supplier_name + (t.engagement_code ? ' · ' + t.engagement_code : ''), value: t.average_score, color: t.average_score < 50 ? 3 : t.average_score < 75 ? 2 : 1, id: t.supplier_id})),
   {max: 100, onclick: item => openRecord('suppliers', item.id)}),
   masked ? h('p', {class: 'muted small', text: `${masked} tedarikçinin puanı gizli: anonimliği korumak için her tedarikçide en az ${k.min_responses} yanıt gerekir.`}) : null)));
+  const signalNotes = [r.interim ? 'Kampanya açık: sinyaller ara sonuçtur; yeni yanıtlarla değişebilir. Ara sonuçtan açılan riskin açıklamasına bu not düşülür.' : null,
+    r.signal_short_targets ? `${r.signal_short_targets} tedarikçide yanıt sayısı risk sinyali için gereken ${r.signal_min_responses} yanıtın altında; bu tedarikçilerde sinyal oluşmaz (survey.signal_min_responses).` : null].filter(Boolean);
+  if (signalNotes.length && (r.risk_signals.length || r.signal_short_targets)) parts.push(h('div', {class: 'notice'}, signalNotes.join(' ')));
   if (r.risk_signals.length) {
     const canRisk = META.def('supplier_risks')?.can_write;
     const reopenable = sig => !sig.risk || sig.risk.status === 'closed';      // kapatılmış riskin sinyali için yeni risk açılabilir
     const rows = r.risk_signals.map(sig => h('tr', {}, h('td', {}, reopenable(sig) ? h('input', {type: 'checkbox', value: sig.origin_ref, 'aria-label': sig.risk ? 'Yeni risk aç' : 'Risk aç'}) : ''),
       h('td', {class: 'cell-primary', text: sig.supplier_name}), h('td', {text: sig.question}), h('td', {}, display('supplier_risks', 'category', sig.category)),
-      h('td', {class: 'num', text: `${fmt.num(sig.average_score)} < ${sig.threshold}`}),
+      h('td', {class: 'num', text: `${fmt.num(sig.average_score)} < ${sig.threshold}`, title: `${sig.responses} yanıt`}),
       h('td', {}, sig.risk ? [h('a', {href: '#/r/supplier_risks', text: sig.risk.code, onclick: e => { e.preventDefault(); openRecord('supplier_risks', sig.risk.id); }}),
         sig.risk.status === 'closed' ? [' ', pill('Kapatıldı', 'neutral')] : null] : pill('Risk kaydı yok', 'warn'))));
     const table = h('table', {}, h('thead', {}, h('tr', {}, ['', 'Tedarikçi', 'Soru', 'Kategori', 'Puan / eşik', 'Risk'].map(t => h('th', {text: t})))), h('tbody', {}, rows));
@@ -1885,6 +1901,27 @@ EXTRA_ACTIONS.performance_reviews = r => {
     extra: h('div', {class: 'notice wide', text: 'Yeni değerlendirme taslak açılır; puanları girip tamamladığınızda karnede ' + (r.code || '#' + r.id) + ' yerine bu sayılır. Eski kayıt ve puanları iz için saklanır.'}),
     onsaved: x => { refreshList('performance_reviews'); openRecord('performance_reviews', x.id); }}), 'secondary')];
 };
+// PRF-AN-02/03 (K-052): kaynak sunucuda yazılır (kullanıcının girdiği kayıt "Elle"); ölçüm düzenlenmez, gerekçeyle düzeltilir
+FORM_SKIP.sla_measurements = ['source'];
+FORM_SKIP.performance_events = ['source'];
+EXTRA_ACTIONS.sla_measurements = m => META.def('sla_measurements')?.can_write ? [btn('Düzelt', () => correctMeasurement(m), 'secondary')] : [];
+function correctMeasurement(m) {
+  const value = h('input', {type: 'number', step: 'any', id: 'mcValue', value: m.actual_value});
+  const reason = h('textarea', {id: 'mcReason', rows: 3, placeholder: 'Neden yanlıştı, doğru değer nereden geldi?'});
+  const note = h('input', {id: 'mcNote', value: m.note || '', placeholder: 'İsteğe bağlı: kaynak sorgu veya rapor adı'});
+  const field = (id, label, control, req) => h('label', {class: 'field wide', for: id}, h('span', {}, label, req ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, control));
+  Modal.open('Ölçümü düzelt', h('div', {},
+    h('p', {class: 'intro', text: `Kayıtlı değer ${fmt.num(m.actual_value, 2)} · kaynak ${META.option('sla_measurements', 'source', m.source)} · kaydeden ${m.recorded_by}.`}),
+    h('p', {class: 'small muted', text: 'Düzeltme eski değeri silmez: eski ve yeni değer, hedef sonucu, gerekçe ve düzelten kişi değiştirilemez bir düzeltme kaydı olarak ölçümün altında görünür. Düzelttiğiniz ölçümün kaynağı "Elle" olur.'}),
+    field('mcValue', 'Doğru değer', value, true), field('mcReason', 'Düzeltme gerekçesi (en az 20 karakter)', reason, true), field('mcNote', 'Not', note)), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Düzelt', async () => {
+      if (value.value === '') { value.focus(); throw new Error('Doğru değeri girin'); }
+      if (reason.value.trim().length < 20) { reason.focus(); throw new Error('Düzeltme gerekçesi en az 20 karakter olmalı'); }
+      await api(`sla_measurements/${m.id}/correct`, {method: 'POST', body: {actual_value: Number(value.value), reason: reason.value.trim(), note: note.value.trim() || null}});
+      Modal.close(); toast('Ölçüm düzeltildi; düzeltme kaydı eklendi'); refreshList('sla_measurements'); openRecord('sla_measurements', m.id);
+    })]);
+}
 // FRM-AN-27 (K-050): iş sahibinin dönemsel gözden geçirmesi. İş sahibi kendi adına, Tedarikçi Yöneticisi açıklamayla onun adına kaydeder.
 EXTRA_ACTIONS.engagements = r => {
   if (!['planned', 'active', 'ending'].includes(r.status) || !META.can('write')) return [];

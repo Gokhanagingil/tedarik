@@ -628,7 +628,22 @@ POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklı
                      "auth.password_history": _positive_int(24, "Parola geçmişi"),
                      "jobs.max_age_hours": operations.max_age_rule,
                      "people.require_user": lambda v: _bool_rule(v, "Değer"),
-                     "engagement.review_months": lambda v: _months_rule(v)})
+                     "engagement.review_months": lambda v: _months_rule(v),
+                     "review.cadence_months": lambda v: _tier_months_rule(v),
+                     "survey.cadence_months": lambda v: _tier_months_rule(v),
+                     "schedule.warning_days": _positive_int(365, "Gün sayısı")})
+
+TIERS = ("critical", "important", "standard")
+
+
+def _tier_months_rule(value):
+    """Tedarikçi kritiklik seviyesi → ay (PRF-AN-15). Yazılmayan seviye takvime girmez; en az bir seviye gerekir."""
+    if not isinstance(value, dict) or not value or set(value) - set(TIERS):
+        raise crud.Invalid("Değer kritiklik seviyesi → ay eşlemesi olmalı (ör. {\"critical\": 6, \"important\": 12, "
+                           "\"standard\": 24}); seviyeler: critical, important, standard")
+    for key, months in value.items():
+        if type(months) is not int or not 1 <= months <= 60:
+            raise crud.Invalid(f"{key}: ay 1–60 arasında tamsayı olmalı")
 
 
 def _bool_rule(value, label):

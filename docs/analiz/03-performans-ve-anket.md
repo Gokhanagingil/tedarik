@@ -209,9 +209,9 @@ flowchart TD
   kılavuzu düzeltin.
 - `PRF-AN-02` **[Risk]** Ölçüm her zaman güncellenebilir; Kaydeden alanı son güncelleyenle değişir ve MCP anahtarı
   `source=mcp` vererek elle girilmiş bir ölçümü değiştirebilir. Öneri: ölçümü KRİ değerleri gibi değişmez yapın;
-  düzeltme gerekçeli yeni kayıt veya ayrı düzeltme kaydıyla yapılsın; MCP yalnızca kendi kaynağındaki ölçüme dokunsun.
+  düzeltme gerekçeli yeni kayıt veya ayrı düzeltme kaydıyla yapılsın; MCP yalnızca kendi kaynağındaki ölçüme dokunsun. **Giderildi (2026-12-07):** SLA ölçümü kaydedildikten sonra değiştirilmez; genel güncelleme ucu kaldırıldı (K-052). Düzeltme ölçüm kartındaki **Düzelt** düğmesiyle (API: `POST /sla_measurements/{id}/correct`) yeni değer ve en az 20 karakter gerekçeyle yapılır. "Karşılandı" yeniden hesaplanır. Eski ve yeni değer, hedef sonucu, kaynak, gerekçe, düzelten ve zaman değişmez `sla_measurement_corrections` satırına yazılır. Kaydeden alanı korunur; ölçümde düzelten ve düzeltme zamanı görünür. MCP anahtarı yalnızca kendi yazdığı ölçümü düzeltir; kişinin düzelttiği ölçümün kaynağı Elle olur ve MCP onu artık değiştiremez.
 - `PRF-AN-03` **[Risk]** Kaynak (Elle, İçe aktarım, MCP) insan kullanıcı için doğrulanmaz; kullanıcı formda "MCP"
-  seçebilir ve kaynak izi güvenilmez olur. Öneri: kullanıcı oturumundaki kayıtta kaynağı sunucuda "Elle" yazın.
+  seçebilir ve kaynak izi güvenilmez olur. Öneri: kullanıcı oturumundaki kayıtta kaynağı sunucuda "Elle" yazın. **Giderildi (2026-12-07):** Kaynak sunucuda yazılır (K-052). Kullanıcı oturumundaki yeni ölçüm ve olayda kaynak Elle olur; kullanıcı MCP veya İçe aktarım gönderirse kayıt reddedilir. Arayüz kaynak alanını formda göstermez. MCP anahtarı yalnızca `source=mcp` ile yazar ve yalnızca kendi yazdığı kaydı değiştirir. Var olan kaydın kaynağı değiştirilemez.
 - `PRF-AN-04` **[Eksik]** Dönem başlangıcının SLA dönemine hizalanması, gelecekteki dönem, pasif SLA'ya ölçüm ve Yüzde
   biriminde 0–100 aralığı denetlenmez. Öneri: `before_save` kancasında bu dört kuralı uygulayın.
 - `PRF-AN-05` **[Eksik]** Hedef tutmayan ölçüm yalnızca otomatik kontrol çalıştırıldığında görünür; olay günlüğüne
@@ -331,7 +331,7 @@ flowchart TD
 ### Açık noktalar ve öneriler
 
 - `PRF-AN-07` **[Risk]** Olayda (ve 3.3'te değerlendirmede) seçilen angajmanın kayıttaki tedarikçiye ait olduğu
-  denetlenmez. Öneri: `before_save` kancasında angajmanın tedarikçisini doğrulayın veya tedarikçiyi angajmandan alın.
+  denetlenmez. Öneri: `before_save` kancasında angajmanın tedarikçisini doğrulayın veya tedarikçiyi angajmandan alın. **Giderildi (2026-12-07):** Performans olayında ve değerlendirmede angajman seçilirse, angajmanın kayıttaki tedarikçiye ait olduğu yeni kayıtta ve tedarikçi veya angajman değiştiğinde denetlenir (K-052). Başka tedarikçinin angajmanı seçilirse kayıt, angajmanın kodunu gösteren iletiyle reddedilir.
 - `PRF-AN-08` **[Çelişki]** Tedarikçi yönetimi kılavuzu angajman, SLA, performans değerlendirmesi ve anketin "yalnızca
   bu ilişkisi olan firmada açılır" dediğini yazar; sunucu bunu yalnızca angajmanda denetler. Performans olayı,
   performans değerlendirmesi ve anket hedefi (seçerek ekleme) tedarikçi ilişkisi olmayan firmaya API ile açılabilir;
@@ -497,7 +497,7 @@ flowchart TD
   eylem alanı, ilişki sahibine atama ve Tedarikçi Yöneticisi onayı.
 - `PRF-AN-15` **[Risk]** `review.cadence_months`, `survey.cadence_months` ve `schedule.warning_days` için politika
   doğrulayıcısı yoktur; geçersiz biçim takvimi sessizce boşaltır veya hataya düşürür. Öneri: `POLICY_RULES` içine
-  seviye anahtarlı, 1–60 ay tamsayı doğrulayıcısı.
+  seviye anahtarlı, 1–60 ay tamsayı doğrulayıcısı. **Giderildi (2026-12-07):** `review.cadence_months` ve `survey.cadence_months` için doğrulayıcı eklendi: boş olmayan eşleme, anahtarlar `critical`, `important`, `standard`, değerler 1–60 tamsayı (K-052). `schedule.warning_days` 1–365 tamsayı olmalıdır. Geçersiz değer kaydedilmez; Yönetici kılavuzu biçimi anlatır.
 - `PRF-AN-16` **[Çelişki]** Takvim vadeyi takvim ayı eklemesiyle (gün 28'e kırpılarak), otomatik kontrol 30,44 günlük
   ay yaklaşımıyla hesaplar; aynı tedarikçi birkaç gün boyunca birinde gecikmiş, ötekinde zamanında görünebilir. Ayrıca
   kontrol yalnızca kritik seviyeyi denetler. Öneri: ortak vade işlevi.
@@ -672,14 +672,14 @@ stateDiagram-v2
 - `PRF-AN-20` **[Risk]** Koşul denetimi ileriye dönük ve döngüsel bağımlılığı engellemez; kaynak soru sonradan
   kaldırılır veya kodu değiştirilirse bağımlı soru hiçbir zaman gösterilmez. Yayımlamada koşul bütünlüğü sınanmaz.
   Öneri: yayımlamada koşul grafiği denetimi (kaynak önce gelmeli, etkin olmalı); soru kodunu ilk kayıttan sonra
-  salt okunur yapın.
+  salt okunur yapın. **Giderildi (2026-12-07):** Koşulun kaynağı aynı şablonda etkin ve yanıtlayana daha önce gösterilen soru olmalıdır (bölüm sırası, bölümsüz sorular en sonda, sonra soru sırası); kaynak hep önce geldiği için döngü oluşamaz (K-052). Başka bir sorunun koşulunda kullanılan soru kaldırılamaz; soru kodu ilk kayıttan sonra değişmez. Sıralama yeni koşul hatası doğuramaz. Yayımlama ve taslak şablonla kampanya açılışı koşulları yeniden denetler ve sorunlu soruyu iletide gösterir.
 - `PRF-AN-21` **[Eksik]** Yeni sürüm yayımlanınca önceki sürüm kendiliğinden kullanımdan kalkmaz; aynı kodun birden çok
   yayımda sürümü kampanya seçicisinde yan yana görünür. Öneri: yeni sürüm yayımlanırken öncekini kullanımdan kaldırma
   seçeneği.
 - `PRF-AN-22` **[Risk]** Kullanımdan kaldırma arayüzde yoktur (yalnızca API). Kaldırılan şablona bağlı açık kampanya
   düzenlenemez (ör. kapanış tarihi uzatılamaz), buna karşılık taslak kampanya kaldırılmış şablonla açılabilir; durum
   kontrolü yapılmadan kaldırılmış şablon yeniden "kaldırılır". Öneri: kural tutarlı olsun (kaldırma yalnızca yeni
-  kampanyayı engellesin), arayüze düğme eklensin.
+  kampanyayı engellesin), arayüze düğme eklensin. **Giderildi (2026-12-07):** Şablon kurucusuna onaylı **Kullanımdan kaldır** düğmesi eklendi (K-052). Kaldırma yalnızca yeni veri toplamayı durdurur: kaldırılmış şablonla yeni kampanya açılmaz ve taslak kampanya başlatılmaz; taslakta yeni sürüm seçilebilir. Açık kampanya sürer ve kapanış tarihi gibi alanları düzenlenebilir. Kaldırılmış şablonu yeniden kaldırmak reddedilir. Denetim izine açık ve taslak kampanya sayıları yazılır; kampanya ekranı uyarı gösterir.
 
 ---
 
@@ -868,7 +868,7 @@ Geçişi yalnızca sistem yapar.
   günü politika parametresi (ör. kapanıştan 3 gün önce).
 - `PRF-AN-25` **[Risk]** Kapanış tarihi geçen kampanya Açık kalır; bekleyen davetler İşlerim'de ve günlük özette görünmeye
   devam eder, kullanıcı açınca "Anket şu anda yanıtlamaya açık değil" alır. Öneri: zamanlanmış görevde kapanış
-  tarihinde otomatik kapatma veya İşlerim sorgusuna kapanış tarihi koşulu.
+  tarihinde otomatik kapatma veya İşlerim sorgusuna kapanış tarihi koşulu. **Giderildi (2026-12-07):** Kapanış tarihi geçen açık kampanya sabah hatırlatmalarında (günlük özetten önce) kendiliğinden kapanır (K-052). Denetim izine sistem adına "kendiliğinden kapandı" kaydı yazılır: kapanış tarihi, gönderilen yanıt, davet ve bekleyen davet sayısı. Kampanya sahibine `survey.closed` bildirimi gider. Kapanana kadar İşlerim kapanış tarihi geçmiş daveti göstermez; kampanya ekranı uyarır.
 - `PRF-AN-26` **[Eksik]** Davet edilen kullanıcı adının varlığı ve etkinliği denetlenmez; davetteki birim alanı
   hiçbir sonuçta kullanılmaz; kampanyanın dönem başı ve sonu doğrulanmaz ve yalnızca Firma 360 verisinde döner.
   Öneri: davette kullanıcı doğrulaması; birim bazlı sonuç kırılımı veya alanın kaldırılması.
@@ -1065,7 +1065,7 @@ stateDiagram-v2
   aktarım yanıtlarından çıkarın; anonim kampanyada davet ve iz zamanını güne yuvarlayın. **Giderildi (2026-12-07):** Tuz sunucuda kalan alan oldu (`Resource.private`): API, meta veri, dışa aktarma, filtre ve sıralamada yer almaz. Anonim kampanyada yanıtın ve davetin yanıt zamanı güne yuvarlanır (K-045).
 - `PRF-AN-31` **[Risk]** Sinyalden risk açılırken iştah istekte yoksa 9 gönderilir; bu, risk modülünün kategori bazlı
   risk iştahı beyanını ve `risk.default_appetite` politikasını devre dışı bırakır (bkz. Bölüm 04). Öneri: iştahı
-  istekte yoksa hiç göndermeyin.
+  istekte yoksa hiç göndermeyin. **Giderildi (2026-12-07):** Sinyalden risk açılırken iştah istekte açıkça verilmedikçe gönderilmez (K-052). Risk modülü kategorinin iştah beyanını, yoksa `risk.default_appetite` değerini kullanır. Bu sayede Yönetici olmayan kullanıcı da sinyalden risk açabilir; önceden sabit 9 değeri kategori iştahından farklıysa 403 alıyordu.
 - `PRF-AN-32` **[Eksik]** Sinyal referansı kampanya kodunu içerdiğinden her yeni kampanya aynı tedarikçi ve kategori için
   yeni risk açabilir; var olan açık riske bağlama önerilmez. Angajman konulu kampanyada riskin angajman bağı kurulmaz
   ve aynı tedarikçinin iki angajmanı aynı referansı üretir (ikinci sinyal birincinin riskini gösterir). Öneri:
@@ -1084,7 +1084,7 @@ stateDiagram-v2
   aktarımı ve skor kartına son kampanya puanı.
 - `PRF-AN-37` **[Risk]** Sinyal ve risk açma en az yanıt şartı olmadan çalışır (anonim olmayan kampanyada tek yanıt
   yeter) ve kampanya Açık iken ara sonuçtan risk açılabilir. Öneri: sinyal için en az yanıt sayısı politika parametresi
-  (ör. `survey.signal_min_responses`).
+  (ör. `survey.signal_min_responses`). **Giderildi (2026-12-07):** Risk sinyali için tedarikçi başına en az `survey.signal_min_responses` yanıt gerekir (varsayılan 3, 1–100; K-052). Anonim kampanyada kampanyanın en az yanıt eşiği daha büyükse o geçerlidir. Sonuç ekranı eşiğin altında kalan tedarikçi sayısını ve ara sonuç olduğunu gösterir. Açık kampanyadan açılan riskin açıklamasına "Ara sonuç: kampanya açıkken N yanıtla açıldı" yazılır; ara sonuçtan risk açmak yasaklanmaz, iz bırakır.
 
 ---
 

@@ -436,7 +436,7 @@ def my_work(c):
     if c.app.enabled("surveys"):
         out["surveys"] = rows(db, """SELECT c.id, c.code, c.name, c.closes_on FROM tdr_survey_invitations i
             JOIN tdr_survey_campaigns c ON c.id=i.campaign_id WHERE i.respondent=? AND i.status='pending'
-            AND c.status='open'""", (c.principal.username,))
+            AND c.status='open' AND (c.closes_on IS NULL OR c.closes_on >= ?)""", (c.principal.username, today))
     out["overdue"] = sum(1 for key in ("risk_actions", "capa", "findings", "evidence_requests", "finding_responses",
                                        "control_tasks", "engagements")
                          for r in out.get(key, [])

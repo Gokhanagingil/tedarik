@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 73 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 82 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -8,7 +8,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 17 |
 | [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 15 |
-| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 5 |
+| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 14 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 7 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 5 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 10 |
@@ -16,7 +16,7 @@
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **74** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **83** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -259,12 +259,12 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
 | [PRF-AN-01](03-performans-ve-anket.md) | Çelişki | Tedarikçi yönetimi kılavuzu ölçümlerin "dosyayla (Yönetim → Aktarım)" gelebileceğini söyler; Aktarım ekranı yalnızca SLA tanımını içe alır, `source=import` değeri hiçbir yolda üretilmez. | Açık |
-| [PRF-AN-02](03-performans-ve-anket.md) | Risk | Ölçüm her zaman güncellenebilir; Kaydeden alanı son güncelleyenle değişir ve MCP anahtarı `source=mcp` vererek elle girilmiş bir ölçümü değiştirebilir. | Açık |
-| [PRF-AN-03](03-performans-ve-anket.md) | Risk | Kaynak (Elle, İçe aktarım, MCP) insan kullanıcı için doğrulanmaz; kullanıcı formda "MCP" seçebilir ve kaynak izi güvenilmez olur. | Açık |
+| [PRF-AN-02](03-performans-ve-anket.md) | Risk | Ölçüm her zaman güncellenebilir; Kaydeden alanı son güncelleyenle değişir ve MCP anahtarı `source=mcp` vererek elle girilmiş bir ölçümü değiştirebilir. | Giderildi |
+| [PRF-AN-03](03-performans-ve-anket.md) | Risk | Kaynak (Elle, İçe aktarım, MCP) insan kullanıcı için doğrulanmaz; kullanıcı formda "MCP" seçebilir ve kaynak izi güvenilmez olur. | Giderildi |
 | [PRF-AN-04](03-performans-ve-anket.md) | Eksik | Dönem başlangıcının SLA dönemine hizalanması, gelecekteki dönem, pasif SLA'ya ölçüm ve Yüzde biriminde 0–100 aralığı denetlenmez. | Açık |
 | [PRF-AN-05](03-performans-ve-anket.md) | Eksik | Hedef tutmayan ölçüm yalnızca otomatik kontrol çalıştırıldığında görünür; olay günlüğüne "SLA ihlali" düşmez, angajmanın iş sahibine bildirim gitmez. | Açık |
 | [PRF-AN-06](03-performans-ve-anket.md) | Karar bekliyor | SLA başarı göstergesinin renk eşikleri (%95, %85) arayüz kodunda sabittir; proje kuralı süreç eşiklerinin `policies` tablosunda tutulmasını ister. | Açık |
-| [PRF-AN-07](03-performans-ve-anket.md) | Risk | Olayda (ve 3.3'te değerlendirmede) seçilen angajmanın kayıttaki tedarikçiye ait olduğu denetlenmez. | Açık |
+| [PRF-AN-07](03-performans-ve-anket.md) | Risk | Olayda (ve 3.3'te değerlendirmede) seçilen angajmanın kayıttaki tedarikçiye ait olduğu denetlenmez. | Giderildi |
 | [PRF-AN-08](03-performans-ve-anket.md) | Çelişki | Tedarikçi yönetimi kılavuzu angajman, SLA, performans değerlendirmesi ve anketin "yalnızca bu ilişkisi olan firmada açılır" dediğini yazar; sunucu bunu yalnızca angajmanda denetler. | Giderildi |
 | [PRF-AN-09](03-performans-ve-anket.md) | Eksik | Aynı dış referansla (ör. aynı olay numarası) ikinci olay engellenmez. | Açık |
 | [PRF-AN-10](03-performans-ve-anket.md) | Eksik | Olay sayıları skor kartı ve pano yanıtında hesaplanır ama ekranda gösterilmez. | Açık |
@@ -272,29 +272,29 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PRF-AN-12](03-performans-ve-anket.md) | Eksik | Tamamlanma denetimi yok: puansız değerlendirme takvimdeki vadeyi sıfırlar; etkin kriterlerin tümünün puanlanması zorunlu değildir; dönem bitişinin başlangıçtan sonra olması ve gelecekte olmaması denetlenmez (ileri tarihli dönem bitişi vadeyi öteler). | Açık |
 | [PRF-AN-13](03-performans-ve-anket.md) | Eksik | Kriter ağırlığına alt sınır yoktur (0 veya eksi girilebilir) ve pasif kritere puan girilebilir. | Açık |
 | [PRF-AN-14](03-performans-ve-anket.md) | Eksik | Değerlendirmede dört göz, onay veya sonuç kararı (ör. geliştirme planı, uyarı, çıkış önerisi) yoktur; değerlendirme kimseye atanmaz ve İşlerim'e düşmez. | Açık |
-| [PRF-AN-15](03-performans-ve-anket.md) | Risk | `review.cadence_months`, `survey.cadence_months` ve `schedule.warning_days` için politika doğrulayıcısı yoktur; geçersiz biçim takvimi sessizce boşaltır veya hataya düşürür. | Açık |
+| [PRF-AN-15](03-performans-ve-anket.md) | Risk | `review.cadence_months`, `survey.cadence_months` ve `schedule.warning_days` için politika doğrulayıcısı yoktur; geçersiz biçim takvimi sessizce boşaltır veya hataya düşürür. | Giderildi |
 | [PRF-AN-16](03-performans-ve-anket.md) | Çelişki | Takvim vadeyi takvim ayı eklemesiyle (gün 28'e kırpılarak), otomatik kontrol 30,44 günlük ay yaklaşımıyla hesaplar; aynı tedarikçi birkaç gün boyunca birinde gecikmiş, ötekinde zamanında görünebilir. | Açık |
 | [PRF-AN-17](03-performans-ve-anket.md) | Çelişki | Birim Kullanıcısı kılavuzu "Kayıtta birim alanı sizin biriminiz olmalıdır" der; SLA ölçümü, performans olayı ve değerlendirmesinde birim alanı yoktur, kapsam angajmanın satın alan biriminden türetilir. | Açık |
 | [PRF-AN-18](03-performans-ve-anket.md) | Çelişki | Kılavuzlar kritikliğin risk gözden geçirme sıklığını da belirlediğini söyler; takvim riskleri yalnızca gözden geçirme tarihine göre listeler, kritikliğe bağlı risk sıklığı yoktur (bkz. | Giderildi |
 | [PRF-AN-19](03-performans-ve-anket.md) | Çelişki | Yeni sürüm uç noktası istekte `code` alırsa yeni kodlu şablon (sürüm 1) açar; K-017 ve proje kuralı API'den kod alınmasını yasaklar. | Açık |
-| [PRF-AN-20](03-performans-ve-anket.md) | Risk | Koşul denetimi ileriye dönük ve döngüsel bağımlılığı engellemez; kaynak soru sonradan kaldırılır veya kodu değiştirilirse bağımlı soru hiçbir zaman gösterilmez. | Açık |
+| [PRF-AN-20](03-performans-ve-anket.md) | Risk | Koşul denetimi ileriye dönük ve döngüsel bağımlılığı engellemez; kaynak soru sonradan kaldırılır veya kodu değiştirilirse bağımlı soru hiçbir zaman gösterilmez. | Giderildi |
 | [PRF-AN-21](03-performans-ve-anket.md) | Eksik | Yeni sürüm yayımlanınca önceki sürüm kendiliğinden kullanımdan kalkmaz; aynı kodun birden çok yayımda sürümü kampanya seçicisinde yan yana görünür. | Açık |
-| [PRF-AN-22](03-performans-ve-anket.md) | Risk | Kullanımdan kaldırma arayüzde yoktur (yalnızca API). | Açık |
+| [PRF-AN-22](03-performans-ve-anket.md) | Risk | Kullanımdan kaldırma arayüzde yoktur (yalnızca API). | Giderildi |
 | [PRF-AN-23](03-performans-ve-anket.md) | Eksik | Hedefleme yalnızca kritiklik ve elle seçimle yapılır; tedarikçi tipi, segment, satın alan birim, angajman kritikliği veya "anket vadesi gelenler" ile hedefleme yoktur; arayüz yalnızca kritik ve önemli kısayolunu sunar. | Açık |
 | [PRF-AN-24](03-performans-ve-anket.md) | Eksik | Kampanya açıldığında davetliye ileti gitmez; kapanıştan önce hatırlatma yoktur; yanıt yalnızca günlük özette dolaylı hatırlatılır. | Açık |
-| [PRF-AN-25](03-performans-ve-anket.md) | Risk | Kapanış tarihi geçen kampanya Açık kalır; bekleyen davetler İşlerim'de ve günlük özette görünmeye devam eder, kullanıcı açınca "Anket şu anda yanıtlamaya açık değil" alır. | Açık |
+| [PRF-AN-25](03-performans-ve-anket.md) | Risk | Kapanış tarihi geçen kampanya Açık kalır; bekleyen davetler İşlerim'de ve günlük özette görünmeye devam eder, kullanıcı açınca "Anket şu anda yanıtlamaya açık değil" alır. | Giderildi |
 | [PRF-AN-26](03-performans-ve-anket.md) | Eksik | Davet edilen kullanıcı adının varlığı ve etkinliği denetlenmez; davetteki birim alanı hiçbir sonuçta kullanılmaz; kampanyanın dönem başı ve sonu doğrulanmaz ve yalnızca Firma 360 verisinde döner. | Açık |
 | [PRF-AN-27](03-performans-ve-anket.md) | Çelişki | Takvim ve otomatik kontrol amaçtan bağımsız her gönderilmiş yanıtı "anket yapıldı" sayar (risk değerlendirme anketi memnuniyet vadesini de sıfırlar); takvim bu işi "Memnuniyet anketi" olarak adlandırır, politika açıklaması da "memnuniyet anketi sıklığı" der. | Açık |
 | [PRF-AN-28](03-performans-ve-anket.md) | Karar bekliyor | Tedarikçinin kendisinden anket (öz değerlendirme, güvenlik soru formu) toplama ihtiyacı varsayım gereği kapsam dışıdır (PRF-V-11). | Açık |
 | [PRF-AN-29](03-performans-ve-anket.md) | Risk | Anonim kampanyada en az yanıt eşiği kampanya toplamına uygulanır; tek yanıtı olan bir hedefin puanı, soru dağılımı ve metin yanıtları sonuçta görünür. | Giderildi |
 | [PRF-AN-30](03-performans-ve-anket.md) | Risk | Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). | Giderildi |
-| [PRF-AN-31](03-performans-ve-anket.md) | Risk | Sinyalden risk açılırken iştah istekte yoksa 9 gönderilir; bu, risk modülünün kategori bazlı risk iştahı beyanını ve `risk.default_appetite` politikasını devre dışı bırakır (bkz. | Açık |
+| [PRF-AN-31](03-performans-ve-anket.md) | Risk | Sinyalden risk açılırken iştah istekte yoksa 9 gönderilir; bu, risk modülünün kategori bazlı risk iştahı beyanını ve `risk.default_appetite` politikasını devre dışı bırakır (bkz. | Giderildi |
 | [PRF-AN-32](03-performans-ve-anket.md) | Eksik | Sinyal referansı kampanya kodunu içerdiğinden her yeni kampanya aynı tedarikçi ve kategori için yeni risk açabilir; var olan açık riske bağlama önerilmez. | Açık |
 | [PRF-AN-33](03-performans-ve-anket.md) | Çelişki | MCP sözleşmesi "anket sonuçları"nın MCP'ye kapalı olduğunu söyler; MCP anahtarı tedarikçi okuma iznine dayanarak `/suppliers/{id}/surveys` ile kampanya bazında tedarikçi puanlarını okuyabilir. | Açık |
 | [PRF-AN-34](03-performans-ve-anket.md) | Çelişki | Tedarikçi yönetimi kılavuzu "Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir" der; kodda sinyal amaçtan bağımsızdır, risk eşiği olan her soru (memnuniyet başlangıç şablonundaki "Taahhüt edilen sürelere uyum" dahil) sinyal üretir. | Açık |
 | [PRF-AN-35](03-performans-ve-anket.md) | Eksik | Yanıt başlatma ve taslak kaydı denetim izine yazılmaz; proje kuralı her yazma işleminde iz ister. | Açık |
 | [PRF-AN-36](03-performans-ve-anket.md) | Eksik | Sonuç dışa aktarımı (Excel), önceki kampanyayla karşılaştırma (eğilim) ve skor kartında anket puanı yoktur; Firma 360 "Son 12 ay" bölümü yalnızca SLA ve değerlendirme puanını gösterir. | Açık |
-| [PRF-AN-37](03-performans-ve-anket.md) | Risk | Sinyal ve risk açma en az yanıt şartı olmadan çalışır (anonim olmayan kampanyada tek yanıt yeter) ve kampanya Açık iken ara sonuçtan risk açılabilir. | Açık |
+| [PRF-AN-37](03-performans-ve-anket.md) | Risk | Sinyal ve risk açma en az yanıt şartı olmadan çalışır (anonim olmayan kampanyada tek yanıt yeter) ve kampanya Açık iken ara sonuçtan risk açılabilir. | Giderildi |
 
 ### 04. Kurumsal risk yönetimi
 

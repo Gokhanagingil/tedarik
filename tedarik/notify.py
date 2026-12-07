@@ -58,6 +58,7 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "ai.classification_review": ("Yapay zekâ sınıflandırması onay bekliyor / onaylandı / iade edildi", True, False),
     "job.failed": ("Zamanlanmış iş hata verdi (Yöneticilere)", True, True),
     "risk.signal_recurred": ("Kapatılmış riskin sinyali yeniden oluştu, yeni risk açıldı (eski riskin sahibine)", True, False),
+    "survey.closed": ("Anket kampanyası kapanış tarihi geçtiği için kendiliğinden kapandı (sahibine)", True, False),
 }
 
 

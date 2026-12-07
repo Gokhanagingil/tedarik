@@ -9,9 +9,10 @@ HTTPS üzerinden `X-API-Key: <TEDARIK_API_KEY>` (en az 32 karakter; sunucuda `/o
 | Kaynak (`/api/tdr/...`) | Okuma | Yazma |
 | --- | --- | --- |
 | `org_units`, `supplier_types`, `catalog_items`, `suppliers`, `source_refs`, `engagements`, `contracts`, `sla_definitions`, `supplier_risks`, `risk_assessments` | Evet | Hayır |
-| `sla_measurements` | Evet | Evet, yalnızca `"source": "mcp"` |
+| `sla_measurements` | Evet | Evet, yalnızca `"source": "mcp"`; düzeltme yalnızca MCP'nin yazdığı ölçümde (`/correct`) |
+| `sla_measurement_corrections` | Evet | Hayır (düzeltme ucu yazar) |
 | `controls`, `executions`, `evidence` (GRC) | Evet | `executions`: yalnızca otomatik kontrole `"source": "mcp"`; `evidence/upload` |
-| `performance_events` | Evet | Evet, yalnızca `"source": "mcp"` |
+| `performance_events` | Evet | Evet, yalnızca `"source": "mcp"`; güncelleme yalnızca MCP'nin yazdığı olayda |
 | `cmdb_cis`, `cmdb_relations`, `ci_exposures`, `risk_cis`, `companies` | Evet | `POST /api/tdr/cmdb/cis/bulk` (CMDB itmesi, Akış 5) |
 | `kris`, `kri_values` | Evet | `kri_values`: kaynak otomatik `"mcp"` olur (Akış 6) |
 | `/api/health` | 200 | — |
@@ -32,6 +33,18 @@ Listeler süzülebilir (`?supplier_id=3`, `?status=active`, `?end_date__lte=2026
 
    `met` (hedef tuttu mu) sunucuda hesaplanır. (SLA, dönem) tekildir; aynı dönem ikinci kez 409 döner.
 4. Yeniden deneme: aynı `idempotency_key` ve aynı içerik 200 + `"replayed": true` döner; farklı içerik 409. Anahtar biçimi `[A-Za-z0-9_.:-]{8,160}` (KS GRC ile aynı).
+5. Düzeltme (K-052): ölçüm `PATCH` ile değiştirilemez. Kaynak sistemdeki değer sonradan düzeldiyse:
+
+```json
+POST /api/tdr/sla_measurements/{id}/correct
+{"actual_value": 99.71, "reason": "Kaynak raporda bakım penceresi kesinti sayılmıştı; düzeltilmiş rapor alındı",
+ "note": "approved-query:availability:v3"}
+```
+
+   - `reason` en az 20 karakterdir. Değer aynıysa 409 döner.
+   - Sunucu `met` sonucunu yeniden hesaplar. Eski ve yeni değer, hedef sonucu, kaynak ve gerekçe değişmez `sla_measurement_corrections` satırına yazılır; ölçümün `corrected_by` ve `corrected_at` alanları dolar.
+   - MCP yalnızca kendi yazdığı (`source=mcp`) ölçümü düzeltir; diğerlerinde 403 döner.
+   - Bir kişi ölçümü elle girer veya düzeltirse ölçümün kaynağı `manual` olur; MCP o ölçümü artık değiştiremez. Kaynak sistemde fark görürseniz insan incelemesine aktarın.
 
 ## Akış 2: Performans olayı yazma
 
@@ -44,6 +57,9 @@ Listeler süzülebilir (`?supplier_id=3`, `?status=active`, `?end_date__lte=2026
 ```
 
 `event_type`: `sla_breach`, `incident`, `delivery_delay`, `escalation`, `praise`, `other`. Zaman saat dilimli ISO 8601 olmalı; UTC'ye çevrilerek saklanır.
+
+- `engagement_id` verilirse angajman aynı `supplier_id` tedarikçisine ait olmalıdır; değilse 400 döner (K-052).
+- MCP yalnızca kendi yazdığı olayı `PATCH` ile günceller; her istekte `"source": "mcp"` gönderir. Kaynak sonradan değişmez.
 
 ## Akış 3: Tedarikçi eşleme (okuma)
 

@@ -177,8 +177,46 @@ class Demo(Base):
             self.assertLessEqual({"backup", "backup.offsite", "cmdb.sync", "grc.run", "notify.digest", "notify.deliver"}, jobs)
             self.assertEqual(len(rows(db, "SELECT id FROM tdr_job_runs WHERE status='failed'")), 1)
             self.assertFalse(rows(db, "SELECT id FROM tdr_job_runs WHERE finished_at < started_at"))
+            # K-052: SLA düzeltmeleri (MCP kendi ölçümünü, kişi içe aktarılanı ve bir MCP ölçümünü), şablon yaşam döngüsü,
+            # kendiliğinden kapanış ve ara sonuçla açılan risk
+            fixes = rows(db, "SELECT c.*, m.source AS now_source, m.met, m.actual_value FROM tdr_sla_measurement_corrections c "
+                             "JOIN tdr_sla_measurements m ON m.id=c.measurement_id")
+            self.assertEqual(sorted((f["old_source"], f["source"]) for f in fixes),
+                             [("import", "manual")] * 2 + [("mcp", "manual")] + [("mcp", "mcp")] * 3)
+            for f in fixes:
+                self.assertEqual((f["now_source"], f["met"], f["actual_value"]), (f["source"], f["new_met"], f["new_value"]))
+                self.assertGreaterEqual(len(f["reason"]), 20)
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_audit_log WHERE method='CORRECT' "
+                                          "AND object_type='sla_measurements'")), 6)
+            retired = one(db, "SELECT id, code FROM tdr_survey_templates WHERE status='retired'")
+            self.assertTrue(one(db, "SELECT id FROM tdr_survey_templates WHERE code=? AND version=2 AND status='published'",
+                                (retired["code"],)))
+            on_retired = {r["status"] for r in rows(db, "SELECT status FROM tdr_survey_campaigns WHERE template_id=?",
+                                                    (retired["id"],))}
+            self.assertLessEqual({"open", "draft", "closed"}, on_retired)   # açık sürer, taslak bekler, geçmiş korunur
+            self.assertFalse(rows(db, "SELECT id FROM tdr_survey_campaigns WHERE status='open' AND closes_on < ?",
+                                  (date.today().isoformat(),)))
+            auto = rows(db, "SELECT object_id FROM tdr_audit_log WHERE method='CLOSE' AND object_type='survey_campaigns' "
+                            "AND actor='system'")
+            self.assertEqual(len(auto), 1)
+            self.assertTrue(one(db, "SELECT id FROM tdr_notifications WHERE event='survey.closed' AND link=?",
+                                (f"#/surveys/{auto[0]['object_id']}",)))
+            interim = rows(db, "SELECT appetite, owner FROM tdr_supplier_risks WHERE description LIKE ?",
+                           ("%Ara sonuç: kampanya açıkken%",))
+            self.assertEqual([(r["owner"], r["appetite"]) for r in interim], [("ayse.yilmaz", interim[0]["appetite"])])
         state = {j["job"]: j["state"] for j in self.ok("GET", "/jobs/status")["jobs"]}
         self.assertEqual((state["notify.deliver"], state["backup.offsite"]), ("ok", "skipped"))
+        retired_campaign = next(k for k in self.ok("GET", "/survey_campaigns?status=open")
+                                if k["name"].startswith("Bulut hizmet"))
+        warnings = self.ok("GET", f"/survey_campaigns/{retired_campaign['id']}/context")["warnings"]
+        self.assertTrue(any("kullanımdan kaldırıldı" in w for w in warnings), warnings)
+        draft = next(k for k in self.ok("GET", "/survey_campaigns?status=draft") if k["name"].startswith("Lojistik"))
+        self.assertEqual(self.call("POST", f"/survey_campaigns/{draft['id']}/open", {})[0], 409)
+        ongoing = next(k for k in self.ok("GET", "/survey_campaigns?status=open") if "ara değerlendirmesi" in k["name"])
+        result = self.ok("GET", f"/survey_campaigns/{ongoing['id']}/results")
+        self.assertTrue(result["interim"])
+        self.assertGreaterEqual(result["signal_short_targets"], 1)
+        self.assertTrue(all(s["responses"] >= 3 for s in result["risk_signals"]))
         self.assertTrue(self.ok("GET", "/rcsa_campaigns"))
         self.assertTrue(self.ok("GET", "/audits"))
 

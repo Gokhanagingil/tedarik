@@ -478,6 +478,43 @@ def main():
                 f"yeni angajman yalnızca {', '.join(statuses)} tedarikçiye" + (f"; {len(ended)} sona ermiş tedarikçi" if ended else ""))
     check("Parametre kodu kilitli, sona ermiş tedarikçiye angajman açılmaz (K-051)", platform_rules)
 
+    def performance_rules():
+        """Veri yazmayan denetimler (K-052): reddedilen istekler kayıt açmaz; düzeltme izi ve anket yaşam döngüsü okunur."""
+        fixes = admin.ok("GET", "sla_measurement_corrections?limit=500", timed="SLA ölçüm düzeltmeleri")
+        assert fixes, "düzeltme kaydı yok"
+        last = fixes[0]
+        measurement = admin.ok("GET", f"sla_measurements/{last['measurement_id']}")
+        assert measurement["corrected_by"] and len(last["reason"]) >= 20, (measurement, last)
+        status = admin.request("PATCH", f"sla_measurements/{measurement['id']}", {"note": "kabul"})[0]
+        assert status in (404, 405), status                           # ölçüm genel güncellemeyle değişmez
+        expect_status(admin, "POST", f"sla_measurements/{measurement['id']}/correct", 400,
+                      {"actual_value": 1, "reason": "kısa"})
+        status, reply = admin.request("POST", "sla_measurements", {"sla_id": 999999999, "period_start": "2099-01-01",
+                                                                   "actual_value": 1, "source": "mcp"})[:2]
+        assert status == 400 and "Elle" in reply.get("error", ""), (status, reply)   # kişi MCP kaynağı yazamaz
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        expect_status(admin, "PATCH", f"policies/{policies['review.cadence_months']['id']}", 400,
+                      {"value_json": json.dumps({"gold": 3})})
+        minimum = json.loads(policies["survey.signal_min_responses"]["value_json"])
+        templates = admin.ok("GET", "survey_templates?limit=200")
+        retired = [t for t in templates if t["status"] == "retired"]
+        if retired:
+            expect_status(admin, "POST", f"survey_templates/{retired[0]['id']}/retire", 409, {})
+        campaigns = admin.ok("GET", "survey_campaigns?status=open&limit=500")
+        today = time.strftime("%Y-%m-%d")
+        expired = [k for k in campaigns if k.get("closes_on") and str(k["closes_on"])[:10] < today]
+        interim = []
+        for k in campaigns[:5]:
+            result = admin.ok("GET", f"survey_campaigns/{k['id']}/results")
+            if not result.get("hidden"):
+                assert result["interim"] and result["signal_min_responses"] >= minimum, result.get("signal_min_responses")
+                interim.append(result["signal_short_targets"])
+        return (f"{len(fixes)} SLA düzeltmesi (izli, gerekçeli); ölçümde genel güncelleme kapalı; kişi MCP kaynağı "
+                f"yazamaz; geçersiz takvim parametresi reddedildi; {len(retired)} kaldırılmış şablon; süresi geçmiş açık "
+                f"kampanya {len(expired)}; sinyal için en az {minimum} yanıt, açık kampanyalarda eşik altı tedarikçi "
+                f"{sum(interim)}")
+    check("SLA düzeltmesi izli, kaynak sunucuda, anket yaşam döngüsü (K-052)", performance_rules)
+
     def compliance():
         data = admin.ok("GET", "grc/overview", timed="GRC genel bakış")
         assert len(data["standards"]) >= 3 and data["controls"]["total_controls"] >= 30

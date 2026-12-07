@@ -70,6 +70,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - Kişi alanları (sahip, sorumlu, gözden geçiren...) kullanıcı adını tutar; yazılırken kullanıcıya çevrilir, eşleşmeyen ad
   kişinin işleminde reddedilir; İşlerim ve görev eşleşmesi yalnızca kullanıcı adıyla; eski metinler göçle eşlenir; angajman
   iş sahibince dönemsel gözden geçirilir (K-050).
+- SLA ölçümü değişmez, gerekçeli düzeltme satırıyla düzeltilir; ölçüm ve olay kaynağı sunucuda yazılır; anket koşulu
+  önce gösterilen etkin soruya bağlanır; kaldırılan şablon yalnızca yeni kampanyayı durdurur; süresi geçen kampanya sabah
+  kapanır; risk sinyali için en az yanıt `survey.signal_min_responses` (K-052).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -658,6 +661,41 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Arayüz düzeltmesi: seçili filtre çipi fareyle üzerine gelinince beyaz zemin üzerinde beyaz yazıya dönüyordu (`app.css`).
   - Test sunucusu (2026-12-07): `volume_access_apply` ve `volume_supplier_lifecycle` yüklü demoya eklendi (parolalar
     değişmedi); kabul 29/29 (K-051 denetimi sunucuda 1 sona ermiş tedarikçi buldu). En yavaş yanıt sağlık kontrolü 936 ms.
+- **Ö7 — Bölüm 03 risk açık noktaları (2026-12-07, K-052).** 9 kalemin tamamı giderildi:
+  - *SLA ölçüm düzeltmesi* (PRF-AN-02): ölçümde genel PATCH yok (`api=("list","get","create")`); `POST
+    /sla_measurements/{id}/correct` (değer, ≥20 karakter gerekçe, not). Değişmez `sla_measurement_corrections` satırı
+    (eski/yeni değer ve hedef sonucu, eski/yeni kaynak, gerekçe); ölçümde `corrected_by`, `corrected_at`; `recorded_by`
+    korunur. MCP yalnızca `source=mcp` ölçümü düzeltir; kişinin düzelttiği ölçüm `manual` olur. Ortak yazım
+    `performance.apply_correction` (demo da kullanır). Arayüz: ölçüm kartında **Düzelt** penceresi.
+  - *Kaynak izi* (PRF-AN-03): `performance._source`; kullanıcı kaydında kaynak `manual` (MCP/İçe aktarım gönderirse 400),
+    MCP yalnızca `source=mcp` ile ve yalnızca kendi kaydını değiştirir; kaynak sonradan değişmez; formda kaynak alanı yok.
+  - *Angajman-tedarikçi uyumu* (PRF-AN-07): `performance._same_supplier` olay ve değerlendirmede.
+  - *Takvim parametreleri* (PRF-AN-15): `review.cadence_months`, `survey.cadence_months` (seviye → 1–60 ay),
+    `schedule.warning_days` (1–365) doğrulayıcıları `core.POLICY_RULES` içinde.
+  - *Koşul bütünlüğü* (PRF-AN-20): `surveys.condition_problems` (kaynak etkin ve yanıtlayana önce gösterilir: bölüm sırası,
+    bölümsüzler sonda); soru kodu değişmez; koşulda kullanılan soru kaldırılamaz; sıralama yeni hata doğurmaz; yayımlama ve
+    taslak şablonla kampanya açılışı denetler. Soru düzenleyicide koşul kaynağı listesi gösterim sırasına göre.
+  - *Kullanımdan kaldırma* (PRF-AN-22): yalnızca yeni kampanyayı ve taslak başlatmayı engeller (409); açık kampanya
+    düzenlenir; ikinci kaldırma 409; denetim izinde açık/taslak sayıları; şablon kurucusunda onaylı düğme; kampanya
+    ekranında uyarı ve başlatma düğmesi gizli.
+  - *Kendiliğinden kapanış* (PRF-AN-25): `surveys.close_expired_campaigns` sabah hatırlatması; sistem adına `CLOSE` izi,
+    sahibine `survey.closed`; İşlerim kapanış tarihi geçmiş daveti göstermez; kampanya ekranında uyarı.
+  - *İştah* (PRF-AN-31): sinyalden risk açarken iştah yalnızca istekte verilirse gönderilir (Yönetici olmayanın 403'ü
+    giderildi).
+  - *Sinyal için en az yanıt* (PRF-AN-37): `survey.signal_min_responses` (varsayılan 3); sonuçta `signal_min_responses`,
+    `signal_short_targets`, `interim`; açık kampanyadan açılan risk açıklamasında "Ara sonuç". `test_anket` tabanı
+    eşiği 1 yapar (az yanıtlı senaryolar).
+  - Kılavuzlar 10, 20 ve 30 ile MCP sözleşmesi güncellendi (SLA ölçümü için dosya aktarımı olmadığı da düzeltildi).
+    Analiz notları eklendi; Bölüm 11'de giderilen sayısı 83.
+  - Demo: `volume_sla_corrections` (MCP'nin üç, Tedarikçi Yöneticisinin iki düzeltmesi, bir MCP ölçümünün elle
+    düzeltilmesi), `volume_survey_lifecycle` (memnuniyet şablonu 2. sürüm, 1. sürüm kaldırıldı; açık "Bulut" kampanyası
+    sürer, eski sürüme bağlı taslak bekler; kapanış tarihi geçen kampanya kendiliğinden kapandı; süren ara
+    değerlendirmede ara sonuçla açılmış risk). Testler: `tests/test_bolum03_riskler.py`; `test_demo` iki bölümü denetler.
+  - Kabul betiğine `performance_rules` denetimi (veri yazmaz: düzeltme izi, ölçümde PATCH kapalı, kişi MCP kaynağı
+    yazamaz, geçersiz takvim parametresi, kaldırılmış şablonu yeniden kaldırma 409, süresi geçmiş açık kampanya yok, açık
+    kampanya ara sonuç). Yerel kabul 30/30.
+  - Arayüz: ilgili kayıt listesinde düzeltme satırı "eski → yeni · düzelten · zaman · kaynak" olarak görünür
+    (`RELATED_TITLE`); kaldırılmış şablonun notu ne anlama geldiğini yazar.
 
 ## Bilinen eksikler
 
@@ -724,8 +762,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
      giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
      grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
-     ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051). Sırada: Bölüm 03 [Risk] (PRF-AN-02, 03, 07, 15, 20, 22, 25, 31, 37), sonra
-     Bölüm 04 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052). Sırada: Ö8 Bölüm 04 [Risk] maddeleri,
+     sonra Bölüm 05 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

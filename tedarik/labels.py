@@ -710,8 +710,12 @@ FIELDS.update({
     "apply_note": "Uygulama notu", "apply_changes": "Doğrulanan değişiklik", "apply_verified": "Değişiklik doğrulandı",
     "platform_access_items.expires_on": "Erişim sonu",
     "platform_access_items.external": "Dış denetçi",
+    "measurement_id": "Ölçüm", "old_value": "Eski değer", "new_value": "Yeni değer", "old_met": "Eski sonuç (hedef tuttu)",
+    "new_met": "Yeni sonuç (hedef tuttu)", "old_source": "Eski kaynak", "sla_measurement_corrections.reason": "Düzeltme gerekçesi",
+    "sla_measurement_corrections.source": "Düzeltmenin kaynağı",
 })
 CHOICES.update({
+    "old_source": {"manual": "Elle", "import": "İçe aktarım", "mcp": "MCP"},
     "subject_type": {"control": "Kontrol", "obligation": "Yükümlülük", "document": "Politika / prosedür"},
     "risk_link": {"existing": "Mevcut riske bağlı", "new": "Onayda risk kaydı açılır", "none": "Risk kaydı gerekmez"},
     "platform_access_reviews.scope": {"all": "Tüm hesaplar", "privileged": "Ayrıcalıklı hesaplar",

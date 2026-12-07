@@ -66,6 +66,18 @@ Kayıt kodları sistemce verilir ve değişmez. Kaynak sistemdeki numarayı kayd
 **Yanlış bir test sonucu / değerlendirme girdim.**
 Bu kayıtlar değiştirilemez. Doğru değerle yeni bir sonuç veya değerlendirme girin; açıklamada düzeltme olduğunu belirtin. Eski kayıt iz olarak kalır.
 
+**Yanlış bir SLA ölçümü girdim / kaynak sistem değeri sonradan düzeldi.**
+Ölçüm kartında **Düzelt** düğmesine basın; yeni değeri ve gerekçeyi (en az 20 karakter) yazın. "Karşılandı" yeniden hesaplanır, eski değer ve gerekçe değişmez düzeltme satırı olarak kalır.
+
+**Anket kampanyası kendiliğinden kapandı.**
+Kapanış tarihi geçen açık kampanya ertesi sabah kapanır ve sahibine bildirilir. Sürmesi gerekiyordu ise yeni kampanya açın; gelecekte tarih geçmeden kampanya **Ayarlar**'ından kapanış tarihini uzatın.
+
+**Anket sonucunda tedarikçi için risk sinyali çıkmıyor.**
+Sinyal için tedarikçi başına en az `survey.signal_min_responses` (varsayılan 3) yanıt gerekir; sonuç ekranında bu sayının altında kalan tedarikçi sayısı yazar. Tek tük yanıt riske dönüşmez.
+
+**Şablonu kullanımdan kaldırdım; taslak kampanyamı başlatamıyorum.**
+Kaldırılan şablonla taslak kampanya başlatılmaz. Kampanyanın **Ayarlar**'ında şablonun yeni sürümünü seçin. Açık kampanyalar etkilenmez.
+
 **Dosya yükleyemiyorum.**
 En büyük dosya 12 MB'tır. Kabul edilen türler: PDF, Word, Excel, PowerPoint, resim (PNG, JPG, WEBP), metin, CSV, JSON, XML, e-posta (.eml) ve ZIP. Uzantısı içeriğiyle uyuşmayan dosya reddedilir. Büyük belgeleri PDF olarak küçültün veya ZIP'leyin.
 
