@@ -789,6 +789,14 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Kabul betiğine `second_line_rules` denetimi (veri yazmaz: istemciden resmî kaynak 400; geçersiz politika 400; matriste
     Uyum Sorumlusu ve politika kısıtı; kabulsüz düzey farkı onayı 409; gerekçesiz vekâleten karar 400; vekâleten karar
     sayısı ve ayrı test sıklıklı kontroller).
+  - Yerelde SQLite ve PostgreSQL 352 test, tarayıcı duman testi ve yerel kabul 32/32. Sunucu (dağıtım 47934635664,
+    3a7630d): `volume_second_line` yüklendi, `nur.celik` parolası `/opt/tedarik/.demo-users` dosyasına eklendi (günlüğe
+    basılmadı); kabul 32/32, en yavaş yanıtlar SLA ölçümleri 1.349 ms ve sağlık kontrolü 1.212 ms. Sunucuda düzey farklı
+    2 istisna, 1 vekâleten karar, ayrı test sıklıklı 12 kontrol.
+  - CI düzeltmesi (6a119b9): SQLite CI işi `defusedxml` kurmadığı için `test_acik_riskler` şablon testi Ö6'dan beri
+    kalıyordu (yerel ortamda paket kurulu olduğundan görülmedi). Test artık iki kurulumu da sınar: paket varsa 200 ve
+    açıklama, yoksa paketi anan 400. PostgreSQL CI işi 15 dakikalık sınırda zaman aşımıyla sık sık "iptal" görünüyordu
+    (başarılı turlar 8–14,5 dk); sınır 30 dakikaya çıkarıldı. Bundan sonra her gönderimden sonra CI sonucu da izlenir.
 
 ## Bilinen eksikler
 
