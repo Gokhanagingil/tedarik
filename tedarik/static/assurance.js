@@ -61,17 +61,31 @@ DETAILS.evidence_requests = async function requestDetail(id) {
   let r; try { r = await api('evidence_requests/' + id); } catch (e) { toast(e.message, false); return; }
   const reload = () => { refreshList('evidence_requests'); DETAILS.evidence_requests(id); };
   const mine = r.assignee === S.me.username; const open = ['requested', 'rejected'].includes(r.status);
+  // DNT-AN-18: incelenecek sürüm gösterilir; kabulde bu sürüm ve SHA-256 özeti talepte dondurulur
+  const ev = r.evidence_id && isAssurance() && (r.status === 'submitted' || r.accepted_version)
+    ? await api(`evidence/${r.evidence_id}/context`).catch(() => null) : null;
+  const latest = ev && ev.files && ev.files[0];
+  const fileCell = (version, sha, note) => h('span', {}, h('span', {text: `Sürüm ${version} · `}),
+    h('span', {class: 'mono', text: `SHA-256 ${sha.slice(0, 16)}…`, title: sha}), ' ',
+    btn('İndir', () => download(`evidence/${r.evidence_id}/files/${version}`, `kanit-s${version}`), 'ghost small'),
+    note ? h('span', {class: 'muted small', text: ' ' + note}) : null);
+  const newer = r.accepted_version && latest && latest.version !== r.accepted_version;
   const body = h('div', {}, requestSteps(r.status),
     r.status === 'rejected' ? h('div', {class: 'notice warn', text: 'İade edildi: ' + (r.review_note || '')}) : null,
+    r.status === 'cancelled' && r.review_note ? h('div', {class: 'notice', text: 'İptal: ' + r.review_note}) : null,
     open && late(r.due_date) ? h('div', {class: 'notice bad', text: 'Teslim tarihi geçti.'}) : null,
     section('Talep', kv([['İstenen', h('div', {class: 'clause-text', text: r.description || r.title})], ['Talep edilen', r.assignee], ['Talep eden', r.requested_by],
       ['Teslim tarihi', fmt.date(r.due_date)], ['Denetim', r.audit_id ? h('a', {href: '#/audit/' + r.audit_id + '?tab=requests', text: titleOf(refRecord('audits', r.audit_id)) || '#' + r.audit_id}) : null],
       ['Kontrol', r.control_id ? h('a', {href: '#/r/controls/' + r.control_id, text: titleOf(refRecord('controls', r.control_id)) || '#' + r.control_id}) : null]])),
     r.evidence_id ? section('Teslim', kv([['Kanıt', h('a', {href: '#/r/evidence/' + r.evidence_id, text: 'Kanıtı aç'})], ['Not', r.response_note], ['Teslim eden', r.submitted_by], ['Teslim', fmt.datetime(r.submitted_at)],
-      ['İnceleyen', r.reviewed_by], ['İnceleme notu', r.review_note]])) : null);
+      ...(r.status === 'submitted' && latest ? [['İncelenecek sürüm', fileCell(latest.version, latest.sha256)]] : []),
+      ...(r.accepted_version ? [['Kabul edilen sürüm', fileCell(r.accepted_version, r.accepted_sha256)]] : []),
+      ...(newer ? [['Kanıtın güncel sürümü', fileCell(latest.version, latest.sha256, '(kabulden sonra yüklendi)')]] : []),
+      ['İnceleyen', r.reviewed_by], ['İnceleme notu', r.review_note]])) : null,
+    r.accepted_version ? h('p', {class: 'muted small', text: 'Kabul edilen sürüm talepte dondurulmuştur; kanıta sonradan yüklenen sürümler bu kabulü değiştirmez.'}) : null);
   const buttons = [
     open && (mine || isAssurance()) ? btn('Kanıtı teslim et', () => submitEvidence(r, reload)) : null,
-    r.status === 'submitted' && isAssurance() && !mine && r.submitted_by !== S.me.username ? btn('Kabul et', async () => { await api(`evidence_requests/${id}/review`, {method: 'POST', body: {decision: 'accept'}}); toast('Kanıt kabul edildi'); reload(); }) : null,
+    r.status === 'submitted' && isAssurance() && !mine && r.submitted_by !== S.me.username ? btn('Kabul et', async () => { await api(`evidence_requests/${id}/review`, {method: 'POST', body: {decision: 'accept', ...(latest ? {version: latest.version} : {})}}); toast(latest ? `Kanıt kabul edildi; sürüm ${latest.version} talepte donduruldu` : 'Kanıt kabul edildi'); reload(); }) : null,
     r.status === 'submitted' && isAssurance() && !mine && r.submitted_by !== S.me.username ? btn('İade et', () => transition('Kanıtı iade et: ' + r.code, 'Neyin eksik olduğunu yazın; kişi aynı talebe yeniden teslim eder.', 'İade gerekçesi', 'İade et',
       note => api(`evidence_requests/${id}/review`, {method: 'POST', body: {decision: 'reject', note}}).then(reload)), 'secondary') : null,
     isAssurance() && !['accepted', 'cancelled'].includes(r.status) ? btn('İptal et', () => transition('Talebi iptal et', 'Gerekçe inceleme notuna yazılır.', 'Gerekçe', 'İptal et',
@@ -183,7 +197,7 @@ PAGES['audit-report'] = async function auditReport(parts, params) {
       editable ? h('div', {class: 'toolbar no-print'}, draftBtn, btn('Özeti kaydet', async () => { await api(`audits/${id}`, {method: 'PATCH', body: {executive_summary: summary.value.trim() || null}}); toast('Özet kaydedildi'); }, 'small')) : null)),
     section('Amaç, kapsam ve ekip', kv([['Amaç', a.audit_objective], ['Kapsam', a.scope], ['Standartlar', d.standards.map(x => `${x.code} ${x.version || ''} (${x.clauses} madde)`).join(' · ')],
       ['Süreçler', d.processes.join(', ')], ['Baş denetçi', a.lead_auditor], ['Denetçiler', a.auditors], ['Denetlenenler', a.auditees]])),
-    statStrip([['Test edilen kontrol', fmt.num(s.tests, 0)], ['Başarılı', fmt.num(s.pass, 0), 'good'], ['Başarısız', fmt.num(s.fail, 0), s.fail ? 'bad' : ''],
+    statStrip([['Planlı kontrol', fmt.num(s.tests, 0)], ['Başarılı', fmt.num(s.pass, 0), 'good'], ['Başarısız', fmt.num(s.fail, 0), s.fail ? 'bad' : ''],
       ['Test edilmeyen', fmt.num(s.untested, 0), s.untested ? 'warn' : ''], ['Bulgu', `${s.findings} (K${sev.critical || 0} · Y${sev.high || 0} · O${sev.medium || 0} · D${sev.low || 0})`]]),
     section(`Bulgular ve yönetim yanıtları (${d.findings.length})`, d.findings.length ? h('div', {}, d.findings.map(f => h('div', {class: 'report-finding'},
       h('div', {class: 'test-head'}, h('strong', {text: `${f.code} · ${f.title}`}), h('div', {class: 'chips'}, display('findings', 'severity', f.severity), display('findings', 'status', f.status))),
@@ -193,6 +207,9 @@ PAGES['audit-report'] = async function auditReport(parts, params) {
         ['Düzeltici faaliyetler', f.actions.map(x => `${x.code} ${x.title} (${META.option('grc_actions', 'status', x.status)}, ${fmt.date(x.due_date)})`).join(' · ')]])))) : h('p', {class: 'muted', text: 'Bulgu yok.'})),
     section('Test sonuçları', h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kontrol', 'Sonuç'].map(t => h('th', {text: t})))),
       h('tbody', {}, d.tests.map(t => h('tr', {}, h('td', {text: `${t.code} · ${t.name}`}), h('td', {}, resultPill(t.result)))))))),
+    s.untested ? section('Kapsam sınırlaması', h('div', {},
+      h('p', {class: 'small', text: `${s.untested} planlı kontrol bu denetimde test edilmedi: ${d.tests.filter(t => t.result === 'untested').map(t => t.code).join(', ')}.`}),
+      a.untested_reason ? h('p', {class: 'clause-text', text: a.untested_reason}) : h('p', {class: 'muted small', text: d.live ? 'Denetim tamamlanırken test edilmeme gerekçesi yazılır.' : 'Gerekçe yazılmamış.'}))) : null,
     a.conclusion ? section('Denetim sonucu', h('p', {text: a.conclusion})) : null,
     h('footer', {class: 'muted small', text: `${d.disclaimer} Üretim: ${fmt.datetime(d.generated_at)}.${d.seal ? ' SHA-256: ' + d.seal.sha256 : ''}`})));
 };

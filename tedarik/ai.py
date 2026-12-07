@@ -228,11 +228,13 @@ REPORT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 def report_rules(report):
     a, s = report["audit"], report["summary"]
     sev = s.get("findings_by_severity", {})
-    parts = [f"{a['name']} denetimi {s['standards']} standart ve {s['clauses']} madde kapsamında, {s['tests']} kontrol "
-             f"test edilerek yürütülmüştür."]
+    parts = [f"{a['name']} denetimi {s['standards']} standart ve {s['clauses']} madde kapsamında, {s['tests']} planlı "
+             f"kontrolle yürütülmüştür."]
     if s["tests"]:
-        parts.append(f"Test edilen kontrollerin {s['pass']} tanesi başarılı, {s['fail']} tanesi başarısız; "
+        parts.append(f"Planlı kontrollerin {s['pass']} tanesi başarılı, {s['fail']} tanesi başarısız; "
                      f"{s['untested']} kontrol test edilmemiştir.")
+    if s["untested"] and a.get("untested_reason"):          # DNT-AN-10: kapsam sınırlaması özette de söylenir
+        parts.append(f"Kapsam sınırlaması: {a['untested_reason']}")
     if s["findings"]:
         parts.append(f"Toplam {s['findings']} bulgu tespit edilmiştir (kritik {sev.get('critical', 0)}, yüksek "
                      f"{sev.get('high', 0)}, orta {sev.get('medium', 0)}, düşük {sev.get('low', 0)}).")

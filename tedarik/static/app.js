@@ -2072,8 +2072,14 @@ DETAILS.findings = async function findingDetail(id) {
       ['Süreç', f.process_id ? h('a', {href: '#/r/processes/' + f.process_id, text: titleOf(refRecord('processes', f.process_id)) || '#' + f.process_id}) : null],
       ['İlgili risk', f.risk_id ? h('a', {href: '#/r/supplier_risks/' + f.risk_id, text: titleOf(refRecord('supplier_risks', f.risk_id)) || '#' + f.risk_id}) : null],
       ['Şirket', display('findings', 'company_id', f.company_id)],
-      ['Son görülme', fmt.datetime(f.last_seen_at)], ['Kapanış / kabul notu', f.closure_note], ["DÖF'süz kapanış gerekçesi", f.no_action_reason]])),
+      ['Son görülme', fmt.datetime(f.last_seen_at)], ['Kapanış / kabul notu', f.closure_note], ["DÖF'süz kapanış gerekçesi", f.no_action_reason],
+      ['Yeniden açma gerekçesi', open ? f.reopen_reason : null]])),
     typeof responseSection === 'function' ? responseSection(f, reload) : null,
+    (f.history || []).length ? section(`Kapanış geçmişi (${f.history.length})`, h('ul', {class: 'mini'}, f.history.map(x => h('li', {},
+      h('div', {class: 'chips'}, display('findings', 'status', x.from_status), h('span', {class: 'muted', text: '→'}), display('findings', 'status', x.to_status),
+        h('span', {class: 'cell-sub', text: `${personName(x.changed_by)} · ${fmt.datetime(x.changed_at)}`})),
+      h('div', {class: 'small', text: (['open', 'in_progress'].includes(x.to_status) ? 'Yeniden açma gerekçesi: ' : 'Not: ') + (x.note || '—')}),
+      x.no_action_reason ? h('div', {class: 'small muted', text: "DÖF'süz kapanış gerekçesi: " + x.no_action_reason}) : null)))) : null,
     typeof impactSection === 'function' ? impactSection(f.impact) : null,
     f.execution ? section('Kaynak test sonucu', h('div', {}, h('div', {class: 'chips'}, resultPill(f.execution.status), display('executions', 'source', f.execution.source), h('span', {class: 'chip', text: fmt.datetime(f.execution.executed_at)})),
       btn('Test ayrıntısı', () => showExecution(f.execution.id), 'ghost small'))) : null,
@@ -2082,14 +2088,17 @@ DETAILS.findings = async function findingDetail(id) {
       : h('div', {class: 'muted small', text: open ? 'Henüz faaliyet yok. Bulguyu gidermek için DÖF açın.' : 'Faaliyet yok'}),
       open && META.def('grc_actions')?.can_write ? btn('+ DÖF', () => createRecord('grc_actions', {finding_id: id, owner: f.owner || '', due_date: f.due_date || today(30)}), 'ghost small') : null));
   const buttons = !can ? [] : open ? [
-    btn('Düzenle', () => recordForm('findings', f, {skip: ['code', 'status', 'closure_note', 'no_action_reason'], onsaved: reload}), 'secondary'),
+    btn('Düzenle', () => recordForm('findings', f, {skip: ['code', 'status', 'closure_note', 'no_action_reason', 'reopen_reason'], onsaved: reload}), 'secondary'),
     f.status === 'open' ? btn('Çalışmaya başla', () => patch({status: 'in_progress'}), 'secondary') : null,
     S.me.role === 'ADMIN' ? btn('Riski kabul et', () => transition('Bulgu riskini kabul et: ' + f.code, 'Kabul, bulgunun giderilmeyeceği anlamına gelir; gerekçe değiştirilemez denetim izine yazılır.', 'Kabul gerekçesi', 'Kabul et', note => patch({status: 'accepted', closure_note: note})), 'secondary') : null,
     btn('Kapat', () => pendingActions ? toast(`${pendingActions} açık düzeltici faaliyet var; önce tamamlanmalı`, false) : closeFinding(f, patch))] :
-    [btn('Yeniden aç', () => transition('Bulguyu yeniden aç: ' + f.code, 'Yeniden açma gerekçesi kapanış notunun yerine yazılır.', 'Gerekçe', 'Yeniden aç', note => patch({status: 'open', closure_note: note})), 'secondary')];
+    [btn('Yeniden aç', () => transition('Bulguyu yeniden aç: ' + f.code, 'Önceki kapanış notu kapanış geçmişinde korunur; yeniden açma gerekçesi ayrı saklanır. Bulgu yeniden kapatılırken yeni kapanış notu yazılır.', 'Yeniden açma gerekçesi (en az 10 karakter)', 'Yeniden aç', note => {
+      if (note.trim().length < 10) throw new Error('Yeniden açma gerekçesini yazın (en az 10 karakter)');
+      return patch({status: 'open', reopen_reason: note.trim()});
+    }), 'secondary')];
   Drawer.open(f.code + ' · ' + f.title, body, buttons, 'Bulgu');
 };
-CREATE.findings = defaults => recordForm('findings', null, {skip: ['code', 'status', 'closure_note', 'no_action_reason'], defaults: {severity: 'medium', due_date: today(60), ...defaults},
+CREATE.findings = defaults => recordForm('findings', null, {skip: ['code', 'status', 'closure_note', 'no_action_reason', 'reopen_reason'], defaults: {severity: 'medium', due_date: today(60), ...defaults},
   onsaved: r => { refreshList('findings'); openRecord('findings', r.id); }});
 CREATE.grc_actions = defaults => recordForm('grc_actions', null, {skip: ['code', 'status', 'resolution', 'verification_note'], defaults: {priority: 'medium', ...defaults},
   extra: h('div', {class: 'notice wide', text: 'Faaliyet tamamlandığında sahibi "Doğrulamaya gönder" der; etkinliği sahibinden farklı bir Yönetici veya Denetçi doğrular.'}),
@@ -2100,6 +2109,9 @@ DETAILS.grc_actions = async function actionDetail(id) {
   const can = META.def('grc_actions').can_write; const assurance = ['ADMIN', 'AUDITOR'].includes(S.me.role);
   const reload = () => { refreshList('grc_actions'); DETAILS.grc_actions(id); };
   const patch = body => api(`grc_actions/${id}`, {method: 'PATCH', body}).then(() => { toast('Kaydedildi'); reload(); });
+  // DNT-AN-30/34: başlatma ve doğrulamaya gönderme sahibin (rolü ve biriminden bağımsız) veya Yönetici/Denetçinin işidir
+  const mineOwner = a.owner === S.me.username; const mover = (mineOwner || assurance) && !S.me.external;
+  const progress = body => api(`grc_actions/${id}/progress`, {method: 'POST', body}).then(() => { toast(body.status === 'validation' ? 'Doğrulamaya gönderildi' : 'Faaliyet başladı'); reload(); });
   const done = ['completed', 'cancelled'].includes(a.status);
   const steps = ['open', 'in_progress', 'validation', 'completed'];
   const body = h('div', {},
@@ -2111,13 +2123,14 @@ DETAILS.grc_actions = async function actionDetail(id) {
       ['Öncelik', display('grc_actions', 'priority', a.priority)], ['Bulgu', a.finding_id ? h('a', {href: '#/r/findings/' + a.finding_id, text: titleOf(refRecord('findings', a.finding_id))}) : null],
       ['Kontrol', a.control_id ? h('a', {href: '#/r/controls/' + a.control_id, text: titleOf(refRecord('controls', a.control_id))}) : null]])),
     section('Sonuç ve doğrulama', kv([['Yapılanlar', a.resolution], ['Doğrulayan', a.verified_by], ['Doğrulama notu', a.verification_note], ['Kapanış', fmt.datetime(a.closed_at)]])),
+    !done && !mover && ['open', 'in_progress'].includes(a.status) ? h('p', {class: 'muted small', text: `Faaliyeti sahibi (${personName(a.owner)}), Yönetici veya Denetçi başlatır ve doğrulamaya gönderir.`}) : null,
     typeof serviceNowSection === 'function' ? serviceNowSection(a, reload) : null);
-  const buttons = !can || done ? [] : [
-    btn('Düzenle', () => recordForm('grc_actions', a, {skip: ['code', 'status', 'verification_note'], onsaved: reload}), 'secondary'),
-    a.status === 'open' ? btn('Başla', () => patch({status: 'in_progress'}), 'secondary') : null,
-    assurance ? btn('İptal et', () => transition('Faaliyeti iptal et: ' + a.code, 'İptal gerekçesi doğrulama notuna yazılır.', 'İptal gerekçesi', 'İptal et', note => patch({status: 'cancelled', verification_note: note})), 'secondary') : null,
-    ['open', 'in_progress'].includes(a.status) ? btn('Doğrulamaya gönder', () => transition('Doğrulamaya gönder: ' + a.code, 'Ne yapıldığını ve kanıtın nerede olduğunu yazın.', 'Yapılanlar', 'Gönder', note => patch({status: 'validation', resolution: note}))) : null,
-    a.status === 'validation' && assurance && S.me.username !== a.owner ? btn('Etkinliği doğrula', () => transition('Etkinliği doğrula: ' + a.code, 'Faaliyetin bulguyu gerçekten giderdiğini nasıl doğruladınız? (yeniden test, örneklem, gözlem)', 'Doğrulama notu', 'Doğrula ve tamamla', note => patch({status: 'completed', verification_note: note}))) : null,
+  const buttons = done ? [] : [
+    can ? btn('Düzenle', () => recordForm('grc_actions', a, {skip: ['code', 'status', 'verification_note'], onsaved: reload}), 'secondary') : null,
+    a.status === 'open' && mover ? btn('Başla', () => progress({status: 'in_progress'}), 'secondary') : null,
+    can && assurance ? btn('İptal et', () => transition('Faaliyeti iptal et: ' + a.code, 'İptal gerekçesi doğrulama notuna yazılır.', 'İptal gerekçesi', 'İptal et', note => patch({status: 'cancelled', verification_note: note})), 'secondary') : null,
+    ['open', 'in_progress'].includes(a.status) && mover ? btn('Doğrulamaya gönder', () => transition('Doğrulamaya gönder: ' + a.code, 'Ne yapıldığını ve kanıtın nerede olduğunu yazın.', 'Yapılanlar', 'Gönder', note => progress({status: 'validation', resolution: note}))) : null,
+    a.status === 'validation' && can && assurance && S.me.username !== a.owner ? btn('Etkinliği doğrula', () => transition('Etkinliği doğrula: ' + a.code, 'Faaliyetin bulguyu gerçekten giderdiğini nasıl doğruladınız? (yeniden test, örneklem, gözlem)', 'Doğrulama notu', 'Doğrula ve tamamla', note => patch({status: 'completed', verification_note: note}))) : null,
     a.status === 'validation' && assurance && S.me.username === a.owner ? h('span', {class: 'muted small', text: 'Kendi faaliyetinizi doğrulayamazsınız'}) : null];
   Drawer.open(a.code + ' · ' + a.title, body, buttons, 'Düzeltici faaliyet');
 };

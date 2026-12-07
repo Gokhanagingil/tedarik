@@ -2367,6 +2367,154 @@ class VolumeSections:
                          "toplantısına çekilsin. Kararı veren uygulayamaz; başka Yönetici uygular (sentetik)."}))
                 break
 
+    def volume_audit_closure(self):
+        """Denetim ve güvence kuralları (K-055, Bölüm 06 risk maddeleri). Uygulamanın kendi işlevleriyle:
+        - Süreklilik ve güvenlik olayı kontrolleri takip denetimi: kontrol sahibi kanıtları teslim eder; denetçi kabul ettiği dosya sürümünü
+          dondurur, kabulden sonra yüklenen güncel sürüm kabulü değiştirmez. Planlı iki kontrol test edilmeden denetim
+          test edilmeme gerekçesiyle tamamlanır (raporda kapsam sınırlaması); yanıt bekleyen iki talep (biri iade
+          edilmiş) tamamlanınca kendiliğinden iptal olur.
+        - Denetimin bulgusu DÖF doğrulanınca kapanır, takip testinde sapma sürünce gerekçeyle yeniden açılır (kapanış
+          geçmişi); ikinci bulgunun riskini Yönetici kabul eder.
+        - DÖF'leri sahipleri ilerletir: başka birimdeki birim kullanıcısı ve Görüntüleyici rolündeki yönetici kendi
+          faaliyetini başlatır, doğrulamaya gönderir.
+        - Kural öncesi kayıtlar: sonuçlanmış denetimlerde açık kalmış talepler günlük işle aynı yolla iptal edilir; tek
+          dosya sürümlü kanıtla kabul edilmiş eski taleplere kabul edilen sürüm işlenir (başka sürüm olmadığı için kesin)."""
+        import base64
+        from types import SimpleNamespace
+        from . import audit as audit_log, crud
+        from .demo_platform import TAG, day
+        from .modules import assurance as A, grc as G
+        db = self.db
+        auditor = Principal("can.ozturk", "AUDITOR", "session", "Can Öztürk")
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+
+        def ctx(principal, record_id, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+
+        def person(username):
+            u = one(db, "SELECT u.id, u.display_name, r.role FROM users u JOIN tdr_user_roles r ON r.user_id=u.id "
+                        "WHERE u.username=? AND u.is_active=1 ORDER BY r.id LIMIT 1", (username,))
+            return Principal(username, u["role"], "session", u["display_name"], user_id=u["id"]) if u else None
+
+        name = "Süreklilik ve güvenlik olayı kontrolleri takip denetimi — 2026 Q4"
+        clauses = [c for c in (self._clause("ISO/IEC 20000-1", "8.7.2"), self._clause("ISO/IEC 20000-1", "8.7.3.3")) if c]
+        standard = self._by("standards", "code", "ISO/IEC 20000-1")
+        if clauses and standard and not one(db, "SELECT id FROM tdr_audits WHERE name=?", (name,)):
+            process = self._process("Hizmet Sürekliliği ve Erişilebilirlik Yönetimi") or self._process("Hizmet Sürekliliği")
+            audit_id = G._save_audit(ctx(auditor, None, {
+                "name": name, "kind": "internal", "standard_ids": [standard], "clause_ids": clauses,
+                "process_ids": [process] if process else [],
+                "audit_objective": "Önceki denetimde açılan bulguların giderildiğini; hizmet sürekliliği ve bilgi "
+                                   "güvenliği olayı kontrollerinin işlediğini doğrulamak (takip denetimi).",
+                "scope": "Kritik hizmetlerin geri yükleme testleri, başarısız yedekleme işleri, güvenlik uyarılarının "
+                         f"ele alınması ve olay bildirimi. {TAG}",
+                "planned_start": day(-21), "planned_end": day(-1), "lead_auditor": "Can Öztürk",
+                "auditors": "Can Öztürk", "auditees": "BT Altyapı ve Operasyon, Bilgi Güvenliği"}))["id"]
+            G._save_audit(ctx(auditor, audit_id, {"status": "in_progress", "actual_start": day(-20)}), audit_id)
+            controls = sorted({p["control_id"] for p in G.planned_controls(db, audit_id)})
+            A.bulk_requests(ctx(auditor, None, {"audit_id": audit_id, "due_date": day(4),
+                                                "items": [{"control_id": k} for k in controls]}))
+            requests = rows(db, "SELECT id, control_id, assignee, title FROM tdr_evidence_requests WHERE audit_id=? "
+                                "ORDER BY control_id", (audit_id,))
+            tested = []
+            for i, req in enumerate(requests):
+                owner = person(req["assignee"])
+                if owner is None or i >= 4:
+                    continue
+                if i == 2:                       # yanıt bekler; denetim tamamlanınca kendiliğinden iptal olur
+                    continue
+                code = one(db, "SELECT code FROM tdr_controls WHERE id=?", (req["control_id"],))["code"]
+                content = f"Sentetik kanit: {code} donem kayitlari ve test tutanaklari, 2026 Q3-Q4.\n{TAG}\n"
+                sub = A.submit(ctx(owner, req["id"], {
+                    "file_name": f"{code.lower()}-kanit-2026q4.txt", "note": "Dönem kayıtları ve test tutanakları ektedir.",
+                    "content_base64": base64.b64encode(content.encode("utf-8")).decode("ascii")}))
+                if i == 3:                       # iade edilir; yeniden teslim beklerken denetim sonuçlanır
+                    A.review(ctx(auditor, req["id"], {"decision": "reject", "note":
+                                 "Dönemin son ayına ait başarısız iş kayıtları eksik; tam dönemi ekleyin."}))
+                    continue
+                A.review(ctx(auditor, req["id"], {"decision": "accept", "version": 1, "note": "Yeterli; örneklem dönemi tam."}))
+                tested.append(req["control_id"])
+                if i == 0:                       # kabulden sonra güncel sürüm yüklenir; kabul edilen sürüm 1'de kalır
+                    G.store_file(db, sub["evidence_id"], f"{code.lower()}-kanit-2026q4-guncel.txt",
+                                 (content + "Guncelleme: Aralik testleri eklendi (kabulden sonra).\n").encode("utf-8"),
+                                 owner.username)
+            finding_id = None
+            names = {k["id"]: k["name"] for k in rows(db, "SELECT id, name FROM tdr_controls")}
+            for n, control_id in enumerate(tested):
+                result = G.record_execution(db, auditor, {
+                    "control_id": control_id, "audit_id": audit_id, "status": "fail" if n == 0 else "pass",
+                    "sample_size": 12, "exceptions": 2 if n == 0 else 0, **({"severity": "medium"} if n == 0 else {}),
+                    "details": f"{names[control_id]}: 12 kayıtlık örneklemin 2'sinde hedef süre aşıldı; aşım yönetime "
+                               "raporlanmamış." if n == 0 else
+                               f"{names[control_id]}: 12 kayıtlık örneklemde sapma yok; süreler hedef içinde."})
+                finding_id = finding_id or result["finding_id"]
+            untested = G.untested_planned(db, audit_id)
+            G._save_audit(ctx(auditor, audit_id, {
+                "status": "completed", "actual_end": day(0), "opinion": "partially_effective",
+                "conclusion": "Test edilen kontrollerden biri işliyor; diğerinde hedef süre aşımı yönetime raporlanmıyor. "
+                              "Kapsam sınırlaması raporda belirtilmiştir.",
+                "executive_summary": f"{len(tested)} kontrol test edildi; {len(untested)} planlı kontrol kapsam sınırlaması "
+                                     "nedeniyle test edilmedi.",
+                **({"untested_reason": "Olay kayıtlarının yeni hizmet yönetim aracına taşınması sürüyor; bu kontroller "
+                                       "için dönem verisi eksik olduğundan test 2027 Q1 denetim planına aktarıldı."}
+                   if untested else {})}), audit_id)
+            mehmet = person("mehmet.kaya")
+            if finding_id and mehmet:
+                unit = (one(db, "SELECT org_unit_id FROM tdr_controls c JOIN tdr_findings f ON f.control_id=c.id "
+                                "WHERE f.id=?", (finding_id,)) or {}).get("org_unit_id")
+                crud.update(db, G.FINDINGS, finding_id, {"owner": "mehmet.kaya", "due_date": day(30)}, auditor)
+                first = crud.insert(db, G.ACTIONS, {
+                    "title": "Geri yükleme süre aşımlarının aylık yönetim raporuna eklenmesi", "finding_id": finding_id,
+                    "owner": "mehmet.kaya", "org_unit_id": unit, "due_date": day(20), "priority": "medium",
+                    "description": TAG}, auditor)
+                G.progress_action(ctx(mehmet, first, {"status": "in_progress"}))
+                G.progress_action(ctx(mehmet, first, {"status": "validation", "resolution":
+                                  "Aylık hizmet raporuna geri yükleme süresi ve hedef aşımı satırı eklendi; Kasım raporu ekte."}))
+                crud.update(db, G.ACTIONS, first, {"status": "completed", "verification_note":
+                            "Kasım raporu incelendi; aşım satırı ve yönetim imzası mevcut."}, auditor)
+                crud.update(db, G.FINDINGS, finding_id, {"status": "closed", "closure_note":
+                            "DÖF doğrulandı; süre aşımları aylık raporda yönetime sunuluyor."}, auditor)
+                crud.update(db, G.FINDINGS, finding_id, {"status": "in_progress", "reopen_reason":
+                            "Aralık takip testinde iki hizmette aşım yine raporlanmadı; kök neden giderilmemiş."}, auditor)
+                for owner, title, step in (
+                        ("zeynep.demir", "Müşteri kanalı hizmetleri için geri yükleme hedeflerinin yeniden belirlenmesi",
+                         "in_progress"),
+                        ("elif.sahin", "Süre aşımı raporunun yönetim gözden geçirmesine sunulması", "validation")):
+                    who = person(owner)
+                    if who is None:
+                        continue
+                    action = crud.insert(db, G.ACTIONS, {
+                        "title": title, "finding_id": finding_id, "owner": owner, "org_unit_id": unit,
+                        "due_date": day(35), "priority": "high", "description": "Sahibi kendi faaliyetini ilerletir "
+                        f"(rolünden ve biriminden bağımsız, K-055). {TAG}"}, auditor)
+                    G.progress_action(ctx(who, action, {"status": "in_progress"}))
+                    if step == "validation":
+                        G.progress_action(ctx(who, action, {"status": "validation", "resolution":
+                                          "Aralık yönetim toplantısında aşım raporu sunuldu; tutanak ekte."}))
+                accepted = crud.insert(db, G.FINDINGS, {
+                    "title": "Arşiv sunucusunun geri yükleme testinin yıllık yerine iki yılda bir yapılması",
+                    "audit_id": audit_id, "source": "audit", "severity": "low", "owner": "mehmet.kaya", "due_date": day(60),
+                    "description": f"Sunucu 2027 Q2'de devreden çıkacak. {TAG}"}, auditor)
+                crud.update(db, G.FINDINGS, accepted, {"status": "accepted", "closure_note":
+                            "Sunucu 2027 Q2'de devreden çıkıyor; kalan süre için risk Yönetici tarafından kabul edildi."},
+                            admin)
+        # kural öncesi kayıtlar: sonuçlanmış denetimin açık talebi (günlük iş ile aynı yol)
+        for a in rows(db, "SELECT DISTINCT a.id, a.status FROM tdr_audits a JOIN tdr_evidence_requests r ON r.audit_id=a.id "
+                          "WHERE a.status IN ('completed','closed','cancelled') AND r.status IN ('requested','rejected','submitted')"):
+            A.cancel_open_requests(db, a["id"], A.SYSTEM, a["status"])
+        # tek dosya sürümlü kanıtla kabul edilmiş eski talepler: kabul edilen sürüm kesin olarak bilinir
+        legacy = rows(db, """SELECT r.id, f.version, f.sha256 FROM tdr_evidence_requests r
+            JOIN tdr_evidence_files f ON f.evidence_id=r.evidence_id
+            WHERE r.status='accepted' AND r.accepted_version IS NULL
+              AND (SELECT COUNT(*) FROM tdr_evidence_files x WHERE x.evidence_id=r.evidence_id)=1""")
+        for x in legacy:
+            db.execute("UPDATE tdr_evidence_requests SET accepted_version=?, accepted_sha256=? WHERE id=?",
+                       (x["version"], x["sha256"], x["id"]))
+        if legacy:
+            audit_log.log(db, A.SYSTEM, "UPDATE", "evidence_requests", None,
+                          {"accepted_version_backfill": len(legacy), "rule": "K-055 (tek sürümlü kanıt)"})
+
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
     "Altyapı Planlama": "mehmet.kaya", "Altyapı ve CMDB": "mehmet.kaya", "BT Varlık": "mehmet.kaya",
@@ -2387,4 +2535,4 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_operations", "core"), ("volume_people", "core"), ("volume_access_apply", "core"),
                    ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
                    ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
-                   ("volume_second_line", "grc"))
+                   ("volume_second_line", "grc"), ("volume_audit_closure", "grc"))

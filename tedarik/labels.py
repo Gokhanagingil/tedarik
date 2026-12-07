@@ -152,6 +152,8 @@ FIELDS = {
     "details": "Test sonucu", "sample_size": "Örnek büyüklüğü", "exceptions": "İstisna sayısı",
     "executed_at": "Kontrol zamanı", "provenance_json": "Kaynak bilgisi", "execution_id": "Kontrol sonucu",
     "root_cause": "Kök neden", "closure_note": "Kapanış / kabul notu", "no_action_reason": "DÖF'süz kapanış gerekçesi",
+    "reopen_reason": "Yeniden açma gerekçesi", "changed_by": "Değiştiren", "untested_reason": "Test edilmeme gerekçesi",
+    "accepted_version": "Kabul edilen sürüm", "accepted_sha256": "Kabul edilen sürümün SHA-256 özeti",
     "supersedes_id": "Yerine geçtiği değerlendirme", "correction_reason": "Düzeltme gerekçesi", "recurrence": "Tekrar sayısı",
     "last_seen_at": "Son görülme", "finding_id": "Bulgu", "verified_by": "Doğrulayan",
     "verification_note": "Doğrulama notu", "approved_by": "Onaylayan", "approved_on": "Onay tarihi",

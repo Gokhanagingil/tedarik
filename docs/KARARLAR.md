@@ -642,3 +642,25 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Uyum (ikinci hat) işi iç denetimden ayrılır. Ayrılamayan kurumda bu bilinçli ve izli bir politika kararıdır.
 - Düşük beyanlı istisna fark görülmeden onaylanamaz. Platform erişim kararını veren, uygulayan ve başlatan ayrışır.
 - Yeni alanlar `controls.test_frequency`, `platform_access_items.decided_on_behalf`. Yeni politikalar `roles.auditor_second_line`, `platform_access.apply_separation`. Yeni rol `COMPLIANCE`. Yeni bağımlılık yok.
+
+## K-055 Denetim ve güvence kuralları: test edilmeyen kontrol gerekçesi, kabul edilen kanıt sürümü, sonuçlanan denetimde talep ve bağ, bulgu kapanış geçmişi, DÖF'te sahip geçişi (analiz Ö10)
+**Bağlam.** Analizin Bölüm 06'sındaki açık [Risk] maddeleri (DNT-AN-10, 18, 20, 28, 30, 34):
+- Planlanan kontrollerden bir kısmı hiç test edilmeden denetim tamamlanabiliyor, yalnızca uyarı gösteriliyordu. Rapor kapsam sınırlamasını söylemiyordu.
+- Kabul edilen kanıtın hangi dosya sürümü olduğu talepte saklanmıyordu; kabulden sonra yüklenen sürüm "kabul edilmiş kanıt" gibi görünüyordu.
+- Denetim sonuçlandıktan sonra açık kalan talebe teslim yapılabiliyor, gecikme hatırlatması sürüyor, sonuçlanmış denetimin kanıt bağları eklenip çıkarılabiliyordu.
+- Bulgu yeniden açılırken gerekçe önceki kapanış notunun üzerine yazılıyor, önceki not yalnızca denetim izinde kalıyordu.
+- DÖF'ü başlatma ve doğrulamaya gönderme sahibe değil yazma yetkisine bağlıydı: Görüntüleyici veya başka birimdeki sahip kendi faaliyetini ilerletemiyor, birim kapsamındaki herhangi bir katkı veren başkasının faaliyetini doğrulamaya gönderebiliyordu. ServiceNow görevi açma ucu birim kapsamını denetlemiyordu.
+
+**Karar.**
+1. **Test edilmeyen kontrol gerekçesi (DNT-AN-10).** Denetim tamamlanırken (Tamamlandı veya Kapandı) planlanan kontrollerden bu denetimde test sonucu olmayan varsa `untested_reason` (en az 20 karakter) zorunludur. Kural politika `audit.untested_requires_reason` (varsayılan `true`) ile yönetilir. Gerekçe raporda "Kapsam sınırlaması" bölümünde test edilmeyen kontrol kodlarıyla yer alır (IIA 2410). Alan yalnızca tamamlamada yazılır; tamamlandıktan sonra mühürlü alanlar gibi yalnızca gerekçeli düzeltmeyle (K-048) değişir. Tüm kontroller test edildiyse gönderilen gerekçe saklanmaz.
+2. **Kabul edilen sürüm (DNT-AN-18).** Kanıt talebi kabul edilirken kanıtın o anki son dosya sürümü ve SHA-256 özeti talepte `accepted_version`, `accepted_sha256` olarak dondurulur ve denetim izine yazılır. İnceleyen ekranında gördüğü sürümü gönderir; inceleme sırasında yeni sürüm yüklendiyse kabul 409 ile durur. Kanıta sonradan sürüm eklenebilir; kabul edilen sürüm değişmez.
+3. **Sonuçlanan denetim (DNT-AN-20).** Denetim tamamlanınca, kapanınca veya iptal edilince yanıt bekleyen (Bekleniyor, İade edildi, Teslim edildi) talepler kendiliğinden iptal edilir; inceleme notu ve denetim izi nedeni söyler. Sonuçlanmış denetimin talebine teslim yapılmaz. Sonuçlanmış denetime kanıt bağı eklenmez, var olan bağ kaldırılmaz (kanıtın diğer bağları değişebilir). Bu kuraldan önce açık kalmış talepler günlük işte aynı yolla iptal edilir.
+4. **Bulgu kapanış geçmişi (DNT-AN-28).** Yeniden açmada gerekçe ayrı alana (`reopen_reason`, en az 10 karakter) yazılır; kapanış notu yeniden açma gerekçesi olarak kullanılamaz. Kapanış, risk kabulü ve yeniden açılış değiştirilemez `finding_history` kaydına (önceki ve yeni durum, not, DÖF'süz kapanış gerekçesi, kişi, zaman) yazılır. Yeniden açılan bulguda kapanış notu temizlenir; yeniden kapatırken yeni not yazılır.
+5. **DÖF'te sahip geçişi ve kapsam (DNT-AN-30, 34).** Faaliyeti başlatma ve doğrulamaya gönderme (ve doğrulamadan geri çekme) yalnızca faaliyet sahibinin, Yöneticinin veya Denetçinin işidir; genel kayıt güncellemesinde de uygulanır. Sahip bu iki adımı rolünden ve biriminden bağımsız olarak `POST /grc_actions/{id}/progress` ile yapar (kanıt talebinde talep edilen kişinin yanıtlaması gibi kayıt düzeyinde izin). Dış denetçi yapamaz. Tamamlama ve iptal kuralları değişmez (K-015 (4b)). ServiceNow görevi açma ucu birim kapsamını denetler.
+
+**Sonuç.**
+- Test edilmeyen kontrol raporda açıkça kapsam sınırlaması olarak görünür; kurum isterse politikayla kapatır.
+- Kabul kararı belirli bir dosyaya bağlanır. Sonuçlanmış denetimin kanıt seti ve talepleri değişmez.
+- Bulgunun bütün kapanış ve yeniden açılış öyküsü kayıtta kalır.
+- DÖF'ün ilerlemesi sahibinin sorumluluğundadır; başkası onun adına ilerletemez.
+- Yeni alanlar `audits.untested_reason`, `evidence_requests.accepted_version`, `evidence_requests.accepted_sha256`, `findings.reopen_reason`. Yeni değişmez tablo `finding_history`. Yeni politika `audit.untested_requires_reason`. Yeni uç nokta `POST /grc_actions/{id}/progress`. Yeni bağımlılık yok.

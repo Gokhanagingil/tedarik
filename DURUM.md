@@ -797,6 +797,51 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     kalıyordu (yerel ortamda paket kurulu olduğundan görülmedi). Test artık iki kurulumu da sınar: paket varsa 200 ve
     açıklama, yoksa paketi anan 400. PostgreSQL CI işi 15 dakikalık sınırda zaman aşımıyla sık sık "iptal" görünüyordu
     (başarılı turlar 8–14,5 dk); sınır 30 dakikaya çıkarıldı. Bundan sonra her gönderimden sonra CI sonucu da izlenir.
+- **Ö10 — Bölüm 06 (denetim ve güvence) risk açık noktaları (2026-12-07, K-055).** Bölüm 06'daki 6 açık [Risk] kalemi
+  (DNT-AN-10, 18, 20, 28, 30, 34) giderildi; bölümde açık [Risk] kalmadı. DNT-AN-31 (Çelişki) kılavuz tarafında kısmen
+  giderildi ("Başla" adı; "İade et" geçişi hâlâ yok).
+  - *Test edilmeyen kontrol* (DNT-AN-10): `audits.untested_reason`; `grc.untested_planned` planlı ama bu denetimde sonucu
+    olmayan kontrolleri verir. Tamamlarken (Tamamlandı/Kapalı) böyle kontrol varsa en az 20 karakterlik gerekçe zorunlu
+    (politika `audit.untested_requires_reason`, varsayılan `true`); gerekçe açık denetimde yazılamaz, tamamlandıktan sonra
+    yalnızca gerekçeli düzeltmeyle (`CORRECTABLE_AUDIT_FIELDS`) değişir; her şey test edildiyse saklanmaz. Bağlamda
+    `untested_requires_reason`. Arayüz: Tamamla penceresi test edilmeyenleri listeler ve gerekçe ister; raporda "Kapsam
+    sınırlaması" bölümü.
+  - *Kabul edilen sürüm* (DNT-AN-18): `evidence_requests.accepted_version`, `accepted_sha256` (salt okunur). `review` kabulde
+    son dosya sürümünü ve özetini dondurur; gönderilen `version` güncel sürümden farklıysa 409. Talep çekmecesi dosya
+    sürümünü, kısa özeti ve İndir bağlantısını, kabulde dondurulan sürümü gösterir.
+  - *Sonuçlanan denetim* (DNT-AN-20): yeni `grc.AUDIT_CONCLUDED_HOOKS` (sonuçlanmaya geçişte bir kez çağrılır);
+    `assurance.cancel_open_requests` yanıt bekleyen talepleri gerekçe notu ve iz kaydıyla iptal eder. `submit`
+    sonuçlanmış denetimin talebini reddeder (409); `overdue_requests` önce kural öncesi açık talepleri iptal eder, sonra
+    hatırlatır. `_evidence_links` sonuçlanmış denetime bağ ekleme/kaldırmayı 409 ile durdurur.
+  - *Kapanış geçmişi* (DNT-AN-28): `findings.reopen_reason` (en az 10 karakter, yalnızca yeniden açmada); yeni değişmez
+    `finding_history` (kapanış, risk kabulü, yeniden açılış). Yeniden açmada kapanış notu, DÖF'süz kapanış gerekçesi ve
+    kapanış zamanı temizlenir. Bulgu bağlamında `history`; ekranda "Kapanış geçmişi" ve "Yeniden açma gerekçesi".
+  - *DÖF sahibi* (DNT-AN-30, 34): `grc.can_progress_action` (sahip, Yönetici, Denetçi; dış denetçi ve makine hayır) hem
+    genel güncellemede (`_action_rules`: open/in_progress/validation geçişleri) hem yeni `POST /grc_actions/{id}/progress`
+    ucunda (Başla, Doğrulamaya gönder; rol ve birimden bağımsız, iz kaydında `as_owner`). Arayüzde düğmeler sahibe yazma
+    yetkisi olmasa da görünür; başkalarına sahibi söyleyen not. `access_reviews.push_action` (ServiceNow görevi) birim
+    kapsamını denetler.
+  - Görev ayrılığı kuralları (`roles.SEGREGATION`), kılavuzlar 11, 12, 13, 14, 22, 30 ve `docs/VERI_MODELI.md` güncellendi;
+    analiz Bölüm 06'da süreç adımları ve iş kuralları (DNT-İK-20, 28, 31, 44, 58) yeni davranışla yazıldı, "Giderildi"
+    notları eklendi; Bölüm 11'de giderilen 107.
+  - Demo: yeni `volume_audit_closure` bölümü uygulamanın kendi işlevleriyle "Süreklilik ve güvenlik olayı kontrolleri takip
+    denetimi — 2026 Q4" denetimini kurar: kontrol sahibinin teslim ettiği kanıtın kabulünde sürüm 1 dondurulur, kabulden sonra sürüm 2
+    yüklenir; iki planlı kontrol test edilmeden denetim gerekçeyle tamamlanır, yanıt bekleyen ve iade edilmiş iki talep
+    kendiliğinden iptal olur. Bulgu DÖF doğrulanınca kapanır, gerekçeyle yeniden açılır; ikinci bulgunun riskini Yönetici
+    kabul eder (kapanış geçmişinde üç satır). Başka birimdeki birim kullanıcısı (`zeynep.demir`) ve Görüntüleyici
+    (`elif.sahin`) kendi DÖF'lerini ilerletir. Kural öncesi kayıtlar: sonuçlanmış denetimlerdeki açık talepler iptal
+    edilir; tek dosya sürümlü kanıtla kabul edilmiş eski taleplere kabul edilen sürüm işlenir (başka sürüm olmadığı için
+    kesin). Testler: `tests/test_bolum06_denetim.py` (14), `test_demo` beklentileri; `test_guvence` ve
+    `test_kayit_butunlugu` denetim tamamlama gövdeleri gerekçeyle güncellendi.
+  - Kabul betiğine `audit_closure_rules` denetimi (veri yazmaz: kapsam sınırlamalı rapor, sonuçlanmış denetimde açık talep
+    yok, sonuçlanmış denetime bağ 409, kabul edilen sürümlü talep sayısı, gerekçesiz yeniden açma 400, kapanış geçmişi,
+    sahibi olmayan Görüntüleyicinin DÖF geçişi 403).
+  - Ekran denetiminde bulunan ve düzeltilen: rapor özet şeridi planlı kontrol sayısını "Test edilen kontrol" diye
+    gösteriyordu (artık "Planlı kontrol"); kural tabanlı yönetici özeti (`ai.report_rules`) aynı yanlışı yapıyordu ("N
+    kontrol test edilerek"), artık planlı kontrol der ve gerekçe varsa kapsam sınırlamasını yazar. Talep çekmecesi kabul
+    edilmiş talepte boş "İncelenecek sürüm" satırı göstermiyor; kabulden sonra yüklenen sürüm "Kanıtın güncel sürümü"
+    olarak ayrıca görünür.
+  - Yerelde SQLite tam tur 365 test, paketsiz SQLite ilgili 55 test, tarayıcı duman testi ve yerel kabul 33/33.
 
 ## Bilinen eksikler
 
@@ -864,8 +909,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
      grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
      ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053) →
-     ~~Ö9 (Bölüm 05 riskleri)~~ (K-054).
-     Sırada: Ö10 Bölüm 06 (denetim ve güvence) [Risk] maddeleri, sonra Bölüm 07 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055).
+     Sırada: Ö11 Bölüm 07 (iş sürekliliği) [Risk] maddeleri, sonra Bölüm 08 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

@@ -81,6 +81,21 @@ Kayıt kodları sistemce verilir ve değişmez. Kaynak sistemdeki numarayı kayd
 **Yanlış bir test sonucu / değerlendirme girdim.**
 Bu kayıtlar değiştirilemez. Doğru değerle yeni bir sonuç veya değerlendirme girin; açıklamada düzeltme olduğunu belirtin. Eski kayıt iz olarak kalır.
 
+**DÖF'te "Başla" / "Doğrulamaya gönder" düğmesi görünmüyor.**
+Düzeltici faaliyeti yalnızca sahibi, Yönetici veya Denetçi başlatır ve doğrulamaya gönderir. Sahibi siz değilseniz faaliyet ekranı sahibin adını gösterir; sahibin değişmesi gerekiyorsa Denetçiye veya Yöneticiye başvurun. Sahipseniz düğmeler rolünüzden ve biriminizden bağımsız görünür.
+
+**Denetimi tamamlarken "test edilmeme gerekçesi" isteniyor.**
+Planda olup bu denetimde sonucu girilmemiş kontroller var. Ya bu kontrolleri test edin ya da neden test edilmediğini (en az 20 karakter) yazın; gerekçe raporda "Kapsam sınırlaması" olarak görünür. Gereksinim `audit.untested_requires_reason` politikasıyla kapatılabilir.
+
+**Kanıt talebim "iptal edildi" görünüyor, teslim edemiyorum.**
+Talebin ait olduğu denetim tamamlanmış, kapanmış veya iptal edilmiş; yanıt bekleyen talepler bu durumda kendiliğinden iptal olur ve hatırlatma da durur. Kanıtı kanıt kütüphanesine yine yükleyebilirsiniz; yeni bir denetim açılınca talep orada yeniden istenir.
+
+**Kabul edilmiş kanıta yeni sürüm yükledim; denetim raporu hâlâ eski sürümü gösteriyor.**
+Doğru davranış: denetçi kabul ettiği sürümü ve özetini talepte dondurur. Yeni sürüm kanıt kaydında güncel sürüm olur ama tamamlanmış denetimin kabulünü değiştirmez.
+
+**Kapalı bulguyu yeniden açtım; eski kapanış notu nereye gitti?**
+Yeniden açma kapanış notunu ve DÖF'süz kapanış gerekçesini bulgu kaydından temizler; ikisi de bulgu ekranındaki **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak durur. Yeniden açma gerekçesi ayrı alanda saklanır.
+
 **Yanlış bir SLA ölçümü girdim / kaynak sistem değeri sonradan düzeldi.**
 Ölçüm kartında **Düzelt** düğmesine basın; yeni değeri ve gerekçeyi (en az 20 karakter) yazın. "Karşılandı" yeniden hesaplanır, eski değer ve gerekçe değişmez düzeltme satırı olarak kalır.
 

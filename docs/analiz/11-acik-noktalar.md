@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 99 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 105 tanesi tamamen, 2 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -11,12 +11,12 @@
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 14 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 17 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 12 |
-| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 10 |
+| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 17 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 1 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **100** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **107** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -419,7 +419,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-07](06-denetim-ve-guvence.md) | Eksik | ISO 19011 md. 5'in program hedefleri, program riskleri, denetçi yetkinliği ve program gözden geçirmesi kayıt olarak tutulmaz. | Açık |
 | [DNT-AN-08](06-denetim-ve-guvence.md) | Risk | Sonuçlandırılmış denetimde yalnızca durum ve kapsam korunur; denetim sonucu, genel görüş, yönetici özeti, ad ve tarihler sonradan değiştirilebilir (doğrulandı). | Giderildi |
 | [DNT-AN-09](06-denetim-ve-guvence.md) | Eksik | Denetçi tarafsızlığı denetlenmez: ekip serbest metin, denetlenen süreç veya birimle çakışma aranmaz (ISO 9001 md. 9.2.2). | Açık |
-| [DNT-AN-10](06-denetim-ve-guvence.md) | Risk | Test edilmemiş planlı kontrol varken denetim tamamlanabilir; yalnızca uyarı gösterilir. | Açık |
+| [DNT-AN-10](06-denetim-ve-guvence.md) | Risk | Test edilmemiş planlı kontrol varken denetim tamamlanabilir; yalnızca uyarı gösterilir. | Giderildi |
 | [DNT-AN-11](06-denetim-ve-guvence.md) | Çelişki | Test planı sekmesi dondurulmuş planı değil güncel eşlemeyi (pasif kontroller dahil) gösterir; dondurulmuş plan yalnızca etkin kontrolleri içerir. | Açık |
 | [DNT-AN-12](06-denetim-ve-guvence.md) | Eksik | Çalışma kâğıdı ile değiştirilemez test sonucu arasında bağ yoktur; kâğıttaki sonuç sonuç kaydıyla çelişebilir. | Açık |
 | [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Giderildi |
@@ -427,9 +427,9 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-15](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "Kapsamı oluştur" düğmesinden söz eder; arayüzde böyle bir düğme yok, gruplama Test planı sekmesinde kendiliğinden yapılır. | Açık |
 | [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | Giderildi |
 | [DNT-AN-17](06-denetim-ve-guvence.md) | Çelişki | `assurance.py` açıklaması "kabul edilen kanıt denetime ve kontrole bağlanır" der; kod bağı teslimde kurar, iade edilen kanıt da bağlı kalır ve test planında "güncel kanıt" sayılır. | Açık |
-| [DNT-AN-18](06-denetim-ve-guvence.md) | Risk | Kabul edilen kanıtın sürümü talepte saklanmaz; kabulden sonra yeni sürüm yüklenebilir. | Açık |
+| [DNT-AN-18](06-denetim-ve-guvence.md) | Risk | Kabul edilen kanıtın sürümü talepte saklanmaz; kabulden sonra yeni sürüm yüklenebilir. | Giderildi |
 | [DNT-AN-19](06-denetim-ve-guvence.md) | Eksik | "Kontrol başına tek açık talep" yalnızca toplu uçta uygulanır; tekil kayıt ucu aynı kontrole ikinci açık talep açar (doğrulandı). | Açık |
-| [DNT-AN-20](06-denetim-ve-guvence.md) | Risk | Sonuçlanmış denetimin kanıt bağları sonradan eklenip çıkarılabilir; açık kalmış talebe denetim kapandıktan sonra teslim yapılabilir, gecikme hatırlatması sürer. | Açık |
+| [DNT-AN-20](06-denetim-ve-guvence.md) | Risk | Sonuçlanmış denetimin kanıt bağları sonradan eklenip çıkarılabilir; açık kalmış talebe denetim kapandıktan sonra teslim yapılabilir, gecikme hatırlatması sürer. | Giderildi |
 | [DNT-AN-21](06-denetim-ve-guvence.md) | Eksik | Kanıt durumu Süresi dolmuş'a kendiliğinden geçmez; yalnızca uyarı vardır. | Açık |
 | [DNT-AN-22](06-denetim-ve-guvence.md) | Karar bekliyor | Kısıtlı kanıt atanmış denetime bağlıysa dış denetçiye, hesabın rolü ne olursa olsun görünür ve indirilebilir (Görüntüleyici rolüyle doğrulandı); K-022 ve kılavuz "yalnızca yükleyen, Denetçi ve Yönetici" der. | Açık |
 | [DNT-AN-23](06-denetim-ve-guvence.md) | Çelişki | Kılavuzlar "Yüksek ve kritik bulguda hedef tarih boş bırakılamaz / zorunludur" der; kod yalnızca güncellemede tarih açıkça boşaltılırsa engeller. | Açık |
@@ -437,13 +437,13 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-25](06-denetim-ve-guvence.md) | Eksik | Kök neden kapanış için zorunlu değildir (ISO 9001 md. 10.2.1). | Açık |
 | [DNT-AN-26](06-denetim-ve-guvence.md) | Eksik | Bulgu açıldığında veya sahibi değiştiğinde bildirim gitmez; `finding.assigned` olayı yalnızca yönetim yanıtı verildiğinde, bulguyu açana kullanılır. | Açık |
 | [DNT-AN-27](06-denetim-ve-guvence.md) | Eksik | Yanıt süresi (14 gün) ve otomatik bulgu hedef süreleri kodda sabittir; yanıt gecikmesine hatırlatma yoktur; "Katılmıyor" yanıtı için yükseltme akışı yoktur. | Açık |
-| [DNT-AN-28](06-denetim-ve-guvence.md) | Risk | Yeniden açma gerekçesi önceki kapanış notunun üzerine yazılır; önceki not yalnızca denetim izinde kalır. | Açık |
+| [DNT-AN-28](06-denetim-ve-guvence.md) | Risk | Yeniden açma gerekçesi önceki kapanış notunun üzerine yazılır; önceki not yalnızca denetim izinde kalır. | Giderildi |
 | [DNT-AN-29](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "kesişen ve ilgili maddeler olası etkilenir" der; kodda İlgili ayrı düzeydir ve etki sayılmaz (Uyum ve denetim kılavuzu kodla uyumlu). | Açık |
-| [DNT-AN-30](06-denetim-ve-guvence.md) | Risk | Faaliyet sahibi kayıt görevidir; yazma yetkisi rolüne ve birim kapsamına bağlıdır. | Açık |
-| [DNT-AN-31](06-denetim-ve-guvence.md) | Çelişki | Uyum ve denetim kılavuzu doğrulamada "veya geri gönder" der ve DÖF için "Çalışmaya başla" düğmesinden söz eder; arayüzde geri gönderme yoktur, düğme "Başla"dır. | Açık |
+| [DNT-AN-30](06-denetim-ve-guvence.md) | Risk | Faaliyet sahibi kayıt görevidir; yazma yetkisi rolüne ve birim kapsamına bağlıdır. | Giderildi |
+| [DNT-AN-31](06-denetim-ve-guvence.md) | Çelişki | Uyum ve denetim kılavuzu doğrulamada "veya geri gönder" der ve DÖF için "Çalışmaya başla" düğmesinden söz eder; arayüzde geri gönderme yoktur, düğme "Başla"dır. | Kısmen giderildi |
 | [DNT-AN-32](06-denetim-ve-guvence.md) | Eksik | Düzeltme / düzeltici / önleyici ayrımı, etkinlik gözden geçirme tarihi ve yeniden test bağı yoktur (ISO 9001 md. 10.2.1). | Açık |
 | [DNT-AN-33](06-denetim-ve-guvence.md) | Eksik | DÖF açıldığında veya sahibi değiştiğinde bildirim gitmez; `action.assigned` olayı tanımlı ama hiç kullanılmıyor. | Açık |
-| [DNT-AN-34](06-denetim-ve-guvence.md) | Risk | Doğrulamaya gönderme ve diğer geçişler sahibe değil yazma yetkisine bağlıdır; birim kapsamındaki herhangi bir katkı veren başkasının faaliyetini doğrulamaya gönderebilir. | Açık |
+| [DNT-AN-34](06-denetim-ve-guvence.md) | Risk | Doğrulamaya gönderme ve diğer geçişler sahibe değil yazma yetkisine bağlıdır; birim kapsamındaki herhangi bir katkı veren başkasının faaliyetini doğrulamaya gönderebilir. | Giderildi |
 | [DNT-AN-35](06-denetim-ve-guvence.md) | Risk | Rapor anlık hesaplanır, yayımlanmış sürüm saklanmaz; dipnot "değiştirilemez kayıtlardan üretilmiştir" der, ama bulgu, yanıt, DÖF, özet ve (DNT-AN-08) sonuç değişebilir. | Giderildi |
 | [DNT-AN-36](06-denetim-ve-guvence.md) | Eksik | Rapor onayı, dağıtım listesi ve dağıtım kaydı yoktur (ISO 19011 md. 6.5.2). | Açık |
 | [DNT-AN-37](06-denetim-ve-guvence.md) | Eksik | Test sonuçları tablosu plan dışı test edilen kontrolleri, örnek/istisna sayılarını ve kanıt sürümlerini içermez. | Açık |

@@ -262,6 +262,29 @@ class Demo(Base):
         self.assertTrue(all(s["responses"] >= 3 for s in result["risk_signals"]))
         self.assertTrue(self.ok("GET", "/rcsa_campaigns"))
         self.assertTrue(self.ok("GET", "/audits"))
+        # K-055: test edilmeme gerekçesi, dondurulmuş kabul sürümü, sonuçlanan denetimde açık talep yok, kapanış geçmişi,
+        # DÖF'ü sahibi (başka birimdeki birim kullanıcısı, Görüntüleyici) ilerletir
+        follow = next(a for a in self.ok("GET", "/audits?limit=500") if a["name"].startswith("Süreklilik ve güvenlik olayı kontrolleri takip"))
+        self.assertEqual(follow["status"], "completed")
+        report = self.ok("GET", f"/audits/{follow['id']}/report")
+        self.assertGreaterEqual(report["summary"]["untested"], 1)
+        self.assertGreaterEqual(len(report["audit"]["untested_reason"]), 20)
+        with self.db() as db:
+            from tedarik.db import one, rows
+            reqs = rows(db, "SELECT r.status, r.accepted_version, r.review_note, e.current_version FROM tdr_evidence_requests r "
+                            "LEFT JOIN tdr_evidence e ON e.id=r.evidence_id WHERE r.audit_id=?", (follow["id"],))
+            self.assertTrue(any(r["status"] == "accepted" and r["accepted_version"] == 1 and r["current_version"] == 2
+                                for r in reqs))
+            self.assertEqual(sum(r["status"] == "cancelled" and "kendiliğinden iptal" in r["review_note"] for r in reqs), 2)
+            self.assertEqual(one(db, """SELECT COUNT(*) AS n FROM tdr_evidence_requests r JOIN tdr_audits a ON a.id=r.audit_id
+                WHERE a.status IN ('completed','closed','cancelled') AND r.status IN ('requested','rejected','submitted')""")["n"], 0)
+            history = rows(db, "SELECT h.from_status, h.to_status FROM tdr_finding_history h JOIN tdr_findings f "
+                               "ON f.id=h.finding_id WHERE f.audit_id=? ORDER BY h.id", (follow["id"],))
+            self.assertEqual([(h["from_status"], h["to_status"]) for h in history],
+                             [("open", "closed"), ("closed", "in_progress"), ("open", "accepted")])
+            moved = rows(db, """SELECT DISTINCT l.actor, g.role FROM tdr_audit_log l JOIN users u ON u.username=l.actor
+                JOIN tdr_user_roles g ON g.user_id=u.id WHERE l.object_type='grc_actions' AND l.changes_json LIKE '%as_owner": true%'""")
+            self.assertLessEqual({"VIEWER", "UNIT_USER"}, {m["role"] for m in moved})
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock

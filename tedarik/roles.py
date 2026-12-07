@@ -47,8 +47,12 @@ SPECIAL = [
 ]
 SEGREGATION = [   # (modül, kural, dayanak)
     ("grc", "Bulgu riskini yalnızca Yönetici kabul eder.", "Bulgu durumu 'Risk kabul edildi'"),
-    ("grc", "Düzeltici faaliyet sahibi kendi faaliyetinin etkinliğini doğrulayamaz; doğrulamayı Yönetici veya Denetçi yapar.",
-     "ISO 9001 10.2, IIA 2500"),
+    ("grc", "Düzeltici faaliyet sahibi kendi faaliyetinin etkinliğini doğrulayamaz; doğrulamayı Yönetici veya Denetçi yapar. "
+            "Faaliyeti yalnızca sahibi, Yönetici veya Denetçi başlatır ve doğrulamaya gönderir; sahip bunu rolü ve "
+            "biriminden bağımsız yapar.", "ISO 9001 10.2, IIA 2500"),
+    ("grc", "Sonuçlanan denetimin yanıt bekleyen kanıt talepleri iptal edilir ve kanıt bağları değişmez; kabul edilen "
+            "kanıt sürümü talepte dondurulur. Test edilmeyen planlı kontrolle denetim gerekçe yazılmadan tamamlanmaz.",
+     "IIA 2330, 2410 (politika: audit.untested_requires_reason)"),
     ("grc", "Denetim planını hazırlayan onaylayamaz; plan durumu yalnızca onay ve kapatma işlemiyle değişir, onaylı "
             "planda yalnızca kalem durumu değişir.", "Dört göz, IIA 2020"),
     ("grc", "Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi o kontrolün testini "

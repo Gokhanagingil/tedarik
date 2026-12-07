@@ -242,6 +242,7 @@ def push_action(c):
     actions = RESOURCES["grc_actions"]
     authz.check(c.principal, actions, "write")
     action = crud.get(c.db, actions, c.params["id"])
+    crud.check_scope(c.db, actions, c.principal, action)          # DNT-AN-34: Birim Kullanıcısı yalnızca kendi birimi
     if not c.app.enabled("cmdb"):
         raise crud.Conflict("ServiceNow bağlantısı için CMDB modülü açık olmalı")
     settings = task_settings(c.db)

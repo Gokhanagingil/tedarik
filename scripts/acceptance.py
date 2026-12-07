@@ -425,6 +425,38 @@ def main():
         return "açık DÖF ile kapanmaz → sahibi doğrulamaya gönderir → kendisi doğrulayamaz → denetçi doğrular → bulgu kapanır"
     check("DÖF: görevler ayrılığı ve bulgu kapanışı", capa_flow)
 
+    def audit_closure_rules():
+        """Veri yazmayan denetimler (K-055): test edilmeme gerekçesi raporda; sonuçlanan denetimde açık talep kalmaz ve
+        kanıt bağı değişmez; kabul edilen sürüm talepte; gerekçesiz yeniden açma ve sahibi olmayanın DÖF geçişi reddedilir."""
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        needs = json.loads(policies["audit.untested_requires_reason"]["value_json"])
+        concluded = {a["id"]: a for a in admin.ok("GET", "audits?limit=1000")
+                     if a["status"] in ("completed", "closed", "cancelled")}
+        limited = [a for a in concluded.values() if a.get("untested_reason")]
+        if limited:
+            report = admin.ok("GET", f"audits/{limited[0]['id']}/report")
+            assert report["audit"]["untested_reason"] and report["summary"]["untested"] >= 1, report["summary"]
+        requests = admin.ok("GET", "evidence_requests?limit=1000")
+        stale = [r["code"] for r in requests if r["audit_id"] in concluded and r["status"] in ("requested", "rejected", "submitted")]
+        assert not stale, stale
+        frozen = sum(1 for r in requests if r["status"] == "accepted" and r.get("accepted_version"))
+        if concluded:       # sonuçlanmış denetime bağ eklenemez (409: kayıt değişmez)
+            expect_status(admin, "POST", f"evidence/{ctx['evidence']['id']}/links", 409, {"audits": [next(iter(concluded))]})
+        expect_status(auditor, "PATCH", f"findings/{ctx['finding']}", 400, {"status": "in_progress"})
+        history = auditor.ok("GET", f"findings/{ctx['finding']}/context")["history"]
+        assert history and history[0]["to_status"] == "closed" and history[0]["changed_by"] == "kabul.denetci", history
+        moving = next((a for a in admin.ok("GET", "grc_actions?limit=1000")
+                       if a["status"] in ("open", "in_progress") and a["owner"] != "kabul.izleyici"), None)
+        if moving:
+            expect_status(viewer, "POST", f"grc_actions/{moving['id']}/progress", 403,
+                          {"status": "validation", "resolution": "Kabul testi (yazılmaz)"})
+        return (f"test edilmeme gerekçesi {'zorunlu' if needs is not False else 'kapalı'}, kapsam sınırlamalı denetim "
+                f"{len(limited)}; sonuçlanmış {len(concluded)} denetimde açık talep yok, bağ eklenemedi; kabul edilen sürümü "
+                f"dondurulmuş talep {frozen}; gerekçesiz yeniden açma reddedildi, kapanış geçmişi kayıtlı; sahibi olmayan "
+                f"{'DÖF geçişi reddedildi' if moving else 'DÖF yok, denenmedi'}")
+    check("Test edilmeyen kontrol, kabul edilen sürüm, sonuçlanan denetim, kapanış geçmişi, DÖF sahibi (K-055)",
+          audit_closure_rules)
+
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")
         result = auditor.ok("POST", f"controls/{control['id']}/run", {})

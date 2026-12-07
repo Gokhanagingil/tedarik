@@ -42,9 +42,11 @@ Dosyalar en çok 12 MB olabilir ve değiştirilemez sürüm olarak saklanır (SH
 
 ### Düzeltici faaliyeti (DÖF) yürütmek
 
-1. DÖF'ü açın, **Çalışmaya başla** ile durumu "devam ediyor" yapın.
+1. DÖF'ü açın, **Başla** ile durumu "devam ediyor" yapın.
 2. Yaptığınız işi çözüm alanına yazın, gerekiyorsa kanıt bağlayın.
-3. **Doğrulamaya gönder**. Etkinliği sizden farklı bir kişi (Denetçi veya Yönetici) doğrular; doğrulanınca faaliyet tamamlanır.
+3. **Doğrulamaya gönder** (çözüm yazılmadan gönderilmez). Etkinliği sizden farklı bir kişi (Denetçi veya Yönetici) doğrular; doğrulanınca faaliyet tamamlanır.
+
+Faaliyeti yalnızca **sahibi**, Yönetici veya Denetçi başlatır ve doğrulamaya gönderir. Sahibi sizseniz bu iki düğmeyi rolünüz veya biriminiz ne olursa olsun görürsünüz; başkasının DÖF'ünü yürütemezsiniz (içeriğini, yazma yetkiniz varsa düzenleyebilirsiniz). Çalışma bitince faaliyetin "doğrulamaya gönderildi" kaydı denetim izine sizin adınızla yazılır.
 
 ### Bulguya yönetim yanıtı vermek
 

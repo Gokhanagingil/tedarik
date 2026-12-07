@@ -33,9 +33,12 @@ Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, ted
 ### 3. Kanıt istemek
 
 - **Plan kontrolleri için kanıt iste** veya kontrol satırından **Kanıt iste**. Talep kontrol başına açılır ve kanıtın sayılacağı tüm standart maddelerini listeler; böylece aynı kanıt farklı standartlar için tekrar istenmez.
-- Kişi yeni dosya yükler veya mevcut güncel kanıtı gösterir. Siz **Kabul et** veya gerekçeyle **İade et**.
+- Kişi yeni dosya yükler veya mevcut güncel kanıtı gösterir. Siz **Kabul et** veya gerekçeyle **İade et**. Talep ekranı incelediğiniz dosyanın **sürümünü**, SHA-256 özetinin başını ve **İndir** bağlantısını gösterir.
+- **Kabul et** o anki son sürümü ve özetini talebe **dondurur** ("Kabul edilen sürüm"). Kanıta sonradan yeni sürüm yüklenmesi kabulü değiştirmez; raporda ve arşivde kabul ettiğiniz sürüm görünür. Siz incelerken kanıta yeni sürüm yüklendiyse kabul reddedilir; ekranı yenileyip yeni sürümü inceleyin.
 - Kanıtı kişinin yerine siz yüklediyseniz (Teslim eden: siz) kabul/iade kararını **başka bir denetçi** verir; teslim ettiğiniz talep İşlerim'deki inceleme listenize düşmez.
 - İncelenmemiş teslim varken denetim tamamlanamaz.
+- Denetim **tamamlanınca, kapanınca veya iptal edilince** yanıt bekleyen talepler (istendi, iade edildi, teslim edildi) kendiliğinden **iptal edilir**; talep sahibine artık gecikme hatırlatması gitmez ve kanıt teslim edilemez. İptal notu talepte ve denetim izinde görünür.
+- Sonuçlanmış denetime kanıt **bağlanamaz** ve bağlı kanıt kaldırılamaz; kanıt kaydının diğer alanları değişebilir.
 
 ### 4. Test etmek ve sonuç yazmak
 
@@ -58,6 +61,7 @@ Başarısız sonuçtan veya **+ Bulgu** ile bulgu açın: başlık, önem, madde
 - **Yanıt iste:** bulgu sahibinden yönetim yanıtı istenir (katılıyorum / kısmen / katılmıyorum ve gerekçe).
 - **Bulgu etkisi:** bulgunun maddesi ve kontrolünün eşlendiği maddeler doğrudan; eşdeğer ve kapsayan maddeler kesin; kesişen ve ilgili maddeler olası etkilenir. Bulgu ekranında hangi standartların hangi maddelerinin etkilendiğini görürsünüz.
 - Bulgu, açık düzeltici faaliyeti varken kapanmaz; kapatmak için kapanış notu gerekir. Bulgu riskinin kabulü yalnızca Yöneticidedir.
+- Kapalı bulguyu **Yeniden aç** ile açarken en az 10 karakterlik **yeniden açma gerekçesi** yazılır. Yeniden açma önceki kapanış notunu ve DÖF'süz kapanış gerekçesini temizler, ama silinmez: her kapanış, kabul ve yeniden açma bulgu ekranındaki **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak kalır (kim, ne zaman, hangi not).
 - Yüksek ve kritik bulgu, tamamlanmış (etkinliği doğrulanmış) bir DÖF olmadan ancak **DÖF'süz kapanış gerekçesi** (en az 20 karakter) yazılarak kapanır. Gerekçe bulguda ayrı alanda saklanır ve raporda görünür. Hangi önemlerin gerekçe isteyeceği `finding.closure_requires_action` parametresindedir.
 
 ### 7. Düzeltici faaliyetin (DÖF) etkinliğini doğrulamak
@@ -67,6 +71,8 @@ Sahip faaliyeti "doğrulama"ya gönderdiğinde İşlerim'e düşer. Etkinliği i
 ### 8. Rapor ve tamamlama
 
 **Rapor** düğmesi denetim raporunu gösterir: kapsam, sonuçlar, bulgular, görüş. Denetim açıkken rapor **canlı taslaktır**; kayıtlar değiştikçe değişir ve dipnotta bunu söyler. Yönetici özetini bu aşamada düzenleyin (yapay zekâ açıksa **Özet taslağı oluştur**), **Yazdır / PDF** ile çıktı alın.
+
+**Tamamla** penceresi planda olup bu denetimde test sonucu girilmemiş kontrolleri listeler. Böyle kontrol varsa **Test edilmeme gerekçesi** (en az 20 karakter; ör. "süre yetmedi, bir sonraki denetime aktarıldı") yazmadan denetim tamamlanmaz (politika `audit.untested_requires_reason`). Gerekçe raporda **Kapsam sınırlaması** bölümünde test edilmeyen kontrollerle birlikte görünür; sonradan **Düzeltme kaydet** ile düzeltilebilir.
 
 **Tamamla** denetimin planını dondurur ve raporu **1. sürüm** olarak saklar. Sürümün içeriği SHA-256 özetiyle mühürlenir; rapor ekranı özetin tuttuğunu ("Mühür doğrulandı") gösterir ve sonraki açılışlarda canlı veri yerine bu sürümü verir.
 

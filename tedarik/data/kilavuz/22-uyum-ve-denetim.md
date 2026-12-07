@@ -223,12 +223,14 @@ Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve hedef birim
 |---|---|---|
 | Bulgu açık | Denetçi / Yönetici | Bulguyu açar, önem ve hedef tarih verir; **Yanıt iste** |
 | Yönetim yanıtı | Bulgu sahibi | **Yanıtla**: katılıyorum / kısmen / katılmıyorum ve gerekçe |
-| DÖF açık | Faaliyet sahibi | **Çalışmaya başla**, çözümü yazar, **Doğrulamaya gönder** |
+| DÖF açık | Faaliyet sahibi (veya Yönetici / Denetçi) | **Başla**, çözümü yazar, **Doğrulamaya gönder**; sahip rolü ve biriminden bağımsız yürütür, başkası yürütemez |
 | Doğrulama | Denetçi / Yönetici (sahipten farklı) | **Etkinliği doğrula** veya geri gönder |
 | Bulgu kapanışı | Denetçi / Yönetici | Açık DÖF kalmayınca kapanış notuyla kapatır; yüksek ve kritik bulgu tamamlanmış DÖF yoksa DÖF'süz kapanış gerekçesi ister |
 | Risk kabulü | Yalnızca Yönetici | Bulgu "kabul edildi" |
 
-Yüksek ve kritik bulguda hedef tarih boş bırakılamaz. Kapalı bulgu yeniden açılırken gerekçe yazılır.
+Yüksek ve kritik bulguda hedef tarih boş bırakılamaz. Kapalı bulgu **Yeniden aç** ile açılırken ayrı bir **yeniden açma gerekçesi** (en az 10 karakter) yazılır; önceki kapanış notu silinmez, bulgunun **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak kalır.
+
+Denetim tamamlanırken planda olup test edilmemiş kontrol varsa **test edilmeme gerekçesi** istenir (politika `audit.untested_requires_reason`); rapor bunu **Kapsam sınırlaması** olarak gösterir. Sonuçlanan denetimde yanıt bekleyen kanıt talepleri kendiliğinden iptal olur ve denetime kanıt bağı eklenip kaldırılamaz. Kabul edilen kanıtın sürümü ve SHA-256 özeti talepte dondurulur.
 
 ## Kanıtlar
 

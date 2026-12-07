@@ -17,6 +17,8 @@ Görüntüleyici platformdaki kayıtları okur, hiçbirini değiştiremez. Kıs�
 
 Yeni kayıt açamaz, düzenleyemez, onaylayamaz, dışa aktarma (Excel) yapamazsınız. Düğmeler görünmez. Adınız bir kaydın sahibi olarak yazılı olsa da öz değerlendirme (RCSA) yanıtı veremez, veri talebine karar veremezsiniz. Bir işi üstlenmeniz gerekiyorsa yöneticinizden rolünüzün değiştirilmesini isteyin.
 
+**Tek istisna: size atanmış düzeltici faaliyet (DÖF).** Bir DÖF'ün sahibi sizseniz faaliyet ekranında **Başla** ve **Doğrulamaya gönder** düğmelerini görürsünüz: çözümü yazıp faaliyeti doğrulamaya gönderebilirsiniz. Faaliyetin diğer alanlarını değiştiremez, doğrulayamaz, iptal edemezsiniz.
+
 Gizli veya kısıtlı kayıtlar (ör. kısıtlı kanıt, korunan doküman dosyası) listelerde, hızlı aramada ve bağlam ekranlarında görünmez.
 
 ## İpuçları

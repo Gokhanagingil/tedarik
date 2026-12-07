@@ -2,7 +2,7 @@
 
 > Kimler için: tedarikçi ilişkilerini, riskleri ve kişisel veri süreçlerini yöneten kişiler (rol: Tedarikçi Yöneticisi). Bu rol çoğu kurumda veri koruma sorumlusunu (KVKK) da kapsar.
 
-Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, sözleşmeler, ürün ve hizmetler, SLA tanımları, anketler, risk değerlendirme dönemleri, süreklilik planları, veri kaynakları, KVKK kayıtları. Denetim, kontrol testi ve bulgu kayıtlarını **okur ama yazamaz** (bunlar Denetçi ve Yöneticinin işidir); kanıt yükleyebilir, düzeltici faaliyet yürütebilir ve sahibi veya uygulayıcısı olduğu kontrollerin dönemsel icrasını ([Kontrol Görevleri](#/control-tasks)) kaydedebilir.
+Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, sözleşmeler, ürün ve hizmetler, SLA tanımları, anketler, risk değerlendirme dönemleri, süreklilik planları, veri kaynakları, KVKK kayıtları. Denetim, kontrol testi ve bulgu kayıtlarını **okur ama yazamaz** (bunlar Denetçi ve Yöneticinin işidir); kanıt yükleyebilir, sahibi olduğu düzeltici faaliyeti yürütebilir (başlatır, doğrulamaya gönderir) ve sahibi veya uygulayıcısı olduğu kontrollerin dönemsel icrasını ([Kontrol Görevleri](#/control-tasks)) kaydedebilir.
 
 ## Günlük işler
 

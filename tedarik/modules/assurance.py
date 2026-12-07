@@ -19,13 +19,16 @@ from datetime import date, timedelta
 from .. import audit, auth as authz, crud, files
 from ..db import one, rows, utcnow
 from ..http import API, MAX_UPLOAD_BODY
+from ..labels import choice
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
 from .core import policy
-from .grc import (ASSURANCE, AUDIT_COMPLETION_CHECKS, AUDIT_CONTEXT_EXTRAS, AUDIT_SEALED_HOOKS, AUDITS, CONTRIBUTORS, EVIDENCE, FINDINGS,
+from .grc import (ASSURANCE, AUDIT_COMPLETION_CHECKS, AUDIT_CONCLUDED_HOOKS, AUDIT_CONTEXT_EXTRAS, AUDIT_SEALED_HOOKS, AUDITS,
+                  CONTRIBUTORS, EVIDENCE, FINDINGS,
                   RESULTS, _date, _evidence_links, audit_scoped, evidence_filter, evidence_visible, store_file)
 
 M = "grc"
+SYSTEM = authz.Principal("system", "ADMIN", "system", "Zamanlanmış görev")
 
 REQUESTS = Resource("evidence_requests", "Kanıt Talepleri", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "description": "TEXT", "audit_id": fk("audits", False),
@@ -33,10 +36,11 @@ REQUESTS = Resource("evidence_requests", "Kanıt Talepleri", {
     "org_unit_id": fk("org_units", False), "due_date": "DATE NOT NULL", "status": "TEXT NOT NULL DEFAULT 'requested'",
     "evidence_id": fk("evidence", False), "response_note": "TEXT", "review_note": "TEXT", "requested_by": "TEXT",
     "submitted_by": "TEXT", "submitted_at": "TIMESTAMP", "reviewed_by": "TEXT", "reviewed_at": "TIMESTAMP",
+    "accepted_version": "INTEGER", "accepted_sha256": "TEXT",   # DNT-AN-18: kabul edilen dosya sürümü dondurulur
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="KTT", code_yearly=True, search=("code", "title", "assignee"), write_roles=ASSURANCE,
     readonly=("status", "evidence_id", "response_note", "review_note", "requested_by", "submitted_by", "submitted_at",
-              "reviewed_by", "reviewed_at"),
+              "reviewed_by", "reviewed_at", "accepted_version", "accepted_sha256"),
     enums={"status": ("requested", "submitted", "accepted", "rejected", "cancelled")})
 
 WORKPAPERS = Resource("workpapers", "Çalışma Kâğıtları", {
@@ -198,6 +202,7 @@ def submit(c):
         raise crud.Forbidden("Talebi yalnızca atanan kişi veya denetçi yanıtlayabilir")
     if req["status"] not in ("requested", "rejected"):
         raise crud.Conflict("Bu talep yanıt beklemiyor")
+    _require_open_audit(c.db, req)
     links = {"controls": [req["control_id"]] if req["control_id"] else [], "audits": [req["audit_id"]] if req["audit_id"] else [],
              "clauses": [req["clause_id"]] if req["clause_id"] else []}
     if c.body.get("evidence_id"):
@@ -243,9 +248,21 @@ def review(c):
     if decision == "reject" and not note:
         raise crud.Invalid("İade gerekçesi gerekli")
     status = "accepted" if decision == "accept" else "rejected"
-    c.db.execute("UPDATE tdr_evidence_requests SET status=?, review_note=?, reviewed_by=?, reviewed_at=?, updated_at=? "
-                 "WHERE id=?", (status, note or None, c.principal.username, utcnow(), utcnow(), req["id"]))
-    audit.log(c.db, c.principal, "REVIEW", "evidence_requests", req["id"], {"decision": decision, "note": note})
+    frozen = {"accepted_version": None, "accepted_sha256": None}
+    if status == "accepted" and req["evidence_id"]:          # DNT-AN-18: incelenen sürüm talepte dondurulur
+        version = c.body.get("version")
+        current = one(c.db, "SELECT current_version FROM tdr_evidence WHERE id=?", (req["evidence_id"],))
+        if version is not None and version != (current or {}).get("current_version"):
+            raise crud.Conflict("Kanıta siz incelerken yeni sürüm yüklendi; talebi yenileyip güncel sürümü inceleyin")
+        file = one(c.db, "SELECT version, sha256 FROM tdr_evidence_files WHERE evidence_id=? ORDER BY version DESC LIMIT 1",
+                   (req["evidence_id"],))
+        if file:
+            frozen = {"accepted_version": file["version"], "accepted_sha256": file["sha256"]}
+    c.db.execute("UPDATE tdr_evidence_requests SET status=?, review_note=?, reviewed_by=?, reviewed_at=?, updated_at=?, "
+                 "accepted_version=?, accepted_sha256=? WHERE id=?",
+                 (status, note or None, c.principal.username, utcnow(), utcnow(), frozen["accepted_version"],
+                  frozen["accepted_sha256"], req["id"]))
+    audit.log(c.db, c.principal, "REVIEW", "evidence_requests", req["id"], {"decision": decision, "note": note, **frozen})
     _notify(c.db, "evidence_request.reviewed", f"Kanıt {'kabul edildi' if status == 'accepted' else 'iade edildi'}: {req['title']}",
             note or "Kanıtınız kabul edildi.", users=[req["assignee"]], link=f"#/r/evidence_requests/{req['id']}",
             object_type="evidence_requests", object_id=req["id"])
@@ -264,10 +281,39 @@ def cancel(c):
     return crud.get(c.db, REQUESTS, req["id"])
 
 
+def _require_open_audit(db, req):
+    """DNT-AN-20: sonuçlanmış denetimin talebine teslim yapılmaz (eski kayıtlarda talep açık kalmış olabilir)."""
+    if req["audit_id"]:
+        a = one(db, "SELECT code, status FROM tdr_audits WHERE id=?", (req["audit_id"],))
+        if a and a["status"] in ("completed", "closed", "cancelled"):
+            raise crud.Conflict(f"Denetim {a['code']} sonuçlandı; bu talebe teslim yapılamaz")
+
+
+def cancel_open_requests(db, audit_id, principal, status):
+    """DNT-AN-20: denetim tamamlanınca, kapanınca veya iptal edilince yanıt bekleyen talepler kendiliğinden iptal edilir;
+    iz kaydı ve inceleme notu nedeni söyler. Teslim edilmiş ama incelenmemiş talep tamamlamayı zaten engeller."""
+    code = (one(db, "SELECT code FROM tdr_audits WHERE id=?", (audit_id,)) or {}).get("code", "")
+    verb = {"completed": "tamamlandı", "closed": "kapandı", "cancelled": "iptal edildi"}.get(status, "sonuçlandı")
+    note = f"Denetim {code} {verb}; yanıt bekleyen talep kendiliğinden iptal edildi."
+    open_ids = [r["id"] for r in rows(db, "SELECT id FROM tdr_evidence_requests WHERE audit_id=? AND status IN "
+                                          "('requested','rejected','submitted') ORDER BY id", (audit_id,))]
+    for rid in open_ids:
+        db.execute("UPDATE tdr_evidence_requests SET status='cancelled', review_note=?, updated_at=? WHERE id=?",
+                   (note, utcnow(), rid))
+        audit.log(db, principal, "CANCEL", "evidence_requests", rid, {"note": note, "audit_status": status})
+    return len(open_ids)
+
+
+AUDIT_CONCLUDED_HOOKS.append(cancel_open_requests)
+
+
 @reminder
 def overdue_requests(db, app):
     if not app.enabled("grc"):
         return 0
+    for a in rows(db, "SELECT DISTINCT a.id, a.status FROM tdr_audits a JOIN tdr_evidence_requests r ON r.audit_id=a.id "
+                      "WHERE a.status IN ('completed','closed','cancelled') AND r.status IN ('requested','rejected','submitted')"):
+        cancel_open_requests(db, a["id"], SYSTEM, a["status"])        # bu kuraldan önce açık kalmış talepler
     n = 0
     for r in rows(db, "SELECT id, title, assignee, due_date FROM tdr_evidence_requests WHERE status IN ('requested','rejected') "
                       "AND due_date < ?", (_today(),)):
@@ -450,7 +496,6 @@ AUDIT_SEALED_HOOKS.append(seal_report)
 def report_data(db, audit_id, principal):
     from .grc import audit_context_data
     from .grc_library import finding_impact_data
-    from ..labels import choice
     a = audit_context_data(db, audit_id, principal)
     findings = []
     for f in a["findings"]:
@@ -483,7 +528,8 @@ def report_data(db, audit_id, principal):
                "requests_accepted": sum(1 for r in a.get("requests", []) if r["status"] == "accepted")}
     audit_info = {k: a.get(k) for k in ("id", "code", "name", "kind", "status", "audit_objective", "scope", "planned_start",
                                         "planned_end", "actual_start", "actual_end", "lead_auditor", "auditors", "auditees",
-                                        "opinion", "conclusion", "executive_summary", "plan_captured_at")}
+                                        "opinion", "conclusion", "executive_summary", "untested_reason",
+                                        "plan_captured_at")}
     audit_info["kind_label"] = choice("audits", "kind", a["kind"])
     audit_info["status_label"] = choice("audits", "status", a["status"])
     audit_info["opinion_label"] = choice("audits", "opinion", a["opinion"]) if a.get("opinion") else None

@@ -64,7 +64,8 @@ class KanitTalepleri(GuvenceBase):
                 app=self.owner)
         # teslim edilmiş ama incelenmemiş kanıt denetimin tamamlanmasını engeller
         self.ok("PATCH", f"/audits/{self.audit}", {"status": "in_progress", "actual_start": day(-1)}, app=self.auditor)
-        done = {"status": "completed", "actual_end": day(0), "opinion": "effective", "conclusion": "Etkin."}
+        done = {"status": "completed", "actual_end": day(0), "opinion": "effective", "conclusion": "Etkin.",
+                "untested_reason": "Kontrol bu denetimde kanıt incelemesiyle sınırlı tutuldu."}
         status, err = self.call("PATCH", f"/audits/{self.audit}", done, app=self.auditor)
         self.assertEqual(status, 409, err)
         self.assertIn("incelenmedi", err["error"])
@@ -101,7 +102,8 @@ class CalismaKagidi(GuvenceBase):
         self.ok("POST", f"/workpapers/{wp['id']}/submit", {}, app=self.auditor)
         self.assertEqual(self.call("POST", f"/workpapers/{wp['id']}/review", {"decision": "approve"}, app=self.auditor)[0], 403)
         self.ok("PATCH", f"/audits/{self.audit}", {"status": "in_progress", "actual_start": day(-1)}, app=self.auditor)
-        done = {"status": "completed", "actual_end": day(0), "opinion": "effective", "conclusion": "Etkin."}
+        done = {"status": "completed", "actual_end": day(0), "opinion": "effective", "conclusion": "Etkin.",
+                "untested_reason": "Kontrol bu denetimde kanıt incelemesiyle sınırlı tutuldu."}
         self.assertEqual(self.call("PATCH", f"/audits/{self.audit}", done, app=self.auditor)[0], 409)
         context = self.ok("GET", f"/audits/{self.audit}/context")
         self.assertTrue(context["blockers"])

@@ -521,7 +521,7 @@ async function correctAudit(auditId, done) {
     const def = META.field('audits', name) || {}; const id = 'acor_' + name; const value = a[name] ?? '';
     const el = def.options ? h('select', {id}, def.options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === value})))
       : ['actual_start', 'actual_end'].includes(name) ? h('input', {type: 'date', id, value: String(value).slice(0, 10), max: today()})
-      : ['conclusion', 'executive_summary', 'audit_objective'].includes(name) ? h('textarea', {id, value}) : h('input', {id, value});
+      : ['conclusion', 'executive_summary', 'audit_objective', 'untested_reason'].includes(name) ? h('textarea', {id, value}) : h('input', {id, value});
     inputs[name] = el;
     return h('label', {class: 'field', for: id}, META.label('audits', name), h('div', {class: 'control'}, el));
   };
@@ -554,16 +554,23 @@ PAGES.audit = async function auditWorkspace(parts, params) {
   const finish = () => {
     const end = h('input', {type: 'date', id: 'auEnd', value: today(), max: today()}); const opinion = h('select', {id: 'auOpinion'}, META.field('audits', 'opinion').options.map(o => h('option', {value: o.value, text: o.label})));
     const concl = h('textarea', {id: 'auConcl', value: a.conclusion || ''});
-    const warnings = [a.counts.untested ? `${a.counts.untested} planlı kontrol test edilmedi.` : null, ...(a.blockers || [])].filter(Boolean);
+    // DNT-AN-10: test edilmeyen planlı kontrol varsa gerekçe (politika: audit.untested_requires_reason) raporda kapsam sınırlamasıdır
+    const untested = a.controls.filter(k => k.planned && k.result === 'untested');
+    const needReason = untested.length > 0 && a.untested_requires_reason;
+    const why = h('textarea', {id: 'auUntested', placeholder: 'Ör. Kontroller dönem içinde devreye alınmadığı için bu denetimde test edilmedi; bir sonraki denetim planına alındı.'});
+    const warnings = [untested.length ? `${untested.length} planlı kontrol test edilmedi: ${untested.slice(0, 6).map(k => k.code).join(', ')}${untested.length > 6 ? ' …' : ''}` : null, ...(a.blockers || [])].filter(Boolean);
     Modal.open('Denetimi tamamla: ' + a.code, h('div', {},
       warnings.length ? h('div', {class: 'notice warn'}, h('ul', {class: 'plain'}, warnings.map(w => h('li', {text: w})))) : null,
       h('p', {class: 'intro', text: 'Tamamlanınca kapsam ve planlanan kontrol listesi dondurulur; denetim yeniden açılamaz, yeni test eklenemez.'}),
       h('label', {class: 'field', for: 'auEnd'}, 'Gerçekleşen bitiş', h('div', {class: 'control'}, end)),
       h('label', {class: 'field', for: 'auOpinion'}, 'Genel görüş', h('div', {class: 'control'}, opinion)),
-      h('label', {class: 'field', for: 'auConcl'}, h('span', {}, 'Denetim sonucu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, concl))), [
+      h('label', {class: 'field', for: 'auConcl'}, h('span', {}, 'Denetim sonucu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, concl)),
+      untested.length ? h('label', {class: 'field', for: 'auUntested'}, h('span', {}, 'Test edilmeme gerekçesi', needReason ? h('span', {class: 'req', text: ' *'}) : null),
+        h('div', {class: 'control'}, why, h('div', {class: 'hint', text: 'Raporda kapsam sınırlaması olarak yer alır; tamamlandıktan sonra yalnızca gerekçeli düzeltmeyle değişir.'}))) : null), [
       btn('Vazgeç', () => Modal.close(), 'secondary'),
       btn('Tamamla', async () => { if (!concl.value.trim()) { concl.focus(); throw new Error('Denetim sonucu gerekli'); }
-        await patch({status: 'completed', actual_end: end.value, opinion: opinion.value, conclusion: concl.value.trim()}); Modal.close(); })]);
+        if (needReason && why.value.trim().length < 20) { why.focus(); throw new Error('Test edilmeme gerekçesini yazın (en az 20 karakter)'); }
+        await patch({status: 'completed', actual_end: end.value, opinion: opinion.value, conclusion: concl.value.trim(), ...(why.value.trim() ? {untested_reason: why.value.trim()} : {})}); Modal.close(); })]);
   };
   setPage(a.code + ' · ' + a.name, [META.option('audits', 'kind', a.kind), a.supplier_id ? titleOf(refRecord('suppliers', a.supplier_id)) : null,
     `${fmt.date(a.planned_start)} – ${fmt.date(a.planned_end)}`].filter(Boolean).join(' · '), [

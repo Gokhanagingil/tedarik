@@ -13,7 +13,9 @@ class DenetimMuhru(GuvenceBase):
         live = self.ok("GET", f"/audits/{self.audit}/report")
         self.assertTrue(live["live"])                                   # açık denetimde canlı taslak
         self.ok("PATCH", f"/audits/{self.audit}", {"status": "completed", "actual_end": day(0), "opinion": "effective",
-                                                   "conclusion": "Yedekleme kontrolleri etkin çalışıyor."}, app=self.auditor)
+                                                   "conclusion": "Yedekleme kontrolleri etkin çalışıyor.",
+                                                   "untested_reason": "Kontrol bir sonraki dönemin denetimine bırakıldı."},
+                app=self.auditor)
 
     def test_sonuclanan_denetim_kilitlenir_duzeltme_yeni_rapor_surumudur(self):
         """DNT-AN-08 / DNT-AN-35: sonuçlandırılmış denetim düzenlenmez; düzeltme gerekçeli ve izlidir; rapor her
