@@ -92,6 +92,7 @@ CONTEXT = {
     "platform-access": ("yonetici", "platform-erisim-gozden-gecirmesi"),
     "r/platform_access_reviews": ("yonetici", "platform-erisim-gozden-gecirmesi"),
     "integrations": ("yonetici", "entegrasyonlar"), "notifications": ("yonetici", "bildirimler"),
+    "jobs": ("yonetici", "zamanlanmis-isler"), "r/job_runs": ("yonetici", "zamanlanmis-isler"),
     "transfer": ("yonetici", "toplu-aktarim"), "r/policies": ("yonetici", "politika-parametreleri"),
     "roadmap": ("yonetici", "yol-haritasi"), "r/audit_log": ("yonetici", "denetim-izi"),
     "r/companies": ("tedarikci-yonetimi", "musteri-sirketi-ve-risk-kapsami"), "r/org_units": ("yonetici", "ilk-kurulum-sirasi"),

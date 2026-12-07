@@ -41,14 +41,15 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 
 **Yönetim → Kullanıcılar** ekranında:
 
-- **+ Kullanıcı** ile yerel hesap açın: kullanıcı adı, görünen ad, rol ve birimler. Oluşturunca **geçici parola bir kez gösterilir**; kopyalayıp güvenli bir kanalla iletin. Kullanıcı ilk girişte parolasını değiştirmek zorundadır.
+- **+ Kullanıcı** ile yerel hesap açın: kullanıcı adı, görünen ad, rol ve birimler. Oluşturunca **geçici parola bir kez gösterilir**; kopyalayıp güvenli bir kanalla iletin. Kullanıcı ilk girişte parolasını değiştirmek zorundadır. Geçici parola `auth.temp_password_hours` (varsayılan 72) saat geçerlidir; ekranda bitiş zamanı yazar. Süresi dolan geçici parolayla giriş yapılamaz, kullanıcıya yeni geçici parola verilir. Kullanıcının yeni parolası son `auth.password_history` (varsayılan 5) parolasından biri olamaz; geçici parolalar bu sayıma girmez.
 - Bir kullanıcıya tıklayıp rolünü, birimlerini ve e-posta adresini değiştirin. **Hesap aktif** işaretini kaldırmak açık oturumu hemen kapatır.
 - **Görev ayrılığı kuralları:**
   - Kendi rolünüzü değiştiremezsiniz; başka bir Yönetici değiştirir.
   - Sistemde en az bir etkin Yönetici kalır; son Yöneticinin rolü düşürülemez, hesabı kapatılamaz.
   - Bir hesaba **Yönetici** veya **Tedarikçi Yöneticisi** rolü verildiğinde diğer Yöneticilere bildirim gider. Beklemediğiniz bir bildirim alırsanız Kullanıcılar ekranından ve denetim izinden doğrulayın.
 - **Devre dışı hesap:** geçici parola verilemez; parola sıfırlama hesabı yeniden açmaz. Hesabı yeniden etkinleştirmek ayrı bir işlemdir: **Hesabı yeniden etkinleştir** gerekçe ister (en az 10 karakter) ve gerekçe denetim izine yazılır.
-- **Geçici parola ver:** unutulan parola için. Eski parola ve açık oturumlar geçersiz olur. Kendi hesabınıza veremezsiniz.
+- **Geçici parola ver:** unutulan parola için. Eski parola ve açık oturumlar geçersiz olur; yeni parolanın süresi baştan başlar. Kendi hesabınıza veremezsiniz.
+- Kullanıcı listesinin durum sütunu geçici parolası olan hesapları gösterir: **Geçici parola · son** (bitiş zamanı), **Geçici parolanın süresi doldu** veya **Süresiz geçici parola (yenileyin)**. Süresiz olanlar bu kural gelmeden verilmiş parolalardır; güvenlik için yeni geçici parola verin.
 - **Erişim süresi / dış denetçi:** hesaba bitiş tarihi verin. "Dış denetçi" işaretli hesap salt okunurdur ve yalnızca atandığı denetimleri görür. İşaret yalnızca **Denetçi** rolündeki hesaba verilir; işaretli hesabın rolünü değiştirmek için önce işareti kaldırın. Kurumsal (Entra) hesapta rol Entra'dan gelir; Denetçi dışındaki bir uygulama rolüyle gelen dış denetçi hesabı oturum açamaz.
 
 **Kurumsal giriş (Entra ID) açıksa** kullanıcı ilk girişte otomatik açılır; rol Entra uygulama rolünden gelir (`KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Viewer`). Burada yalnızca birim ataması yapılır ve hesap devre dışı bırakılır.
@@ -112,6 +113,41 @@ Parola ve anahtarlar şifreli saklanır, ekranda bir daha gösterilmez. Sunucu k
 
 **Yönetim → Bildirimler** gönderim kutusudur: bekleyen, gönderilen ve hata alan iletiler. İletiler 10 dakikada bir gönderilir. Bir ileti hata aldıysa kanal ayarını Entegrasyonlar'da düzeltip yeniden deneyin.
 
+Olay anında kanalı (e-posta veya Teams) kapalı olan bildirim kaybolmaz, kutuya **Atlandı — kanal kapalı** olarak yazılır. Böylece kanal kapalıyken kimin neyi almadığı görülür. Kanal açıldıktan sonra aynı olay yeniden oluşursa bildirim normal gönderilir.
+
+Rol alıcıları (ör. çalışma kâğıdını gözden geçirecek Denetçiler, olay ve yapay zekâ kayıtlarını izleyen Yöneticiler) kullanıcının girişteki rolünden belirlenir: yerel hesapta Kullanıcılar ekranındaki rol, kurumsal (Entra) hesapta son girişteki uygulama rolü. Devre dışı ve erişim süresi geçmiş hesaplar alıcı olmaz.
+
+## Zamanlanmış işler
+
+**Yönetim → Zamanlanmış İşler** arka planda kendiliğinden çalışan işlerin son durumunu ve çalışma geçmişini gösterir:
+
+| İş | Ne zaman (TSİ) | Ne yapar |
+|---|---|---|
+| Bildirim gönderimi | 10 dakikada bir | Kuyruktaki e-posta ve Teams iletilerini gönderir |
+| CMDB senkronu ve CI risk kuralları | her sabah 06:53 | ServiceNow'dan CI'ları okur, CI risk kurallarını değerlendirir |
+| İç otomatik kontroller | her sabah 07:13 | Portal verisinden çalışan otomatik kontrolleri çalıştırır |
+| Hatırlatmalar ve günlük iş özeti | her sabah 07:41 | Süre hatırlatmalarını ve kişisel iş özetini kuyruğa yazar |
+| Veritabanı yedeği | her gece 05:17 | PostgreSQL yedeği ve SHA-256 özeti (14 gün saklanır) |
+| Yedeğin şifreli sunucu dışı kopyası | yedekten hemen sonra | Yedeği kurumun sertifikasıyla şifreleyip başka sunucuya gönderir |
+| Yedekten geri yükleme denemesi | ayın 3'ü 06:07 | En son yedeği ağsız geçici bir veritabanına yükler, tablo ve kayıt sayılarını okur |
+
+Sıra bilinçlidir: CMDB ve otomatik kontroller özetten önce çalışır; sabah özeti o sabahın sonuçlarını içerir.
+
+Her işin durumu:
+
+- **Çalışıyor:** son çalışma başarılı ve süresi içinde.
+- **Hata verdi:** son çalışma hata verdi; hata metni satırda yazar. Hata anında Yöneticilere "Zamanlanmış iş hata verdi" bildirimi gider.
+- **Gecikti:** son başarılı çalışma beklenen süreden eski. İş hiç çalışmıyor olabilir (ör. zamanlayıcı kurulmamış).
+- **Hiç çalışmadı:** kayıt yok.
+- **Atlandı:** iş çalıştı ama yapacak bir şey yoktu (ör. modül kapalı, sunucu dışı kopya hedefi tanımlı değil). Atlanan iş gecikme sayılmaz ama satırda neden yazar.
+- **İzlenmiyor:** politika değeri 0.
+
+Hata veren, geciken veya hiç çalışmamış iş [GRC Sağlık Kontrolü](#/health) ekranında yüksek önemde görünür. Bir işin satırına tıklamak çalışma geçmişini o işe süzer; geçmişteki bir satır çalışmanın ayrıntısını açar. Çalışma kayıtları değiştirilemez.
+
+Bir işin "gecikti" sayılacağı süre (saat) `jobs.max_age_hours` politikasındadır (ör. `{"backup": 26, "restore.test": 840}`); 0 o işi izlemeden çıkarır.
+
+**Sunucu dışı kopya ve geri yükleme** sunucu tarafında kurulur (yönetici kılavuzu değil, kurulum belgesi: `docs/DAGITIM.md`). Kopya; yedeği, özetini ve uygulamanın sır anahtarını kurumun açık anahtarıyla şifreler, özel anahtar sunucuda durmaz. Yapılandırılmamışsa iş "Atlandı" görünür.
+
 ## Politika parametreleri
 
 **Yönetim → Politika Parametreleri** süreç kurallarını tutar: tedarikçi değerlendirme ve anket sıklıkları, uyarı süreleri, KVKK başvuru süresi (30 gün), periyodik imha aralığı (en çok 6 ay), veri kalitesi eşikleri gibi. Değerler JSON biçimindedir; açıklama sütunu her değerin anlamını yazar. Değişiklik denetim izine girer.
@@ -164,5 +200,6 @@ Sonuçlanmış kayıtlar veritabanında kilitlidir: tamamlanan imha çalıştır
 - [GRC Sağlık Kontrolü](#/health) ekranındaki yüksek önemli maddeleri gözden geçirin.
 - [Kontrol Görevleri](#/control-tasks) → **Geciken** sekmesinde süresi geçmiş icraları kontrol sahipleriyle konuşun.
 - Bildirimler kutusunda hata alan ileti var mı bakın.
+- [Zamanlanmış İşler](#/jobs) ekranında hata veren veya geciken iş olmadığını, ayın geri yükleme denemesinin başarılı olduğunu doğrulayın.
 - [Platform Erişim Gözden Geçirmesi](#/platform-access) → Güncel erişimler: işaretli hesapları (uzun süredir giriş yok, süresi geçmiş, birimsiz) inceleyin; ayrılan çalışanları devre dışı bırakın.
 - Süresi dolacak dış denetçi hesaplarını kontrol edin.

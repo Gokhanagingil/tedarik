@@ -92,13 +92,9 @@ def _latest_entra_roles(db):
 
 
 def role_holders(db, roles):
-    """Belirtilen rollerdeki etkin kullanıcı adları (yerel rol tablosu ve Entra'da son oturumdaki uygulama rolü)."""
-    wanted = set(roles)
-    local = {r["user_id"] for r in rows(db, "SELECT user_id, role FROM tdr_user_roles") if r["role"] in wanted}
-    entra = {uid for uid, role in _latest_entra_roles(db).items() if role in wanted}
-    ids = local | entra
-    return [u["username"] for u in rows(db, "SELECT id, username FROM users WHERE is_active=1 ORDER BY username")
-            if u["id"] in ids]
+    """Belirtilen rollerdeki etkin kullanıcı adları (yerel rol tablosu ve Entra'da son oturumdaki uygulama rolü;
+    ortak hesap authz.role_holders). Dış denetçi ayrıca süzülür."""
+    return authz.role_holders(db, roles, external=True)
 
 
 def platform_users(db, app):

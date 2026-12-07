@@ -682,3 +682,4 @@ tr.trace-na td{color:var(--muted)}.trace-table th:nth-child(5){text-align:right}
 .rel-row.ended{opacity:.7;background:#fafafb}.rel-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rel-head .btn{margin-left:auto}
 fieldset.rel-pick{border:1px solid var(--stroke);border-radius:8px;padding:10px 12px;margin:0}fieldset.rel-pick legend{font-weight:600;font-size:13px;padding:0 4px}
 fieldset.rel-pick .choices{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin:4px 0 8px}fieldset.rel-pick .choices label{padding:7px 10px;font-size:13px}
+td.bad{color:var(--bad)}

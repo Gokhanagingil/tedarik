@@ -22,6 +22,10 @@ on:
         type: choice
         options: [keep, local, entra]
         default: keep
+      restore_test:
+        description: "Kurulumdan sonra geri yükleme denemesi (en son yedek ağsız geçici PostgreSQL'e yüklenir; sonuç Yönetim → Zamanlanmış İşler)"
+        type: boolean
+        default: false
       acceptance:
         description: "Kurulumdan sonra canlı kabul testini çalıştır (scripts/acceptance.py; KABUL işaretli kayıt yazar)"
         type: boolean
@@ -54,7 +58,7 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r requirements.txt
           python -m unittest discover -s tests
           node --check tedarik/static/app.js && node --check tedarik/static/pages.js && node --check tedarik/static/grc.js && node --check tedarik/static/admin.js && node --check tedarik/static/assurance.js && node --check tedarik/static/ops.js && node --check tedarik/static/datagov.js && node --check tedarik/static/privacy.js && node --check tedarik/static/collect.js && node --check tedarik/static/lineage.js && node --check tedarik/static/quality.js && node --check tedarik/static/regulation.js && node --check tedarik/static/aisystems.js && node --check tedarik/static/help.js
-          sh -n deploy/deploy.sh && sh -n deploy/backup.sh
+          sh -n deploy/deploy.sh && sh -n deploy/backup.sh && sh -n deploy/restore_test.sh
       - name: Verify deployment secrets
         env:
           HOST: ${{ secrets.TEDARIK_SSH_HOST }}
@@ -73,6 +77,7 @@ jobs:
           DOMAIN: ${{ inputs.domain }}
           SEED_DEMO: ${{ inputs.seed_demo && '1' || '0' }}
           AUTH_MODE: ${{ inputs.auth_mode || 'keep' }}
+          RESTORE_TEST: ${{ inputs.restore_test && '1' || '0' }}
         run: |
           set -eu
           case "$DOMAIN" in *[!a-z0-9.,-]*|,*|*,|*,,*) echo "Geçersiz alan adı"; exit 1;; esac
@@ -93,7 +98,7 @@ jobs:
             \$S mkdir -p \$R && \$S chmod 0700 /opt/tedarik
             \$S tar -xzf /tmp/tedarik-$GITHUB_SHA.tar.gz -C \$R && rm -f /tmp/tedarik-$GITHUB_SHA.tar.gz
             \$S ln -sfn \$R /opt/tedarik/current
-            \$S env TEDARIK_RELEASE=${GITHUB_SHA::12} TEDARIK_INSTALL_DOCKER=$INSTALL_DOCKER TEDARIK_DOMAIN=$DOMAIN TEDARIK_SEED_DEMO=$SEED_DEMO TEDARIK_AUTH_MODE_SET=$AUTH_MODE sh /opt/tedarik/current/deploy/deploy.sh"
+            \$S env TEDARIK_RELEASE=${GITHUB_SHA::12} TEDARIK_INSTALL_DOCKER=$INSTALL_DOCKER TEDARIK_DOMAIN=$DOMAIN TEDARIK_SEED_DEMO=$SEED_DEMO TEDARIK_AUTH_MODE_SET=$AUTH_MODE TEDARIK_RESTORE_TEST=$RESTORE_TEST sh /opt/tedarik/current/deploy/deploy.sh"
       - name: Administrator account (password only from the TEDARIK_ADMIN_INITIAL_PASSWORD secret, via stdin; never logged)
         if: inputs.admin_account != ''
         env:

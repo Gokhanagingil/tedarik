@@ -20,6 +20,7 @@ from email.utils import formataddr
 from .db import IntegrityError, one, rows, utcnow
 
 MAX_ATTEMPTS = 5
+CHANNEL_CLOSED = "Kanal kapalı (olay anında entegrasyon etkin değildi)"
 EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "digest": ("Günlük iş özeti", True, False),
     "evidence_request.assigned": ("Kanıt talebi atandı", True, False),
@@ -55,6 +56,7 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "dq.anomaly": ("Veri hacmi anomalisi", True, False),
     "user.privileged_role": ("Ayrıcalıklı rol verildi (diğer Yöneticilere)", True, True),
     "ai.classification_review": ("Yapay zekâ sınıflandırması onay bekliyor / onaylandı / iade edildi", True, False),
+    "job.failed": ("Zamanlanmış iş hata verdi (Yöneticilere)", True, True),
     "risk.signal_recurred": ("Kapatılmış riskin sinyali yeniden oluştu, yeni risk açıldı (eski riskin sahibine)", True, False),
 }
 
@@ -121,23 +123,31 @@ def _insert(db, values):
 def enqueue(db, event, subject, body, *, users=(), link=None, object_type=None, object_id=None, dedupe=None,
             teams=None):
     """Olayı kanallara yazar. users: kullanıcı adları (e-posta). teams: Teams'e de gitsin mi (None: tabloya göre).
-    Dönüş: kuyruğa yazılan ileti sayısı. Kapalı kanal için ileti yazılmaz."""
+    Dönüş: kutuya yazılan ileti sayısı. Olay kanala yönlendirilmiş ama kanal (entegrasyon) kapalıysa ileti
+    gönderilmez; "Atlandı — kanal kapalı" olarak kutuya yazılır (analiz PLT-AN-26), böylece kaçan bildirim görünür."""
     from .modules.integrations import enabled
     channels = _channels(db, event)
     now, count = utcnow(), 0
     base = {"event": event, "subject": subject[:300], "body": (body or "")[:8000], "link": link,
             "object_type": object_type, "object_id": object_id, "status": "queued", "attempts": 0, "created_at": now}
-    if channels["email"] and enabled(db, "email"):
+
+    def closed(row):        # ayrı tekrar anahtarı: kanal sonradan açılırsa aynı olay yine kuyruğa girebilir
+        return {**row, "status": "skipped", "last_error": CHANNEL_CLOSED,
+                "dedupe_key": row["dedupe_key"] + ":closed" if row["dedupe_key"] else None}
+    if channels["email"]:
+        email_on = enabled(db, "email")
         for username in dict.fromkeys(u for u in users if u):
             address = email_of(db, username)
             row = {**base, "channel": "email", "username": username, "recipient": address,
                    "dedupe_key": f"{dedupe}:email:{username}" if dedupe else None}
-            if not address:
+            if not email_on:
+                row = closed(row)
+            elif not address:
                 row.update(status="skipped", last_error="Kullanıcının e-posta adresi yok")
             count += _insert(db, row)
-    if (channels["teams"] if teams is None else teams) and enabled(db, "teams"):
-        count += _insert(db, {**base, "channel": "teams", "recipient": "kanal",
-                              "dedupe_key": f"{dedupe}:teams" if dedupe else None})
+    if channels["teams"] if teams is None else teams:
+        row = {**base, "channel": "teams", "recipient": "kanal", "dedupe_key": f"{dedupe}:teams" if dedupe else None}
+        count += _insert(db, row if enabled(db, "teams") else closed(row))
     return count
 
 
@@ -197,7 +207,8 @@ def deliver(db, app, limit=200, opener=None):
 
     for n in pending:
         if not enabled(db, n["channel"]):
-            db.execute("UPDATE tdr_notifications SET status='skipped', last_error=? WHERE id=?", ("Kanal kapalı", n["id"]))
+            db.execute("UPDATE tdr_notifications SET status='skipped', last_error=? WHERE id=?",
+                       ("Kanal kapalı (gönderim anında entegrasyon etkin değildi)", n["id"]))
             continue
         link = _absolute(app, n["link"])
         try:
@@ -280,19 +291,30 @@ def reminders(db, app):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     command = argv[0] if argv else "deliver"
+    from . import jobs
     from .config import Config
     from .http import build
     app = build(Config())
+    code = 0
     try:
-        with app.database.connect() as db:
-            if command == "digest":                  # önce hatırlatmalar (dönem görevleri açılır), sonra özet
+        if command == "digest":                      # önce hatırlatmalar (dönem görevleri açılır), sonra özet
+            def morning(db):
                 sent = reminders(db, app)
-                print(f"Hatırlatma: {sent} ileti; özet: {digest(db, app)} ileti")
+                return f"Hatırlatma: {sent} ileti; özet: {digest(db, app)} ileti"
+            code |= jobs.run(app, "notify.digest", morning)
+
+        def send(db):
             result = deliver(db, app)
-            print(f"Gönderildi {result['sent']}, hata {result['failed']}, bekleyen {result['waiting']}")
+            summary = f"Gönderildi {result['sent']}, hata {result['failed']}, bekleyen {result['waiting']}"
+            if result["failed"] and not result["sent"]:          # hiçbir ileti gitmiyorsa kanal bozuk: iş hatası
+                last = one(db, "SELECT last_error FROM tdr_notifications WHERE last_error IS NOT NULL "
+                               "AND status IN ('queued','failed') ORDER BY id DESC LIMIT 1")
+                raise jobs.Failed(summary + (f"; son hata: {last['last_error']}" if last else ""))
+            return summary
+        code |= jobs.run(app, "notify.deliver", send)
     finally:
         app.close()
-    return 0
+    return code
 
 
 if __name__ == "__main__":

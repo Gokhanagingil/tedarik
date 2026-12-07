@@ -168,6 +168,8 @@ FIELDS = {
     "body": "İleti", "link": "Bağlantı", "object_type": "Kayıt türü", "object_id": "Kayıt no",
     "dedupe_key": "Tekilleştirme anahtarı", "attempts": "Deneme sayısı", "last_error": "Son hata",
     "sent_at": "Gönderilme zamanı", "integrations.kind": "Entegrasyon",
+    "job": "İş", "error": "Hata", "issued_at": "Verilme zamanı", "issued_by": "Veren",
+    "changed_at": "Değiştirilme zamanı", "hash": "Parola özeti",
     # güvence ve uyum (K-026)
     "launched_at": "Başlatılma", "acknowledged_at": "Beyan zamanı", "display_name": "Ad soyad",
     "planned_days": "Planlanan adam-gün", "priority_score": "Öncelik puanı", "quarter": "Çeyrek",
@@ -355,6 +357,7 @@ CHOICES.update({
     "notifications.channel": {"email": "E-posta", "teams": "Microsoft Teams"},
     "notifications.status": {"queued": "Kuyrukta", "sent": "Gönderildi", "failed": "Gönderilemedi",
                              "skipped": "Atlandı"},
+    "job_runs.status": {"ok": "Başarılı", "failed": "Hata verdi", "skipped": "Atlandı"},
 })
 CHOICES.update({
     "evidence_requests.status": {"requested": "Bekleniyor", "submitted": "Teslim edildi", "accepted": "Kabul edildi",

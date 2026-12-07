@@ -1786,7 +1786,64 @@ class VolumeSections:
                        ("SOC kaydı incelendi: ilk alarm 40 dakika önce düşmüş, tespit zamanı alarm saatine çekildi.",
                         breach["id"]))
 
+    def volume_operations(self):
+        """Zamanlanmış işlerin son 35 günlük çalışma geçmişi (K-049): yedek, sunucu dışı kopya (yapılandırılmamış),
+        aylık geri yükleme denemesi, CMDB kuralları, otomatik kontroller, sabah özeti ve son saatlerin gönderimleri.
+        Bir gün otomatik kontroller kilit zaman aşımıyla hata vermiş, ertesi gün düzelmiştir."""
+        from datetime import datetime, timezone
+        db = self.db
+        rng = random.Random(49)
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        controls = (one(db, "SELECT count(*) AS n FROM tdr_controls WHERE active=1 AND automation IS NOT NULL")
+                    if self.enabled("grc") else None)
+        auto = (controls or {}).get("n") or 14
+        runs = []
+
+        def at(days_ago, hour, minute, seconds=0):
+            moment = (now - timedelta(days=days_ago)).replace(hour=hour, minute=minute, second=0)
+            return moment, moment + timedelta(seconds=seconds)
+
+        size = 31.0
+        for days_ago in range(35, -1, -1):
+            size += rng.uniform(0.05, 0.4)
+            start, end = at(days_ago, 2, 17, rng.randint(14, 26))
+            if end <= now:
+                dump = f"tedarik-{start.strftime('%Y%m%dT%H%M%SZ')}-daily.dump"
+                runs.append(("backup", start, end, "ok", f"Yedek alındı: {dump} ({size:.0f}M)", None))
+                runs.append(("backup.offsite", end, end + timedelta(seconds=1), "skipped",
+                             "Sunucu dışı kopya yapılandırılmamış (secrets/backup_recipient.pem ve secrets/backup_offsite)", None))
+                if start.day == 3:
+                    r0, r1 = at(days_ago, 3, 7, rng.randint(16, 30))
+                    runs.append(("restore.test", r0, r1, "ok",
+                                 f"{dump} ({size:.0f}M) geri yüklendi: 198 tablo; {41000 + rng.randint(0, 4000) - days_ago * 300} "
+                                 f"iz kaydı, 118 firma, 64 kullanıcı; {(r1 - r0).seconds} sn", None))
+            start, end = at(days_ago, 3, 53, rng.randint(2, 6))
+            if end <= now:
+                runs.append(("cmdb.sync", start, end, "ok",
+                             f"ServiceNow yapılandırılmadı; kurallar değerlendirildi: açık maruziyet {rng.randint(5, 9)}", None))
+            start, end = at(days_ago, 4, 13, rng.randint(3, 9))
+            if end <= now:
+                if days_ago == 12:
+                    runs.append(("grc.run", start, end, "failed", None,
+                                 "OperationalError: canceling statement due to lock timeout"))
+                else:
+                    runs.append(("grc.run", start, end, "ok",
+                                 f"{auto} otomatik kontrol çalıştı; {rng.randint(1, 4)} başarısız", None))
+            start, end = at(days_ago, 4, 41, rng.randint(1, 4))
+            if end <= now and start.weekday() < 5:
+                runs.append(("notify.digest", start, end, "ok",
+                             f"Hatırlatma: {rng.randint(3, 22)} ileti; özet: {rng.randint(18, 41)} ileti", None))
+        for step in range(36, 0, -1):                      # son 6 saatin gönderimleri (10 dakikada bir)
+            start = (now - timedelta(minutes=10 * step)).replace(second=0)
+            sent = rng.choice((0, 0, 0, 1, 2, 4))
+            runs.append(("notify.deliver", start, start + timedelta(seconds=1), "ok",
+                         f"Gönderildi {sent}, hata 0, bekleyen 0", None))
+        for job, start, end, status, summary, error in sorted(runs, key=lambda r: r[2]):
+            db.execute("INSERT INTO tdr_job_runs (job, started_at, finished_at, status, summary, error) VALUES (?,?,?,?,?,?)",
+                       (job, start.isoformat(), end.isoformat(), status, summary, error))
+
 
 VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
                    ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
-                   ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"))
+                   ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"),
+                   ("volume_operations", "core"))

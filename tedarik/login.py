@@ -44,7 +44,7 @@ if(!r.ok)throw Error(v.error||'Giriş başarısız');location.replace(v.must_cha
 }}catch(err){{m.textContent=err.message;b.disabled=false}}}});</script></html>"""
 
 CHANGE_PAGE = f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tedarik • Parola belirle</title>{STYLE}<main>{BRAND}<p class="muted">Geçici parolayı en az 12 karakterli kendi parolanızla değiştirin.</p>
+<title>Tedarik • Parola belirle</title>{STYLE}<main>{BRAND}<p class="muted">Geçici parolayı en az 12 karakterli kendi parolanızla değiştirin. Son kullandığınız parolalar yeniden kullanılamaz.</p>
 <form id="change"><label>Geçici parola<input name="current_password" type="password" autocomplete="current-password" required></label>
 <label>Yeni parola<input name="new_password" type="password" autocomplete="new-password" minlength="12" required></label>
 <button type="submit">Parolayı değiştir ve devam et</button><div id="message" class="msg" role="alert"></div></form></main>
@@ -110,6 +110,9 @@ def login(c):
     if authz.access_of(c.db, account["id"])["expired"]:
         _login_failed(c, username, "erişim süresi dolmuş")
         return 401, {"error": "Hesabınızın erişim süresi doldu; yöneticinize başvurun"}
+    if account["must_change_password"] and accounts.temp_password_expired(c.db, account["id"]):
+        _login_failed(c, username, "geçici parolanın süresi dolmuş")     # PLT-AN-04
+        return 401, {"error": "Geçici parolanızın süresi doldu; yöneticinizden yeni geçici parola isteyin"}
     token = identity.new_session(c.db, account["id"])
     audit.log(c.db, audit.actor(account["username"], "session"), "LOGIN", "users", account["id"],
               description=f"Parola ile giriş ({c.client})")
@@ -192,11 +195,17 @@ def change_password(c):
         raise crud.Invalid("Parolalar gerekli")
     if previous == updated:
         raise crud.Invalid("Yeni parola eski paroladan farklı olmalı")
-    row = c.db.execute("SELECT password_hash FROM users WHERE id=?", (c.principal.user_id,)).fetchone()
+    row = c.db.execute("SELECT password_hash, must_change_password FROM users WHERE id=?",
+                       (c.principal.user_id,)).fetchone()
     if not row or not identity.verify_password(previous, row["password_hash"]):
         raise crud.Forbidden("Mevcut parola yanlış")
+    if accounts.reused_password(c.db, c.principal.user_id, updated, identity.verify_password):
+        raise crud.Invalid(f"Yeni parola son {accounts.password_history_size(c.db)} parolanızdan biri olamaz")
+    if not row["must_change_password"]:                   # geçici parola geçmişe girmez
+        accounts.remember_password(c.db, c.principal.user_id, row["password_hash"])
     c.db.execute("UPDATE users SET password_hash=?, must_change_password=0, updated_at=? WHERE id=?",
                  (identity.hash_password(updated), utcnow(), c.principal.user_id))
+    accounts.temp_password_changed(c.db, c.principal.user_id)
     c.db.execute("DELETE FROM auth_sessions WHERE user_id=?", (c.principal.user_id,))
     token = identity.new_session(c.db, c.principal.user_id)
     audit.log(c.db, c.principal, "PASSWORD", "users", c.principal.user_id)
@@ -219,8 +228,8 @@ def _admin(c):
 
 
 def _user(c, user_id):
-    row = c.db.execute("SELECT id, username, display_name, email, is_active, created_at, last_login_at "
-                       "FROM users WHERE id=?", (user_id,)).fetchone()
+    row = c.db.execute("SELECT id, username, display_name, email, is_active, created_at, last_login_at, "
+                       "must_change_password FROM users WHERE id=?", (user_id,)).fetchone()
     if not row:
         raise crud.NotFound("Kullanıcı bulunamadı")
     user = dict(row)
@@ -233,6 +242,13 @@ def _user(c, user_id):
     user["access_expires"], user["external"], user["access_expired"] = access["expires_on"], access["external"], access["expired"]
     user["audit_ids"] = [r["audit_id"] for r in c.db.execute(
         "SELECT audit_id FROM tdr_user_audits WHERE user_id=? ORDER BY audit_id", (user_id,)).fetchall()]
+    # geçici parola durumu (PLT-AN-04): pending (süresi işliyor) | expired | legacy (süresiz, karardan önce verilmiş)
+    user["must_change_password"] = bool(user["must_change_password"])
+    temp = c.db.execute("SELECT expires_at, changed_at FROM tdr_temp_passwords WHERE user_id=?", (user_id,)).fetchone()
+    user["temp_password_expires_at"] = str(temp["expires_at"]) if temp and not temp["changed_at"] else None
+    user["temp_status"] = None if not user["must_change_password"] or user["kind"] == "entra" else \
+        "legacy" if not user["temp_password_expires_at"] else \
+        "expired" if accounts.temp_password_expired(c.db, user_id) else "pending"
     return user
 
 
@@ -357,7 +373,7 @@ def create_user(c):
         raise crud.Invalid("display_name 1–160 karakter olmalı")
     if c.db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
         raise crud.Conflict("Bu kullanıcı adı zaten kullanılıyor")
-    password = session.provision(c.db, username, display.strip() if display else None)
+    password = session.provision(c.db, username, display.strip() if display else None, issued_by=c.principal.username)
     user_id = c.db.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()["id"]
     _set_role(c, user_id, body.get("role"))
     _set_units(c, user_id, body.get("org_unit_ids", []))
@@ -425,7 +441,8 @@ def reset_password(c):
     if not current["is_active"]:
         # parola sıfırlama hesabı açmaz; erişim gözden geçirmesinde kapatılan hesap tek düğmeyle geri gelmez (PLT-AN-09)
         raise crud.Conflict("Devre dışı hesaba parola verilemez; önce hesabı gerekçeyle yeniden etkinleştirin")
-    password = session.provision(c.db, current["username"], current["display_name"], reset=True)
+    password = session.provision(c.db, current["username"], current["display_name"], reset=True,
+                                 issued_by=c.principal.username)
     audit.log(c.db, c.principal, "RESET_PASSWORD", "users", c.params["id"], {"username": current["username"]})
     return {**_user(c, c.params["id"]), "temporary_password": password, "must_change_password": True}
 

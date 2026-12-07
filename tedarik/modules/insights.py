@@ -621,6 +621,14 @@ def health(c):
     if c.app.enabled("datagov"):
         from .datagov import health_checks
         checks += health_checks(db, _check, _n, lambda name: _readable(c, name))
+    from .operations import health_items as job_items
+    late_jobs, watched_jobs = job_items(db)
+    checks.append(_check("jobs_late_or_failed", "Periyodik iş gecikti, hata verdi veya hiç çalışmadı",
+                         "Bildirim, hatırlatma, otomatik kontrol, CMDB senkronu, yedek ve geri yükleme denemesi "
+                         "zamanlanmış işlerdir. Çalışmazsa istisna süresi, kontrol görevi ve bildirimler sessizce "
+                         "durur; yedek alınmazsa veri kaybı riski doğar. Beklenen aralık jobs.max_age_hours "
+                         "politikasındadır (K-049).", "high", late_jobs, "job_runs", link="jobs",
+                         population=watched_jobs))
     checks = [x for x in checks if _readable(c, x["resource"])]
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     checks.sort(key=lambda x: (x["count"] == 0, order[x["severity"]], -x["count"]))

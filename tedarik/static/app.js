@@ -488,7 +488,7 @@ const MENU = [
   ['Firmalar ve tedarikçiler', [['r/suppliers', 'building'], ['r/engagements', 'link'], ['r/contracts', 'file'], ['r/catalog_items', 'grid'], ['schedule', 'clock', 'Değerlendirme takvimi'], ['r/sla_definitions', 'clock'], ['r/sla_measurements', 'check'], ['r/performance_events', 'flag'], ['r/performance_reviews', 'star'], ['r/survey_templates', 'list'], ['r/survey_campaigns', 'mail']]],
   ['Mimari', [['process-map', 'flow', 'Süreç Haritası'], ['map', 'share', 'İlişki Haritası'], ['r/processes', 'flow'], ['r/process_categories', 'layers'], ['r/audit_universe', 'grid']]],
   ['Kaynak bulma', [['r/needs', 'search'], ['r/quotes', 'coin']]],
-  ['Yönetim', [['roadmap', 'route', 'Yol Haritası'], ['integrations', 'plug', 'Entegrasyonlar', 'admin'], ['notifications', 'bell', 'Bildirimler', 'admin'], ['users', 'users', 'Kullanıcılar', 'admin'], ['roles', 'key', 'Rol ve Yetki Matrisi'], ['platform-access', 'shield', 'Platform Erişim Gözden Geçirmesi'], ['r/companies', 'building'], ['r/org_units', 'home'], ['r/policies', 'sliders'], ['transfer', 'swap', 'Aktarım', 'manage'], ['r/import_batches', 'list'], ['r/cmdb_sync_runs', 'repeat'], ['r/personal_data_categories', 'list'], ['r/data_subject_groups', 'users'], ['r/supplier_types', 'grid'], ['r/review_criteria', 'star'], ['r/audit_log', 'list']]],
+  ['Yönetim', [['roadmap', 'route', 'Yol Haritası'], ['integrations', 'plug', 'Entegrasyonlar', 'admin'], ['notifications', 'bell', 'Bildirimler', 'admin'], ['jobs', 'repeat', 'Zamanlanmış İşler', 'admin'], ['users', 'users', 'Kullanıcılar', 'admin'], ['roles', 'key', 'Rol ve Yetki Matrisi'], ['platform-access', 'shield', 'Platform Erişim Gözden Geçirmesi'], ['r/companies', 'building'], ['r/org_units', 'home'], ['r/policies', 'sliders'], ['transfer', 'swap', 'Aktarım', 'manage'], ['r/import_batches', 'list'], ['r/cmdb_sync_runs', 'repeat'], ['r/personal_data_categories', 'list'], ['r/data_subject_groups', 'users'], ['r/supplier_types', 'grid'], ['r/review_criteria', 'star'], ['r/audit_log', 'list']]],
 ];
 const ICONS = {
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
@@ -562,6 +562,7 @@ const COLUMNS = {
   obligations: ['code', 'title', 'source', 'article', 'regulator', 'applicability'], policy_exceptions: ['code', 'title', 'subject_type', 'owner', 'end_date', 'risk_level', 'status'],
   attestation_campaigns: ['code', 'title', 'document_id', 'due_date', 'status'], attestations: ['campaign_id', 'display_name', 'status', 'acknowledged_at'],
   notifications: ['created_at', 'channel', 'recipient', 'subject', 'status'],
+  job_runs: ['finished_at', 'job', 'status', 'summary'],
   loss_events: ['code', 'title', 'event_type', 'occurred_on', 'net_loss', 'status'], privacy_breaches: ['code', 'title', 'detected_at', 'notify_decision', 'status', 'owner'],
   rcsa_campaigns: ['code', 'title', 'period', 'due_date', 'status'], access_reviews: ['code', 'title', 'system', 'reviewer', 'due_date', 'status'], platform_access_reviews: ['code', 'title', 'scope', 'reviewer', 'due_date', 'status'],
   bc_incidents: ['code', 'title', 'severity', 'declared_at', 'status'],
@@ -1639,7 +1640,9 @@ async function usersPage() {
       h('td', {class: 'cell-primary'}, u.display_name, h('span', {class: 'cell-sub', text: u.kind === 'entra' ? 'Entra hesabı' : u.username})),
       h('td', {}, pill(u.kind === 'entra' ? 'Kurumsal' : 'Yerel', u.kind === 'entra' ? 'purple' : 'neutral')),
       h('td', {}, u.role ? roleLabel(u.role) : h('span', {class: 'muted', text: u.kind === 'entra' ? 'Entra rolü' : '—'})),
-      h('td', {text: u.org_unit_ids.map(units).join(', ')}), h('td', {}, u.is_active ? pill('Aktif', 'good') : pill('Devre dışı', 'bad')),
+      h('td', {text: u.org_unit_ids.map(units).join(', ')}), h('td', {}, u.is_active ? pill('Aktif', 'good') : pill('Devre dışı', 'bad'),
+        u.is_active && u.temp_status ? h('span', {class: 'cell-sub' + (u.temp_status === 'pending' ? '' : ' late'), text: {pending: 'Geçici parola · son ' + fmt.datetime(u.temp_password_expires_at),
+          expired: 'Geçici parolanın süresi doldu', legacy: 'Süresiz geçici parola (yenileyin)'}[u.temp_status]}) : null),
       h('td', {}, u.external ? pill('Dış denetçi', 'purple') : null, u.access_expires ? h('span', {class: 'cell-sub ' + (u.access_expired ? 'late' : ''), text: (u.access_expired ? 'Süresi doldu ' : 'Son: ') + fmt.date(u.access_expires)}) : h('span', {class: 'muted', text: 'Süresiz'})),
       h('td', {text: fmt.datetime(u.last_login_at)}));
     tr.addEventListener('keydown', e => { if (e.key === 'Enter') userForm(u); }); return tr; })))) : empty('Kullanıcı yok', '')));
@@ -1663,6 +1666,7 @@ function userForm(user, done = usersPage) {
     h('div', {class: 'field wide'}, 'Birimler', h('span', {class: 'hint', text: 'Birim Kullanıcısı yalnızca bu birimlerin kayıtlarına yazar.'}), h('div', {class: 'control'}, unitBox)),
     isNew ? null : h('label', {class: 'toggle', for: 'uActive'}, active, 'Hesap aktif (devre dışı bırakmak açık oturumu hemen kapatır)'),
     !isNew && !user.is_active ? h('div', {class: 'notice wide', text: 'Hesap devre dışı. Yeniden etkinleştirmek ayrı bir karardır: kutuyu işaretleyip kaydettiğinizde gerekçe istenir. Devre dışı hesaba geçici parola verilmez.'}) : null);
+  const tempUntil = r => r.temp_password_expires_at ? ` Geçici parola ${fmt.datetime(r.temp_password_expires_at)} tarihine kadar geçerlidir; süre dolarsa yeniden geçici parola verin.` : '';
   const showSecret = (r, title, text) => Modal.open(title, h('div', {}, h('p', {class: 'intro', text}), h('div', {class: 'secret', text: r.temporary_password})),
     [btn('Kopyala', async () => { await navigator.clipboard.writeText(r.temporary_password); toast('Kopyalandı'); }, 'secondary'), btn('Tamam', () => { Modal.close(); done(); })]);
   const canReset = !isNew && local && user.kind !== 'entra' && user.username !== S.me.username && user.is_active;
@@ -1671,14 +1675,14 @@ function userForm(user, done = usersPage) {
     canReset ? btn('Geçici parola ver', async () => {
       if (!await confirmDialog('Geçici parola ver: ' + user.username, 'Kullanıcının mevcut parolası geçersiz olur ve açık oturumları kapanır. Yeni geçici parola bir kez gösterilir; ilk girişte değiştirilir.', 'Geçici parola ver')) return;
       const r = await api(`users/${user.id}/reset-password`, {method: 'POST', body: {}});
-      showSecret(r, 'Geçici parola', `${r.username} için geçici parola aşağıdadır. Bir daha gösterilmez; güvenli bir kanalla iletin.`);
+      showSecret(r, 'Geçici parola', `${r.username} için geçici parola aşağıdadır. Bir daha gösterilmez; güvenli bir kanalla iletin.` + tempUntil(r));
     }, 'secondary') : null,
     btn(isNew ? 'Oluştur' : 'Kaydet', async () => {
     const ids = [...unitBox.querySelectorAll('input:checked')].map(i => Number(i.value));
     if (isNew) {
       const r = await api('users', {method: 'POST', body: {username: username.value.trim(), display_name: display.value.trim() || null, role: role.value, org_unit_ids: ids}});
       const secret = h('div', {class: 'secret', text: r.temporary_password});
-      Modal.open('Kullanıcı oluşturuldu', h('div', {}, h('p', {class: 'intro', text: `${r.username} için geçici parola aşağıdadır. Bu parola bir daha gösterilmez; güvenli bir kanalla iletin. İlk girişte değiştirilmesi zorunludur.`}), secret),
+      Modal.open('Kullanıcı oluşturuldu', h('div', {}, h('p', {class: 'intro', text: `${r.username} için geçici parola aşağıdadır. Bu parola bir daha gösterilmez; güvenli bir kanalla iletin. İlk girişte değiştirilmesi zorunludur.` + tempUntil(r)}), secret),
         [btn('Kopyala', async () => { await navigator.clipboard.writeText(r.temporary_password); toast('Kopyalandı'); }, 'secondary'), btn('Tamam', () => { Modal.close(); usersPage(); })]);
       return;
     }

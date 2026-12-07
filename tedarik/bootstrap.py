@@ -17,6 +17,7 @@ from .auth import Principal
 from .config import Config
 from .db import utcnow
 from .http import build
+from .accounts import issue_temp_password
 from .session import provision
 from .vendor import identity
 
@@ -43,7 +44,7 @@ def run(app, command, username, password=None):
                        (username, utcnow(), username))
             result = True
         else:
-            result = provision(db, username, reset=command == "reset")
+            result = provision(db, username, reset=command == "reset", issued_by=SYSTEM.username)
             if not result:
                 raise RuntimeError("Hesap oluşturulamadı")
         user_id = db.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()["id"]
@@ -51,6 +52,8 @@ def run(app, command, username, password=None):
                    "ON CONFLICT(user_id) DO UPDATE SET role=excluded.role", (user_id, "ADMIN", "bootstrap", utcnow()))
         if command == "set":    # kurulum yöneticisi süreli veya dış denetçi hesabı olamaz
             db.execute("DELETE FROM tdr_user_access WHERE user_id=?", (user_id,))
+            if db.execute("SELECT must_change_password FROM users WHERE id=?", (user_id,)).fetchone()["must_change_password"]:
+                issue_temp_password(db, user_id, SYSTEM.username)     # başlangıç parolası da süreli (PLT-AN-04)
         audit.log(db, SYSTEM, "BOOTSTRAP", "users", user_id, {"command": command, "username": username, "role": "ADMIN",
                                                              "existed": bool(exists)})
     return result

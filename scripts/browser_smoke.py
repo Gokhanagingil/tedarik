@@ -360,6 +360,14 @@ def exercise(page, out, base, errors):
                        ("r/rcsa_campaigns", "Öz Değerlendirme (RCSA)"), ("r/loss_events", "Kayıp Olayları")):
         go(page, key, title)
     checks.append("guvence_uyum_olay_ekranlari")
+    # zamanlanmış işler (K-049): her iş listelenir; boş kurulumda "hiç çalışmadı"; satır geçmişi o işe süzer
+    go(page, "jobs", "Zamanlanmış İşler")
+    expect(page.locator("#content")).to_contain_text("Veritabanı yedeği")
+    expect(page.locator("#content")).to_contain_text("Hiç çalışmadı")
+    page.locator("tr.clickable", has_text="Yedekten geri yükleme denemesi").click()
+    expect(page).to_have_url(re.compile(r"#/jobs\?job=restore\.test"))
+    page.screenshot(path=str(out / "05e-zamanlanmis-isler.png"))
+    checks.append("zamanlanmis_isler")
     # veri yönetişimi (K-028): kaynak → sihirbazla içe aktarım → katalog → kolon anlamı → terim → kolona bağlama
     go(page, "datagov", "Veri Yönetişimi")
     expect(page.locator("#content")).to_contain_text("üç adımda")

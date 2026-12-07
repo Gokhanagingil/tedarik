@@ -160,8 +160,7 @@ def designated(db, task, control):
 
 
 def admins(db):
-    return [r["username"] for r in rows(db, """SELECT u.username FROM users u JOIN tdr_user_roles r ON r.user_id=u.id
-        WHERE r.role='ADMIN' AND u.is_active=1 ORDER BY u.username""")]
+    return authz.role_holders(db, ("ADMIN",))           # Entra'da oturum rolü (DNT-AN-13)
 
 
 # ------------------------------------------------------------------ kontrol tanımı kuralları

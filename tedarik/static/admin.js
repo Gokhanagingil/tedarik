@@ -88,7 +88,7 @@ PAGES.notifications = async function notificationsPage(parts, params) {
     h('tbody', {}, draft.map(e => h('tr', {}, h('td', {text: e.label}), ...['email', 'teams'].map(ch => h('td', {class: 'num'}, h('input', {type: 'checkbox', checked: e[ch], 'aria-label': `${e.label} — ${ch}`,
       onchange: ev => { e[ch] = ev.target.checked; }}))))))));
   content(
-    !cfg.channels.email && !cfg.channels.teams ? h('div', {class: 'notice warn'}, 'E-posta ve Teams kapalı: olaylar kuyruğa yazılmaz. ', h('a', {href: '#/integrations', text: 'Entegrasyonlar →'})) : null,
+    !cfg.channels.email && !cfg.channels.teams ? h('div', {class: 'notice warn'}, 'E-posta ve Teams kapalı: olaylar gönderilmez, kutuya "Atlandı — kanal kapalı" olarak yazılır. ', h('a', {href: '#/integrations', text: 'Entegrasyonlar →'})) : null,
     statStrip([['Kuyrukta', fmt.num(c.queued || 0, 0), c.queued ? 'warn' : ''], ['Gönderildi', fmt.num(c.sent || 0, 0), 'good'], ['Gönderilemedi', fmt.num(c.failed || 0, 0), c.failed ? 'bad' : ''],
       ['Atlandı', fmt.num(c.skipped || 0, 0)], ['E-posta', cfg.channels.email ? 'Açık' : 'Kapalı'], ['Teams', cfg.channels.teams ? 'Açık' : 'Kapalı']]),
     h('div', {class: 'grid two'},
@@ -407,3 +407,30 @@ async function platformReviewPage(id, keepFilter = null) {
     k.instructions ? h('div', {class: 'notice'}, h('strong', {text: 'Yönerge: '}), k.instructions) : null,
     h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, chipBox, h('span', {class: 'muted small', text: 'İşaretli hesaplar toplu "uygun" ile geçilemez; kendi hesabınıza karar veremezsiniz.'})), tableBox));
 }
+
+// zamanlanmış işler (K-049): her işin son çalışması, gecikme ve hata; geçmiş çalışmalar değişmez kayıttır
+const JOB_STATE = {ok: ['Çalışıyor', 'good'], skipped: ['Atlandı', 'warn'], failed: ['Hata verdi', 'bad'], late: ['Gecikti', 'bad'],
+  never: ['Hiç çalışmadı', 'warn'], off: ['İzlenmiyor', 'neutral']};
+PAGES.jobs = async function jobsPage(parts, params) {
+  const job = params.get('job') || '';
+  const [d, runs] = await Promise.all([api('jobs/status'), api('job_runs?limit=100' + (job ? '&job=' + encodeURIComponent(job) : ''))]);
+  setPage('Zamanlanmış İşler', 'Bildirim, hatırlatma, otomatik kontrol, CMDB senkronu, yedek ve geri yükleme denemesi arka planda çalışır. Her çalışma burada kayda geçer; geciken veya hata veren iş sağlık kontrolünde görünür, hata Yöneticilere bildirilir.');
+  const count = s => d.jobs.filter(j => j.state === s).length;
+  const span = r => { const ms = new Date(r.finished_at) - new Date(r.started_at); return ms > 0 ? (ms < 60000 ? Math.round(ms / 1000) + ' sn' : Math.round(ms / 60000) + ' dk') : '—'; };
+  const jobsTable = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['İş', 'Ne zaman', 'Durum', 'Son çalışma', 'Son başarılı', 'Son sonuç'].map(t => h('th', {text: t})))),
+    h('tbody', {}, d.jobs.map(j => { const [label, cls] = JOB_STATE[j.state] || [j.state, 'neutral'];
+      return h('tr', {class: 'clickable', onclick: () => Router.go('jobs?job=' + j.job)}, h('td', {class: 'cell-primary'}, h('div', {text: j.label}), h('div', {class: 'small muted', text: j.job})),
+        h('td', {class: 'small', text: j.when + (j.max_age_hours ? ` · en geç ${j.max_age_hours} saatte bir` : '')}), h('td', {}, pill(label, cls)),
+        h('td', {text: j.last_finished_at ? fmt.datetime(j.last_finished_at) : '—'}), h('td', {text: j.last_ok_at ? fmt.datetime(j.last_ok_at) : '—'}),
+        h('td', {class: 'small' + (j.last_error ? ' bad' : ' muted'), text: (j.last_error || j.last_summary || '').slice(0, 160)}));
+    }))));
+  const runsTable = runs.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Bitiş', 'İş', 'Durum', 'Süre', 'Sonuç'].map(t => h('th', {text: t})))),
+    h('tbody', {}, runs.map(r => h('tr', {class: 'clickable', onclick: () => openRecord('job_runs', r.id)}, h('td', {text: fmt.datetime(r.finished_at)}), h('td', {text: r.job}),
+      h('td', {}, display('job_runs', 'status', r.status)), h('td', {class: 'num', text: span(r)}), h('td', {class: 'small', text: (r.error || r.summary || '').slice(0, 200)})))))) :
+    empty('Çalışma kaydı yok', 'Zamanlanmış görevler sunucuda kurulduğunda (deploy.sh) ilk çalışmadan sonra burada görünür.');
+  content(
+    statStrip([['Çalışıyor', fmt.num(count('ok'), 0), 'good'], ['Gecikti', fmt.num(count('late'), 0), count('late') ? 'bad' : ''], ['Hata verdi', fmt.num(count('failed'), 0), count('failed') ? 'bad' : ''],
+      ['Hiç çalışmadı', fmt.num(count('never'), 0), count('never') ? 'warn' : ''], ['Atlandı', fmt.num(count('skipped'), 0), count('skipped') ? 'warn' : '']]),
+    panel('İşlerin durumu', h('div', {}, h('p', {class: 'muted small'}, 'Beklenen aralık ', h('a', {href: '#/r/policies?q=jobs.max_age_hours', text: 'jobs.max_age_hours'}), ' politikasındadır (0: izlenmez). Yedeğin sunucu dışı kopyası ve geri yükleme denemesi sunucu kurulumunda yapılandırılır (docs/DAGITIM.md).'), jobsTable)),
+    panel(job ? `Çalışmalar: ${(d.jobs.find(j => j.job === job) || {}).label || job}` : 'Son çalışmalar', runsTable, job ? btn('Tümü', () => Router.go('jobs'), 'ghost small') : null));
+};

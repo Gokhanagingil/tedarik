@@ -125,6 +125,34 @@ def stored_role(db, user_id, entra=False):
     return row["role"] if row else None
 
 
+def role_holders(db, roles, external=False, entra_mode=None):
+    """Bildirim ve onay alıcıları: rolü `roles` içinde olan etkin hesapların kullanıcı adları (analiz DNT-AN-13).
+    Rol oturumdaki kaynağından okunur: kurumsal (Entra) hesapta son oturumdaki uygulama rolü, yerel hesapta rol
+    tablosu. `entra_mode` bilinmiyorsa (zamanlanmış iş) Entra oturum rolü olan hesapta o, yoksa rol tablosu esas
+    alınır. Erişim süresi geçmiş hesap alıcı olmaz; dış denetçi yalnızca `external=True` istenirse eklenir."""
+    from datetime import date
+    wanted, today = set(roles), date.today().isoformat()
+    entra = {}
+    for r in db.execute("SELECT user_id, app_role FROM auth_sessions WHERE app_role IS NOT NULL "
+                        "ORDER BY created_at").fetchall():
+        entra[r["user_id"]] = ENTRA_ROLES.get(r["app_role"])
+    local = {r["user_id"]: r["role"] for r in db.execute("SELECT user_id, role FROM tdr_user_roles").fetchall()}
+    access = {r["user_id"]: r for r in db.execute("SELECT user_id, expires_on, external FROM tdr_user_access").fetchall()}
+    out = []
+    for u in db.execute("SELECT id, username FROM users WHERE is_active=1 ORDER BY username").fetchall():
+        if entra_mode or u["username"].startswith("entra:") or (entra_mode is None and u["id"] in entra):
+            role = entra.get(u["id"])
+        else:
+            role = local.get(u["id"])
+        limit = access.get(u["id"])
+        if role not in wanted or (limit and limit["expires_on"] and str(limit["expires_on"])[:10] < today):
+            continue
+        if limit and limit["external"] and not external:
+            continue
+        out.append(u["username"])
+    return out
+
+
 def principal_of(db, user, role, auth_type="session"):
     """Oturum ve zamanlanmış işler için ortak kimlik hesabı: rol, birim kapsamı, erişim süresi ve dış denetçi kısıtı.
     Geçersiz hesapta (rol yok, süre dolmuş, Denetçi rolünde olmayan dış denetçi) None döner (analiz PLT-AN-28)."""

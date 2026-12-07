@@ -15,7 +15,7 @@ Hedef: Tedarik Portalı'nı başka uygulamaların da çalıştığı bir Linux s
 | Denetim | Kurulumdan önce ve sonra diğer tüm konteynerlerin kimliği ve başlama zamanı karşılaştırılır; fark varsa kurulum hata verir |
 | Yasak işlemler | Sunucu genelinde `docker system prune`, `docker compose down -v`, başka uygulamanın ters vekil ayarı değiştirilmez |
 | Sırlar | `/opt/tedarik/secrets/` (0400): veritabanı, MCP anahtarı, ServiceNow parolası, MCP belirteci veya OAuth sırrı, Entra istemci sırrı; boş dosya "yapılandırılmadı" demektir |
-| Cron | Yalnızca kendi dosyaları: `/etc/cron.d/tedarik-backup` (günlük yedek, 02:17), `/etc/cron.d/tedarik-grc` (iç otomatik kontroller, 05:43), `/etc/cron.d/tedarik-cmdb` (CMDB senkronu ve CI risk kuralları, 04:23) |
+| Cron | Yalnızca kendi dosyaları (saatler UTC; TSİ = UTC+3): `/etc/cron.d/tedarik-backup` (günlük yedek ve şifreli sunucu dışı kopya, 02:17), `/etc/cron.d/tedarik-restore` (geri yükleme denemesi, ayın 3'ü 03:07), `/etc/cron.d/tedarik-cmdb` (CMDB senkronu ve CI risk kuralları, 03:53), `/etc/cron.d/tedarik-grc` (iç otomatik kontroller, 04:13), `/etc/cron.d/tedarik-notify` (gönderim 10 dakikada bir; hatırlatma ve özet 04:41) |
 
 ## İlk kurulum (GitHub Actions ile)
 
@@ -95,8 +95,8 @@ Tanım eksikse uygulama Entra modunda açılmaz ve kurulum sağlık denetiminde 
 ## Entegrasyon sırları, bildirimler ve standart kütüphanesi (K-023 – K-025)
 
 - **Sır anahtarı:** kurulum betiği `/opt/tedarik/secrets/app_secret_key` (Fernet anahtarı) üretir; arayüzden girilen
-  parola, belirteç ve web kancaları bu anahtarla şifrelenip veritabanında saklanır. Anahtar yedeğe girmez; yedekten
-  geri yüklemede aynı anahtar korunmazsa sırlar arayüzden yeniden girilir.
+  parola, belirteç ve web kancaları bu anahtarla şifrelenip veritabanında saklanır. Anahtar yerel yedeğe girmez; şifreli
+  sunucu dışı kopya pakette taşır (K-049). Geri yüklemede aynı anahtar korunmazsa sırlar arayüzden yeniden girilir.
 - **Uygulama adresi:** `TEDARIK_PUBLIC_URL=https://<alan adı>` bildirim bağlantıları ve Entra dönüş adresi için
   kurulumda kendiliğinden ayarlanır.
 - **Bildirimler:** `/etc/cron.d/tedarik-notify` 10 dakikada bir kuyruğu gönderir (`python -m tedarik.notify deliver`),
@@ -135,10 +135,51 @@ Kalıcı erişim ayrı bir karardır ve sunucudaki diğer uygulamanın ayarları
 
 Aynı GitHub Actions işi. Betik güncellemeden önce veritabanı yedeği alır (`backups/*-pre-deploy.dump`), yeni imajı derler, konteynerleri yeniler, sağlık denetimini (anonim `/api/health` → 401) ve yalıtım karşılaştırmasını yapar. Son 5 sürüm klasörü tutulur. Şema değişiklikleri açılışta kilit altında uygulanır (`tedarik/migrate.py`).
 
+## Zamanlanmış işlerin izlenmesi (K-049)
+
+Her zamanlanmış iş (bildirim, özet, otomatik kontroller, CMDB, yedek, sunucu dışı kopya, geri yükleme denemesi) çalışmasını uygulamaya yazar: **Yönetim → Zamanlanmış İşler**. Hata veren iş Yöneticilere bildirilir; geciken veya hiç çalışmayan iş sağlık kontrolünde görünür. Dış izleme için:
+
+```
+docker exec tedarik-app-1 python -m tedarik.jobs status
+```
+
+Çıkış kodu 1 ise en az bir iş hata vermiş, gecikmiş veya hiç çalışmamıştır.
+
 ## Yedek ve geri yükleme
 
 - Günlük yedek: `/opt/tedarik/backups/tedarik-<UTC>-daily.dump` (PostgreSQL özel biçimi) ve `.sha256`; 14 günden eskisi silinir. Elle: `sh /opt/tedarik/current/deploy/backup.sh elle`.
-- Yedekler aynı diskte durur; **sunucu dışına şifreli kopya** ve saklama politikası işletmecinin sorumluluğundadır. Yedek kişisel veri içerebilir; Git'e veya CI'a yüklenmez.
+- Yedek kişisel veri içerebilir; Git'e veya CI'a yüklenmez.
+
+### Şifreli sunucu dışı kopya
+
+Şu dosyalar `/opt/tedarik/secrets/` altında varsa her yedekten sonra şifreli kopya gönderilir (yoksa iş "atlandı" görünür):
+
+| Dosya | İçerik |
+|---|---|
+| `backup_recipient.pem` | Kurumun yedek sertifikası (X.509, **yalnızca açık anahtar**). Özel anahtar sunucuya konmaz; kurumun kasasında durur. |
+| `backup_offsite` | Hedef, tek satır: `kullanici@yedek.sunucu:/klasor` |
+| `backup_ssh_key` | Hedefe bağlanan SSH özel anahtarı (yalnızca bu hedefe yazma yetkili, parolasız hizmet hesabı) |
+| `backup_known_hosts` | Hedefin sunucu kimliği (`ssh-keyscan` çıktısı, doğrulanmış) |
+
+Dosyaların sahibi root olmalı; kurulum betiği `secrets/` altındaki dosyaları 0400 yapar. Paket `tedarik-<UTC>-daily.dump.tar.p7m` (CMS, AES-256) dökümü, özetini ve `app_secret_key` dosyasını içerir; böylece geri yüklemede şifreli entegrasyon sırları da açılır. Sertifika örneği (kurumun güvenli makinesinde):
+
+```
+openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -subj "/CN=Tedarik yedek" -keyout yedek_ozel.pem -out backup_recipient.pem
+```
+
+Paketi açmak (kurumun güvenli makinesinde, özel anahtarla):
+
+```
+openssl cms -decrypt -binary -inform DER -in tedarik-....dump.tar.p7m -recip backup_recipient.pem -inkey yedek_ozel.pem | tar -xf -
+```
+
+Hedefe gönderilemezse yerel yedek yine durur; iş kaydı "hata verdi" olur ve Yöneticilere bildirim gider.
+
+### Geri yükleme denemesi
+
+Ayın 3'ünde en son yedek, özeti doğrulanıp **ağa bağlı olmayan geçici bir PostgreSQL konteynerine** yüklenir; tablo, iz, firma ve kullanıcı sayıları okunur, konteyner ve verisi silinir. Canlı veritabanına dokunulmaz. Elle: `sh /opt/tedarik/current/deploy/restore_test.sh [yedek.dump]`. GitHub Actions kurulum işinde `restore_test` seçeneği işaretlenirse kurulumdan sonra da çalışır. Sonuç iş kaydına `restore.test` olarak yazılır.
+
+### Gerçek geri yükleme
 - Geri yükleme yalnızca **yeni ve boş** bir veritabanına yapılır, mevcut veritabanı ezilmez:
 
 ```

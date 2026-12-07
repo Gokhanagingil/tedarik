@@ -448,8 +448,7 @@ def classify_route(c):
 
 def _reviewers(db):
     """Sınıflandırmayı onaylayabilecekler: Yönetici ve Tedarikçi Yöneticisi (yönetim seviyesi)."""
-    return [r["username"] for r in rows(db, """SELECT u.username FROM users u JOIN tdr_user_roles r ON r.user_id=u.id
-        WHERE r.role IN ('ADMIN','SUPPLIER_MANAGER') AND u.is_active=1 ORDER BY u.username""")]
+    return authz.role_holders(db, ("ADMIN", "SUPPLIER_MANAGER"))     # Entra'da oturum rolü (DNT-AN-13)
 
 
 def can_review(principal, s):

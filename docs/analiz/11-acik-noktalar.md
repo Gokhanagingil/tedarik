@@ -1,22 +1,22 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 56 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 61 tanesi tamamen, 1 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
 | Bölüm | Risk | Eksik | Çelişki | Karar bekliyor | Toplam | Giderildi |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 8 |
+| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 12 |
 | [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 10 |
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 5 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 6 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 5 |
-| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 9 |
+| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 10 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 1 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 2 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **57** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **62** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -100,15 +100,15 @@ Durum: 16 kalemden 16 tanesi giderildi.
 
 Arka plan işleri, bildirimler ve yedek izlenmiyor; sessiz hata riski var.
 
-Durum: 5 kalemin tamamı açık.
+Durum: 5 kalemden 5 tanesi giderildi.
 
 | Kimlik | Tür | Konu | Öneri | Durum |
 | --- | --- | --- | --- | --- |
-| [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Her işin son çalışma zamanını ve sonucunu kaydedin; sağlık kontrolüne "periyodik iş gecikti" maddesi ekleyin; otomatik kontrolü özetten önceye alın. | Açık |
-| [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Sunucu dışı ve şifreli kopya alın, anahtarı ayrı saklayın, dönemsel geri yükleme denemesini kayda bağlayın. | Açık |
-| [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Olayı "Atlandı — kanal kapalı" olarak kaydedin. | Açık |
-| [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Alıcıyı oturum rolü kaynağından belirleyin. | Açık |
-| [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Geçici parolaya süre koyun (ör. 72 saat). | Açık |
+| [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Her işin son çalışma zamanını ve sonucunu kaydedin; sağlık kontrolüne "periyodik iş gecikti" maddesi ekleyin; otomatik kontrolü özetten önceye alın. | Giderildi |
+| [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Sunucu dışı ve şifreli kopya alın, anahtarı ayrı saklayın, dönemsel geri yükleme denemesini kayda bağlayın. | Giderildi |
+| [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Olayı "Atlandı — kanal kapalı" olarak kaydedin. | Giderildi |
+| [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Alıcıyı oturum rolü kaynağından belirleyin. | Giderildi |
+| [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Geçici parolaya süre koyun (ör. 72 saat). | Giderildi |
 
 ### Ö5. Yapısal tema: kişi alanlarının kullanıcıya bağlanması
 
@@ -160,7 +160,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-01](01-platform.md) | Risk | Başarılı ve başarısız giriş ile çıkış denetim izine yazılmaz; yalnızca son giriş zamanı tutulur. | Giderildi |
 | [PLT-AN-02](01-platform.md) | Çelişki | Başlarken kılavuzu "üst üste hatalı parola denemesi hesabı kısa süreliğine kilitler" der. | Açık |
 | [PLT-AN-03](01-platform.md) | Eksik | Hareketsizlik zaman aşımı yoktur. | Açık |
-| [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Açık |
+| [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Giderildi |
 | [PLT-AN-05](01-platform.md) | Eksik | Kullanıcının kendi isteğiyle parola değiştireceği bir menü veya düğme yoktur. | Açık |
 | [PLT-AN-06](01-platform.md) | Karar bekliyor | Yerel modda çok etkenli doğrulama yoktur. | Açık |
 | [PLT-AN-07](01-platform.md) | Eksik | Giriş sayfasının sekme başlığı "Tedarik • Giriş", alt başlığı "Tedarikçi, angajman, performans ve risk yönetimi"dir. | Açık |
@@ -182,7 +182,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-23](01-platform.md) | Eksik | Parametre değişikliğinde gerekçe, önceki değer ve ikinci onay tutulmaz. | Açık |
 | [PLT-AN-24](01-platform.md) | Çelişki | Ekranın adı "Politika Parametreleri"dir. | Açık |
 | [PLT-AN-25](01-platform.md) | Çelişki | Yönetici kılavuzu, hata alan iletinin yeniden denenebileceğini söyler. | Açık |
-| [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Açık |
+| [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Giderildi |
 | [PLT-AN-27](01-platform.md) | Eksik | Entra hesabının e-posta adresi girişte doldurulmaz. | Açık |
 | [PLT-AN-28](01-platform.md) | Risk | Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. | Giderildi |
 | [PLT-AN-29](01-platform.md) | Eksik | `action.assigned` (DÖF atandı) olayı tanımlıdır ama hiçbir yerde üretilmez. | Açık |
@@ -201,9 +201,9 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Açık |
 | [PLT-AN-43](01-platform.md) | Eksik | Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. | Açık |
 | [PLT-AN-44](01-platform.md) | Eksik | Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). | Açık |
-| [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Açık |
+| [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Giderildi |
 | [PLT-AN-46](01-platform.md) | Çelişki | K-036 dış denetçinin kılavuzları okuyabildiğini söyler, ancak dış denetçinin izinli yolları yardım yollarını içermez ve dış denetçi 403 alır. | Açık |
-| [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Açık |
+| [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Giderildi |
 
 ### 02. Firma ve tedarikçi yönetimi
 
@@ -422,7 +422,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-10](06-denetim-ve-guvence.md) | Risk | Test edilmemiş planlı kontrol varken denetim tamamlanabilir; yalnızca uyarı gösterilir. | Açık |
 | [DNT-AN-11](06-denetim-ve-guvence.md) | Çelişki | Test planı sekmesi dondurulmuş planı değil güncel eşlemeyi (pasif kontroller dahil) gösterir; dondurulmuş plan yalnızca etkin kontrolleri içerir. | Açık |
 | [DNT-AN-12](06-denetim-ve-guvence.md) | Eksik | Çalışma kâğıdı ile değiştirilemez test sonucu arasında bağ yoktur; kâğıttaki sonuç sonuç kaydıyla çelişebilir. | Açık |
-| [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Açık |
+| [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Giderildi |
 | [DNT-AN-14](06-denetim-ve-guvence.md) | Eksik | Durum geçişleri tabloyla sınırlanmaz: API'de Devam ediyor → İptal mümkün; Planlandı denetime test sonucu yazılabilir. | Açık |
 | [DNT-AN-15](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "Kapsamı oluştur" düğmesinden söz eder; arayüzde böyle bir düğme yok, gruplama Test planı sekmesinde kendiliğinden yapılır. | Açık |
 | [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | Giderildi |

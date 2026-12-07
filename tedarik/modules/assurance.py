@@ -313,9 +313,9 @@ def wp_submit(c):
                  (utcnow(), utcnow(), wp["id"]))
     audit.log(c.db, c.principal, "SUBMIT", "workpapers", wp["id"], None)
     lead = one(c.db, "SELECT lead_auditor FROM tdr_audits WHERE id=?", (wp["audit_id"],))
-    reviewers = [u["username"] for u in rows(c.db, "SELECT u.username FROM users u JOIN tdr_user_roles r ON r.user_id=u.id "
-                                                   "WHERE r.role='AUDITOR' AND u.is_active=1 AND u.username<>?",
-                                             (wp["preparer"],))][:5]
+    # alıcı oturum rolüne göre: Entra'da uygulama rolü, yerelde rol tablosu (DNT-AN-13)
+    reviewers = [u for u in authz.role_holders(c.db, ("AUDITOR",), entra_mode=c.app.config.auth_mode == "entra")
+                 if u != wp["preparer"]][:5]
     _notify(c.db, "workpaper.review_requested", f"Gözden geçirme bekliyor: {wp['code']} {wp['title']}",
             f"Hazırlayan: {wp['preparer']}" + (f" · Baş denetçi: {lead['lead_auditor']}" if lead and lead["lead_auditor"] else ""),
             users=reviewers, link=f"#/r/workpapers/{wp['id']}", object_type="workpapers", object_id=wp["id"])

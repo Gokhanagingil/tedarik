@@ -434,6 +434,15 @@ def main():
         return f"{run['status']}; {run['provenance']['checked']} kayıt denetlendi, {run['provenance']['exceptions']} istisna"
     check("İç otomatik kontrol portal verisinden çalışır", automation)
 
+    def scheduled_jobs():
+        jobs = admin.ok("GET", "jobs/status")["jobs"]
+        assert len(jobs) == 7, [j["job"] for j in jobs]
+        failed = [f"{j['job']}: {j['last_error']}" for j in jobs if j["state"] == "failed"]
+        assert not failed, failed
+        expect_status(viewer, "GET", "jobs/status", 403)
+        return ", ".join(f"{j['job']}={j['state']}" for j in jobs)
+    check("Zamanlanmış işlerin son durumu kayıtlı, hata veren iş yok (K-049)", scheduled_jobs)
+
     def compliance():
         data = admin.ok("GET", "grc/overview", timed="GRC genel bakış")
         assert len(data["standards"]) >= 3 and data["controls"]["total_controls"] >= 30

@@ -183,14 +183,20 @@ if [ "${TEDARIK_BACKUP_CRON:-1}" = 1 ] && [ -d /etc/cron.d ] && [ -e "$BASE/curr
   printf '%s\n' "# Tedarik Portalı günlük PostgreSQL yedeği (deploy.sh yazar)" \
     "17 2 * * * root TEDARIK_BASE=$BASE sh $BASE/current/deploy/backup.sh daily >/dev/null 2>&1" > /etc/cron.d/tedarik-backup
   chmod 0644 /etc/cron.d/tedarik-backup
+  # Geri yükleme denemesi (K-049): ayda bir, en son yedek ağsız geçici konteynere yüklenir; sonuç iş kaydına yazılır.
+  printf '%s\n' "# Tedarik Portalı aylık geri yükleme denemesi (deploy.sh yazar)" \
+    "7 3 3 * * root TEDARIK_BASE=$BASE sh $BASE/current/deploy/restore_test.sh >/dev/null 2>&1" > /etc/cron.d/tedarik-restore
+  chmod 0644 /etc/cron.d/tedarik-restore
+  # Sıra (UTC; TSİ = UTC+3): CMDB 03:53 → otomatik kontroller 04:13 → hatırlatma ve özet 04:41. Özet o sabahın
+  # kontrol sonuçlarını ve CI risklerini içerir (analiz PLT-AN-45). Her çalışma iş kaydına yazılır (K-049).
   # Uyum (GRC): portal verisinden iç otomatik kontroller her sabah çalışır (K-015).
   printf '%s\n' "# Tedarik Portalı iç otomatik kontrolleri (deploy.sh yazar)" \
-    "43 5 * * * root docker exec tedarik-app-1 python -m tedarik.grc_run >/dev/null 2>&1" \
+    "13 4 * * * root docker exec tedarik-app-1 python -m tedarik.grc_run >/dev/null 2>&1" \
     > /etc/cron.d/tedarik-grc
   chmod 0644 /etc/cron.d/tedarik-grc
   # CMDB (K-019): ServiceNow yapılandırıldıysa senkron, değilse yalnızca kural değerlendirmesi; her gece.
   printf '%s\n' "# Tedarik Portalı CMDB senkronu ve CI risk kuralları (deploy.sh yazar)" \
-    "23 4 * * * root docker exec tedarik-app-1 python -m tedarik.cmdb_sync >/dev/null 2>&1" \
+    "53 3 * * * root docker exec tedarik-app-1 python -m tedarik.cmdb_sync >/dev/null 2>&1" \
     > /etc/cron.d/tedarik-cmdb
   chmod 0644 /etc/cron.d/tedarik-cmdb
   # Bildirimler (K-024): kuyruk 10 dakikada bir gönderilir; günlük iş özeti ve hatırlatmalar her sabah 07:41 (TSİ).
@@ -199,6 +205,11 @@ if [ "${TEDARIK_BACKUP_CRON:-1}" = 1 ] && [ -d /etc/cron.d ] && [ -e "$BASE/curr
     "41 4 * * * root docker exec tedarik-app-1 python -m tedarik.notify digest >/dev/null 2>&1" \
     > /etc/cron.d/tedarik-notify
   chmod 0644 /etc/cron.d/tedarik-notify
+fi
+
+# İstenirse kurulumdan hemen sonra geri yükleme denemesi (TEDARIK_RESTORE_TEST=1; sonuç iş kaydında).
+if [ "${TEDARIK_RESTORE_TEST:-0}" = 1 ]; then
+  TEDARIK_BASE="$BASE" sh "$SRC/deploy/restore_test.sh" || echo "UYARI: geri yükleme denemesi başarısız (Yönetim → Zamanlanmış İşler)" >&2
 fi
 
 # Eski sürüm klasörleri (yalnızca bu uygulamanınkiler): son 5 tutulur.

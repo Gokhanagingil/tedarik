@@ -8,7 +8,7 @@ Bu platform kurumun yönetişim, risk ve uyum (GRC) işlerini tek yerde toplar: 
 
 1. Kurumun size verdiği adresi tarayıcıda açın.
 2. **Kurumsal giriş açıksa** "Microsoft ile giriş yap" düğmesine basın; Microsoft hesabınız ve çok adımlı doğrulama (MFA) ile girersiniz. Rolünüz Entra ID'deki uygulama rolünden gelir.
-3. **Yerel hesap kullanılıyorsa** kullanıcı adınızı ve yöneticinin verdiği geçici parolayı girin. İlk girişte yeni parola belirlemeniz zorunludur; geçici parola bir kez kullanılır.
+3. **Yerel hesap kullanılıyorsa** kullanıcı adınızı ve yöneticinin verdiği geçici parolayı girin. İlk girişte yeni parola belirlemeniz zorunludur; geçici parola bir kez kullanılır ve sınırlı süre (varsayılan 72 saat) geçerlidir. Süresi dolduysa yöneticiden yenisini isteyin. Yeni parolanız son 5 parolanızdan biri olamaz.
 
 Üst üste hatalı parola denemesi hesabı kısa süreliğine kilitler. Parolanızı unuttuysanız yöneticiden yeni geçici parola isteyin; yönetici parolanızı göremez, yalnızca yenisini verebilir.
 

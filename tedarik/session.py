@@ -52,13 +52,23 @@ def cookie(value, config, clear=False):
                                    clear=clear, enterprise=config.auth_mode == "entra")
 
 
-def provision(db, username, display_name=None, reset=False):
-    """Geçici parolalı yerel hesap; ilk girişte parola değişimi zorunlu. Parola yalnızca bir kez döner."""
+def provision(db, username, display_name=None, reset=False, issued_by=None):
+    """Geçici parolalı yerel hesap; ilk girişte parola değişimi zorunlu. Parola yalnızca bir kez döner.
+    issued_by verilirse geçici parolanın süresi başlar (`auth.temp_password_hours`, analiz PLT-AN-04)."""
     password = secrets.token_urlsafe(18)
+    before = db.execute("SELECT id, password_hash, must_change_password FROM users WHERE username=?",
+                        (username,)).fetchone() if reset else None
     if not identity.provision(db, username, password, reset=reset):
         return None
     db.execute("UPDATE users SET display_name=?, updated_at=? WHERE username=?",
                (display_name or username, utcnow(), username))
+    if before and not before["must_change_password"]:      # sıfırlanan kendi parolası geçmişe girer (PLT-AN-04)
+        from .accounts import remember_password
+        remember_password(db, before["id"], before["password_hash"])
+    if issued_by:
+        from .accounts import issue_temp_password
+        user_id = db.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()["id"]
+        issue_temp_password(db, user_id, issued_by)
     return password
 
 

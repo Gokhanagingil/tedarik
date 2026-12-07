@@ -27,7 +27,8 @@ from .schema import RESOURCES
 
 FORMAT = "tedarik.data.v1"
 EXCLUDE = {"user_roles", "user_units", "user_access", "user_audits", "idempotency", "integrations", "collector_keys",
-           "notifications", "platform_access_reviews", "platform_access_items"}   # platform hesapları taşınmaz (K-042)
+           "notifications", "platform_access_reviews", "platform_access_items",   # platform hesapları taşınmaz (K-042)
+           "temp_passwords", "password_history", "job_runs"}     # hesap sırları ve kurulumun iş geçmişi taşınmaz (K-049)
 GUARD = ("suppliers", "supplier_risks", "audits", "controls", "documents", "evidence", "findings", "data_sources",
          "processing_activities", "bias")    # bunlardan birinde kayıt varsa kurulum boş değildir
 SYSTEM = Principal("veri-tasima", "ADMIN", "system", "Veri taşıma")

@@ -358,3 +358,51 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Raporlar ve göstergeler, sonuçlandığı andaki kayda ve kurala dayanır. Sonradan yapılan her değişiklik gerekçeli, izli ve görünürdür.
 - Mevcut kayıtlar değişmez. Kurallar yeni işlemlere uygulanır.
 - Kilit tetikleyicileri `migrate.sync` ile kurulur. Yeni bağımlılık yok.
+
+## K-049 İşletim ve süreklilik: zamanlanmış işler görünür, yedek sunucu dışında ve denenmiş (analiz Ö4)
+**Bağlam.** Analizin Ö4 grubu, sessiz kalan işletim açıklarını listeledi (PLT-AN-45, PLT-AN-47, PLT-AN-26, DNT-AN-13, PLT-AN-04):
+- Zamanlanmış işler (bildirim, özet, otomatik kontroller, CMDB, yedek) hata verince kimse fark etmiyordu. Sabah özeti kontrol sonuçlarından önce üretiliyordu.
+- Yedek yalnızca aynı diskte duruyordu ve geri yükleme hiç denenmiyordu.
+- Kanal kapalıyken oluşan bildirim iz bırakmadan kayboluyordu.
+- Rol alıcıları (ör. çalışma kâğıdını gözden geçirecek Denetçiler) yalnızca yerel rol tablosundan okunuyordu; Entra modunda alıcısız kalıyordu.
+- Geçici parolanın süresi yoktu.
+
+**Karar.**
+1. **Çalışma kaydı.**
+   - Her zamanlanmış iş çalışmasını değişmez `job_runs` kaydına yazar: başlangıç, bitiş, durum (`ok`, `failed`, `skipped`), özet, hata.
+   - Python işleri `tedarik.jobs.run` ile sarılır. Beklenmedik hatada işin yarım kalan işlemi geri alınır, hata ayrı bağlantıda kaydedilir. "Sonuç hatalı" (`jobs.Failed`) durumunda yapılan değişiklikler (ör. senkronun kendi hata kaydı, deneme sayıları) korunur.
+   - Kabuk betikleri (yedek, sunucu dışı kopya, geri yükleme denemesi) sonucunu `python -m tedarik.jobs note` ile yazar.
+   - Hata veren iş Yöneticilere `job.failed` bildirimi gönderir (saat başına bir).
+2. **Görünürlük.**
+   - **Yönetim → Zamanlanmış İşler** ekranı her işin son durumunu gösterir: çalışıyor, hata verdi, gecikti, hiç çalışmadı, atlandı, izlenmiyor.
+   - Gecikme eşiği `jobs.max_age_hours` politikasındadır (iş → saat; 0 izlemez).
+   - Hata veren, geciken veya hiç çalışmamış iş sağlık kontrolünde yüksek önemde görünür (`jobs_late_or_failed`).
+   - `python -m tedarik.jobs status` aynı durumu komut satırında verir; sorunda çıkış kodu 1'dir (dış izleme için).
+3. **Sıra.** CMDB 06:53 → otomatik kontroller 07:13 → hatırlatma ve özet 07:41 (TSİ). Özet o sabahın sonuçlarını içerir.
+4. **Şifreli sunucu dışı kopya.**
+   - Yedekten sonra yedek, SHA-256 özeti ve uygulamanın sır anahtarı (`app_secret_key`) tek pakette CMS (AES-256) ile kurumun sertifikasına şifrelenir ve `scp` ile başka sunucuya gönderilir.
+   - Sunucuda yalnızca açık anahtar durur. Paketi yalnızca kurumun özel anahtarı açar; sunucu ele geçirilse bile kopyalar okunamaz.
+   - Hedefin sunucu kimliği sabittir (`known_hosts`, `StrictHostKeyChecking=yes`).
+   - Yapılandırılmamışsa iş "atlandı" kaydı yazar. Kopyanın hatası yerel yedeği ve kurulumu durdurmaz; iş kaydında ve bildirimde görünür.
+5. **Geri yükleme denemesi.**
+   - Ayda bir (ve istenirse kurulumdan sonra) en son yedek, özeti doğrulanıp ağa bağlı olmayan geçici bir PostgreSQL konteynerine yüklenir.
+   - Tablo, iz, firma ve kullanıcı sayıları okunur, konteyner ve verisi silinir. Canlı veritabanına dokunulmaz.
+   - Sonuç `restore.test` iş kaydıdır.
+6. **Kapalı kanal.** Olay anında kanalı kapalı olan bildirim kutuya "atlandı — kanal kapalı" olarak yazılır. Kanal açıldıktan sonra aynı olay yeniden oluşursa normal kuyruğa girer (ayrı tekilleştirme anahtarı).
+7. **Rol alıcıları.**
+   - Bildirim alıcısı olan rol sahipleri `auth.role_holders` ile belirlenir. Kaynak, kullanıcının giriş rolünün kaynağıdır: yerel hesapta rol tablosu, Entra hesabında son oturumun uygulama rolü.
+   - Devre dışı ve erişim süresi geçmiş hesaplar alıcı olmaz. Dış denetçi yalnızca açıkça istenen yerde (platform erişim gözden geçirmesi) sayılır.
+8. **Geçici parola süresi.**
+   - Yöneticinin veya kurulum komutunun verdiği geçici parola `auth.temp_password_hours` (varsayılan 72, en çok 720) saat geçerlidir. Süresi dolan geçici parolayla giriş reddedilir ve izde nedeniyle görünür.
+   - Yeni geçici parola süreyi baştan başlatır. Parola değişince süre kaydı kapanır.
+   - Bu karardan önce verilmiş geçici parolaların süresi yoktur (kayıt yok); kullanıcı listesinde "süresiz geçici parola" olarak işaretlenir. Demo hesapları süresizdir.
+9. **Parola geçmişi.**
+   - Yeni parola son `auth.password_history` (varsayılan 5, şimdiki dahil) paroladan biri olamaz. Önceki parolaların yalnızca özetleri (PBKDF2) tutulur; fazlası silinir.
+   - Geçici parolalar geçmişe girmez. Yönetici parolayı sıfırlarsa kullanıcının bıraktığı parola geçmişe girer; kullanıcı aynı parolaya dönemez.
+   - Parola geçmişi, geçici parola kayıtları ve iş geçmişi veri taşımaya (K-037) girmez.
+   - Sızmış parola listesi denetimi kapsam dışıdır: liste dış kaynak ve düzenli güncelleme ister; kurumsal girişte (Entra) parola politikası Entra'dadır.
+
+**Sonuç.**
+- Arka planda çalışan her iş izlenir; sessiz hata kalmaz.
+- Yedeğin sunucu dışı şifreli kopyası ve düzenli geri yükleme kanıtı vardır.
+- Yeni bağımlılık yok: şifreleme sunucudaki `openssl`, gönderim `scp` ile yapılır.

@@ -11,7 +11,7 @@ from .. import audit, auth as authz, crud
 from ..db import fold, one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
-from . import firms, integrations, platform_access   # kaynak tanımları göç (sync) öncesi yüklenmeli
+from . import firms, integrations, operations, platform_access   # kaynak tanımları göç (sync) öncesi yüklenmeli
 
 M = "core"
 ACTIVE = "INTEGER NOT NULL DEFAULT 1"
@@ -458,6 +458,7 @@ def register(app):
         c, ENGAGEMENTS, "tdr_engagement_users", "engagement_id", "org_unit_id", "org_unit_ids"))
     app.route("GET", API + "/reports/usage", usage_report)
     integrations.register(app)
+    operations.register(app)
     platform_access.register(app)
 
 
@@ -477,6 +478,11 @@ DEFAULT_POLICIES = (
     ("platform_access.privileged_review_months", 3, "Yönetici ve Tedarikçi Yöneticisi hesaplarının erişim gözden "
      "geçirme sıklığı (ay)"),
     ("platform_access.dormant_days", 90, "Bu kadar gündür giriş yapmayan hesap \"uzun süredir giriş yok\" işaretini alır"),
+    ("auth.temp_password_hours", 72, "Yöneticinin verdiği geçici parolanın geçerlilik süresi (saat); süresi dolan "
+     "geçici parolayla giriş yapılamaz, Yönetici yeni parola verir"),
+    ("auth.password_history", 5, "Yeni parola son bu kadar paroladan (şimdiki dahil) biri olamaz"),
+    ("jobs.max_age_hours", dict(operations.DEFAULT_MAX_AGE), "Zamanlanmış işin en geç kaç saatte bir başarıyla "
+     "çalışması beklenir (iş adı → saat; 0: izlenmez). Aşılırsa sağlık kontrolünde \"periyodik iş gecikti\" görünür"),
 )
 
 
@@ -489,7 +495,10 @@ def _positive_int(limit, label):
 
 POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklık (ay)"),
                      "platform_access.privileged_review_months": _positive_int(24, "Sıklık (ay)"),
-                     "platform_access.dormant_days": _positive_int(730, "Gün sayısı")})
+                     "platform_access.dormant_days": _positive_int(730, "Gün sayısı"),
+                     "auth.temp_password_hours": _positive_int(720, "Süre (saat)"),
+                     "auth.password_history": _positive_int(24, "Parola geçmişi"),
+                     "jobs.max_age_hours": operations.max_age_rule})
 
 
 def default_company(db):

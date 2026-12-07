@@ -162,6 +162,13 @@ class Demo(Base):
                                           "AND status='completed'")), 1)
             self.assertEqual(len(rows(db, "SELECT id FROM tdr_supplier_risks WHERE needs_reassessment=1")), 2)
             self.assertFalse(rows(db, "SELECT id FROM tdr_control_tasks WHERE status='completed' AND submitted_at IS NULL"))
+            # K-049: zamanlanmış işlerin geçmişi; bir hata, sunucu dışı kopya yapılandırılmamış (atlandı)
+            jobs = {r["job"] for r in rows(db, "SELECT DISTINCT job FROM tdr_job_runs")}
+            self.assertLessEqual({"backup", "backup.offsite", "cmdb.sync", "grc.run", "notify.digest", "notify.deliver"}, jobs)
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_job_runs WHERE status='failed'")), 1)
+            self.assertFalse(rows(db, "SELECT id FROM tdr_job_runs WHERE finished_at < started_at"))
+        state = {j["job"]: j["state"] for j in self.ok("GET", "/jobs/status")["jobs"]}
+        self.assertEqual((state["notify.deliver"], state["backup.offsite"]), ("ok", "skipped"))
         self.assertTrue(self.ok("GET", "/rcsa_campaigns"))
         self.assertTrue(self.ok("GET", "/audits"))
 

@@ -64,6 +64,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - Kayıt bütünlüğü: sonuçlanmış kayıt veritabanında kilitli (`Resource.locked_when`); sonuçlanmış denetim gerekçeli
   düzeltmeyle değişir ve rapor mühürlü sürüm olarak saklanır; göstergeler sunucu kayıt zamanına ve tamamlanmış kayda
   dayanır; kapatılmış risk yeniden kullanılmaz; giriş/çıkış ve önceki değerler izde (K-048).
+- İşletim: her zamanlanmış iş `job_runs` kaydına yazar, hata Yöneticilere bildirilir, gecikme sağlık kontrolünde; yedeğin
+  şifreli sunucu dışı kopyası ve aylık geri yükleme denemesi; kapalı kanal "atlandı" kaydı; rol alıcıları giriş rolünün
+  kaynağından; geçici parola süreli, parola geçmişi (K-049).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -584,6 +587,22 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Demo: `volume_integrity` bölümü sonuçlanan denetimleri mühürler, bir gerekçeli düzeltme ve 2. rapor sürümü, DÖF'süz
     kapanış gerekçeleri, geç kaydedilen icralar, yeniden değerlendirilecek iki risk, taslak ve düzeltme değerlendirmesi,
     gerekçeli tarih düzeltmeleri ekler. Testler: `tests/test_kayit_butunlugu.py` ve ilgili modül testleri.
+- **Ö4 — işletim ve süreklilik (2026-12-07, K-049).** 5 kalemin tamamı giderildi:
+  - *Zamanlanmış işler* (PLT-AN-45): `tedarik/jobs.py` (`run`, `record`, `Skipped`, `Failed`, `note`/`status` komutları),
+    `tedarik/modules/operations.py` (`job_runs` değişmez kaydı, `GET /jobs/status`, `jobs.max_age_hours` politikası),
+    **Yönetim → Zamanlanmış İşler** ekranı, sağlık kontrolünde `jobs_late_or_failed`, `job.failed` bildirimi. Cron sırası
+    (UTC): CMDB 03:53 → GRC 04:13 → özet 04:41; yedek 02:17; geri yükleme denemesi ayın 3'ü 03:07.
+  - *Yedek* (PLT-AN-47): `deploy/backup.sh` şifreli sunucu dışı kopya (`secrets/backup_recipient.pem`, `backup_offsite`,
+    `backup_ssh_key`, `backup_known_hosts`; yoksa "atlandı"); `deploy/restore_test.sh` ağsız geçici konteynerde geri
+    yükleme denemesi; Actions kurulum işinde `restore_test` seçeneği. Test sunucusunda sunucu dışı hedef tanımlı değil.
+  - *Kapalı kanal* (PLT-AN-26): bildirim "Atlandı — kanal kapalı" olarak yazılır (`:closed` tekilleştirme eki).
+  - *Rol alıcıları* (DNT-AN-13): `auth.role_holders`; çalışma kâğıdı, olay, yapay zekâ, kontrol görevi, platform erişim.
+  - *Parola* (PLT-AN-04): `tdr_temp_passwords` (`auth.temp_password_hours`, 72 saat), `tdr_password_history`
+    (`auth.password_history`, 5); eski geçici parolalar "süresiz" işaretli; demo hesapları süresiz. Veri taşımaya girmez.
+  - Kılavuzlar 00 ve 10 güncellendi (yeni bölüm "Zamanlanmış işler"); `docs/DAGITIM.md` yedek, kopya ve geri yükleme.
+    Analiz notları eklendi; Bölüm 11'de giderilen sayısı 62.
+  - Demo: `volume_operations` bölümü 35 günlük iş geçmişi ekler (bir otomatik kontrol hatası dahil).
+    Testler: `tests/test_isletim.py`.
 
 ## Bilinen eksikler
 
@@ -648,7 +667,7 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      türü rehberi, izlenebilirlik görünümü, "veri kümesi" terimi ve rol açıklamaları~~ (K-043) · ~~7. Firma modeli (çoklu ilişki türü)~~ (K-044).
      ~~Süreç analiz dokümanı~~ (2026-12-07, `docs/analiz/`, aşağıda).
      Sırada (Gökhan Bey'den dönüş gelmezse): `docs/analiz/11-acik-noktalar.md` 11.2'deki öncelik grupları sırayla
-     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → **Ö4 (işletim ve süreklilik)** → Ö5. Her grup
+     giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → **Ö5 (kişi alanlarının kullanıcıya bağlanması)**. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz
