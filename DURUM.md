@@ -1043,6 +1043,18 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     kırmızı) — riskler "Yeniden değerlendirilmeli", Okan Yıldız'a bildirim ve `KRI_RED` izi. Taze demoda geçmiş KRİ
     ölçümleri de kırmızıya geçişte riskleri işaretler. Kabul betiğine `conflict_rules` (veri yazmaz).
   - Testler: `tests/test_bolum01_05_celiski.py` (25), `test_demo` beklentisi (kırmızı KRİ işaretleri).
+  - Sonuç: SQLite 433 test (2 atlandı), PostgreSQL 433 test geçti (tam koşudaki tek hata eski `test_demo` beklentisiydi;
+    düzeltmeden sonra `test_demo` ve yeni modül iki motorda yeniden koşuldu); defusedxml olmadan ilgili alt küme 29 test;
+    smoke 139 denetim; yerel kabul 38/38. Tarayıcıda gezildi (konsol hatası yok): Bildirimler'de "Gönderilemeyenleri
+    yeniden dene" onay penceresi ve sonuç iletisi, yeni firma formunda "Benzer adlı firma var" uyarısı, şirket süzgeçli
+    Risk Panosu ("Seçili risklerin faaliyetleri"), kırmızı KRİ'li riskte "Bağlı gösterge kırmızı eşiği aştı" uyarısı,
+    resmî ilişkide gerekçeli "Pasifleştir" penceresi, istisnada Düzenle düğmesi (sahibe var, ilgisiz Tedarikçi
+    Yöneticisine yok), Rol ve Yetki Matrisi görev ayrılığı sekmesi, takvimde "Tedarikçi anketi", Veri aktarımında tek Excel
+    düğmesi. CI bd12a98: sqlite, postgres, browser, security yeşil. Dağıtım 48015781824 (seed_demo + acceptance):
+    `volume_conflict_fixes` eklendi, parolalar değişmedi; sunucu kabulü 38/38 (K-060: iştah üstü pano = Risk Panosu =
+    sağlık kontrolü = 18; şirket süzgecinde 4 risk, 1 geciken faaliyet; test tamamlanma 32/40, test edilen 38; 3 kırmızı
+    KRİ bildirimi, 6 risk yeniden değerlendirilmeli); en yavaş yanıtlar sağlık kontrolü 944 ms, SLA ölçümleri 753 ms,
+    bulgular 751 ms, denetim bağlamı 696 ms. Analiz sayfası 16. sürüm.
 
 ## Bilinen eksikler
 
