@@ -156,6 +156,18 @@ Görevi ilerletmek için en az Yazma seviyesinde bir rol gerekir. Görüntüleyi
 **Kapanmış krizin günlüğüne not ekleyemiyorum.**
 Kapanmış krizin günlüğü değişmez. Olay sonrası değerlendirmeyi krizin **Olay sonrası** bölümündeki gerçek olay tatbikatı kayıtlarında sürdürün.
 
+**Yayımlanmış dokümanda "Yeni revizyon başlat" düğmesini göremiyorum.**
+Yeni revizyonu doküman sahibi veya yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) başlatır. Değişiklik önerinizi doküman sahibine iletin; sahip dışında biri başlatırsa sahibe bildirim gider.
+
+**Okundu beyanı verdiğim gizli dokümanı artık açamıyorum.**
+Beyan yoluyla verilen erişim yalnızca kampanya açıkken ve kampanyanın revizyonu yürürlükteyken geçerlidir. Beyanınız kayıtlıdır; dokümana yeniden erişmek için doküman kartında yazan kişiye (süreç sahibi) başvurun.
+
+**Süreç girdi/çıktısını yeniden eklerken "pasif bir kayıtta tanımlı" iletisi alıyorum.**
+Aynı bağ daha önce tanımlanıp pasifleştirilmiş. İletideki kodla kaydı açın ve **Aktif** işaretini yeniden verin; geçmişi aynı kayıtta sürer.
+
+**ServiceNow'da emekliye ayrılan sunucu CMDB'de hâlâ çalışıyor görünüyor.**
+Artımlı senkron kaldırılan CI'ları görmez. Gece görevi en geç `cmdb.full_sync_days` (varsayılan 7) günde bir tam senkron yapar ve görünmeyen CI'ları **eski** işaretler. Beklemek istemiyorsanız Yönetici CMDB Panosu'nda **Tam senkron** der.
+
 ## Aktarım
 
 **Excel'den yüklediğim değer kaydı değiştirmedi.**

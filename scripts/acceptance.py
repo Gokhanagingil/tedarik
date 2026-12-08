@@ -489,6 +489,38 @@ def main():
     check("Süreklilik gözden geçirmesi, kalkmış plan, plan bazında gerçek olay tatbikatı, kriz günlüğü, el kitabı (K-056)",
           bcm_rules)
 
+    def doc_cmdb_rules():
+        """Veri yazmayan denetimler (K-057): süreç döngüsü reddedilir, kodlama kuralları tek işlemde (geçersiz değer
+        hiçbirini yazmaz), yeni revizyonu sahip veya yönetim başlatır, CMDB panosu tam senkron aralığını verir, MCP
+        itmesinde complete ile removed birlikte gönderilemez, bozuk cmdb.rules kaydedilmez."""
+        processes = admin.ok("GET", "processes?limit=500")
+        child = next((p for p in processes if p.get("parent_id")), None)
+        target, parent = (child["parent_id"], child["id"]) if child else (processes[0]["id"], processes[0]["id"])
+        expect_status(admin, "PATCH", f"processes/{target}", 400, {"parent_id": parent})
+        before = admin.ok("GET", "documents-library")["rules"]["archive_retention_years"]
+        expect_status(admin, "POST", "documents-rules", 400, {"values": {"documents.archive_retention_years": before,
+                                                                        "documents.check_step": "evet"}})
+        expect_status(unit_user, "POST", "documents-rules", 403, {"values": {"documents.archive_retention_years": before}})
+        assert admin.ok("GET", "documents-library")["rules"]["archive_retention_years"] == before
+        published = [d for d in admin.ok("GET", "documents?status=published&limit=500") if d["owner"] != "kabul.birim"]
+        status, reply, _ = unit_user.request("POST", f"documents/{published[0]['id']}/transition",
+                                             {"action": "revise", "reason": "periodic_review"})
+        assert status == 403, (status, reply)
+        status_now = admin.ok("GET", f"documents/{published[0]['id']}")["status"]
+        assert status_now == "published", status_now
+        board = viewer.ok("GET", "cmdb/status")
+        assert board["full_sync_days"] >= 1 and "last_full" in board, board.keys()
+        expect_status(admin, "POST", "cmdb/cis/bulk", 400, {"items": [], "complete": True, "removed": ["kabul-yok"]})
+        rules = next(p for p in admin.ok("GET", "policies?limit=500") if p["code"] == "cmdb.rules")
+        expect_status(admin, "PATCH", f"policies/{rules['id']}", 400, {"value_json": '{"patch": {"enabled": "evet"}}'})
+        stale = admin.ok("GET", "cmdb_cis?stale=1&limit=1000")
+        return (f"süreç döngüsü reddedildi; kodlama kuralı tek işlemde (geçersizde değişmedi: {before} yıl); birim "
+                f"kullanıcısı başkasının dokümanında revizyon başlatamadı; tam senkron aralığı {board['full_sync_days']} "
+                f"gün, son tam senkron {(board['last_full'] or 'yok')[:10]}; eski CI {len(stale)}; bozuk kural ve "
+                f"çelişkili itme reddedildi")
+    check("Süreç döngüsü, kodlama kuralları tek işlemde, revizyon yetkisi, CMDB tam senkron ve kaldırma (K-057)",
+          doc_cmdb_rules)
+
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")
         result = auditor.ok("POST", f"controls/{control['id']}/run", {})

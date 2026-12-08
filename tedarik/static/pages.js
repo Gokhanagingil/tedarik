@@ -742,12 +742,19 @@ function completeExercise(x, done) {
 
 // ------------------------------------------------------------------ CMDB
 const RULE_INFO = {os_eos: 'İşletim sistemi destek süresi bitti', app_eos: 'Uygulama / ürün destek süresi bitti', patch: 'Kritik yama eksik veya gecikmiş', uptime: 'Uzun süredir yeniden başlatılmadı'};
+async function cmdbSync(full) {
+  const r = await api('cmdb/sync', {method: 'POST', body: full ? {full: true} : {}});
+  toast(`${full ? 'Tam senkron' : 'Senkron'} (${r.channel === 'mcp' ? 'MCP' : 'Table API'}): ${r.created || 0} yeni, ${r.updated || 0} güncellendi${r.stale ? ', ' + r.stale + ' eski işaretlendi' : ''}${r.errors && r.errors.length ? ', ' + r.errors.length + ' hata' : ''}`, r.status !== 'failed');
+  PAGES.cmdb();
+}
+
 PAGES.cmdb = async function cmdbBoard() {
   const admin = S.me.role === 'ADMIN';
   setPage('CMDB Panosu', 'ServiceNow CMDB\'den gelen uygulama ve altyapı öğeleri. Kurallar destek dışı işletim sistemi ve uygulamaları, eksik kritik yamaları ve uzun süredir yeniden başlatılmayan sunucuları bulur, şirket bazında kurumsal risk açar.');
   const d = await api('cmdb/status');
   setPage('CMDB Panosu', 'ServiceNow CMDB\'den gelen uygulama ve altyapı öğeleri. Kurallar destek dışı işletim sistemi ve uygulamaları, eksik kritik yamaları ve uzun süredir yeniden başlatılmayan sunucuları bulur, şirket bazında kurumsal risk açar.', [
-    admin ? btn('ServiceNow\'dan senkronize et', async () => { const r = await api('cmdb/sync', {method: 'POST', body: {}}); toast(`Senkron (${r.channel === 'mcp' ? 'MCP' : 'Table API'}): ${r.created || 0} yeni, ${r.updated || 0} güncellendi${r.errors && r.errors.length ? ', ' + r.errors.length + ' hata' : ''}`, r.status !== 'failed'); PAGES.cmdb(); }, '', {disabled: !d.channel, title: d.channel ? '' : 'ServiceNow bağlantısı yapılandırılmadı'}) : null,
+    admin ? btn('ServiceNow\'dan senkronize et', () => cmdbSync(false), '', {disabled: !d.channel, title: d.channel ? 'Son senkrondan bu yana değişenleri alır' : 'ServiceNow bağlantısı yapılandırılmadı'}) : null,
+    admin ? btn('Tam senkron', () => confirmDialog('Tam senkron yapılsın mı?', `Tüm CI'lar yeniden okunur; ServiceNow'da artık görünmeyen (emekliye ayrılan) CI'lar "eski" işaretlenir ve kural değerlendirmesinden çıkar. Gece görevi tam senkronu ${d.full_sync_days} günde bir kendiliğinden yapar.`, 'Tam senkron').then(ok => ok && cmdbSync(true)), 'secondary', {disabled: !d.channel, title: d.channel ? '' : 'ServiceNow bağlantısı yapılandırılmadı'}) : null,
     admin && d.mcp && d.mcp.configured ? btn('MCP bağlantısını sına', () => mcpTest(), 'secondary') : null,
     admin ? btn('Kuralları değerlendir', async () => { const r = await api('cmdb/evaluate', {method: 'POST', body: {}}); toast(`${r.opened} yeni maruziyet, ${r.resolved} giderildi, ${r.risks_created} risk açıldı`); PAGES.cmdb(); }, 'secondary') : null]);
   const exp = Object.fromEntries(d.exposures.map(x => [x.key, x.count]));
@@ -767,7 +774,7 @@ PAGES.cmdb = async function cmdbBoard() {
       metric('Konfigürasyon öğesi', fmt.num(d.total, 0), `${d.stale} bayat (kaynakta bulunamadı)`, d.stale ? 'warn' : '', () => Router.go('r/cmdb_cis')),
       metric('Açık maruziyet', fmt.num(d.exposures.reduce((a, x) => a + x.count, 0), 0), 'Kurallarla bulunan riskli CI', d.exposures.length ? 'bad' : 'good', () => Router.go('r/ci_exposures?status=open')),
       metric('Şirketi eşlenmemiş', fmt.num(d.unmapped_company, 0), 'Risk açılamaz; şirket eşleyin', d.unmapped_company ? 'warn' : 'good', () => Router.go('r/cmdb_cis?company_id__null=1')),
-      metric('Son senkron', d.last_runs[0] ? fmt.date(d.last_runs[0].started_at) : '—', d.last_runs[0] ? META.option('cmdb_sync_runs', 'status', d.last_runs[0].status) : 'Henüz çalışmadı', '', () => Router.go('r/cmdb_sync_runs'))),
+      metric('Son senkron', d.last_runs[0] ? fmt.date(d.last_runs[0].started_at) : '—', d.last_runs[0] ? META.option('cmdb_sync_runs', 'status', d.last_runs[0].status) + (d.channel ? ` · son tam senkron ${d.last_full ? fmt.date(d.last_full) : 'yok'}` : '') : 'Henüz çalışmadı', d.channel && (!d.last_full || (Date.now() - new Date(d.last_full).getTime()) / 864e5 > d.full_sync_days + 1) ? 'warn' : '', () => Router.go('r/cmdb_sync_runs'))),
     h('div', {class: 'grid two'},
       panel('Kural bazında maruziyet', h('div', {}, ['os_eos', 'app_eos', 'patch', 'uptime'].map(k => h('button', {type: 'button', class: 'rule-row', onclick: () => Router.go(`r/ci_exposures?status=open&rule=${k}`)},
         h('span', {class: 'rule-count' + (exp[k] ? ' bad' : ''), text: exp[k] || 0}), h('span', {}, h('strong', {text: META.option('ci_exposures', 'rule', k)}), h('span', {class: 'cell-sub', text: RULE_INFO[k]})),

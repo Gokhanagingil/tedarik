@@ -68,11 +68,11 @@ Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz
 
 Bir dokümanda **kontrol eden** olarak atandıysanız doküman kontrole gönderildiğinde İşlerim listenize düşer. Dosyayı ve değişiklik özetini inceleyin; uygunsa **Kontrol edildi, onaya gönder**, değilse gerekçe yazarak **İade et**. Onaylayan olarak atandığınız doküman kontrolden sonra size gelir: **Onayla ve yayımla** veya **İade et**. Dokümanı kontrol eden kişi aynı dokümanı onaylayamaz.
 
-Sahibi olduğunuz dokümanın gözden geçirme zamanı geldiğinde dokümanı açın: değişiklik gerekmiyorsa **Gözden geçirildi**, gerekiyorsa **Yeni revizyon başlat** ve revizyon nedenini seçin. Ayrıntılar "Dokümanlar ve varlıklar" kılavuzundadır.
+Sahibi olduğunuz dokümanın gözden geçirme zamanı geldiğinde dokümanı açın: değişiklik gerekmiyorsa **Gözden geçirildi**, gerekiyorsa **Yeni revizyon başlat** ve revizyon nedenini seçin. Ayrıntılar "Dokümanlar ve varlıklar" kılavuzundadır. Sahibi olmadığınız yayımlanmış dokümanda yeni revizyonu siz başlatamazsınız (düğme görünmez); değişiklik önerinizi doküman sahibine iletin.
 
 ### Okundu beyanı
 
-Politika okundu beyanı istendiğinde dokümanı okuyup **Beyan ver**. Verilen beyan değiştirilemez.
+Politika okundu beyanı istendiğinde dokümanı okuyup **Beyan ver**. Verilen beyan değiştirilemez. Gizli veya kısıtlı bir dokümanı yalnızca okundu beyanı için açabiliyorsanız bu erişim kampanya kapanınca veya doküman yeni revizyona geçince biter; sonra dokümana sahibi veya süreç sahibi aracılığıyla erişirsiniz.
 
 ### Erişim gözden geçirme
 

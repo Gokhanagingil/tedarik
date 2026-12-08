@@ -90,7 +90,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | Sistem | Kurulumda kategori tablosunu denetler | Tablo boşsa 10 ana grup ve 32 alt kategori kurar. Her kayıtta madde no, kısa Türkçe başlık, "ISO/IEC 20000-1:2018" referansı ve sıra bulunur. Son grup "Kurum süreçleri (ISO/IEC 20000 kapsamı dışı)" adını taşır ve standarda bağlı değildir. Tablo doluysa hiçbir şey yazılmaz |
 | 2 | Yönetici | Süreç Kategorileri listesinde kategori ekler, ad, Üst kategori ve Sıra verir, Aktif işaretini kaldırır | Ad boş olamaz ve kategori kendi alt dalına bağlanamaz; denetimler bunları sağlar. Kod SKT- ile verilir, değişiklik denetim izine yazılır |
-| 3 | Yönetici | Süreç açar: Ad, Süreç tipi, Süreç kategorisi (ISO/IEC 20000), Sahip, Birim, Üst süreç, Sıra, Süreç kısaltması (doküman kodu), Diğer girdiler/çıktılar (serbest metin) | Kod SRC- ile verilir. Tip izin verilen değerlerden biri olmalıdır. Kısaltmanın biçimi ve tekilliği denetlenir |
+| 3 | Yönetici | Süreç açar: Ad, Süreç tipi, Süreç kategorisi (ISO/IEC 20000), Sahip, Birim, Üst süreç, Sıra, Süreç kısaltması (doküman kodu), Diğer girdiler/çıktılar (serbest metin) | Kod SRC- ile verilir. Tip izin verilen değerlerden biri olmalıdır. Üst süreç, sürecin kendisi veya alt süreci olamaz (SDV-İK-03). Kısaltmanın biçimi ve tekilliği denetlenir |
 | 4 | Sistem | Kısaltması boş sürece ilk doküman kodu verilirken kısaltma türetir | Türetilen kısaltma sürece yazılır, denetim izine "auto" işaretiyle girer (8.3) |
 | 5 | Kullanıcı | Süreç Haritası → Kategoriler (ISO/IEC 20000) sekmesini açar | Kategori sayısını, karşılanan ISO/IEC 20000 alt kategorisi oranını, kategorisiz süreçleri ve aktif süreç sayısını gösterir |
 | 6 | Kullanıcı | Süreç kartını açar | Kartta kategori, üst ve alt süreçler, girdi/çıktı, riskler, angajmanlar, kontroller, kontrol hedefleri, denetimler, bulgular, dokümanlar ve BİA'lar görünür. Kapalı modüle ait bölüm boş gelir |
@@ -101,7 +101,7 @@ flowchart TD
 |---|---|---|
 | SDV-İK-01 | Kategori tablosu boşsa kurulumda ISO/IEC 20000-1:2018 iskeleti (10 ana grup, 32 alt kategori) önerilir. Kayıtlarda yalnızca madde numarası ve kısa Türkçe başlık bulunur | Sistem otomatik yapar |
 | SDV-İK-02 | Dolu kategori tablosuna öneri yeniden yazılmaz; yöneticinin düzenlediği katalog korunur | Sistem otomatik yapar |
-| SDV-İK-03 | Kategori kendisinin veya alt kategorisinin altına bağlanamaz | Sistem engeller |
+| SDV-İK-03 | Kategori kendisinin veya alt kategorisinin altına bağlanamaz. Aynı kural süreçte de geçerlidir: süreç kendisinin veya alt sürecinin altına bağlanamaz (K-057) | Sistem engeller |
 | SDV-İK-04 | Kategori adı boş olamaz | Sistem engeller |
 | SDV-İK-05 | Kategori ve süreç silinmez. Kullanımdan kalkanın Aktif işareti kaldırılır | Sistem engeller (silme uç noktası yok) |
 | SDV-İK-06 | Süreç tipi şunlardan biridir: Yönetim süreci, Ana (operasyonel) süreç, Destek süreci. Varsayılan Ana süreçtir | Sistem engeller |
@@ -127,7 +127,7 @@ flowchart TD
 
 ### İstisnalar ve hata durumları
 
-- "Kategori kendisinin veya alt kategorisinin altına bağlanamaz"; "Kategori adı boş olamaz".
+- "Kategori kendisinin veya alt kategorisinin altına bağlanamaz"; "Süreç kendisinin veya alt sürecinin altına bağlanamaz"; "Kategori adı boş olamaz".
 - "Süreç kısaltması 2–6 karakter olmalı; yalnızca Latin harf (Türkçe karaktersiz) ve rakam"; "OLY kısaltması başka bir süreçte kullanılıyor". İstekte kod gönderilirse "Bu alanlar sunucu tarafından yazılır: code".
 - Pasifleştirilen kategoriye bağlı süreçler uyarı verilmeden "kategorisiz" sayılır. Pasif süreç Süreç Haritası'ndan çıkar ama kayıtlardaki bağları kalır.
 
@@ -150,7 +150,7 @@ Süreç; risk (Bölüm 04), kontrol ve kontrol hedefi (Bölüm 05), denetim kaps
 
 ### Açık noktalar ve öneriler
 
-- `SDV-AN-01` **[Risk]** Üst süreç alanında döngü denetimi yoktur; kategori ve klasörde ise vardır. Bir süreç kendisinin veya alt sürecinin altına bağlanabilir. Süreç haritası yalnızca üst süreci olmayanları bantlara yerleştirdiği için döngüdeki süreçler haritadan kaybolur. Öneri: kategorideki döngü denetiminin aynısını süreç kuralına eklemek.
+- `SDV-AN-01` **[Risk]** Üst süreç alanında döngü denetimi yoktur; kategori ve klasörde ise vardır. Bir süreç kendisinin veya alt sürecinin altına bağlanabilir. Süreç haritası yalnızca üst süreci olmayanları bantlara yerleştirdiği için döngüdeki süreçler haritadan kaybolur. Öneri: kategorideki döngü denetiminin aynısını süreç kuralına eklemek. **Giderildi (2026-12-08):** Süreç kendisinin veya alt sürecinin altına bağlanamaz (400, "Süreç kendisinin veya alt sürecinin altına bağlanamaz"). Kategorideki denetimle aynı ortak yardımcı kullanılır (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (SurecVeAkis).
 - `SDV-AN-02` **[Eksik]** Süreç sahibi serbest metindir. Etkin bir kullanıcıyla eşleşip eşleşmediği denetlenmez; ayrılan çalışana ait sahiplik sağlık kontrolünde görünmez. Öneri: sahibi kullanıcı listesinden seçtirmek ve eşleşmeyen sahibi sağlık kontrolünde işaretlemek.
 - `SDV-AN-03` **[Eksik]** Kategori pasifleştirilirken bağlı süreçler ve klasörler denetlenmez; süreçler sessizce kategorisiz sayılır. Öneri: içinde aktif süreç olan kategorinin pasifleşmesini engellemek ya da en azından uyarmak. Klasörde bu kural zaten vardır.
 - `SDV-AN-04` **[Çelişki]** Rol ve yetki matrisindeki Tedarikçi Yöneticisi açıklaması bu rolün "süreç" kayıtlarını yönettiğini söyler. Oysa kodda süreç, kategori ve girdi/çıktı yalnızca Yönetici tarafından yazılır; Yönetici kılavuzu da kodla uyumludur. Öneri: rol açıklamasını düzeltmek.
@@ -197,7 +197,7 @@ flowchart TD
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
 | 1 | Yönetici | Kaynak süreç veya dış kaynak, Akan girdi/çıktı, Tür, Hedef süreç veya dış hedef, açıklama girer | Metin boşlukları kırpılır, uç kuralları denetlenir (SDV-İK-13–16) |
-| 2 | Sistem | Tekillik denetimi yapar | Aynı uçlar arasında aynı ad varsa reddeder (SDV-İK-17) |
+| 2 | Sistem | Tekillik denetimi yapar | Aynı uçlar arasında aynı ad varsa reddeder (SDV-İK-17). Çakışan kayıt pasifse ileti kaydın kodunu verir; Yönetici yeni kayıt açmak yerine o kaydı açıp Aktif işaretini yeniden verir |
 | 3 | Sistem | Kaydeder | SGC- kodu verir, denetim izine yazar |
 | 4 | Kullanıcı | Süreç haritası sekmesini açar | Aktif ve üst süreci olmayan süreçleri yönetim, ana ve destek bantlarına dizer. Her kartta kategori, risk, kontrol, doküman, BİA, tedarikçi ve girdi/çıktı etiketleri bulunur (SDV-İK-20) |
 | 5 | Kullanıcı | İlişki diyagramı sekmesinde süzgeç seçer: Odak süreç, Kategori, Dış taraflar, Ekrana sığdır | Diyagramı istemcide katmanlı yerleşimle çizer. Girdi/çıktısı olmayan süreçleri ayrıca listeler |
@@ -212,7 +212,7 @@ flowchart TD
 | SDV-İK-14 | Kaynak ve hedef aynı süreç olamaz | Sistem engeller |
 | SDV-İK-15 | Süreç seçilmeyen uçta dış taraf adı zorunludur. Süreç seçilen uçtaki dış taraf adı ise kaydedilmez, silinir | Sistem engeller / otomatik yapar |
 | SDV-İK-16 | Akan girdi/çıktının adı zorunludur | Sistem engeller |
-| SDV-İK-17 | Aynı uçlar arasında aynı ad bir kez tanımlanır. Karşılaştırmada büyük/küçük harf ve Türkçe karakter farkı gözetilmez; pasif kayıtlar da hesaba katılır | Sistem engeller |
+| SDV-İK-17 | Aynı uçlar arasında aynı ad bir kez tanımlanır. Karşılaştırmada büyük/küçük harf ve Türkçe karakter farkı gözetilmez; pasif kayıtlar da hesaba katılır. Çakışan kayıt pasifse ileti bunu kodla belirtir ve kaydın yeniden etkinleştirilmesini önerir; bağın geçmişi tek kayıtta kalır (K-057) | Sistem engeller |
 | SDV-İK-18 | Tür şunlardan biridir: Bilgi / kayıt, Talep / tetikleyici, Doküman / rapor, Hizmet / ürün, Karar / onay. Varsayılan Bilgi / kayıttır | Sistem engeller |
 | SDV-İK-19 | Pasif bağ ve ucunda pasif süreç bulunan bağ haritaya ve süreç kartına girmez | Sistem otomatik yapar |
 | SDV-İK-20 | Bantlardaki her süreç kartı şu sayıları taşır: açık ve işlemdeki riskler (yüksek ve kritik olanlar ayrıca), kontroller (son icrası başarısız olanlar ayrıca), yürürlükteki dokümanlar, arşivde olmayan son BİA, tedarikçi ve girdi/çıktı sayısı. BİA'sı olmayan ana süreç "BİA yok" ile işaretlenir | Sistem uyarır / işaretler |
@@ -234,7 +234,7 @@ flowchart TD
 ### İstisnalar ve hata durumları
 
 - "Kaynak veya hedeften en az biri süreç olmalı"; "Kaynak ve hedef aynı süreç olamaz"; "Kaynak süreç seçin veya dış kaynağı yazın (ör. Müşteri, Tedarikçi)"; "Hedef süreç seçin veya dış hedefi yazın (ör. Müşteri, Düzenleyici kurum)".
-- "Akan girdi/çıktının adını yazın (ör. Değişiklik talebi)"; "Aynı uçlar arasında bu ad zaten tanımlı (SGC-0007)". Çakışan kayıt pasifse ileti bunu belirtmez.
+- "Akan girdi/çıktının adını yazın (ör. Değişiklik talebi)"; "Aynı uçlar arasında bu ad zaten tanımlı (SGC-0007)". Çakışan kayıt pasifse: "Aynı uçlar arasında bu ad pasif bir kayıtta tanımlı (SGC-0007); yeni kayıt açmak yerine o kaydı açıp Aktif işaretini yeniden verin".
 - Hiç bağ yoksa diyagram yerine "Süreçler arası girdi/çıktı tanımlı değil" görünür. Süzgeç sonucu boşsa "Bu seçimde gösterilecek bağ yok" görünür.
 
 ### Veri
@@ -258,7 +258,7 @@ Harita kartındaki sayılar risk (Bölüm 04), kontrol (Bölüm 05), doküman (8
 - `SDV-AN-06` **[Eksik]** Bağ kaydedilirken uçtaki sürecin aktif olup olmadığına bakılmaz. Pasif sürece bağ tanımlanabilir ve bu bağ haritada hiç görünmez. Öneri: yeni bağda pasif süreç seçimini engellemek.
 - `SDV-AN-07` **[Eksik]** Dış taraf, firma kaydına (Bölüm 02) veya şirkete bağlanmaz. Öneri: dış tarafı isteğe bağlı olarak firma ilişki türüne (müşteri, tedarikçi, düzenleyici) bağlamak.
 - `SDV-AN-08` **[Eksik]** "Doküman / rapor" türündeki bir bağın hangi form veya kayıt dokümanına karşılık geldiği tutulmaz; SIPOC ile 8.6'daki doküman hiyerarşisi kopuk kalır. Öneri: bağa isteğe bağlı doküman alanı eklemek.
-- `SDV-AN-09` **[Risk]** Tekillik kontrolü pasif kayıtları da sayar. Pasifleştirilmiş bir bağ aynı adla yeniden açılamaz ve iletide çakışan kaydın pasif olduğu yazmaz. Öneri: iletiye "pasif kaydı yeniden etkinleştirin" bilgisini eklemek.
+- `SDV-AN-09` **[Risk]** Tekillik kontrolü pasif kayıtları da sayar. Pasifleştirilmiş bir bağ aynı adla yeniden açılamaz ve iletide çakışan kaydın pasif olduğu yazmaz. Öneri: iletiye "pasif kaydı yeniden etkinleştirin" bilgisini eklemek. **Giderildi (2026-12-08):** Tekillik pasif kaydı saymaya devam eder; bağın geçmişi tek kayıtta kalır. Çakışan kayıt pasifse ileti kaydın kodunu verir ve yeni kayıt yerine o kaydın Aktif işaretinin yeniden verilmesini önerir (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (SurecVeAkis).
 
 ## 8.3 Doküman oluşturma, tür–süreç kodlaması ve klasörleme
 
@@ -373,7 +373,7 @@ flowchart TD
 | Dokümanlar (`tdr_documents`) | Doküman künyesi ve durumu | Başlık, Doküman türü (`category`), Süreç, Klasör, Üst doküman, Birim, Sahip, Hazırlayan, Kontrol eden (atanan), Onaylayan (atanan), Gizlilik, Gözden geçirme periyodu, Saklama süresi, Referans bağlantısı, Durum, Taslak dosya | Değişir (kurallı) / `{tür}-{süreç}-{sıra}` |
 | Doküman Klasörleri (`tdr_document_folders`) | Klasör ağacı | Ad, Üst klasör, Süreç kategorisi, Bu klasöre yerleşen türler, Sıra, Aktif | Değişir / KLS- |
 | Doküman Dosyaları (`tdr_document_files`) ve içerik (`tdr_document_blobs`) | Yüklenen dosya | Dosya adı, boyut, tür, SHA-256, yükleyen, zaman | Değişmez |
-| Politika Parametreleri (`tdr_policies`) | Kodlama kuralları | `documents.code_format`, `documents.types` | Değişir |
+| Politika Parametreleri (`tdr_policies`) | Kodlama kuralları | `documents.code_format`, `documents.types`, `documents.check_step`, `documents.protected_levels`, `documents.archive_retention_years`. Kodlama ve hiyerarşi → Kuralları düzenle penceresi beşini tek işlemde kaydeder (`POST /documents-rules`, K-057) | Değişir |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
@@ -390,7 +390,7 @@ Doküman, sürecin kısaltmasını ve kategorisini 8.1'den alır. Plan ve BİA g
 - `SDV-AN-10` **[Eksik]** "Dış kaynaklı dokümanlar" klasörünün açıklaması kaynağın ve geçerli sürümün izlendiğini söyler. Ancak dış kaynaklı doküman için ayrı bir tür, kaynak kuruluş veya kaynak sürüm alanı yoktur; klasöre otomatik yerleşim de yapılmaz. Öneri: "dış kaynaklı" türü veya işareti ile yayımlayan kuruluş ve sürüm alanları eklemek.
 - `SDV-AN-11` **[Eksik]** Klasör pasifleştirme denetimi yalnızca klasörün kendi dokümanlarına bakar, alt klasörlerdekileri saymaz. Üst klasör pasifleşince alt klasörler ve onlardaki dokümanlar aktif kalır, öneri kuralı da kökü bulamayabilir. Öneri: denetime alt klasörleri de katmak.
 - `SDV-AN-12` **[Eksik]** Yeni bir ana süreç kategorisi eklendiğinde "Süreç dokümanları" altında karşılık gelen klasör açılmaz; öneri kök klasöre düşer. Öneri: kategori eklenirken klasör önermek veya sağlık kontrolüne bir madde eklemek.
-- `SDV-AN-13` **[Risk]** Kodlama kuralları arayüzden birden çok ayrı politika güncellemesiyle kaydedilir. Biri başarısız olursa öncekiler kaydedilmiş kalır. Öneri: kuralları tek bir işlemde kaydeden uç nokta.
+- `SDV-AN-13` **[Risk]** Kodlama kuralları arayüzden birden çok ayrı politika güncellemesiyle kaydedilir. Biri başarısız olursa öncekiler kaydedilmiş kalır. Öneri: kuralları tek bir işlemde kaydeden uç nokta. **Giderildi (2026-12-08):** "Kuralları düzenle" penceresi beş doküman politikasını tek işlemde kaydeden `POST /documents-rules` ucunu kullanır. Değerlerin hepsi önce doğrulanır; biri geçersizse hiçbiri yazılmaz (400, ileti politika koduyla başlar). Yalnızca değişen değerler yazılır ve denetim izine girer; yetki politika yazma yetkisidir (Yönetici, kullanıcı oturumu) (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (KodlamaKurallari).
 
 ## 8.4 Doküman onay akışı (hazırlayan – kontrol eden – onaylayan; dört göz; değişmez revizyon)
 
@@ -572,7 +572,7 @@ flowchart TD
   A["Sistem: gözden geçirmeye 30 gün kala sahibin İşlerim listesine ekler"] --> B{"Doküman sahibi: değişiklik gerekiyor mu?"}
   B -->|Hayır| C["Doküman sahibi: Gözden geçirildi der, not yazar"]
   C --> D["Sistem: sonraki tarihi bugünden periyot kadar ileri alır, olay yazar"]
-  B -->|Evet| E["Kullanıcı: Yeni revizyon başlatır, revizyon nedenini seçer"]
+  B -->|Evet| E["Doküman sahibi veya Tedarikçi Yöneticisi / Yönetici: Yeni revizyon başlatır, revizyon nedenini seçer"]
   E --> F["Sistem: Taslak durumuna alır; yürürlükteki revizyon geçerli kalır"]
   F --> G["Hazırlayan: onay akışını yürütür, bkz. 8.4"]
   B -->|Yürürlükten kalkacak| H["Tedarikçi Yöneticisi veya Yönetici: gerekçe ve yerine geçen dokümanla arşivler"]
@@ -585,7 +585,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | Sistem | Gözden geçirme zamanını izler | Gözden geçirme tarihi 30 gün içinde olan yayımlanmış doküman sahibin İşlerim listesine ("Gözden geçirilecek dokümanlar") ve kütüphanedeki "Gözden geçirme zamanı gelen" listesine girer. Tarihi geçen doküman kartta "Gözden geçirme gecikti" işaretini alır |
 | 2a | Doküman sahibi | "Gözden geçirildi" der ve Gözden geçirme notu yazar | Yalnızca Yayımlandı durumunda yapılabilir; not zorunludur. Sonraki tarih bugün + periyot olur, revizyon açılmaz, "Gözden geçirildi (değişiklik yok)" olayı yazılır |
-| 2b | Kullanıcı | "Yeni revizyon başlat" der, Revizyon nedeni seçer, isteğe bağlı açıklama yazar | Yalnızca Yayımlandı durumunda ve birim kapsamında yapılabilir. Durum Taslak olur, başlatan kişi hazırlayan olur. Taslak dosya ve kontrol bilgisi silinir, Geçerli revizyon değişmez. "Yeni revizyon başlatıldı" olayı neden etiketiyle yazılır |
+| 2b | Doküman sahibi veya Tedarikçi Yöneticisi / Yönetici | "Yeni revizyon başlat" der, Revizyon nedeni seçer, isteğe bağlı açıklama yazar | Yalnızca Yayımlandı durumunda ve birim kapsamında yapılabilir; sahip veya yönetim seviyesi değilse 403 (düğme görünmez). Durum Taslak olur, başlatan kişi hazırlayan olur. Başlatan sahip değilse sahibe bildirim gider (K-057). Taslak dosya ve kontrol bilgisi silinir, Geçerli revizyon değişmez. "Yeni revizyon başlatıldı" olayı neden etiketiyle yazılır |
 | 2c | Tedarikçi Yöneticisi / Yönetici | "Arşivle" der, Arşivleme gerekçesi yazar, isteğe bağlı Yerine geçen dokümanı seçer | Taslak, Kontrolde, Onayda veya Yayımlandı durumundan yapılabilir. Gerekçe zorunludur. Yerine geçen doküman yayımlanmış ve farklı bir doküman olmalıdır. Saklama bitişi hesaplanır ve "Arşivlendi" olayı yazılır. Alt dokümanı varsa arayüz uyarır |
 | 3 | Kullanıcı | Arşiv sekmesini izler | Arşivlenme zamanı ve arşivleyen, gerekçe, yerine geçen ve saklama bitişi gösterilir. Bitişi geçenler "Saklama süresi doldu" ile işaretlenir |
 
@@ -618,9 +618,10 @@ stateDiagram-v2
 | SDV-İK-49 | "Gözden geçirildi" kaydını yalnızca doküman sahibi veya Tedarikçi Yöneticisi/Yönetici girer | Sistem engeller |
 | SDV-İK-50 | Revizyon nedeni zorunludur ve şunlardan biridir: Periyodik gözden geçirme, Süreç değişikliği, Mevzuat / standart değişikliği, Denetim bulgusu / DÖF, Risk veya olay sonrası, Organizasyon değişikliği, İyileştirme önerisi, Hata düzeltme, Diğer | Sistem engeller |
 | SDV-İK-51 | Yeni revizyon yayımlanana kadar son yayımlanan revizyon yürürlükte kalır. Revizyon nedeni onayda revizyon kaydına yazılır | Sistem otomatik yapar |
+| SDV-İK-51a | Yeni revizyonu doküman sahibi veya yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) başlatır; birim kapsamı denetimi sürer. Başlatan sahip değilse sahibe "Dokümanınız için yeni revizyon başlatıldı" bildirimi gider (K-057) | Sistem engeller / bildirir |
 | SDV-İK-52 | Arşivlemeyi yalnızca Tedarikçi Yöneticisi veya Yönetici yapar; gerekçe zorunludur (en çok 2000 karakter) | Sistem engeller |
 | SDV-İK-53 | Yerine geçen doküman isteğe bağlıdır. Seçilirse yayımlanmış ve farklı bir doküman olmalıdır | Sistem engeller |
-| SDV-İK-54 | Saklama bitişi = arşiv günü + dokümanın saklama süresi; süre tanımlı değilse `documents.archive_retention_years` kullanılır. 29 Şubat 28 Şubat'a çekilir | Politika parametresi (`documents.archive_retention_years`, 10 yıl) |
+| SDV-İK-54 | Saklama bitişi = arşiv günü + dokümanın saklama süresi; süre boşsa `documents.archive_retention_years` kullanılır. 0 yıl açık bir değerdir: saklama bitişi arşiv günüdür (K-057). 29 Şubat 28 Şubat'a çekilir | Politika parametresi (`documents.archive_retention_years`, 10 yıl) |
 | SDV-İK-55 | Arşivdeki doküman değiştirilemez, üst doküman olarak seçilemez ve yeniden yayımlanamaz | Sistem engeller |
 | SDV-İK-56 | Arşivlenen dokümanın alt dokümanları ona bağlı kalır. Arayüz arşivden önce ve alt dokümanın kartında yeni üst doküman seçilmesini ister | Sistem uyarır |
 | SDV-İK-57 | Saklama bitişi geçen arşiv dokümanı yalnızca işaretlenir; platform kaydı silmez | Sistem uyarır |
@@ -636,7 +637,7 @@ stateDiagram-v2
 
 - `SDV-V-12` Doküman sahipleri İşlerim'i ve günlük özeti izler. Geçersizse: gözden geçirme gecikir ve yalnızca sağlık kontrolü ile Genel Bakış göstergesi uyarır.
 - `SDV-V-13` Saklama süresi arşiv tarihinden başlar. Geçersizse: saklama başlangıcı başka bir olaya bağlıysa (ör. kayıt türünde son kayıt tarihi) bitiş tarihi yanlış hesaplanır.
-- `SDV-V-14` Revizyonu doküman sahibi veya sahibin bilgisi dahilindeki kişi başlatır. Geçersizse: kapsamdaki herhangi bir Birim Kullanıcısı revizyonu başlatıp hazırlayan olabilir ve sahip haberdar olmaz.
+- `SDV-V-14` Revizyonu doküman sahibi veya sahibin bilgisi dahilindeki kişi başlatır. K-057 ile sistem bunu uygular: yalnızca sahip veya yönetim seviyesi başlatır, sahip dışında biri başlatırsa sahibe bildirim gider. Geçersizse (ör. sahip ayrılmışsa): sahibi değiştirilmeyen dokümanda revizyonu yalnızca yönetim seviyesi başlatabilir.
 
 ### İstisnalar ve hata durumları
 
@@ -666,10 +667,10 @@ stateDiagram-v2
 
 - `SDV-AN-20` **[Eksik]** Revizyon nedeni ilgili bulgu, DÖF, olay veya mevzuat kaydına bağlanmaz; yalnızca serbest açıklama tutulur. Öneri: isteğe bağlı kayıt bağlantısı eklemek ve bunu Bölüm 06'nın izlenebilirlik görünümüne taşımak.
 - `SDV-AN-21` **[Eksik]** Saklama süresi dolan arşiv dokümanı için imha veya süre uzatma kararı ve kaydı yoktur; yalnızca işaret konur. Öneri: dört gözlü bir imha kararı akışı eklemek ve saklama başlangıcını tanımlamak.
-- `SDV-AN-22` **[Risk]** Dokümanda saklama süresi 0 yıl girilirse arşivde 0 yerine politika süresi (10 yıl) uygulanır, çünkü 0 tanımsız değer gibi işlenir. Öneri: 0'ı açık bir değer olarak ele almak ya da alt sınırı 1 yapmak.
+- `SDV-AN-22` **[Risk]** Dokümanda saklama süresi 0 yıl girilirse arşivde 0 yerine politika süresi (10 yıl) uygulanır, çünkü 0 tanımsız değer gibi işlenir. Öneri: 0'ı açık bir değer olarak ele almak ya da alt sınırı 1 yapmak. **Giderildi (2026-12-08):** Saklama süresi 0 açık bir değerdir: arşivde saklama bitişi arşiv günü olur. Alan boşsa `documents.archive_retention_years` uygulanır (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (DokumanKurallari).
 - `SDV-AN-23` **[Eksik]** Arşivlenen üst dokümanın yürürlükteki alt dokümanları yalnızca kartta uyarıyla görünür; sağlık kontrolünde yer almaz. Öneri: "Üst dokümanı arşivde olan yürürlükteki dokümanlar" sağlık kontrolü maddesi.
 - `SDV-AN-24` **[Çelişki]** Arşivdeki doküman değiştirilemez kuralına karşın standart maddesi eşleme ucu yalnızca eski `obsolete`/`retired` durumlarını engeller; `archived` dokümanda madde eşlemesi API ile değişebilir. Arayüz bu düğmeyi gizler. Öneri: uçta arşiv durum kümesinin tamamını kullanmak.
-- `SDV-AN-25` **[Risk]** Yeni revizyonu başlatma yetkisi doküman sahibiyle sınırlı değildir ve başlatan kişi hazırlayan olur (SDV-V-14). Öneri: yetkiyi sahip veya yönetim seviyesiyle sınırlamak ya da sahibe bildirim göndermek.
+- `SDV-AN-25` **[Risk]** Yeni revizyonu başlatma yetkisi doküman sahibiyle sınırlı değildir ve başlatan kişi hazırlayan olur (SDV-V-14). Öneri: yetkiyi sahip veya yönetim seviyesiyle sınırlamak ya da sahibe bildirim göndermek. **Giderildi (2026-12-08):** Yeni revizyonu doküman sahibi veya yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) başlatır; diğer yazma yetkilileri 403 alır ve arayüzde düğme görünmez. Başlatan sahip değilse sahibe "Dokümanınız için yeni revizyon başlatıldı" bildirimi gider (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (DokumanKurallari).
 
 ## 8.6 Doküman hiyerarşisi, süreç bazlı erişim ve okundu beyanı bağı
 
@@ -694,7 +695,7 @@ stateDiagram-v2
 | Doküman kişileri (kayıt düzeyi: sahip, hazırlayan, kontrol eden, onaylayan; gerçekleşen kontrol eden ve onaylayan) | Korunan dosyayı açar | Kayıt düzeyi |
 | Süreç sahibi (kayıt düzeyi) | Korunan dosyayı açar ve erişim için başvuru kişisidir | Kayıt düzeyi |
 | Süreç veya doküman birimine üye kullanıcı | Korunan dosyayı açar | Kullanıcı–birim ataması |
-| Okundu beyanı hedef kişisi | Korunan dosyayı açar | Kampanyada beyan satırı |
+| Okundu beyanı hedef kişisi | Korunan dosyayı kampanya açıkken açar | Açık ve revizyonu yürürlükte olan kampanyada beyan satırı |
 | MCP anahtarı | Dosya indiremez, dokümanları okuyamaz | Yalnızca kullanıcı oturumu |
 
 ### Süreç akışı
@@ -711,7 +712,7 @@ flowchart TD
   E -->|Evet| H
   E -->|Hayır| F{"Doküman veya süreç biriminin üyesi mi?"}
   F -->|Evet| H
-  F -->|Hayır| G{"Dokümanın okundu beyanı kampanyasında mı?"}
+  F -->|Hayır| G{"Dokümanın açık ve revizyonu yürürlükteki okundu beyanı kampanyasında mı?"}
   G -->|Evet| H
   G -->|Hayır| X2["Sistem: 403 döner, başvuru kişisini gösterir"]
   H --> I{"Özet eşleşiyor mu?"}
@@ -726,7 +727,7 @@ flowchart TD
 | 3 | Kullanıcı | Hiyerarşi sekmesini, "Süreçlere göre" görünümünü veya süreç kartını açar | Üst zincir (en çok 12 düzey) ve alt dokümanlar (en çok 8 kuşak) gösterilir. Süreç kartında yürürlükteki ağaç ile arşivdeki doküman sayısı yer alır |
 | 4 | Sistem | Kartı ve kütüphaneyi hazırlar | Erişimi olmayan kullanıcıya künye, revizyon özeti ve geçmiş gösterilir; dosya listesi ve yürürlükteki dosya boş döner. Kütüphanede "Erişim kısıtlı" işareti görünür |
 | 5 | Kullanıcı | Dosyayı indirir | Erişim kuralı ve bütünlük doğrulaması uygulanır (akış şeması). Başarılı indirme denetim izine yazılır |
-| 6 | Yönetici | Yayımlanmış doküman için okundu beyanı kampanyası açar ve başlatır (Bölüm 05) | Başlatmada dokümanın geçerli revizyonu kampanyaya ve her beyana yazılır. Hedef kişiler korunan dosyaya erişim kazanır |
+| 6 | Yönetici | Yayımlanmış doküman için okundu beyanı kampanyası açar ve başlatır (Bölüm 05) | Başlatmada dokümanın geçerli revizyonu kampanyaya ve her beyana yazılır. Hedef kişiler korunan dosyaya erişim kazanır; erişim kampanya kapanınca veya yeni revizyon yayımlanınca biter (K-057) |
 
 **Tür–üst tür kuralı (`documents.types` varsayılanı).**
 
@@ -751,8 +752,8 @@ flowchart TD
 | SDV-İK-62 | Üst doküman bağlanırken alt dokümanın süreci boşsa üstün süreci yazılır. Bağdan sonraki süreç değişiklikleri birbirine yansımaz | Sistem otomatik yapar |
 | SDV-İK-63 | Tür değişikliği, arşivde olmayan alt dokümanların üst tür kuralını bozuyorsa reddedilir | Sistem engeller |
 | SDV-İK-64 | Süreç bazlı erişim, `documents.protected_levels` politikasındaki gizlilik düzeylerine uygulanır | Politika parametresi (varsayılan Gizli, Kısıtlı) |
-| SDV-İK-65 | Korunan dosyayı şu kişiler açar: Yönetici; iç Denetçi; dokümanın sahibi, hazırlayanı, atanmış ve gerçekleşen kontrol edeni, atanmış ve gerçekleşen onaylayanı; sürecin sahibi; dokümanın veya sürecin birimine üye kullanıcılar; dokümanın okundu beyanı kampanyasında beyan satırı olan kullanıcılar | Sistem engeller |
-| SDV-İK-66 | Okundu beyanı bağı için kampanyanın durumu ve beyanın verilip verilmediği aranmaz. Bu bağ yalnızca `grc` modülü açıkken çalışır | Sistem otomatik yapar |
+| SDV-İK-65 | Korunan dosyayı şu kişiler açar: Yönetici; iç Denetçi; dokümanın sahibi, hazırlayanı, atanmış ve gerçekleşen kontrol edeni, atanmış ve gerçekleşen onaylayanı; sürecin sahibi; dokümanın veya sürecin birimine üye kullanıcılar; dokümanın açık okundu beyanı kampanyasında beyan satırı olan kullanıcılar (kampanyanın revizyonu dokümanın yürürlükteki revizyonu olmalıdır) | Sistem engeller |
+| SDV-İK-66 | Okundu beyanı bağı yalnızca kampanya açıkken (`open`) ve kampanyanın revizyonu dokümanın yürürlükteki revizyonuyken geçerlidir; beyanın verilip verilmediği aranmaz (okuması istenen kişi beyan vermeden önce açabilmelidir). Kampanya kapanınca veya yeni revizyon yayımlanınca diğer erişim kuralları uygulanır; beyan kaydı değişmez (K-057). Bu bağ yalnızca `grc` modülü açıkken çalışır | Sistem otomatik yapar |
 | SDV-İK-67 | Erişimi olmayan kullanıcı künyeyi görür. İndirme 403 döner; iletide başvuru kişisi olarak süreç sahibi, o yoksa doküman sahibi yazar | Sistem engeller |
 | SDV-İK-68 | Her indirmede içerik SHA-256 ile doğrulanır; uyuşmazsa dosya verilmez | Sistem engeller |
 | SDV-İK-69 | İndirme yalnızca kullanıcı oturumuyla yapılır ve denetim izine (DOWNLOAD, dosya kimliği) yazılır | Sistem engeller / otomatik yapar |
@@ -762,7 +763,7 @@ flowchart TD
 
 - `SDV-KB-21` Hiyerarşi kuralları politikadır. Politika değiştiğinde mevcut bağlar yeniden denetlenmez (arayüz: "mevcut bağlar değişmez") (K-040).
 - `SDV-KB-22` Erişim kısıtı yalnızca dosya içeriğini kapsar. Künye, revizyon özeti, dosya adı ve SHA-256 okuma yetkisi olan herkese açıktır (K-040: "künyeyi ve başvuru kişisini görür").
-- `SDV-KB-23` Yönetici ve iç denetçi korunan dosyaya her zaman erişir. Okundu beyanı kampanyasına dahil edilmek de erişim verir (K-040).
+- `SDV-KB-23` Yönetici ve iç denetçi korunan dosyaya her zaman erişir. Okundu beyanı kampanyasına dahil edilmek de kampanya süresince erişim verir (K-040, K-057).
 - `SDV-KB-24` K-020'de okundu onayı kapsam dışıydı. Okundu beyanı sonradan uyum modülünde (`grc`) eklendi ve K-040 ile doküman erişimine bağlandı.
 
 ### Varsayımlar
@@ -799,7 +800,7 @@ Okundu beyanı kampanyası kapanınca sonuç dosyası kanıt olarak kaydedilir v
 
 ### Açık noktalar ve öneriler
 
-- `SDV-AN-26` **[Risk]** Okundu beyanı yoluyla verilen erişim süresizdir. Kampanya kapandıktan ve doküman yeni revizyona geçtikten sonra da sürer. Öneri: erişimi açık kampanyayla veya kampanyanın revizyonuyla sınırlamak.
+- `SDV-AN-26` **[Risk]** Okundu beyanı yoluyla verilen erişim süresizdir. Kampanya kapandıktan ve doküman yeni revizyona geçtikten sonra da sürer. Öneri: erişimi açık kampanyayla veya kampanyanın revizyonuyla sınırlamak. **Giderildi (2026-12-08):** Okundu beyanı yoluyla erişim yalnızca kampanya açıkken ve kampanyanın revizyonu dokümanın yürürlükteki revizyonuyken geçerlidir. Kampanya kapanınca veya yeni revizyon yayımlanınca diğer erişim kuralları uygulanır; beyan kaydı değişmez (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (DokumanKurallari).
 - `SDV-AN-27` **[Çelişki]** 403 iletisi ve kütüphanedeki ipucu metni erişimi yalnızca "süreç sahibi, süreç birimi ve doküman sorumluları" ile anlatır. Kodda ise doküman birimi, okundu beyanı, Yönetici ve iç Denetçi de erişir; kılavuz tam listeyi verir. Öneri: iletiyi kılavuzla hizalamak.
 - `SDV-AN-28` **[Risk]** Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. Öneri: korunan düzeyde bu listelere satır süzgeci uygulamak ya da bunu bilinçli kabul olarak kayda geçirmek. **Giderildi (2026-12-07):** İki liste korunan düzeydeki dokümanı yalnızca Yöneticiye ve iç Denetçiye gösterir. Diğer kullanıcılar dosyaya doküman kartından, erişim kuralıyla ulaşır.
 - `SDV-AN-29` **[Eksik]** Yeni revizyon yayımlandığında önceki revizyona verilmiş okundu beyanları için uyarı veya yeni kampanya önerisi yoktur. Öneri: yayında "okundu beyanı yenilensin mi" sorusu ya da politika.
@@ -813,7 +814,7 @@ Okundu beyanı kampanyası kapanınca sonuç dosyası kanıt olarak kaydedilir v
 
 **Dayanak.** ISO/IEC 20000-1:2018 md. 8.2.5 Varlık yönetimi, md. 8.2.6 Konfigürasyon yönetimi; K-019, K-021, K-024, K-008.
 
-**Tetikleyiciler.** Takvim: dağıtım betiği her gün 04:23'te `python -m tedarik.cmdb_sync` çalıştırır (artımlı). Kullanıcı: Yönetici CMDB Panosu'nda "ServiceNow'dan senkronize et" der. Entegrasyon: MCP uygulaması CI'ları iter. Yönetici elle CI açabilir.
+**Tetikleyiciler.** Takvim: dağıtım betiği her gün 04:23'te `python -m tedarik.cmdb_sync` çalıştırır (artımlı; aynı kanalda son başarılı tam senkron `cmdb.full_sync_days` günden eskiyse tam, K-057). Kullanıcı: Yönetici CMDB Panosu'nda "ServiceNow'dan senkronize et" (artımlı) veya "Tam senkron" der. Entegrasyon: MCP uygulaması CI'ları iter. Yönetici elle CI açabilir.
 
 **Girdiler / çıktılar.** Girdi: ServiceNow tablo kayıtları ve ilişkileri, MCP itme gövdesi, `cmdb.servicenow` ve `cmdb.mcp` eşlemesi, şirketlerin "ServiceNow şirket kimliği". Çıktı: CI- kodlu Konfigürasyon Öğeleri, CI İlişkileri, çalıştırma kaydı, kural değerlendirmesi (8.8).
 
@@ -835,7 +836,7 @@ flowchart TD
   T["Zamanlanmış görev veya Yönetici: senkronu başlatır"] --> K{"Bağlantı kanalı var mı?"}
   K -->|Hayır| R0["Sistem: yalnızca CI kurallarını değerlendirir"]
   K -->|Evet| L["Sistem: senkron kilidini alır, filigranı okur"]
-  L --> M{"Filigran var ve tam senkron istenmedi mi?"}
+  L --> M{"Filigran var, tam senkron istenmedi ve tam senkronun süresi gelmedi mi?"}
   M -->|Evet| N1["Sistem: artımlı okur"]
   M -->|Hayır| N2["Sistem: tam okur"]
   N1 --> O["Sistem: tabloları sayfa sayfa okur, alan, değer ve şirket eşler"]
@@ -845,20 +846,20 @@ flowchart TD
   Q -->|Evet| Q1["Sistem: ilişkileri okur; tam senkronda görülmeyen CI'ları bayat işaretler"]
   Q -->|Hayır| S["Sistem: çalıştırma kaydını yazar"]
   Q1 --> S
-  V["MCP uygulaması: CI ve ilişki iter"] --> W["Sistem: sınırları ve sys_id'yi denetler, CI'ları yazar"]
+  V["MCP uygulaması: CI ve ilişki iter; isteğe bağlı removed veya complete"] --> W["Sistem: sınırları ve sys_id'yi denetler, CI'ları yazar, kaldırılan MCP CI'larını eski işaretler"]
   W --> S
   S --> U["Sistem: CI risk kurallarını değerlendirir, bkz. 8.8"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Zamanlanmış görev / Yönetici | Senkronu başlatır | Kanalı seçer: Table API önceliklidir, yoksa MCP sunucusu kullanılır. Bağlantı ortam değişkeninden, yoksa Yönetim → Entegrasyonlar tanımından okunur. Kanal yoksa gece görevi yalnızca kuralları çalıştırır, panodaki düğme ise pasif kalır |
+| 1 | Zamanlanmış görev / Yönetici | Senkronu başlatır | Kanalı seçer: Table API önceliklidir, yoksa MCP sunucusu kullanılır. Bağlantı ortam değişkeninden, yoksa Yönetim → Entegrasyonlar tanımından okunur. Kanal yoksa gece görevi yalnızca kuralları çalıştırır, panodaki düğmeler ise pasif kalır. Gece görevi, aynı kanalda son başarılı tam senkron `cmdb.full_sync_days` (varsayılan 7) günden eskiyse veya hiç yoksa tam senkron ister. Panodaki "Tam senkron" düğmesi onay sorup tam senkron başlatır (K-057) |
 | 2 | Sistem | Kilit alır ve filigranı okur | Senkron ve itme aynı kilitle sıraya girer. Filigran, aynı kanalın son başarılı çalıştırmasındaki en büyük `sys_updated_on` değeridir. Filigran varsa ve tam senkron istenmemişse okuma artımlı, değilse tam yapılır |
 | 3 | Sistem | Tabloları okur | `cmdb.servicenow` eşlemesindeki tablolar sayfa sayfa, yalnızca GET ile okunur. Artımlı modda `sys_updated_on>=filigran` koşulu eklenir |
 | 4 | Sistem | Kayıtları eşler ve yazar | Alan ve değer eşlemesi, şirket eşlemesi, tip dönüşümü yapılır. CI `sys_id` ile eklenir veya güncellenir. Değişen, değişmeyen ve yeni CI'lar sayılır; hatalı kayıt atlanıp hata listesine yazılır |
 | 5 | Sistem | İlişkileri ve bayat CI'ları işler | Tablo hatası yoksa ilişki tablosu okunur. Tam senkronda ve tablo hatası yokken bu çalıştırmada görülmeyen ServiceNow kaynaklı CI'lar "Kaynakta artık yok" olarak işaretlenir |
 | 6 | Sistem | Çalıştırma kaydını yazar | Durum, kip, sayılar, istek sayısı, filigran ve hatalar (en çok 50) yazılır. Denetim izine SYNC kaydı eklenir. Ardından kurallar değerlendirilir (8.8) |
-| 7 | MCP uygulaması | `POST /api/tdr/cmdb/cis/bulk` ile öğe ve ilişki iter | En çok 5000 öğe ve 20000 ilişki kabul edilir; her öğede `sys_id` zorunludur. Kaynak "MCP" olarak yazılır ve kip "İtme (MCP)" olan bir çalıştırma kaydı açılır |
+| 7 | MCP uygulaması | `POST /api/tdr/cmdb/cis/bulk` ile öğe ve ilişki iter | En çok 5000 öğe ve 20000 ilişki kabul edilir; her öğede `sys_id` zorunludur. Kaynak "MCP" olarak yazılır ve kip "İtme (MCP)" olan bir çalıştırma kaydı açılır. İsteğe bağlı `removed` (kaldırılan `sys_id` listesi, en çok 5000) listedeki MCP CI'larını, `complete: true` (tam küme) ise kümede olmayan bütün MCP CI'larını eski işaretler; ikisi birlikte gönderilemez. Hatalı öğe varsa tam küme işaretlemesi yapılmaz (K-057) |
 | 8 | Yönetici | "MCP bağlantısını sına" der | Oturum açılır, araçlar listelenir, yapılandırılan araçla tek bir kayıt okunur. Veri yazılmaz; sonuç denetim izine TEST olarak girer |
 | 9 | Yönetici | CI kartında Düzenle der | Senkronla gelen CI'da yalnızca yerel alanlar değişir. Elle açılan CI'da bütün alanlar değişebilir |
 
@@ -869,14 +870,15 @@ stateDiagram-v2
   state "Kaynakta var" as live
   state "Kaynakta artık yok, bayat" as stale
   [*] --> live : Senkron, itme veya elle açılış
-  live --> stale : Tam senkronda görülmedi
+  live --> stale : Tam senkronda görülmedi (ServiceNow)
+  live --> stale : İtmede kaldırıldı veya tam kümede yok (MCP)
   stale --> live : Sonraki senkronda yeniden görüldü
 ```
 
 | Durum (ekrandaki ad) | Anlamı | Kim geçirir | Koşul / kural |
 |---|---|---|---|
 | Kaynakta var (`stale=0`) | CI güncel kabul edilir; kurallara girer | Senkron / itme | — |
-| Kaynakta artık yok (`stale=1`) | ServiceNow'da bulunamadı; silinmez, kurallar dışında kalır | Yalnızca tam senkron | Tablo düzeyinde hata olmamalı; yalnızca ServiceNow kaynaklı CI'lar işaretlenir |
+| Kaynakta artık yok (`stale=1`) | Kaynakta bulunamadı; silinmez, kurallar dışında kalır | ServiceNow CI: tam senkron. MCP CI: itmedeki `removed` / `complete` | Tam senkronda tablo düzeyinde hata olmamalı ve yalnızca ServiceNow kaynaklı CI'lar işaretlenir. İtmede yalnızca MCP kaynaklı CI'lar işaretlenir; `complete` hatalı öğe varken uygulanmaz |
 | Çalıştırma: Başarılı / Kısmen başarılı / Başarısız | Sonuç durumudur; geçiş yoktur | Sistem | Tablo hatası varsa ve hiç kayıt görülmediyse Başarısız; herhangi bir hata varsa Kısmen başarılı; aksi hâlde Başarılı. Filigran yalnızca Başarılı çalıştırmada ilerler |
 
 ### İş kuralları
@@ -887,14 +889,14 @@ stateDiagram-v2
 | SDV-İK-72 | Tablo, alan ve değer eşlemesi `cmdb.servicenow` politikasında tutulur. Varsayılan tablolar: cmdb_ci_business_app → İş uygulaması, cmdb_ci_appl → Uygulama, cmdb_ci_server → Sunucu, cmdb_ci_db_instance → Veritabanı. Sorgu `install_status!=7`; `u_` önekli alanlar kuruma göre düzenlenir. İlişki tablosu cmdb_rel_ci'dir; varsayılan türler: Depends on::Used by, Runs on::Runs, Hosted on::Hosts. Sayfa boyutu 500'dür | Politika parametresi |
 | SDV-İK-73 | MCP sunucusu kanalında araç adı, argüman şablonu, kayıt yolu ve sayfa boyutu `cmdb.mcp` politikasında tutulur (varsayılan araç `query_table`, sayfa 200) | Politika parametresi |
 | SDV-İK-74 | Artımlı senkronda filigran yalnızca Başarılı çalıştırmada ilerler; Kısmen başarılı veya Başarısız çalıştırmada önceki filigran korunur | Sistem otomatik yapar |
-| SDV-İK-75 | CI silinmez. Bayat işaretleme yalnızca tam senkronda ve tablo düzeyinde hata yokken yapılır | Sistem otomatik yapar |
+| SDV-İK-75 | CI silinmez. ServiceNow CI'ı yalnızca tam senkronda ve tablo düzeyinde hata yokken bayat işaretlenir. Gece görevi aynı kanalda son başarılı tam senkron `cmdb.full_sync_days` (1–90, varsayılan 7) günden eskiyse tam senkron yapar. MCP CI'ı itmedeki `removed` listesi veya `complete` bayrağıyla bayat işaretlenir; her kanal yalnızca kendi kaynağındaki CI'ları işaretler (K-057) | Sistem otomatik yapar / politika parametresi |
 | SDV-İK-76 | Kaynaktan (ServiceNow veya MCP) gelen alanlar portalda değiştirilemez. Yerel alanlar Şirket, Destek veren tedarikçi ve Açıklama'dır | Sistem engeller |
 | SDV-İK-77 | ServiceNow'daki şirket değeri (sys_id veya ad) aktif bir platform şirketinin "ServiceNow şirket kimliği" ya da adıyla büyük/küçük harf gözetmeden eşleşirse CI'ın şirketi yazılır. Eşleşme yoksa mevcut şirket korunur | Sistem otomatik yapar |
 | SDV-İK-78 | Gelen kayıt şöyle dönüştürülür. Ad zorunludur. Tarihler gün biçimine, son açılış UTC'ye çevrilir. Eksik kritik yama negatif olamaz. Bilinmeyen CI sınıfı "Diğer", bilinmeyen seçim değeri boş olur. Metinler 500 karakterle sınırlıdır | Sistem engeller / otomatik yapar |
 | SDV-İK-79 | İlişki yalnızca iki ucu da platformda bulunan CI'lar arasında kurulur ve (üst, alt, tür) üçlüsü tekildir. Mevcut ilişkide yalnızca son görülme zamanı güncellenir | Sistem otomatik yapar |
 | SDV-İK-80 | ServiceNow istemcisi 429 ve 5xx yanıtlarında `Retry-After` değerini gözeterek en çok 3 kez yeniden dener. Yönlendirme izlenmez. Sayfa yanıtı en çok 64 MB, tablo başına en çok 2000 sayfa olabilir | Sistem otomatik yapar / engeller |
 | SDV-İK-81 | Senkron ve bağlantı sınaması yalnızca Yönetici tarafından ve kullanıcı oturumuyla başlatılır. İtmeyi MCP anahtarı veya Yönetici yapar | Sistem engeller |
-| SDV-İK-82 | Gece görevi CMDB modülü kapalıysa hiçbir şey yapmadan çıkar. Bağlantı kanalı yoksa yalnızca kuralları değerlendirir | Sistem otomatik yapar |
+| SDV-İK-82 | Gece görevi CMDB modülü kapalıysa hiçbir şey yapmadan çıkar. Bağlantı kanalı yoksa yalnızca kuralları değerlendirir. Kanal varsa SDV-İK-75'e göre artımlı veya tam senkron yapar | Sistem otomatik yapar |
 
 ### Kabuller
 
@@ -914,7 +916,8 @@ stateDiagram-v2
 
 - "ServiceNow bağlantısı yapılandırılmadı (TEDARIK_SN_INSTANCE ve kimlik bilgisi dosyası)"; "ServiceNow bağlantısı yapılandırılmadı (Table API veya MCP)"; "ServiceNow MCP bağlantısı yapılandırılmadı (TEDARIK_SN_MCP_URL)"; "ServiceNow kimlik bilgisi dosyası okunamadı"; "ServiceNow kimlik bilgisi eksik (kullanıcı ve parola veya belirteç)"; "ServiceNow adresi https:// ile başlamalı"; "MCP OAuth istemci sırrı boş".
 - "ServiceNow erişimi reddedildi (401); hesap ve tablo yetkisini denetleyin"; "ServiceNow'a bağlanılamadı: …"; "ServiceNow yanıtı çok büyük; sayfa boyutunu küçültün"; "…: sayfa sınırı aşıldı (2000)"; "MCP sayfalama sınırı aşıldı".
-- İtme: "items (en çok 5000) ve relations (en çok 20000) liste olmalı"; öğe hatası "sys_id gerekli"; "CI adı gerekli". Hatalı öğe atlanır, çalıştırma Kısmen başarılı olur.
+- İtme: "items (en çok 5000) ve relations (en çok 20000) liste olmalı"; "removed: kaynakta kaldırılan CI'ların sys_id listesi olmalı (en çok 5000)"; "complete true veya false olmalı"; "complete ve removed birlikte gönderilmez: tam kümede kaldırılanlar kendiliğinden bulunur"; öğe hatası "sys_id gerekli"; "CI adı gerekli". Hatalı öğe atlanır, çalıştırma Kısmen başarılı olur; `complete` ile gönderildiyse "Hatalı öğe olduğu için tam küme işaretlemesi yapılmadı" hatası eklenir.
+- `cmdb.full_sync_days` için: "Tam senkron aralığı 1–90 gün arasında tamsayı olmalı".
 - Yerel olmayan alan düzenlenirse: "Bu alanlar kaynak sistemden (ServiceNow / MCP) gelir; portalda değiştirilmez: …". Sınamada araç bulunamazsa adım hatası: "… yok (cmdb.mcp politikasında tool adını düzeltin)".
 
 ### Veri
@@ -924,12 +927,12 @@ stateDiagram-v2
 | Konfigürasyon Öğeleri (`tdr_cmdb_cis`) | CI | Ad, ServiceNow sys_id, CI sınıfı, ServiceNow sınıfı, Şirket, Ortam, Çalışma durumu, İş kritikliği, Sahip, Destek grubu, İşletim sistemi ve sürümü, Üretici, Sürüm, İS destek bitişi, Destek bitişi (uygulama / ürün), Son yama tarihi, Eksik kritik yama, Son yeniden başlatma, IP, FQDN, Konum, Kaynak, Son görülme, Kaynakta artık yok, Destek veren tedarikçi, Açıklama | Kaynak alanları senkronla değişir / CI- |
 | CI İlişkileri (`tdr_cmdb_relations`) | CI bağımlılıkları | Üst CI, Alt CI, İlişki türü, sys_id, son görülme | Senkronla eklenir; arayüzde yalnızca liste |
 | CMDB Senkron Çalıştırmaları (`tdr_cmdb_sync_runs`) | Çalıştırma kanıtı | Başlangıç, Bitiş, Durum, Kip, Kaynak, Başlatan, Yeni, Güncellenen, Değişmeyen, Eski işaretlenen, İlişki, İstek sayısı, Filigran, Hatalar | Değişmez |
-| Politika Parametreleri (`tdr_policies`) | Eşleme | `cmdb.servicenow`, `cmdb.mcp` | Değişir |
+| Politika Parametreleri (`tdr_policies`) | Eşleme ve tam senkron aralığı | `cmdb.servicenow`, `cmdb.mcp`, `cmdb.full_sync_days` (K-057) | Değişir |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
 - Çalıştırma kaydı değişmezdir ve tetikleyiciyle korunur. SYNC ve TEST işlemleri denetim izine yazılır. Sırlar hata iletisine ve günlüğe yazılmaz.
-- CMDB Panosu şunları gösterir: bağlantı durumu; Konfigürasyon öğesi (bayat sayısıyla); Açık maruziyet; Şirketi eşlenmemiş; Son senkron; Sınıfa göre öğeler; Son senkron çalıştırmaları (son 10, yalnızca okuma rolündekiler).
+- CMDB Panosu şunları gösterir: bağlantı durumu; Konfigürasyon öğesi (bayat sayısıyla); Açık maruziyet; Şirketi eşlenmemiş; Son senkron (alt satırda son tam senkronun tarihi; tam senkron süresi geçmişse uyarı rengi, K-057); Sınıfa göre öğeler; Son senkron çalıştırmaları (son 10, yalnızca okuma rolündekiler).
 - Genel Bakış'ta "Konfigürasyon öğesi" göstergesi bulunur. GRC Sağlık Kontrolü'nde "Şirketi eşlenmemiş CI'lar" maddesi orta önemle yer alır.
 
 ### Diğer süreçlerle bağ ve entegrasyon
@@ -938,12 +941,12 @@ CI'lar şu kayıtlarda seçilir: BİA uygulama bağımlılığı ve planda kurta
 
 ### Açık noktalar ve öneriler
 
-- `SDV-AN-31` **[Risk]** Bayat işaretleme yalnızca tam senkronda yapılır. Oysa gece görevi ve panodaki düğme artımlı çalışır; panoda tam senkron seçeneği yoktur. Varsayılan sorgu `install_status!=7` olduğu için ServiceNow'da emekliye ayrılan CI artımlı okumada hiç dönmez ve platformda "Çalışıyor" görünmeye devam eder. Bu CI kural değerlendirmesine de girmeye devam eder. Öneri: dağıtım görevine haftalık tam senkron (`--full`) eklemek ve panoya "Tam senkron" seçeneği koymak.
-- `SDV-AN-32` **[Risk]** MCP ile itilen CI'lar hiçbir zaman bayat işaretlenmez; itme sözleşmesinde kaldırma bilgisi yoktur. Öneri: itmeye "tam küme" bayrağı veya kaldırılan `sys_id` listesi eklemek.
+- `SDV-AN-31` **[Risk]** Bayat işaretleme yalnızca tam senkronda yapılır. Oysa gece görevi ve panodaki düğme artımlı çalışır; panoda tam senkron seçeneği yoktur. Varsayılan sorgu `install_status!=7` olduğu için ServiceNow'da emekliye ayrılan CI artımlı okumada hiç dönmez ve platformda "Çalışıyor" görünmeye devam eder. Bu CI kural değerlendirmesine de girmeye devam eder. Öneri: dağıtım görevine haftalık tam senkron (`--full`) eklemek ve panoya "Tam senkron" seçeneği koymak. **Giderildi (2026-12-08):** Yeni politika `cmdb.full_sync_days` (varsayılan 7, 1–90 gün). Gece görevi aynı kanalda son başarılı tam senkron bu süreden eskiyse veya hiç yoksa kendiliğinden tam senkron yapar ve görülmeyen ServiceNow CI'larını eski işaretler. CMDB Panosu'na onaylı "Tam senkron" düğmesi eklendi; "Son senkron" göstergesi son tam senkron tarihini gösterir, süresi geçmişse uyarır (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (CmdbTamSenkron).
+- `SDV-AN-32` **[Risk]** MCP ile itilen CI'lar hiçbir zaman bayat işaretlenmez; itme sözleşmesinde kaldırma bilgisi yoktur. Öneri: itmeye "tam küme" bayrağı veya kaldırılan `sys_id` listesi eklemek. **Giderildi (2026-12-08):** İtme sözleşmesine `removed` (kaldırılan `sys_id` listesi) ve `complete` (tam küme) alanları eklendi; ikisi birlikte gönderilemez. Yalnızca MCP kaynaklı CI'lar eski işaretlenir; hatalı öğe varken tam küme işaretlemesi yapılmaz. Eski sayısı yanıtta, çalıştırma kaydında ve denetim izinde yer alır (K-057, MCP sözleşmesi Akış 5). Test: `tests/test_bolum08_surec_dokuman.py` (McpItmesi).
 - `SDV-AN-33` **[Eksik]** CI ilişkileri hiç kaldırılmaz; ServiceNow'da silinen ilişki platformda kalır. Elle açılan CI için ilişki tanımlanamaz. Öneri: tam senkronda görülmeyen ilişkiyi işaretlemek; elle ilişki girişini açmak.
 - `SDV-AN-34` **[Çelişki]** Şirket, K-019 ve veri modelinde "yerel alan" olarak tanımlıdır. Ancak ServiceNow'daki şirket değeri (itmede `company`) bir platform şirketiyle eşleşirse her senkron yöneticinin elle yaptığı düzeltmenin üzerine yazar. Öneri: elle eşlenen şirketi kilitlemek ya da kaynak önceliğini politikaya bağlamak.
 - `SDV-AN-35` **[Çelişki]** Rol ve yetki matrisi MCP anahtarını "yalnızca kaynakta açıkça izin verilen" işlemi yapan ve "yalnızca otomatik kontrole sonuç yazabilen" bir kimlik olarak anlatır. Oysa Konfigürasyon Öğeleri'nde MCP izni salt okuma olduğu hâlde `/cmdb/cis/bulk` ucu MCP anahtarına yazma verir (K-019'un bilinçli yolu). Öneri: matris metnine ve MCP sütununa CMDB itmesini eklemek.
-- `SDV-AN-36` **[Eksik]** `cmdb.servicenow`, `cmdb.mcp` ve `cmdb.rules` politikaları için biçim doğrulayıcısı yoktur (doküman politikalarında vardır). Hatalı yapı ancak senkron ya da değerlendirme sırasında fark edilir. Öneri: politika doğrulayıcıları eklemek.
+- `SDV-AN-36` **[Eksik]** `cmdb.servicenow`, `cmdb.mcp` ve `cmdb.rules` politikaları için biçim doğrulayıcısı yoktur (doküman politikalarında vardır). Hatalı yapı ancak senkron ya da değerlendirme sırasında fark edilir. Öneri: politika doğrulayıcıları eklemek. **Kısmen giderildi (2026-12-08):** `cmdb.rules` için biçim doğrulayıcısı K-057 (SDV-AN-40) ile eklendi; `cmdb.servicenow` ve `cmdb.mcp` için doğrulayıcı yok. Test: `tests/test_bolum08_surec_dokuman.py` (CmdbKurallari).
 - `SDV-AN-37` **[Eksik]** Başarısız veya uzun süredir çalışmayan senkron için bildirim ya da sağlık kontrolü maddesi yoktur. Öneri: "son başarılı senkron N günden eski" maddesi ve Yöneticiye bildirim.
 
 ## 8.8 CI risk kuralları ve maruziyet (destek dışı işletim sistemi/uygulama, yama, yeniden başlatma; riske bağ)
@@ -1028,7 +1031,7 @@ stateDiagram-v2
 | No | Kural | Uygulama |
 |---|---|---|
 | SDV-İK-83 | Kurallar yalnızca `environments` listesindeki ortamda bulunan, Çalışma durumu "Çalışıyor" olan ve bayat olmayan CI'lara uygulanır | Politika parametresi (`cmdb.rules`, varsayılan Üretim) |
-| SDV-İK-84 | Kural eşikleri, sınıfları, açık/kapalı durumu ve önerilen olasılığı `cmdb.rules` içinde tutulur. Politika, varsayılanın üzerine kural düzeyinde tamamen yazılır | Politika parametresi |
+| SDV-İK-84 | Kural eşikleri, sınıfları, açık/kapalı durumu ve önerilen olasılığı `cmdb.rules` içinde tutulur. Politika varsayılanla kural içinde anahtar düzeyinde birleşir: yazılmayan anahtar (ör. `enabled`, `classes`) varsayılandan gelir. Kayıtta biçim doğrulanır: bilinmeyen anahtar, ortam veya sınıf; `warning_days` 0–730, `max_days` 0–3650, `likelihood` 1–5 dışı değer; metin olmayan `risk_owner` reddedilir (K-057) | Politika parametresi / sistem engeller |
 | SDV-İK-85 | İlgili alanı boş olan CI kuralı tetiklemez: destek bitişi yok; yama tarihi ve eksik yama yok; son açılış yok | Sistem otomatik yapar |
 | SDV-İK-86 | Her (CI, kural) çifti için tek maruziyet kaydı tutulur. Kayıt kullanıcı tarafından açılamaz, değiştirilemez | Sistem engeller / otomatik yapar |
 | SDV-İK-87 | (Kural, şirket) başına tek kurumsal risk açılır. Başlık "{kural başlığı} — {şirket}" biçimindedir. Neden–olay–sonuç metni kuraldan gelir. Sahip `risk_owner` değeridir (varsayılan "Bilgi Güvenliği"). Olasılık kuraldan, etki en kritik etkilenen CI'ın iş kritikliğinden gelir (Kritik 5, Yüksek 4, Orta 3, Düşük 2, boş 3). Başlıca etki alanı Operasyonel, gözden geçirme tarihi bugün + 30 gün, kaynak "CMDB kuralı"dır | Sistem otomatik yapar |
@@ -1080,7 +1083,7 @@ Kural riski Bölüm 04'teki risk kaydına girer ve Risk Panosu'nda kaynak "CMDB 
 
 - `SDV-AN-38` **[Risk]** Kapatılmış bir kural riski yeniden kullanılır. Aynı (kural, şirket) için yeni ihlal çıktığında CI'lar kapalı riske bağlanır; risk yeniden açılmaz ve kimse uyarılmaz. Öneri: kapalı riskte yeniden açma ya da yeni risk açma kuralı ve risk sahibine bildirim. **Giderildi (2026-12-07):** RSK-AN-13 ile birlikte giderildi: kapatılmış kural riski yeniden kullanılmaz, kural yeniden tetiklenince yeni risk açılır ve eski riskin sahibine bildirim gider (K-048).
 - `SDV-AN-39` **[Eksik]** Verisi olmayan CI uyumlu sayılır: destek bitişi, yama veya son açılış alanı boşsa kural dışında kalır. Öneri: "kural verisi eksik CI" göstergesi ve sağlık kontrolü maddesi.
-- `SDV-AN-40` **[Risk]** `cmdb.rules` varsayılanla yalnızca üst düzeyde birleştirilir. Politikada bir kural kısmen yazılırsa (ör. yalnızca `max_days`) `enabled` ve `classes` değerleri düşer ve kural sessizce kapanır. Öneri: kural düzeyinde derin birleştirme ve doğrulayıcı.
+- `SDV-AN-40` **[Risk]** `cmdb.rules` varsayılanla yalnızca üst düzeyde birleştirilir. Politikada bir kural kısmen yazılırsa (ör. yalnızca `max_days`) `enabled` ve `classes` değerleri düşer ve kural sessizce kapanır. Öneri: kural düzeyinde derin birleştirme ve doğrulayıcı. **Giderildi (2026-12-08):** `cmdb.rules` varsayılanla kural içinde anahtar düzeyinde birleşir; yalnızca `max_days` yazılan kural `enabled` ve `classes` değerlerini varsayılandan alır. Politika kaydında biçim doğrulanır (bilinmeyen anahtar, ortam, sınıf ve sınır dışı değerler 400) (K-057). Test: `tests/test_bolum08_surec_dokuman.py` (CmdbKurallari).
 - `SDV-AN-41` **[Eksik]** Yeni maruziyet veya yeni kural riski için bildirim yoktur. Risk sahibi metin olduğundan iş İşlerim'e de düşmeyebilir (SDV-V-22). Öneri: `risk_owner` için kullanıcı veya grup eşlemesi ve bildirim.
 - `SDV-AN-42` **[Eksik]** Destek bitişi kurallarında uyarı günü varsayılan olarak 0'dır; destek bitmeden önce tespit yapılmaz, ancak ayrıntı metni "yaklaşıyor" durumunu destekler. Öneri: varsayılanı 90 gün gibi bir değere çekmek.
 - `SDV-AN-43` **[Eksik]** Etki puanı yalnızca ilk açılışta önerilir. Riske daha kritik bir CI eklendiğinde öneri güncellenmez ve uyarı verilmez. Öneri: "etkilenen CI kritikliği arttı" işareti.

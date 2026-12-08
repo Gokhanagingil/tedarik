@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 112 tanesi tamamen, 2 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 121 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -13,10 +13,10 @@
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 12 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 17 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 8 |
-| [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
+| [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 14 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **114** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **124** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -509,7 +509,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
-| [SDV-AN-01](08-surec-dokuman-cmdb.md) | Risk | Üst süreç alanında döngü denetimi yoktur; kategori ve klasörde ise vardır. | Açık |
+| [SDV-AN-01](08-surec-dokuman-cmdb.md) | Risk | Üst süreç alanında döngü denetimi yoktur; kategori ve klasörde ise vardır. | Giderildi |
 | [SDV-AN-02](08-surec-dokuman-cmdb.md) | Eksik | Süreç sahibi serbest metindir. | Açık |
 | [SDV-AN-03](08-surec-dokuman-cmdb.md) | Eksik | Kategori pasifleştirilirken bağlı süreçler ve klasörler denetlenmez; süreçler sessizce kategorisiz sayılır. | Açık |
 | [SDV-AN-04](08-surec-dokuman-cmdb.md) | Çelişki | Rol ve yetki matrisindeki Tedarikçi Yöneticisi açıklaması bu rolün "süreç" kayıtlarını yönettiğini söyler. | Açık |
@@ -517,11 +517,11 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [SDV-AN-06](08-surec-dokuman-cmdb.md) | Eksik | Bağ kaydedilirken uçtaki sürecin aktif olup olmadığına bakılmaz. | Açık |
 | [SDV-AN-07](08-surec-dokuman-cmdb.md) | Eksik | Dış taraf, firma kaydına (Bölüm 02) veya şirkete bağlanmaz. | Açık |
 | [SDV-AN-08](08-surec-dokuman-cmdb.md) | Eksik | "Doküman / rapor" türündeki bir bağın hangi form veya kayıt dokümanına karşılık geldiği tutulmaz; SIPOC ile 8.6'daki doküman hiyerarşisi kopuk kalır. | Açık |
-| [SDV-AN-09](08-surec-dokuman-cmdb.md) | Risk | Tekillik kontrolü pasif kayıtları da sayar. | Açık |
+| [SDV-AN-09](08-surec-dokuman-cmdb.md) | Risk | Tekillik kontrolü pasif kayıtları da sayar. | Giderildi |
 | [SDV-AN-10](08-surec-dokuman-cmdb.md) | Eksik | "Dış kaynaklı dokümanlar" klasörünün açıklaması kaynağın ve geçerli sürümün izlendiğini söyler. | Açık |
 | [SDV-AN-11](08-surec-dokuman-cmdb.md) | Eksik | Klasör pasifleştirme denetimi yalnızca klasörün kendi dokümanlarına bakar, alt klasörlerdekileri saymaz. | Açık |
 | [SDV-AN-12](08-surec-dokuman-cmdb.md) | Eksik | Yeni bir ana süreç kategorisi eklendiğinde "Süreç dokümanları" altında karşılık gelen klasör açılmaz; öneri kök klasöre düşer. | Açık |
-| [SDV-AN-13](08-surec-dokuman-cmdb.md) | Risk | Kodlama kuralları arayüzden birden çok ayrı politika güncellemesiyle kaydedilir. | Açık |
+| [SDV-AN-13](08-surec-dokuman-cmdb.md) | Risk | Kodlama kuralları arayüzden birden çok ayrı politika güncellemesiyle kaydedilir. | Giderildi |
 | [SDV-AN-14](08-surec-dokuman-cmdb.md) | Risk | Referans bağlantısı künye alanı sayıldığı için yayımlanmış dokümanda revizyon açılmadan değiştirilebilir. | Giderildi |
 | [SDV-AN-15](08-surec-dokuman-cmdb.md) | Risk | Son revizyon dosyasız (yalnızca bağlantıyla) yayımlandıysa doküman kartı, önceki revizyonun dosyasını "Yürürlükteki dosya" olarak gösterir. | Giderildi |
 | [SDV-AN-16](08-surec-dokuman-cmdb.md) | Eksik | Kontrol eden ve onaylayan atanırken kişinin etkin bir kullanıcı olup olmadığı ve yazma yetkisi taşıyıp taşımadığı denetlenmez. | Açık |
@@ -530,25 +530,25 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [SDV-AN-19](08-surec-dokuman-cmdb.md) | Eksik | Akış için hedef süre veya gecikme uyarısı yoktur. | Açık |
 | [SDV-AN-20](08-surec-dokuman-cmdb.md) | Eksik | Revizyon nedeni ilgili bulgu, DÖF, olay veya mevzuat kaydına bağlanmaz; yalnızca serbest açıklama tutulur. | Açık |
 | [SDV-AN-21](08-surec-dokuman-cmdb.md) | Eksik | Saklama süresi dolan arşiv dokümanı için imha veya süre uzatma kararı ve kaydı yoktur; yalnızca işaret konur. | Açık |
-| [SDV-AN-22](08-surec-dokuman-cmdb.md) | Risk | Dokümanda saklama süresi 0 yıl girilirse arşivde 0 yerine politika süresi (10 yıl) uygulanır, çünkü 0 tanımsız değer gibi işlenir. | Açık |
+| [SDV-AN-22](08-surec-dokuman-cmdb.md) | Risk | Dokümanda saklama süresi 0 yıl girilirse arşivde 0 yerine politika süresi (10 yıl) uygulanır, çünkü 0 tanımsız değer gibi işlenir. | Giderildi |
 | [SDV-AN-23](08-surec-dokuman-cmdb.md) | Eksik | Arşivlenen üst dokümanın yürürlükteki alt dokümanları yalnızca kartta uyarıyla görünür; sağlık kontrolünde yer almaz. | Açık |
 | [SDV-AN-24](08-surec-dokuman-cmdb.md) | Çelişki | Arşivdeki doküman değiştirilemez kuralına karşın standart maddesi eşleme ucu yalnızca eski `obsolete`/`retired` durumlarını engeller; `archived` dokümanda madde eşlemesi API ile değişebilir. | Açık |
-| [SDV-AN-25](08-surec-dokuman-cmdb.md) | Risk | Yeni revizyonu başlatma yetkisi doküman sahibiyle sınırlı değildir ve başlatan kişi hazırlayan olur (SDV-V-14). | Açık |
-| [SDV-AN-26](08-surec-dokuman-cmdb.md) | Risk | Okundu beyanı yoluyla verilen erişim süresizdir. | Açık |
+| [SDV-AN-25](08-surec-dokuman-cmdb.md) | Risk | Yeni revizyonu başlatma yetkisi doküman sahibiyle sınırlı değildir ve başlatan kişi hazırlayan olur (SDV-V-14). | Giderildi |
+| [SDV-AN-26](08-surec-dokuman-cmdb.md) | Risk | Okundu beyanı yoluyla verilen erişim süresizdir. | Giderildi |
 | [SDV-AN-27](08-surec-dokuman-cmdb.md) | Çelişki | 403 iletisi ve kütüphanedeki ipucu metni erişimi yalnızca "süreç sahibi, süreç birimi ve doküman sorumluları" ile anlatır. | Açık |
 | [SDV-AN-28](08-surec-dokuman-cmdb.md) | Risk | Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. | Giderildi |
 | [SDV-AN-29](08-surec-dokuman-cmdb.md) | Eksik | Yeni revizyon yayımlandığında önceki revizyona verilmiş okundu beyanları için uyarı veya yeni kampanya önerisi yoktur. | Açık |
 | [SDV-AN-30](08-surec-dokuman-cmdb.md) | Eksik | Hiyerarşi politikası değiştikten sonra kurala aykırı kalan bağlar raporlanmaz. | Açık |
-| [SDV-AN-31](08-surec-dokuman-cmdb.md) | Risk | Bayat işaretleme yalnızca tam senkronda yapılır. | Açık |
-| [SDV-AN-32](08-surec-dokuman-cmdb.md) | Risk | MCP ile itilen CI'lar hiçbir zaman bayat işaretlenmez; itme sözleşmesinde kaldırma bilgisi yoktur. | Açık |
+| [SDV-AN-31](08-surec-dokuman-cmdb.md) | Risk | Bayat işaretleme yalnızca tam senkronda yapılır. | Giderildi |
+| [SDV-AN-32](08-surec-dokuman-cmdb.md) | Risk | MCP ile itilen CI'lar hiçbir zaman bayat işaretlenmez; itme sözleşmesinde kaldırma bilgisi yoktur. | Giderildi |
 | [SDV-AN-33](08-surec-dokuman-cmdb.md) | Eksik | CI ilişkileri hiç kaldırılmaz; ServiceNow'da silinen ilişki platformda kalır. | Açık |
 | [SDV-AN-34](08-surec-dokuman-cmdb.md) | Çelişki | Şirket, K-019 ve veri modelinde "yerel alan" olarak tanımlıdır. | Açık |
 | [SDV-AN-35](08-surec-dokuman-cmdb.md) | Çelişki | Rol ve yetki matrisi MCP anahtarını "yalnızca kaynakta açıkça izin verilen" işlemi yapan ve "yalnızca otomatik kontrole sonuç yazabilen" bir kimlik olarak anlatır. | Açık |
-| [SDV-AN-36](08-surec-dokuman-cmdb.md) | Eksik | `cmdb.servicenow`, `cmdb.mcp` ve `cmdb.rules` politikaları için biçim doğrulayıcısı yoktur (doküman politikalarında vardır). | Açık |
+| [SDV-AN-36](08-surec-dokuman-cmdb.md) | Eksik | `cmdb.servicenow`, `cmdb.mcp` ve `cmdb.rules` politikaları için biçim doğrulayıcısı yoktur (doküman politikalarında vardır). | Kısmen giderildi |
 | [SDV-AN-37](08-surec-dokuman-cmdb.md) | Eksik | Başarısız veya uzun süredir çalışmayan senkron için bildirim ya da sağlık kontrolü maddesi yoktur. | Açık |
 | [SDV-AN-38](08-surec-dokuman-cmdb.md) | Risk | Kapatılmış bir kural riski yeniden kullanılır. | Giderildi |
 | [SDV-AN-39](08-surec-dokuman-cmdb.md) | Eksik | Verisi olmayan CI uyumlu sayılır: destek bitişi, yama veya son açılış alanı boşsa kural dışında kalır. | Açık |
-| [SDV-AN-40](08-surec-dokuman-cmdb.md) | Risk | `cmdb.rules` varsayılanla yalnızca üst düzeyde birleştirilir. | Açık |
+| [SDV-AN-40](08-surec-dokuman-cmdb.md) | Risk | `cmdb.rules` varsayılanla yalnızca üst düzeyde birleştirilir. | Giderildi |
 | [SDV-AN-41](08-surec-dokuman-cmdb.md) | Eksik | Yeni maruziyet veya yeni kural riski için bildirim yoktur. | Açık |
 | [SDV-AN-42](08-surec-dokuman-cmdb.md) | Eksik | Destek bitişi kurallarında uyarı günü varsayılan olarak 0'dır; destek bitmeden önce tespit yapılmaz, ancak ayrıntı metni "yaklaşıyor" durumunu destekler. | Açık |
 | [SDV-AN-43](08-surec-dokuman-cmdb.md) | Eksik | Etki puanı yalnızca ilk açılışta önerilir. | Açık |

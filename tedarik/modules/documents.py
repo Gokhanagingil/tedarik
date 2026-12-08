@@ -28,7 +28,7 @@ from ..db import one, rows, utcnow
 from ..http import API, MAX_UPLOAD_BODY, Raw
 from ..labels import CHOICES
 from ..schema import Resource, fk
-from .core import POLICY_RULES, policy, process_abbreviation, seed_categories
+from .core import POLICIES, POLICY_RULES, policy, process_abbreviation, seed_categories
 
 M = "documents"
 TYPES = ("policy", "process", "procedure", "instruction", "form", "plan", "standard", "guideline", "contract_clause",
@@ -407,9 +407,10 @@ def access(db, app, principal, document):
     if units & set(principal.units):
         return True, contact
     if app.enabled("grc") and one(db, "SELECT 1 AS x FROM tdr_attestations a JOIN tdr_attestation_campaigns k ON "
-                                      "k.id=a.campaign_id WHERE k.document_id=? AND a.username=?",
-                                  (document["id"], principal.username)):
-        return True, contact
+                                      "k.id=a.campaign_id WHERE k.document_id=? AND a.username=? AND k.status='open' "
+                                      "AND (k.revision IS NULL OR k.revision=?)",
+                                  (document["id"], principal.username, document.get("current_revision") or 0)):
+        return True, contact          # K-057 (SDV-AN-26): yalnızca açık kampanya ve kampanyanın revizyonu yürürlükteyken
     return False, contact
 
 
@@ -570,6 +571,9 @@ def transition(c):
         event, notify_to = "returned", (document["prepared_by"], "Dokümanınız gerekçeyle iade edildi")
     elif action == "revise" and status == "published":
         crud.check_scope(db, DOCUMENTS, c.principal, document)
+        if not (_is(db, c.principal, document["owner"]) or c.principal.can("manage")):     # K-057 (SDV-AN-25)
+            raise crud.Forbidden("Yeni revizyonu doküman sahibi veya yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) "
+                                 "başlatır; değişiklik önerinizi doküman sahibine iletin")
         reason = c.body.get("reason")
         if reason not in REASONS:
             raise crud.Invalid("Revizyon nedenini seçin")
@@ -577,6 +581,8 @@ def transition(c):
                    "revision_reason": reason, "checked_by": None, "checked_at": None}
         event = "revision_started"
         note = CHOICES["revision_reason"][reason] + (f": {note}" if note else "")
+        if document["owner"] and not _is(db, c.principal, document["owner"]):
+            notify_to = (document["owner"], "Dokümanınız için yeni revizyon başlatıldı")
     elif action == "confirm_review" and status == "published":
         if not (_is(db, c.principal, document["owner"]) or c.principal.can("manage")):
             raise crud.Forbidden("Gözden geçirmeyi doküman sahibi veya yönetici kaydeder")
@@ -594,7 +600,8 @@ def transition(c):
             other = one(db, "SELECT id, status FROM tdr_documents WHERE id=?", (successor,))
             if not other or other["id"] == document["id"] or other["status"] not in ("published", "active"):
                 raise crud.Invalid("Yerine geçen doküman yürürlükte (yayımlanmış) başka bir doküman olmalı")
-        years = document["retention_years"] or int(policy(db, "documents.archive_retention_years", 10))
+        years = document["retention_years"] if document["retention_years"] is not None \
+            else int(policy(db, "documents.archive_retention_years", 10))     # 0 açık değerdir (SDV-AN-22)
         updates = {"status": "archived", "archived_at": now, "archived_by": c.principal.username, "archive_note": note[:2000],
                    "superseded_by": successor or None,
                    "retain_until": _years_later(today, years).isoformat()}
@@ -753,7 +760,43 @@ def preview_code(c):
                                                                                              int(process_id) if process_id and str(process_id).isdigit() else None)}
 
 
+RULE_CODES = ("documents.types", "documents.code_format", "documents.check_step", "documents.archive_retention_years",
+              "documents.protected_levels")
+
+
+def save_rules(c):
+    """Kodlama ve hiyerarşi kuralları tek işlemde (K-057, SDV-AN-13): önce hepsi doğrulanır, biri hatalıysa hiçbiri
+    yazılmaz. Gövde: {"values": {"documents.types": {...}, ...}}; yalnızca değişen parametreler yazılır ve izlenir."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, POLICIES, "write")
+    values = c.body.get("values")
+    if not isinstance(values, dict) or not values or set(values) - set(RULE_CODES):
+        raise crud.Invalid("values: yalnızca " + ", ".join(RULE_CODES) + " parametreleri gönderilir")
+    stored = {r["code"]: r for r in rows(c.db, "SELECT id, code, value_json FROM tdr_policies WHERE code LIKE ?",
+                                         ("documents.%",))}
+    changes = []
+    for code, value in values.items():
+        try:
+            POLICY_RULES[code](value)
+        except crud.Invalid as exc:
+            raise crud.Invalid(f"{code}: {exc}") from None
+        current = stored.get(code)
+        text = json.dumps(value, ensure_ascii=False)
+        if current is None or json.loads(current["value_json"]) != value:
+            changes.append((code, current, text))
+    for code, current, text in changes:
+        if current is None:
+            record_id = crud.insert(c.db, POLICIES, {"code": code, "value_json": text}, c.principal)
+            audit.log(c.db, c.principal, "CREATE", "policies", record_id, {"code": code, "value_json": text})
+        else:
+            crud.update(c.db, POLICIES, current["id"], {"value_json": text}, c.principal)
+            audit.log(c.db, c.principal, "UPDATE", "policies", current["id"],
+                      audit.update_changes(current, {"value_json": text}))
+    return {"saved": [code for code, _, _ in changes], "rules": rules(c.db)}
+
+
 def register(app):
+    app.route("POST", API + "/documents-rules", save_rules)
     app.route("POST", API + "/documents/{id}/files", upload, max_body=MAX_UPLOAD_BODY)
     app.route("GET", API + "/documents/{id}/files/{file}", download)
     app.route("POST", API + "/documents/{id}/transition", transition)

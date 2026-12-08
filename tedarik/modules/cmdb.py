@@ -4,7 +4,10 @@ Besleme
 - Çekme: ServiceNow Table API (salt okur), `cmdb.servicenow` politikasındaki tablo ve alan eşlemesiyle; artımlı
   (filigran: son başarılı çalıştırmadaki en büyük `sys_updated_on`) veya tam. Tam senkronda görülmeyen ServiceNow
   CI'ı silinmez, "eski" (stale) işaretlenir.
-- İtme: MCP uygulaması `POST /api/tdr/cmdb/cis/bulk` ile `sys_id` anahtarlı toplu yazar.
+- İtme: MCP uygulaması `POST /api/tdr/cmdb/cis/bulk` ile `sys_id` anahtarlı toplu yazar. Kaynakta kaldırılan CI'lar
+  `removed` (sys_id listesi) ile, ya da itme MCP kaynaklı CI'ların tamamıysa `complete: true` ile "eski" işaretlenir
+  (K-057, SDV-AN-32).
+- Gece görevi artımlıdır; son başarılı tam senkron `cmdb.full_sync_days` günden eskiyse tam çalışır (K-057, SDV-AN-31).
 - Her senkron değiştirilemez bir çalıştırma kaydı bırakır (sayılar, hata özeti, filigran).
 ServiceNow'dan gelen alanlar portalda değiştirilmez; yerel alanlar (şirket eşlemesi, tedarikçi, açıklama) düzenlenir.
 
@@ -31,7 +34,7 @@ from urllib.parse import urlparse
 from ..mcp_client import DEFAULT_SETTINGS as MCP_DEFAULTS
 from ..servicenow import Client, ServiceNowError, display, value
 from .. import people
-from .core import POLICY_DB_RULES, policy
+from .core import POLICY_DB_RULES, POLICY_RULES, policy
 
 M = "cmdb"
 REQUIRES = ("risks",)
@@ -443,8 +446,16 @@ def push_route(c):
     if c.principal.role != "MACHINE":
         authz.require(c.principal, "admin")
     items, relations = c.body.get("items", []), c.body.get("relations", [])
+    removed, complete = c.body.get("removed", []), c.body.get("complete", False)
     if not isinstance(items, list) or not isinstance(relations, list) or len(items) > 5000 or len(relations) > 20000:
         raise crud.Invalid("items (en çok 5000) ve relations (en çok 20000) liste olmalı")
+    if not isinstance(removed, list) or len(removed) > 5000 or any(not isinstance(x, str) or not x.strip()
+                                                                    for x in removed):
+        raise crud.Invalid("removed: kaynakta kaldırılan CI'ların sys_id listesi olmalı (en çok 5000)")
+    if not isinstance(complete, bool):
+        raise crud.Invalid("complete true veya false olmalı")
+    if complete and removed:
+        raise crud.Invalid("complete ve removed birlikte gönderilmez: tam kümede kaldırılanlar kendiliğinden bulunur")
     started = utcnow()
     db = c.db
     db.lock("cmdb:sync")
@@ -465,9 +476,24 @@ def push_route(c):
         if isinstance(rel, dict) and _relation(db, rel.get("parent"), rel.get("child"), str(rel.get("type") or "İlişki"),
                                                rel.get("sys_id"), started):
             counts["relations"] += 1
+    # K-057 (SDV-AN-32): kaldırılan CI silinmez, "eski" işaretlenir; yalnızca MCP ile gelmiş CI'lar etkilenir.
+    pushed = {str(i["sys_id"]).strip() for i in items if isinstance(i, dict) and isinstance(i.get("sys_id"), str)}
+    if complete and not errors:
+        gone = [r["id"] for r in rows(db, "SELECT id, sys_id FROM tdr_cmdb_cis WHERE source='mcp' AND stale=0")
+                if r["sys_id"] not in pushed]
+    elif complete:
+        gone = []
+        errors.append({"error": "Hatalı öğe olduğu için tam küme işaretlemesi yapılmadı"})
+    else:
+        wanted = {x.strip() for x in removed} - pushed
+        gone = [r["id"] for r in rows(db, "SELECT id, sys_id FROM tdr_cmdb_cis WHERE source='mcp' AND stale=0")
+                if r["sys_id"] in wanted]
+    for ci_id in gone:
+        db.execute("UPDATE tdr_cmdb_cis SET stale=1 WHERE id=?", (ci_id,))
+    counts["stale"] = len(gone)
     status = "partial" if errors else "success"
     run_id = _record_run(db, started, status, "push", "mcp", c.principal.username, counts, errors, None)
-    audit.log(db, c.principal, "SYNC", RUNS.name, run_id, {k: counts[k] for k in ("created", "updated")})
+    audit.log(db, c.principal, "SYNC", RUNS.name, run_id, {k: counts[k] for k in ("created", "updated", "stale")})
     evaluation = evaluate_rules(db, c.principal)
     return 201, {"run_id": run_id, "status": status, **counts, "errors": errors[:20], "rules": evaluation}
 
@@ -519,6 +545,72 @@ def rule_risk_owner(db, rules):
     return (admins[0] if admins else wanted or "admin"), note
 
 
+def effective_rules(db, stored=None):
+    """Kurallar varsayılanla kural düzeyinde birleştirilir (K-057, SDV-AN-40): politikada yalnızca max_days yazılan
+    kural enabled ve classes değerlerini varsayılandan alır, sessizce kapanmaz."""
+    stored = policy(db, "cmdb.rules", {}) if stored is None else stored
+    stored = stored if isinstance(stored, dict) else {}
+    merged = {**DEFAULT_RULES, **stored}
+    for key, default in DEFAULT_RULES.items():
+        if isinstance(default, dict):
+            merged[key] = {**default, **(stored.get(key) if isinstance(stored.get(key), dict) else {})}
+    return merged
+
+
+RULE_KEYS = {"enabled", "classes", "warning_days", "max_days", "likelihood"}
+
+
+def _rules_shape(value):
+    """cmdb.rules biçim denetimi: bilinen anahtarlar, bilinen CI sınıfları ve ortamlar, gün ve olasılık aralıkları."""
+    if not isinstance(value, dict):
+        raise crud.Invalid("Kurallar {\"environments\": [...], \"os_eos\": {...}, ...} biçiminde olmalı")
+    unknown = set(value) - set(DEFAULT_RULES)
+    if unknown:
+        raise crud.Invalid("Bilinmeyen kural anahtarı: " + ", ".join(sorted(unknown)))
+    envs = value.get("environments", DEFAULT_RULES["environments"])
+    if not isinstance(envs, list) or not envs or any(e not in CIS.enums["environment"] for e in envs):
+        raise crud.Invalid("environments: " + ", ".join(CIS.enums["environment"]) + " değerlerinden en az biri")
+    for rule in ("os_eos", "app_eos", "patch", "uptime"):
+        cfg = value.get(rule, {})
+        if not isinstance(cfg, dict) or set(cfg) - RULE_KEYS:
+            raise crud.Invalid(f"{rule}: yalnızca " + ", ".join(sorted(RULE_KEYS)) + " anahtarları yazılır")
+        if "enabled" in cfg and not isinstance(cfg["enabled"], bool):
+            raise crud.Invalid(f"{rule}.enabled true veya false olmalı")
+        if "classes" in cfg and (not isinstance(cfg["classes"], list) or any(c not in CLASSES for c in cfg["classes"])):
+            raise crud.Invalid(f"{rule}.classes: " + ", ".join(CLASSES) + " sınıflarından oluşan liste olmalı")
+        for key, top in (("warning_days", 730), ("max_days", 3650)):
+            if key in cfg and (type(cfg[key]) is not int or not 0 <= cfg[key] <= top):
+                raise crud.Invalid(f"{rule}.{key} 0–{top} arasında tamsayı olmalı")
+        if "likelihood" in cfg and (type(cfg["likelihood"]) is not int or not 1 <= cfg["likelihood"] <= 5):
+            raise crud.Invalid(f"{rule}.likelihood 1–5 arasında tamsayı olmalı")
+    if not isinstance(value.get("risk_owner", ""), str):
+        raise crud.Invalid("risk_owner kullanıcı adı (metin) olmalı")
+
+
+POLICY_RULES["cmdb.rules"] = _rules_shape
+
+
+def _full_days_check(value):
+    if type(value) is not int or not 1 <= value <= 90:
+        raise crud.Invalid("Tam senkron aralığı 1–90 gün arasında tamsayı olmalı")
+
+
+POLICY_RULES["cmdb.full_sync_days"] = _full_days_check
+
+
+def full_sync_due(db, channel):
+    """Gece görevinin tam senkron yapıp yapmayacağı (K-057, SDV-AN-31): kanalda son başarılı tam senkron
+    `cmdb.full_sync_days` (varsayılan 7) günden eskiyse veya hiç yoksa."""
+    days = int(policy(db, "cmdb.full_sync_days", 7))
+    last = one(db, "SELECT MAX(started_at) AS at FROM tdr_cmdb_sync_runs WHERE source=? AND mode='full' AND "
+                   "status='success'", (channel,))
+    if not last or not last["at"]:
+        return True
+    at = datetime.fromisoformat(str(last["at"]).replace("Z", "+00:00"))
+    at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - at >= timedelta(days=days)
+
+
 def _rules_check(db, value):
     owner = str((value or {}).get("risk_owner") or "").strip() if isinstance(value, dict) else ""
     if owner and not people.lookup(db, owner)[0]:
@@ -532,7 +624,7 @@ POLICY_DB_RULES["cmdb.rules"] = _rules_check
 def evaluate_rules(db, principal):
     """Tüm CI'ları kurallara göre değerlendirir; maruziyetleri ve şirket bazındaki kurumsal riskleri günceller."""
     from .risks import base_ref, origin_risk, recurrence_ref, signal_recurred
-    rules = {**DEFAULT_RULES, **policy(db, "cmdb.rules", {})}
+    rules = effective_rules(db)
     today, now = date.today(), utcnow()
     risks_res = RESOURCES["supplier_risks"]
     opened = resolved = 0
@@ -684,7 +776,10 @@ def status(c):
                                 "GROUP BY rule"),
         "last_runs": rows(c.db, "SELECT * FROM tdr_cmdb_sync_runs ORDER BY id DESC LIMIT 10")
         if c.principal.role in RUNS.read_roles else [],
-        "rules": {**DEFAULT_RULES, **policy(c.db, "cmdb.rules", {})},
+        "rules": effective_rules(c.db),
+        "full_sync_days": int(policy(c.db, "cmdb.full_sync_days", 7)),
+        "last_full": one(c.db, "SELECT MAX(started_at) AS at FROM tdr_cmdb_sync_runs WHERE source=? AND mode='full' "
+                               "AND status='success'", (default_channel(cfg),))["at"] if default_channel(cfg) else None,
     }
 
 
@@ -703,6 +798,9 @@ DEFAULT_POLICIES = (
                                          "özel alan adlarıyla değiştirilmelidir."),
     ("cmdb.rules", DEFAULT_RULES, "CI risk kuralları: ortamlar, sınıflar, gün sınırları, önerilen olasılık, risk sahibi "
                                   "(risk_owner: kullanıcı adı; boşsa ilk etkin Yönetici)"),
+    ("cmdb.full_sync_days", 7, "Gece CMDB senkronu artımlıdır; son başarılı tam senkron bu kadar günden eskiyse tam "
+                               "senkron yapılır ve ServiceNow'da görülmeyen (emekliye ayrılan) CI'lar \"eski\" "
+                               "işaretlenir (1–90 gün)."),
     ("cmdb.mcp", MCP_DEFAULTS, "ServiceNow MCP sunucusu (K-021): CMDB tablosu okuyan aracın adı (tool), argüman şablonu "
                        "({table}, {query}, {fields}, {fields_list}, {limit}, {offset}), kayıt yolu (records_path) ve sayfa "
                        "boyutu (page_size). Boşsa varsayılan: query_table aracı. CMDB Panosu'ndaki 'MCP bağlantısını sına' "

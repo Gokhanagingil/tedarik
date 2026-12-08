@@ -309,10 +309,8 @@ function rulesDialog(L) {
       const values = {'documents.types': types, 'documents.code_format': {pattern: pattern.value.trim(), digits: Number(digits.value), no_process: general.value.trim().toUpperCase()},
         'documents.check_step': check.checked, 'documents.archive_retention_years': Number(retention.value),
         'documents.protected_levels': levels.map(l => l.querySelector('input')).filter(b => b.checked).map(b => b.value)};
-      try {
-        for (const [code, value] of Object.entries(values)) {
-          if (R.policies[code]) await api(`policies/${R.policies[code]}`, {method: 'PATCH', body: {value_json: JSON.stringify(value)}});
-        }
+      try {                                                  // tek işlem: biri hatalıysa hiçbiri kaydedilmez (K-057)
+        await api('documents-rules', {method: 'POST', body: {values}});
       } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); throw e; }
       invalidate('policies'); Modal.close(); toast('Kurallar kaydedildi'); render();
     })], true);
@@ -424,8 +422,8 @@ DETAILS.documents = async function documentDetail(id, tab) {
     btn('Onayla ve yayımla', () => confirmDialog('Doküman yayımlansın mı?', 'Yeni revizyon bugünden itibaren yürürlüğe girer; önceki revizyon geçmişte kalır.', 'Yayımla').then(ok => ok && act({action: 'approve'}))));
   if (can && status === 'published') {
     buttons.push(btn('Düzenle', () => recordForm('documents', d, {only: DOC.published, title: 'Üst veriyi düzenle: ' + d.code,
-      extra: h('div', {class: 'notice wide', text: 'Yayımlanmış dokümanın içeriği, türü ve referans bağlantısı değişmez; bunlar için yeni revizyon başlatın. Kod sabittir.'}), onsaved: () => reload()}), 'secondary'),
-    btn('Yeni revizyon başlat', () => reviseDialog(d, act)));
+      extra: h('div', {class: 'notice wide', text: 'Yayımlanmış dokümanın içeriği, türü ve referans bağlantısı değişmez; bunlar için ' + (docMe(d.owner) || META.can('manage') ? 'yeni revizyon başlatın' : 'doküman sahibinden yeni revizyon isteyin') + '. Kod sabittir.'}), onsaved: () => reload()}), 'secondary'),
+    docMe(d.owner) || META.can('manage') ? btn('Yeni revizyon başlat', () => reviseDialog(d, act)) : null);
     if (docMe(d.owner) || META.can('manage')) buttons.push(btn('Gözden geçirildi', () => transition('Gözden geçirildi: ' + d.code,
       `Doküman değişiklik gerektirmeden gözden geçirildiyse kaydedin; sonraki gözden geçirme tarihi ${d.review_period_months || 12} ay ileri alınır. Değişiklik gerekiyorsa yeni revizyon başlatın.`,
       'Gözden geçirme notu', 'Kaydet', note => act({action: 'confirm_review', note})), 'ghost'));

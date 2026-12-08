@@ -45,7 +45,7 @@ Kod sunucuda, kaydedilirken verilir ve elle yazılmaz. Varsayılan şema `{tür}
 | POL-BGY-001 | Bilgi Güvenliği politikası |
 | FR-GNL-001 | Sürece bağlı olmayan 1. form |
 
-- Tür kısaltmaları (POL, SUR, PR, TL, FR, PL, STD, RH, SZ, KY) ve şema **Kodlama ve hiyerarşi → Kuralları düzenle** ile değiştirilir (Yönetici).
+- Tür kısaltmaları (POL, SUR, PR, TL, FR, PL, STD, RH, SZ, KY) ve şema **Kodlama ve hiyerarşi → Kuralları düzenle** ile değiştirilir (Yönetici). Penceredeki kurallar tek işlemde kaydedilir: biri geçersizse hata iletisi hangi kural olduğunu söyler ve hiçbiri kaydedilmez.
 - Süreç kısaltması süreç kartında tutulur (2–6 Latin büyük harf veya rakam, tekil). Boşsa adından türetilir (ör. Olay Yönetimi → OLY) ve kaydedilir.
 - **Yeni doküman** formunda tür ve süreç seçildikçe verilecek kod önizlenir; önizleme sıra numarasını tüketmez.
 - Hiç yayımlanmamış taslakta tür veya süreç değişirse kod yeniden verilir. Yayımlanmış dokümanın kodu değişmez.
@@ -91,11 +91,12 @@ Kontrol adımı Yönetici tarafından kurallarda kapatılabilir; kapalıyken dok
 - Gözden geçirme zamanı gelen doküman sahibin İşlerim listesine düşer.
 - Değişiklik gerekmiyorsa sahip **Gözden geçirildi** der ve notunu yazar; sonraki gözden geçirme tarihi ileri alınır, revizyon açılmaz.
 - Değişiklik gerekiyorsa **Yeni revizyon başlat** ve **revizyon nedenini** seçin: dönemsel gözden geçirme, süreç değişikliği, mevzuat değişikliği, denetim bulgusu, risk veya olay, organizasyon değişikliği, iyileştirme, düzeltme, diğer. Yeni revizyon yayımlanana kadar son yayımlanan revizyon yürürlükte kalır.
+- Yeni revizyonu doküman sahibi veya yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) başlatır; düğme yalnızca onlara görünür. Başlatan hazırlayan olur. Sahip dışında biri başlatırsa sahibe bildirim gider. Değişiklik öneren diğer kullanıcılar önerisini doküman sahibine iletir.
 - **Revizyonlar** sekmesi tüm sürümleri (tarih, neden, değişiklik özeti, hazırlayan, kontrol eden, onaylayan, dosya) listeler. **Geçmiş** sekmesi her adımı (oluşturma, gönderme, kontrol, iade, onay, revizyon başlatma, gözden geçirme, arşiv) değiştirilemez şekilde gösterir.
 
 ### Arşiv
 
-Artık kullanılmayacak doküman **Arşivle** ile gerekçe yazılarak arşive alınır. Yerine yayımlanmış başka bir doküman geçtiyse **Yerine geçen doküman** seçilir; iki doküman birbirine bağlı görünür. Saklama bitiş tarihi kurallardaki arşiv saklama süresinden (varsayılan 10 yıl) hesaplanır. Arşivdeki doküman değiştirilemez, üst doküman olarak seçilemez; revizyonları ve dosyaları okunabilir kalır.
+Artık kullanılmayacak doküman **Arşivle** ile gerekçe yazılarak arşive alınır. Yerine yayımlanmış başka bir doküman geçtiyse **Yerine geçen doküman** seçilir; iki doküman birbirine bağlı görünür. Saklama bitiş tarihi dokümandaki saklama süresinden, o boşsa kurallardaki arşiv saklama süresinden (varsayılan 10 yıl) hesaplanır. Saklama süresi 0 yıl girilen dokümanın saklama sonu arşiv günüdür. Arşivdeki doküman değiştirilemez, üst doküman olarak seçilemez; revizyonları ve dosyaları okunabilir kalır.
 
 ### Süreç bazlı erişim
 
@@ -104,7 +105,7 @@ Gizlilik düzeyi **Gizli** veya **Kısıtlı** olan dokümanların dosyalarını
 - dokümanın sahibi, hazırlayanı, kontrol edeni ve onaylayanı;
 - dokümanın bağlı olduğu sürecin sahibi;
 - sürecin veya dokümanın birimine üye kullanıcılar;
-- dokümanın okundu beyanı kampanyasına dahil edilen kullanıcılar;
+- dokümanın açık okundu beyanı kampanyasına dahil edilen kullanıcılar (yalnızca kampanya açıkken ve kampanyanın revizyonu yürürlükteyken; kampanya kapanınca veya yeni revizyon yayımlanınca bu yoldan erişim biter);
 - Yönetici ve iç denetçi.
 
 Diğer kullanıcılar dokümanın künyesini görür, dosyasını göremez; kartta kime başvuracağı (süreç sahibi) yazar. Hangi gizlilik düzeylerinin korunacağı kurallardan değiştirilir.
@@ -132,7 +133,7 @@ CMDB uygulama ve altyapı öğelerini (CI) tutar. Kayıtlar ServiceNow CMDB'den 
 | Eksik kritik yama | Kritik yama süresi aşılmış sunucular |
 | Uzun süre yeniden başlatılmama | Eşikten uzun süredir açık kalan sunucular |
 
-Eşikler ve kural risklerinin sahibi (`risk_owner`, bir kullanıcı adı) Yönetim → Politika Parametreleri → `cmdb.rules` içindedir; kullanıcı olmayan bir değer (ör. ekip adı) kaydedilmez. Kurallar her senkronun ardından ve Yönetici **Kuralları değerlendir** dediğinde çalışır; kural CI düzeyinde **maruziyet** kaydı açar ve şirket bazında bir kurumsal riskte toplar; etkilenen CI'lar riske bağlanır. Sorun giderilince maruziyet kendiliğinden kapanır. Kural riski kapatıldıktan sonra sorun yeniden oluşursa kapalı risk yeniden kullanılmaz: yeni risk açılır, CI'lar ona bağlanır ve eski riskin sahibine bildirim gider. Kapanış sırasında süren maruziyet yeni risk açmaz.
+Eşikler ve kural risklerinin sahibi (`risk_owner`, bir kullanıcı adı) Yönetim → Politika Parametreleri → `cmdb.rules` içindedir; kullanıcı olmayan bir değer (ör. ekip adı) kaydedilmez. Bir kural için yalnızca değiştirmek istediğiniz anahtarı yazmanız yeterlidir (ör. `{"patch": {"max_days": 20}}`); yazılmayan anahtarlar (`enabled`, `classes` vb.) varsayılandan gelir. Bilinmeyen anahtar, sınıf veya ortam ve sınır dışı gün değerleri kaydedilmez. Kurallar her senkronun ardından ve Yönetici **Kuralları değerlendir** dediğinde çalışır; kural CI düzeyinde **maruziyet** kaydı açar ve şirket bazında bir kurumsal riskte toplar; etkilenen CI'lar riske bağlanır. Sorun giderilince maruziyet kendiliğinden kapanır. Kural riski kapatıldıktan sonra sorun yeniden oluşursa kapalı risk yeniden kullanılmaz: yeni risk açılır, CI'lar ona bağlanır ve eski riskin sahibine bildirim gider. Kapanış sırasında süren maruziyet yeni risk açmaz.
 
 ### CI'lar nerede kullanılır
 
@@ -144,4 +145,9 @@ Eşikler ve kural risklerinin sahibi (`risk_owner`, bir kullanıcı adı) Yönet
 
 ### Senkron
 
-ServiceNow bağlantısı Yönetim → Entegrasyonlar'da tanımlanır. Her senkron değiştirilemez bir çalıştırma kaydı bırakır (Yönetim → CMDB Senkron Çalıştırmaları). MCP sunucusu tanımlıysa Yönetici **MCP bağlantısını sına** ile bağlantıyı veri yazmadan dener.
+ServiceNow bağlantısı Yönetim → Entegrasyonlar'da tanımlanır. Her senkron değiştirilemez bir çalıştırma kaydı bırakır (Yönetim → CMDB Senkron Çalıştırmaları).
+
+- **ServiceNow'dan senkronize et** son senkrondan bu yana değişen CI'ları alır (artımlı).
+- **Tam senkron** tüm CI'ları yeniden okur. ServiceNow'da artık görünmeyen (ör. emekliye ayrılan) CI silinmez, **eski** işaretlenir ve kural değerlendirmesinden çıkar. Elle girilen ve MCP ile itilen CI'lar bu işaretlemeden etkilenmez.
+- Gece görevi son başarılı tam senkron `cmdb.full_sync_days` (varsayılan 7) günden eskiyse kendiliğinden tam senkron yapar. Panodaki **Son senkron** göstergesi son tam senkronun tarihini gösterir; süresi geçmişse uyarı renginde görünür.
+- MCP ile itilen CI'lar için kaldırma bilgisi itmeyle gelir (`removed` listesi veya `complete` bayrağı; MCP sözleşmesi). MCP sunucusu tanımlıysa Yönetici **MCP bağlantısını sına** ile bağlantıyı veri yazmadan dener.

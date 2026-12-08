@@ -68,7 +68,12 @@ sunucuya bağlanır, araçları listeler ve `cmdb.mcp` politikasındaki araçla 
 farklıysa politikayı düzeltin.
 
 Alan ve değer eşlemesi (`cmdb.servicenow`) ile kural eşikleri (`cmdb.rules`: kapsam ortamı, yama 35 gün, yeniden başlatma
-100 gün, uyarı günleri) Politika Parametreleri'nden değişir. Özel alanlar (ör. `u_os_end_of_support`, `u_last_patch_date`)
+100 gün, uyarı günleri) Politika Parametreleri'nden değişir. `cmdb.rules` kural düzeyinde varsayılanla birleşir; yalnızca
+değişen anahtarı yazmak yeterlidir, bozuk biçim kaydedilmez (K-057).
+
+Gece görevi (`python -m tedarik.cmdb_sync`) artımlı senkron yapar; aynı kanalda son başarılı tam senkron
+`cmdb.full_sync_days` (varsayılan 7) günden eskiyse kendiliğinden tam senkron yapar ve ServiceNow'da artık görünmeyen
+CI'ları "eski" işaretler (K-057). Tam senkronu elle zorlamak için `--full` veya panodaki "Tam senkron" kullanılır. Özel alanlar (ör. `u_os_end_of_support`, `u_last_patch_date`)
 kurumun CMDB'sindeki adlarla eşlenmelidir.
 
 ## Kurumsal giriş: Entra ID ve MFA

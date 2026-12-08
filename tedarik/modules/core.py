@@ -131,16 +131,22 @@ PROCESS_FLOWS = Resource("process_flows", "Süreç Girdi ve Çıktıları", {
     indexes=(("source_id",), ("target_id",)))
 
 
+def _no_cycle(db, table, current, parent, message):
+    """Üst kayıt zinciri kaydın kendisine dönmemeli (kategori, süreç; SDV-AN-01)."""
+    seen = {current["id"]} if current else set()
+    while parent:
+        if parent in seen:
+            raise crud.Invalid(message)
+        seen.add(parent)
+        row = one(db, f"SELECT parent_id FROM {table} WHERE id=?", (parent,))
+        parent = row["parent_id"] if row else None
+
+
 def _category_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     if data.get("parent_id") is not None:
-        seen, parent = {current["id"]} if current else set(), data["parent_id"]
-        while parent:                                       # kendi altına bağlanamaz (döngü)
-            if parent in seen:
-                raise crud.Invalid("Kategori kendisinin veya alt kategorisinin altına bağlanamaz")
-            seen.add(parent)
-            row = one(db, "SELECT parent_id FROM tdr_process_categories WHERE id=?", (parent,))
-            parent = row["parent_id"] if row else None
+        _no_cycle(db, "tdr_process_categories", current, data["parent_id"],
+                  "Kategori kendisinin veya alt kategorisinin altına bağlanamaz")
     if not (merged.get("name") or "").strip():
         raise crud.Invalid("Kategori adı boş olamaz")
 
@@ -167,11 +173,14 @@ def _flow_rules(db, data, current, principal):
         merged["target_party"] = data["target_party"] = None
     if not merged.get("name"):
         raise crud.Invalid("Akan girdi/çıktının adını yazın (ör. Değişiklik talebi)")
-    dup = one(db, """SELECT code FROM tdr_process_flows WHERE COALESCE(source_id, 0)=? AND COALESCE(target_id, 0)=?
+    dup = one(db, """SELECT code, active FROM tdr_process_flows WHERE COALESCE(source_id, 0)=? AND COALESCE(target_id, 0)=?
         AND tdr_fold(COALESCE(source_party, ''))=? AND tdr_fold(COALESCE(target_party, ''))=? AND tdr_fold(name)=?
         AND id<>?""", (src or 0, dst or 0, fold(merged.get("source_party") or ""),
                        fold(merged.get("target_party") or ""), fold(merged["name"]),
                        current["id"] if current else 0))
+    if dup and not dup["active"]:                     # SDV-AN-09: pasif kayıt yeniden açılmaz, etkinleştirilir
+        raise crud.Invalid(f"Aynı uçlar arasında bu ad pasif bir kayıtta tanımlı ({dup['code']}); yeni kayıt açmak "
+                           "yerine o kaydı açıp Aktif işaretini yeniden verin")
     if dup:
         raise crud.Invalid(f"Aynı uçlar arasında bu ad zaten tanımlı ({dup['code']})")
 
@@ -184,7 +193,11 @@ def _abbr_text(value):
 
 
 def _process_rules(db, data, current, principal):
-    """Süreç kısaltması doküman kodlarında kullanılır (K-040): 2–6 harf/rakam, tekil."""
+    """Süreç kısaltması doküman kodlarında kullanılır (K-040): 2–6 harf/rakam, tekil. Üst süreç zinciri döngü
+    kuramaz (K-057, SDV-AN-01): döngüdeki süreç Süreç Haritası'ndan kaybolur."""
+    if data.get("parent_id") is not None:
+        _no_cycle(db, "tdr_processes", current, data["parent_id"],
+                  "Süreç kendisinin veya alt sürecinin altına bağlanamaz")
     if "abbreviation" not in data:
         return
     abbr = _abbr_text(data["abbreviation"]) if data["abbreviation"] else None

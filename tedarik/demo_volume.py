@@ -2675,6 +2675,80 @@ class VolumeSections:
                           {"plan_tatbikat_bagi": linked, "eksik_plan_tatbikati": created, "lider_eslenen": mapped,
                            "rule": "K-056 (plan bazında gerçek olay tatbikatı)"})
 
+    def volume_doc_cmdb_controls(self):
+        """Süreç, doküman ve CMDB kuralları (K-057, Bölüm 08 risk maddeleri). Uygulamanın kendi işlevleriyle:
+        - Süreç bağı: "Aylık kapasite raporu" bağı rapor bir dönem durdurulunca pasifleştirilir, sonra yeni kayıt
+          açılmadan aynı kayıt yeniden etkinleştirilir (geçmişi tek kayıtta).
+        - Yeni revizyon: Tedarikçi Yöneticisi, sahibi Okan Yıldız olan erişim prosedüründe mevzuat değişikliği için yeni
+          revizyon başlatır; sahibe bildirim gider, önceki revizyon yürürlükte kalır.
+        - Saklama süresi 0: kampanya dönemine özel geçici form saklama süresi 0 yılla açılır ve kampanya bitince
+          arşivlenir; saklama sonu arşiv günüdür.
+        - MCP itmesi: göç için geçici açılan iki test sunucusu itilir; biri kapatılınca sonraki itmede `removed` ile
+          bildirilir ve "eski" işaretlenir."""
+        from types import SimpleNamespace
+        from . import audit as audit_log, crud
+        from .demo_platform import MACHINE, TAG
+        from .schema import RESOURCES
+        db = self.db
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+
+        def ctx(principal, record_id=None, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+
+        def process(name):
+            row = one(db, "SELECT id FROM tdr_processes WHERE name=? ORDER BY id LIMIT 1", (name,))
+            return row["id"] if row else None
+
+        # 1) süreç bağı: pasifleştirilir, sonra aynı kayıt yeniden etkinleştirilir (SDV-AN-09)
+        flows = RESOURCES["process_flows"]
+        src, dst = process("Kapasite Yönetimi"), process("Hizmet Seviyesi Yönetimi")
+        if src and dst and not one(db, "SELECT id FROM tdr_process_flows WHERE name=?", ("Aylık kapasite raporu",)):
+            flow_id = crud.insert(db, flows, {"source_id": src, "target_id": dst, "name": "Aylık kapasite raporu",
+                                              "kind": "document"}, admin)
+            audit_log.log(db, admin, "CREATE", "process_flows", flow_id, {"name": "Aylık kapasite raporu"})
+            for active, note in ((0, "Kapasite raporu yeni izleme aracına geçiş süresince durduruldu"),
+                                 (1, "Rapor yeni araçtan yeniden üretiliyor; aynı bağ yeniden etkinleştirildi")):
+                current = crud.get(db, flows, flow_id)
+                crud.update(db, flows, flow_id, {"active": active}, admin)
+                audit_log.log(db, admin, "UPDATE", "process_flows", flow_id,
+                              {**audit_log.update_changes(current, {"active": active}), "not": note})
+
+        if self.enabled("documents"):
+            from .modules import documents as D
+            # 2) yeni revizyonu sahip dışında yönetim seviyesi başlatır; sahibe bildirim (SDV-AN-25)
+            doc = one(db, "SELECT * FROM tdr_documents WHERE title=? AND status='published'",
+                      ("Kullanıcı Erişim Yönetimi Prosedürü",))
+            if doc and doc["owner"] != manager.username:
+                D.transition(ctx(manager, doc["id"], {"action": "revise", "reason": "regulation_change",
+                                                      "note": "Ayrıcalıklı erişim gözden geçirme sıklığı yeni düzenlemeye "
+                                                              "göre üç aydan bire indirilecek"}))
+            # 3) saklama süresi 0 olan geçici form: arşiv günü saklama sonu (SDV-AN-22)
+            title = "Yıl Sonu Kampanyası Duyuru Formu (geçici)"
+            if not one(db, "SELECT id FROM tdr_documents WHERE title=?", (title,)):
+                doc_id = crud.insert(db, D.DOCUMENTS, {
+                    "title": title, "category": "form", "owner": "mehmet.kaya", "retention_years": 0,
+                    "process_id": process("Satış ve Sipariş Yönetimi"),
+                    "description": "Yalnızca kampanya dönemi için; doldurulmuş formlar kayıt tutulmaz. " + TAG}, manager)
+                audit_log.log(db, manager, "CREATE", "documents", doc_id, {"title": title, "retention_years": 0})
+                D.transition(ctx(manager, doc_id, {"action": "archive",
+                                                   "note": "Kampanya dönemi bitti; form kullanımdan kalktı, saklama "
+                                                           "gerekmiyor"}))
+
+        if self.enabled("cmdb"):
+            from .modules import cmdb as C
+            # 4) MCP itmesinde kaldırma bilgisi (SDV-AN-32)
+            if not one(db, "SELECT id FROM tdr_cmdb_cis WHERE sys_id=?", ("demo-gecis-sunucu-01",)):
+                items = [{"sys_id": f"demo-gecis-sunucu-0{i}", "name": f"srv-gecis-0{i}", "ci_class": "server",
+                          "environment": "test", "operational_status": "operational", "business_criticality": "low",
+                          "company": "Demo Teknoloji A.Ş.", "os": "Ubuntu", "os_version": "24.04"} for i in (1, 2)]
+                C.push_route(ctx(MACHINE, body={"items": items}))
+                db.execute("UPDATE tdr_cmdb_cis SET description=? WHERE sys_id LIKE ?",       # yerel alan
+                           ("Veri merkezi göçü için geçici açıldı. " + TAG, "demo-gecis-sunucu-%"))
+                C.push_route(ctx(MACHINE, body={"items": [items[1]], "removed": ["demo-gecis-sunucu-01"]}))
+
+
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
     "Altyapı Planlama": "mehmet.kaya", "Altyapı ve CMDB": "mehmet.kaya", "BT Varlık": "mehmet.kaya",
@@ -2689,10 +2763,12 @@ PEOPLE_REMAP = {
 NEW_PEOPLE = (("ayla.cetin", "Ayla Çetin", "UNIT_USER", "Finans"), ("nazli.er", "Nazlı Er", "UNIT_USER", "İnsan Kaynakları"),
               ("emre.tan", "Emre Tan", "UNIT_USER", "Hukuk ve Uyum"))
 
+
 VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("volume_risk_events", "risks"),
                    ("volume_privacy", "datagov"), ("volume_continuity", "continuity"), ("volume_surveys", "surveys"),
                    ("volume_firms", "core"), ("volume_segregation", "grc"), ("volume_integrity", "grc"),
                    ("volume_operations", "core"), ("volume_people", "core"), ("volume_access_apply", "core"),
                    ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
                    ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
-                   ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"))
+                   ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"),
+                   ("volume_doc_cmdb_controls", "core"))

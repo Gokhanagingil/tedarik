@@ -716,3 +716,49 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Yeni alanlar: `bias.last_reviewed_at`, `bias.last_reviewed_by`, `bc_plans.last_reviewed_at`, `bc_plans.last_reviewed_by`, `bc_incident_plans.exercise_id`.
 - Yeni politikalar: `bcm.review_months`, `bcm.offline_copy_days`.
 - Yeni uç noktalar: `GET /bc_plans/offline`, `GET /bc_plans/{id}/offline`. Yeni bağımlılık yok.
+
+## K-057 Süreç, doküman ve CMDB kuralları: süreç döngüsü, pasif bağ, tek işlemde kodlama kuralları, saklama süresi 0, revizyonu başlatma yetkisi, beyana dayalı erişim süresi, haftalık tam senkron, MCP kaldırma bilgisi, kural derin birleştirme (analiz Ö12)
+**Bağlam.** Analizin Bölüm 08'indeki açık [Risk] maddeleri (SDV-AN-01, 09, 13, 22, 25, 26, 31, 32, 40):
+- Üst süreç alanında döngü denetimi yoktu; döngüdeki süreçler süreç haritasından kayboluyordu.
+- Süreç bağlarında tekillik pasif kayıtları da sayıyor, ileti çakışan kaydın pasif olduğunu söylemiyordu.
+- Doküman kodlama kuralları arayüzden ayrı ayrı politika güncellemeleriyle kaydediliyordu; biri başarısız olursa öncekiler kayıtlı kalıyordu.
+- Saklama süresi 0 yıl girilen dokümanda arşivde politika süresi (10 yıl) uygulanıyordu.
+- Yeni revizyonu birim kapsamındaki her yazma yetkilisi başlatabiliyordu; sahibin haberi olmuyordu.
+- Okundu beyanı yoluyla verilen erişim süresizdi; kampanya kapanıp doküman yeni revizyona geçtikten sonra da sürüyordu.
+- Bayat (eski) CI işaretlemesi yalnızca tam senkronda yapılıyordu; gece görevi ve panodaki düğme artımlı çalışıyordu. ServiceNow'da emekliye ayrılan CI platformda çalışıyor görünüyor ve kural değerlendirmesine girmeye devam ediyordu.
+- MCP ile itilen CI'lar hiçbir zaman bayat işaretlenmiyordu; itme sözleşmesinde kaldırma bilgisi yoktu.
+- `cmdb.rules` varsayılanla yalnızca üst düzeyde birleşiyordu; kısmen yazılan bir kural `enabled` ve `classes` değerlerini kaybedip sessizce kapanıyordu.
+
+**Karar.**
+1. **Süreç döngüsü (SDV-AN-01).** Süreç kendisinin veya alt sürecinin altına bağlanamaz (400). Kategorideki denetimle aynı kural ortak bir yardımcıyla uygulanır.
+2. **Pasif bağ (SDV-AN-09).** Tekillik pasif kayıtları saymaya devam eder: bağın geçmişi tek kayıtta kalır. Çakışan kayıt pasifse ileti bunu kodla belirtir ve yeni kayıt açmak yerine o kaydın yeniden etkinleştirilmesini önerir.
+3. **Kodlama kuralları tek işlemde (SDV-AN-13).**
+   - Yeni uç nokta `POST /documents-rules` beş doküman politikasını (`documents.types`, `documents.code_format`, `documents.check_step`, `documents.archive_retention_years`, `documents.protected_levels`) tek veritabanı işleminde kaydeder.
+   - Yetki politika yazma yetkisiyle aynıdır (Yönetici). Değerlerin hepsi önce doğrulanır; biri geçersizse hiçbiri yazılmaz (400, ileti politika koduyla başlar).
+   - Yalnızca değişen değerler yazılır; her biri denetim izine girer. Arayüzdeki "Kodlama kuralları" penceresi bu uç noktayı kullanır.
+4. **Saklama süresi 0 (SDV-AN-22).** 0 açık bir değerdir: arşivlenen dokümanın saklama sonu arşiv günüdür. Alan boşsa politika süresi (`documents.archive_retention_years`) uygulanır.
+5. **Revizyonu başlatma (SDV-AN-25).**
+   - Yeni revizyonu doküman sahibi veya yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) başlatır. Birim kapsamı denetimi sürer. Diğer yazma yetkilileri 403 alır; ileti değişiklik önerisini sahibe iletmelerini söyler.
+   - Başlatan sahip değilse sahibe bildirim gider. Başlatan kişi hazırlayan olur (SDV-V-14 değişmez).
+6. **Beyana dayalı erişim (SDV-AN-26).** Okundu beyanı yoluyla verilen erişim yalnızca kampanya açıkken ve kampanyanın revizyonu dokümanın yürürlükteki revizyonuyken geçerlidir. Kampanya kapanınca veya yeni revizyon yayımlanınca diğer erişim kuralları uygulanır; beyan kaydı ve geçmişi değişmez.
+7. **Haftalık tam senkron (SDV-AN-31).**
+   - Yeni politika `cmdb.full_sync_days` (varsayılan 7, 1–90 gün).
+   - Gece görevi (`tedarik.cmdb_sync`) aynı kanalda son başarılı tam senkron bu süreden eskiyse veya hiç yoksa kendiliğinden tam senkron yapar; `--full` seçeneği sürer.
+   - CMDB Panosu'na yönetici için onaylı "Tam senkron" düğmesi eklenir; "Son senkron" göstergesi son tam senkronun tarihini gösterir ve süresi geçmişse uyarır.
+   - Bayat işaretleme yalnızca kendi kaynağının (`servicenow`) kayıtlarına uygulanır; elle girilen ve MCP ile itilen CI'lar etkilenmez.
+8. **MCP itme sözleşmesi (SDV-AN-32).**
+   - `POST /cmdb/cis/bulk` iki isteğe bağlı alan alır: `removed` (ServiceNow'da kaldırılan `sys_id` listesi, en çok 5000) ve `complete` (gönderilen küme tam kümedir). İkisi birlikte gönderilemez (400).
+   - `complete` ile gönderilen ve hatasız işlenen itmede, kümede olmayan MCP kaynaklı CI'lar eski işaretlenir. Hatalı satır varsa işaretleme yapılmaz ve yanıtta belirtilir.
+   - `removed` listesindeki MCP kaynaklı CI'lar eski işaretlenir; aynı itmede gönderilen bir CI listede olsa da eski sayılmaz.
+   - Eski sayısı yanıtta ve denetim izinde yer alır. Yalnızca MCP kaynaklı kayıtlar etkilenir.
+9. **Kural derin birleştirme (SDV-AN-40).**
+   - `cmdb.rules` her kural için varsayılanla anahtar düzeyinde birleştirilir: yalnızca `max_days` yazılan kural `enabled` ve `classes` değerlerini varsayılandan alır.
+   - Politika kaydında biçim doğrulanır: bilinmeyen anahtar, ortam ve sınıf listesi dışında değer, gün ve olasılık sınırları dışında değer 400 ile reddedilir (ileti politika koduyla başlar).
+
+**Sonuç.**
+- Süreç hiyerarşisi döngüsüzdür; pasif bağ yeniden etkinleştirilerek geçmişiyle sürer.
+- Kodlama kuralları ya hep birlikte ya hiç kaydedilir. Saklama süresi 0 anlamıyla uygulanır.
+- Yürürlükteki dokümanın yeni revizyonu sahibin bilgisi dışında başlamaz; beyan erişimi kampanyayla sınırlıdır.
+- ServiceNow'da emekliye ayrılan CI en geç bir hafta içinde, MCP ile itilen CI ise kaldırma bilgisiyle eski işaretlenir ve kural değerlendirmesinden çıkar.
+- Kısmen yazılan CMDB kuralı sessizce kapanmaz; bozuk kural politikası kaydedilemez.
+- Yeni politika: `cmdb.full_sync_days`. Yeni uç nokta: `POST /documents-rules`. Yeni itme alanları: `removed`, `complete`. Yeni bağımlılık yok.

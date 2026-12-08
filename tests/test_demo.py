@@ -306,6 +306,22 @@ class Demo(Base):
         overview = self.ok("GET", "/bcm/overview")
         self.assertGreaterEqual(overview["bia_review_overdue"], 1)
         self.assertFalse(overview["offline_copy"]["stale"])
+        # K-057: yeniden etkinleştirilen bağ, yöneticinin başlattığı revizyon, saklama süresi 0, MCP kaldırma bilgisi
+        flow = next(f for f in self.ok("GET", "/process_flows?limit=500") if f["name"] == "Aylık kapasite raporu")
+        self.assertEqual(flow["active"], 1)
+        revised = next(d for d in self.ok("GET", "/documents?limit=500") if d["title"] == "Kullanıcı Erişim Yönetimi Prosedürü")
+        self.assertEqual((revised["status"], revised["prepared_by"], revised["revision_reason"]),
+                         ("draft", "ayse.yilmaz", "regulation_change"))
+        temp = next(d for d in self.ok("GET", "/documents?limit=500") if d["title"].startswith("Yıl Sonu Kampanyası"))
+        self.assertEqual((temp["status"], temp["retention_years"]), ("archived", 0))
+        self.assertEqual(str(temp["retain_until"])[:10], str(temp["archived_at"])[:10])
+        cis = {c["name"]: c for c in self.ok("GET", "/cmdb_cis?limit=1000") if c["name"].startswith("srv-gecis")}
+        self.assertEqual({k: v["stale"] for k, v in cis.items()}, {"srv-gecis-01": 1, "srv-gecis-02": 0})
+        with self.db() as db:
+            from tedarik.db import one
+            self.assertTrue(one(db, "SELECT id FROM tdr_notifications WHERE event='document.review' AND username='okan.yildiz' "
+                                    "AND subject LIKE ?", ("%yeni revizyon başlatıldı%",)))
+            self.assertTrue(one(db, "SELECT id FROM tdr_cmdb_sync_runs WHERE mode='push' AND stale_marked=1"))
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock

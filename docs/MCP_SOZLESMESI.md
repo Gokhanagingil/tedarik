@@ -94,11 +94,16 @@ kurulamıyorsa MCP aynı veriyi iter. `POST /api/tdr/cmdb/cis/bulk` (en çok 500
             "environment": "production", "operational_status": "operational", "business_criticality": "critical",
             "os": "Oracle Linux", "os_version": "7.9", "os_eos_date": "2024-12-31", "last_patch_date": "2026-10-20",
             "missing_critical_patches": 2, "last_boot_at": "2026-07-01T03:00:00Z", "fqdn": "srv-itsm-db01.ornek"}],
- "relations": [{"parent": "<uygulama sys_id>", "child": "<sunucu sys_id>", "type": "Depends on::Used by", "sys_id": "..."}]}
+ "relations": [{"parent": "<uygulama sys_id>", "child": "<sunucu sys_id>", "type": "Depends on::Used by", "sys_id": "..."}],
+ "removed": ["<emekliye ayrılan sys_id>"]}
 ```
 
 - `sys_id` tekil anahtardır; aynı öğe ikinci kez gelirse güncellenir, değişmeyen sayılır. Öğe başına hata diğerlerini durdurmaz (`errors`).
 - `ci_class`: `business_app`, `application`, `server`, `database`, `network`, `cloud`, `other`. `company`, şirketin adı veya `servicenow_ref` değeriyle eşlenir; eşlenmeyen CI'dan risk açılmaz (sağlık kontrolünde görünür).
+- **Kaldırılan CI'lar (K-057).** ServiceNow'da emekliye ayrılan veya silinen CI'ları bildirmenin iki yolu vardır; ikisi aynı itmede gönderilemez (400):
+  - `"removed": ["<sys_id>", ...]` (en çok 5000): listedeki MCP kaynaklı CI'lar **eski** (`stale`) işaretlenir. Aynı itmede `items` içinde gelen bir CI listede olsa da eski sayılmaz.
+  - `"complete": true`: gönderilen `items` tam kümedir; kümede olmayan bütün MCP kaynaklı CI'lar eski işaretlenir. Hatalı öğe varsa işaretleme yapılmaz, `status` `partial` olur ve `errors` bunu söyler; düzeltilmiş kümeyi yeniden gönderin.
+  - Eski CI silinmez; kural değerlendirmesinden çıkar ve yeniden itilince canlanır. Yalnızca `source=mcp` CI'lar etkilenir; ServiceNow senkronundan veya elle gelen CI'lara dokunulmaz. Yanıttaki `stale` sayısı denetim izine de yazılır.
 - Her itme değişmez bir `cmdb_sync_runs` kaydı bırakır ve CI risk kurallarını çalıştırır: destek süresi bitmiş işletim sistemi (`os_eos`) ve uygulama (`app_eos`), eksik veya gecikmiş kritik yama (`patch`, varsayılan 35 gün), uzun süre yeniden başlatılmama (`uptime`, varsayılan 100 gün). Kural ve şirket başına tek kurumsal risk açılır ve etkilenen CI'lar riske bağlanır; eşikler `cmdb.rules` politikasındadır.
 
 ## Akış 6: Anahtar risk göstergesi ölçümü

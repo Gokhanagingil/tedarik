@@ -889,6 +889,32 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     var olan parolalar değişmedi; kabul 34/34 (K-056 denetimi: onaylı 3, kalkmış 1 plan; kapanmış 6 krizde 7 plan
     tatbikata bağlı; gözden geçirmesi geciken BİA 1; el kitabı 2026-12-08). En yavaş yanıtlar tedarikçi listesi 1.254 ms,
     SLA ölçümleri 1.236 ms. Analiz sayfası yeniden yayımlandı (sürüm 12).
+- **Ö12 — Bölüm 08 (süreç, doküman, CMDB) risk açık noktaları (2026-12-08, K-057).** Bölüm 08'deki 9 açık [Risk]
+  kalemi (SDV-AN-01, 09, 13, 22, 25, 26, 31, 32, 40) giderildi; bölümde açık [Risk] kalmadı. SDV-AN-36 kısmen giderildi
+  (`cmdb.rules` doğrulayıcısı).
+  - *Süreç* (SDV-AN-01, 09): `core._no_cycle` kategori ve süreçte ortak; süreç kendi alt dalına bağlanamaz (400). Süreç
+    bağında pasif çakışma iletisi kaydın kodunu verir ve yeniden etkinleştirmeyi önerir (tekillik pasifleri saymaya devam
+    eder).
+  - *Doküman* (SDV-AN-13, 22, 25, 26): `POST /documents-rules` beş doküman politikasını tek işlemde, önce hepsini doğrulayarak
+    yazar (Yönetici, insan; değişenler izlenir); "Kuralları düzenle" penceresi bunu kullanır. `retention_years=0` arşiv
+    gününü saklama sonu yapar. Yeni revizyonu sahip veya yönetim seviyesi başlatır (403 + düğme gizli); sahip değilse
+    sahibe bildirim. Beyana dayalı erişim yalnızca açık kampanyada ve kampanya revizyonu yürürlükteyken.
+  - *CMDB* (SDV-AN-31, 32, 40): politika `cmdb.full_sync_days` (7; 1–90); `cmdb.full_sync_due` ile gece görevi süresi
+    gelince tam senkron yapar; panoda onaylı "Tam senkron" düğmesi, "Son senkron" altında son tam senkron (süresi geçince
+    uyarı). `cmdb/status` `full_sync_days`, `last_full` (kanala göre) verir. MCP itmesine `removed` (≤ 5000) ve `complete`
+    eklendi (birlikte 400; yalnızca MCP kaynaklı CI; hatalı öğede tam küme uygulanmaz). `cmdb.effective_rules` kural
+    düzeyinde derin birleştirir; `cmdb.rules` biçim doğrulayıcısı (`POLICY_RULES`).
+  - Kılavuzlar 10, 12, 24, 30; `docs/MCP_SOZLESMESI.md` (Akış 5), `docs/DAGITIM.md`, `docs/VERI_MODELI.md` güncellendi.
+    Analiz Bölüm 08'de süreç akışları, adım tabloları, durum tabloları, iş kuralları (SDV-İK-03, 17, 51a, 54, 65, 66, 75,
+    82, 84), kabul ve varsayımlar (SDV-KB-23, SDV-V-14) yeni davranışla yazıldı, "Giderildi" notları eklendi; Bölüm 11'de
+    giderilen 124 (121 tam, 3 kısmen).
+  - Demo: yeni `volume_doc_cmdb_controls` bölümü: "Aylık kapasite raporu" bağı pasifleştirilip aynı kayıtta yeniden
+    etkinleştirilir; Tedarikçi Yöneticisi "Kullanıcı Erişim Yönetimi Prosedürü"nde mevzuat değişikliği revizyonu başlatır
+    (sahibi Okan Yıldız'a bildirim); saklama süresi 0 olan "Yıl Sonu Kampanyası Duyuru Formu (geçici)" arşivlenir; MCP
+    iki geçici göç sunucusunu iter, biri sonraki itmede `removed` ile eski işaretlenir.
+  - Testler: `tests/test_bolum08_surec_dokuman.py` (10), `test_demo` beklentileri. Kabul betiğine `doc_cmdb_rules` (veri
+    yazmaz: süreç döngüsü 400, geçersiz kodlama kuralı 400 ve değer değişmez, Birim Kullanıcısına kural 403, başkasının
+    dokümanında revizyon 403, pano tam senkron aralığı, çelişkili itme 400, bozuk `cmdb.rules` 400).
 
 ## Bilinen eksikler
 
@@ -956,8 +982,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
      grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
      ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053) →
-     ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055) → ~~Ö11 (Bölüm 07 riskleri)~~ (K-056).
-     Sırada: Ö12 Bölüm 08 (süreç kataloğu, doküman ve CMDB) [Risk] maddeleri, sonra Bölüm 09 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055) → ~~Ö11 (Bölüm 07 riskleri)~~ (K-056) →
+     ~~Ö12 (Bölüm 08 riskleri)~~ (K-057).
+     Sırada: Ö13 Bölüm 09 (veri yönetişimi) [Risk] maddeleri, sonra Bölüm 10; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

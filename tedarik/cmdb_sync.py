@@ -1,6 +1,7 @@
 """CMDB senkronu (günlük zamanlanmış görev): python -m tedarik.cmdb_sync [--full]
 
 ServiceNow (Table API veya MCP sunucusu, K-021) yapılandırılmışsa artımlı (veya tam) senkron yapar; ardından CI risk kurallarını değerlendirir.
+Son başarılı tam senkron `cmdb.full_sync_days` (7) günden eskiyse gece görevi kendiliğinden tam senkron yapar (K-057).
 Yapılandırılmamışsa yalnızca kuralları değerlendirir (MCP ile itilen veya elle girilen CI'lar için).
 Çalışma `tdr_job_runs` tablosuna "cmdb.sync" olarak yazılır (K-049); senkron hatası iş hatasıdır.
 """
@@ -25,7 +26,8 @@ def main(argv=None):
         lines = []
         channel = cmdb.default_channel(cmdb.effective(db, app))       # Table API önceliklidir; yoksa ServiceNow MCP sunucusu
         if channel:
-            result = cmdb.sync_servicenow(db, app, SYSTEM, full="--full" in argv, channel=channel)
+            full = "--full" in argv or cmdb.full_sync_due(db, channel)   # K-057: haftalık tam senkron (cmdb.full_sync_days)
+            result = cmdb.sync_servicenow(db, app, SYSTEM, full=full, channel=channel)
             lines.append(f"Senkron ({channel}) {result['status']} ({result['mode']}): {result['created']} yeni, "
                          f"{result['updated']} güncellenen, {result['stale']} eski; açık maruziyet {result['rules']['open']}")
             if result["status"] == "failed":
