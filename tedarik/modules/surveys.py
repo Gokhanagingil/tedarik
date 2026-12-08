@@ -379,14 +379,17 @@ def retire(c):
 
 
 def copy_template(c):
-    """Yeni sürüm (aynı kod) veya yeni şablon (yeni kod). Bölümler, sorular ve koşullar kopyalanır."""
+    """Yeni sürüm (aynı kod) veya `as_new` ile farklı şablon (sunucuda üretilen yeni kod, sürüm 1). Bölümler, sorular
+    ve koşullar kopyalanır. Kod istekten alınmaz (K-017, PRF-AN-19, K-060)."""
     _manage(c, TEMPLATES)
+    if "code" in c.body:
+        raise crud.Invalid("code: Şablon kodu sunucuda üretilir; farklı şablon olarak kopyalamak için as_new=true gönderin")
     source = structure(c.db, c.params["id"])
-    code = c.body.get("code") or source["code"]
-    if code == source["code"]:
-        version = one(c.db, "SELECT MAX(version) AS v FROM tdr_survey_templates WHERE code=?", (code,))["v"] + 1
+    if c.body.get("as_new") is True:
+        code, version = crud.next_code(c.db, TEMPLATES), 1
     else:
-        version = 1
+        code = source["code"]
+        version = one(c.db, "SELECT MAX(version) AS v FROM tdr_survey_templates WHERE code=?", (code,))["v"] + 1
     new_id = c.db.execute(
         "INSERT INTO tdr_survey_templates (code, name, purpose, description, intro, outro, status, version, "
         "parent_id, created_at) VALUES (?,?,?,?,?,?,'draft',?,?,?)",
@@ -405,7 +408,7 @@ def copy_template(c):
              q["required"], q["weight"], json.dumps(q["options"], ensure_ascii=False) if q["options"] else None,
              json.dumps(q["show_if"], ensure_ascii=False) if q["show_if"] else None, q["risk_category"],
              q["risk_threshold"]))
-    audit.log(c.db, c.principal, "COPY", TEMPLATES.name, new_id, {"from": source["id"], "version": version})
+    audit.log(c.db, c.principal, "COPY", TEMPLATES.name, new_id, {"from": source["id"], "code": code, "version": version})
     return 201, structure(c.db, new_id)
 
 
@@ -949,8 +952,10 @@ def apply_signals(c):
 
 
 def supplier_surveys(c):
-    """Tedarikçi 360 için: tedarikçinin değerlendirildiği kampanyalar ve puanları."""
+    """Tedarikçi 360 için: tedarikçinin değerlendirildiği kampanyalar ve puanları. Anket sonucudur: kampanya okuma
+    izni de gerekir; MCP anahtarı anket sonuçlarını okuyamaz (MCP sözleşmesi; PRF-AN-33, K-060)."""
     authz.check(c.principal, RESOURCES["suppliers"], "read")
+    authz.check(c.principal, CAMPAIGNS, "read")
     crud.get(c.db, RESOURCES["suppliers"], c.params["id"])
     found = rows(c.db, """SELECT k.id AS campaign_id, k.code, k.name, k.status, k.anonymous, k.min_responses,
         k.period_start, k.period_end, tp.purpose, t.id AS target_id,

@@ -480,7 +480,7 @@ DETAILS.policy_exceptions = async function exceptionDetail(id) {
   const active = x.effective_status === 'approved'; const openRenewal = x.renewed_by.some(o => ['requested', 'approved'].includes(o.status));
   const canRenew = canWrite('policy_exceptions') && ['approved', 'expired'].includes(x.effective_status) && !openRenewal && x.renewal_count < x.max_renewals;
   const buttons = [
-    x.status === 'requested' && canWrite('policy_exceptions') ? btn('Düzenle', () => exceptionForm(x), 'secondary') : null,
+    x.status === 'requested' && canWrite('policy_exceptions') && (S.me.role === 'ADMIN' || [x.requested_by, x.owner].includes(S.me.username)) ? btn('Düzenle', () => exceptionForm(x), 'secondary') : null,
     x.status === 'requested' && admin && !self ? btn('Onayla', () => x.level_gap ? approveWithGap(x, reload) : transition('İstisnayı onayla: ' + x.code,
       x.risk_link === 'new' ? 'Onayla birlikte risk kaydında "İstisna" riski açılır. Gerekçe değiştirilemez denetim izine yazılır.' : 'Onay gerekçesi değiştirilemez denetim izine yazılır.', 'Gerekçe', 'Onayla',
       note => api(`policy_exceptions/${id}/decide`, {method: 'POST', body: {decision: 'approve', note}}).then(reload))) : null,

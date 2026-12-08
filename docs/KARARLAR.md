@@ -874,3 +874,70 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Yeni alanlar ve kaynaklar: değişmez `regulation_assessment_history`; değerlendirmede `carried_from_id`; imha kaleminde `action_id`; yapay zekâ sisteminde `reclassify_reason`.
 - Yeni politikalar: `privacy.disposal_failed_action_days`, `privacy.subject_text_checks`, `regulation.reassess_months`.
 - Yeni bildirimler: `dpia.do_not_proceed`, `ai.prohibited`. Yeni bağımlılık yok.
+
+## K-060 Kod, kılavuz ve karar metinlerinin eşitlenmesi: giriş sınırı, bildirim yeniden deneme, tek kaynak (tedarikçi ilişki sahibi, vade, iştah üstü), risk panosu süzgeci, kırmızı KRİ, resmî ilişki, istisna düzenleme, test tamamlanma (analiz Ö15)
+**Bağlam.** Analizin Bölüm 01–05'indeki açık [Çelişki] maddeleri (33 kalem): kod, kullanım kılavuzu, karar metni veya ekran metni birbirini tutmuyordu. Her maddede kod okundu. Kod doğruysa metin düzeltildi; kod yanlışsa kod düzeltildi ve testi yazıldı (`tests/test_bolum01_05_celiski.py`). Kurum seçimi gerektiren madde çıkmadı. Önceki kararlar değiştirilmedi; aşağıdaki ifadeler onları tamamlar veya düzeltir.
+
+**Karar.**
+1. **Giriş sınırı (PLT-AN-02).**
+   - Sınır hesabı değil anahtarı kilitler. Aynı bilgisayar ve kullanıcı adı için 5 dakikada 8 deneme hakkı vardır. Ayrıca tüm bilgisayarlardan aynı kullanıcı adına 5 dakikada 30 deneme hakkı vardır; bu ikinci sınır dağıtık denemeye karşıdır.
+   - Başarılı giriş iki sayacı da sıfırlar. Sayaçlar bellektedir; yeniden başlatma sıfırlar.
+   - Tablo (512 anahtar) dolunca önce süresi geçenler, sonra en eski denemeli anahtar düşer. Yeni anahtar hiçbir zaman reddedilmez; eski tasarımda tablo doluyken kimse giriş yapamıyordu.
+   - Kılavuz bu davranışı anlatır.
+2. **Ad birliği (PLT-AN-24).** Ekranın adı "Politika Parametreleri"dir; hata iletileri ve açıklamalar bu adı kullanır. K-017'deki "sistem parametresi anahtarı" ifadesi aynı ekranı kasteder.
+3. **Bildirim yeniden deneme (PLT-AN-25).**
+   - Yönetici "Gönderilemedi" iletilerini **Gönderilemeyenleri yeniden dene** ile kuyruğa geri alır: deneme sayısı sıfırlanır ve hemen gönderilir.
+   - Yeni uç nokta `POST /notifications/retry` yalnızca Yöneticiye ve kullanıcı oturumuna açıktır. Bir istekte en çok 500 ileti alınır ve yalnızca "Gönderilemedi" durumundakiler etkilenir. İşlem denetim izine `RETRY` olarak yazılır.
+4. **Metin düzeltmeleri (PLT-AN-30, 32, 34, 46).**
+   - K-025'teki madde eşleme önerisi kural tabanlıdır; yapay zekâ kullanmaz.
+   - ServiceNow istemcisinin tek yazma işlemi K-027 (7) kapsamındaki DÖF görevidir.
+   - MCP sözleşmesi kayıp olayı iznini listeler. MCP anahtarı yalnızca kendi açtığı kayıp olayını günceller; performans olayıyla aynı kuraldır.
+   - "Tedarikçi ve risk tabloları (tek Excel)" yedek değildir; yedek gecelik veritabanı yedeğidir.
+   - Dış denetçi kılavuz uçlarını (`/help`, `/help/search`, `/help/guide`) okur (K-036).
+5. **Tedarikçi ilişkisinin sahibi tek değerdir (FRM-AN-22).**
+   - Firmanın "İlişki sahibi" alanı ile tedarikçi ilişkisi satırının sahibi eşittir; biri değişince diğeri de değişir ve denetim izine yazılır.
+   - Tedarikçi ilişkisi sahipsiz eklenirse firmadaki kişi yazılır. Diğer ilişki türlerinin sahibi ayrı kalır.
+   - Göç 8 mevcut farkları firma alanına göre eşitler.
+6. **Sözleşme sorumlusu (FRM-AN-33).** Sözleşme referansında sorumlu alanı yoktur. Sorumlu şu sırayla aranır: Sorumluluklar'daki "Sözleşme sahibi" rolü, angajmanın iş sahibi, firmanın ilişki sahibi. "Biten sözleşmenin sorumlusu belli" otomatik kontrolü de "Sözleşme sahibi" sorumluluğunu sayar.
+7. **Benzer firma adı (FRM-AN-36).**
+   - İçe aktarım ile yeni firma formu aynı ad benzerliği işlevini (`firms.norm_name`) kullanır: noktalama ve A.Ş., Ltd. Şti. gibi ekler atılır.
+   - Formda benzer ad engellemeyen bir uyarıdır. Mükerrer kuralı değişmez: birebir aynı ad yalnızca vergi numarasıyla kaydedilir.
+   - Yeni uç nokta `GET /suppliers/similar` firma açma yetkisi ve kullanıcı oturumu ister. Yalnızca kod ve ad döner.
+   - İçe aktarım kullanıcı oturumu ister; MCP içe aktaramaz (FRM-AN-38).
+8. **Periyodik işin vadesi (PRF-AN-16, PRF-AN-27).**
+   - Takvim ve otomatik kontroller aynı işlevi kullanır (`dashboard.cadence_items`). Vade, son kayda takvim ayı eklenerek bulunur (gün 28'e kırpılır). Son kayıt yoksa taban tedarikçi ilişkisinin başlangıcıdır; eskiden kullanılan 30,44 günlük ay yaklaşımı bırakıldı.
+   - Otomatik kontroller kritik tedarikçiyi denetlemeye devam eder; takvim tüm seviyeleri gösterir.
+   - Amacı ne olursa olsun gönderilmiş her anket yanıtı anket vadesini yeniler. Bu nedenle ekran ve parametre açıklaması "Tedarikçi anketi" der. Amaca göre ayrı sıklık bugün gerekmiyor.
+9. **Anket şablonu kodu (PRF-AN-19).** Yeni sürüm uç noktası gövdede `code` alırsa 400 döner (K-017). Farklı şablon olarak kopyalamak için `as_new=true` gönderilir; kod sunucuda üretilir ve sürüm 1 olur.
+10. **Anket sonuçları MCP'ye kapalı (PRF-AN-33).** `/suppliers/{id}/surveys` tedarikçi okuma izninin yanında kampanya okuma iznini de ister. MCP anahtarı 403 alır; MCP sözleşmesiyle uyumludur.
+11. **Risk kaynağı (RSK-AN-10, RSK-AN-42).**
+    - Kaynak salt okunurdur ve sunucuda türetilir. Değerleri: Elle, Tedarikçi, Anket sinyali, CMDB kuralı, Politika istisnası, Veri varlığı.
+    - Veri varlığından aktarılan risk "Veri varlığı" kaynağı ve `data_table:` köken başvurusu taşır; göç 8 eski kayıtları düzeltir.
+    - Hiçbir yolun üretmediği "Denetim bulgusu" ve "İş etki analizi" değerleri listeden kaldırıldı.
+12. **Kırmızı KRİ (RSK-AN-28).** Göstergenin son ölçümü kırmızıya geçtiğinde değerlendirilmiş açık risk "Yeniden değerlendirilmeli" işaretlenir; yeni değerlendirme işareti kaldırır. Risk sahibine ve gösterge sahibine `kri.red` bildirimi gider, denetim izine `KRI_RED` yazılır. Kırmızıda kalan göstergenin sonraki ölçümü yeniden bildirmez; geçmiş tarihli ölçüm son durumu değiştirmez.
+13. **RCSA kapsamı (RSK-AN-38).** Kontrolün şirket alanı yoktur. Şirket seçili kampanyaya yalnızca o şirketin açık risklerine eşlenmiş manuel kontroller girer; ekran bunu söyler.
+14. **Risk Panosu süzgeci (RSK-AN-52).** Şirket, kategori ve birim süzgeci panonun tüm göstergelerine uygulanır: geciken faaliyet, KRİ paneli, dönem paneli (seçili şirketin ve tüm şirketleri kapsayan dönemler) ve nicel panel (gerçekleşen kayıp, olayın kendi şirket ve birim alanından).
+15. **"İştah üstü" tek tanım (RSK-AN-53).** Tanım: açık veya işlemdeki riskin artık riski (son değerlendirme) güncel iştah eşiğini aşar; kabul edilmiş risk sayılmaz. "Değerlendirilmemiş" ise açık veya işlemdeki riskin artık riski hiç hesaplanmamış demektir. Pano, Risk Panosu, sağlık kontrolü ve risk ekranı `risks.above_appetite_sql` ile `is_above_appetite` işlevlerini kullanır.
+16. **Resmî madde ilişkisi (KNT-AN-02).** Resmî ilişkinin türü değişmez. İlişki kurum için geçersizse gerekçeyle (en az 10 karakter) pasifleştirilir veya yeniden etkinleştirilir. Gerekçe ilişkinin açıklamasına tarih ve adla eklenir; ekran düğmeyi resmî ilişkide de gösterir. K-023 bu kadarıyla tamamlanır.
+17. **Görev ayrılığı listesi (KNT-AN-22).** Rol ve Yetki Matrisi'ndeki liste koddaki kurallarla eşitlendi: kendi icrasını onaylayamaz, okundu beyanını yalnızca kişi verir, platform erişim gözden geçirmesinde kendi hesabına karar ve uygulama yasağı. Uygulama erişim gözden geçirmesi kuralı `grc` modülü altında gösterilir.
+18. **Onay bekleyen istisna (KNT-AN-27).** Talebi yalnızca talep eden, istisna sahibi veya Yönetici düzenler; diğer yazma yetkilileri 403 alır ve ekran düğmeyi göstermez.
+19. **Test tamamlanma (KNT-AN-41).** Tamamlanmış test, sonucu olan ve test sıklığına göre vadesi geçmemiş testtir; denetim bazlı görünümde denetimin kendi testi sayılır. Başarı oranı, vadesi geçmiş olanlar dahil son sonuçlardan hesaplanır.
+20. **Yalnızca kılavuz düzeltmeleri.**
+    - SLA ölçümü dosyayla gelmez (PRF-AN-01).
+    - SLA ölçümü, performans olayı ve değerlendirmesinde birim, angajmanın satın alan birimidir (PRF-AN-17).
+    - Risk sinyali amaçtan bağımsızdır: risk kategorisi ve eşiği olan her soru sinyal üretir (PRF-AN-34).
+    - RCSA düğmeleri **Başlat** ve **Kapat**'tır. Bulguya dönüşen kontroller: Kısmen etkin, Etkin değil, Çalışmıyor (RSK-AN-39).
+    - Okundu beyanında "Tüm kullanıcılar" kitlesi de vardır (KNT-AN-33).
+    - Erişim gözden geçirmesinde tek gözden geçiren vardır; değişiklik kararı da açıklama ister (KNT-AN-34).
+    - PLT-AN-11 ve RSK-AN-11 daha önce giderilmişti (K-053, PRF-AN-31).
+
+**Sonuç.**
+- Kılavuz, karar ve ekran kodun davranışını anlatır.
+- Aynı gösterge her ekranda aynı sayıyı verir: tedarikçi sahibi, vade, iştah üstü, test tamamlanma.
+- Giriş sınırı dolan tabloda kimseyi dışarıda bırakmaz.
+- Kod gövdeden alınmaz. Anket sonuçları MCP'ye kapalıdır.
+- Kırmızı gösterge riske yansır. Resmî ilişki gerekçeyle yönetilebilir.
+- Yeni uç noktalar: `POST /notifications/retry`, `GET /suppliers/similar`.
+- Yeni bildirim: `kri.red`. Yeni risk kaynağı değeri: `data_asset`.
+- Göç 8: tedarikçi ilişkisi sahibi, veri varlığı riski kaynağı, anket sıklığı parametresi açıklaması (yalnızca değiştirilmemişse).
+- Yeni bağımlılık yok.

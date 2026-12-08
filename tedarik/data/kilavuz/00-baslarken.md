@@ -10,7 +10,7 @@ Bu platform kurumun yönetişim, risk ve uyum (GRC) işlerini tek yerde toplar: 
 2. **Kurumsal giriş açıksa** "Microsoft ile giriş yap" düğmesine basın; Microsoft hesabınız ve çok adımlı doğrulama (MFA) ile girersiniz. Rolünüz Entra ID'deki uygulama rolünden gelir.
 3. **Yerel hesap kullanılıyorsa** kullanıcı adınızı ve yöneticinin verdiği geçici parolayı girin. İlk girişte yeni parola belirlemeniz zorunludur; geçici parola bir kez kullanılır ve sınırlı süre (varsayılan 72 saat) geçerlidir. Süresi dolduysa yöneticiden yenisini isteyin. Yeni parolanız son 5 parolanızdan biri olamaz.
 
-Üst üste hatalı parola denemesi hesabı kısa süreliğine kilitler. Parolanızı unuttuysanız yöneticiden yeni geçici parola isteyin; yönetici parolanızı göremez, yalnızca yenisini verebilir.
+Çok sayıda giriş denemesi girişi kısa süreliğine durdurur: aynı bilgisayardan aynı kullanıcı adıyla 5 dakikada 8 deneme, tüm bilgisayarlardan aynı kullanıcı adıyla 5 dakikada 30 deneme. Sınır 5 dakika içinde kendiliğinden kalkar; başarılı giriş sayacı sıfırlar. Parolanızı unuttuysanız yöneticiden yeni geçici parola isteyin; yönetici parolanızı göremez, yalnızca yenisini verebilir.
 
 Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tarih geçince giriş yapılamaz.
 
@@ -90,7 +90,7 @@ Size bir iş atandığında, süre yaklaştığında veya onayınız gerektiğin
 
 **Bir düğmeyi göremiyorum.** Rolünüz o işlemi yapmaya yetkili değildir veya kayıt sizin biriminize ait değildir. Gerekirse yöneticinize başvurun.
 
-**"Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz" iletisi aldım.** Birim Kullanıcısıysanız kayıttaki birim alanı sizin biriminiz olmalıdır. Birim atamanız eksikse yönetici Kullanıcılar ekranından ekler.
+**"Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz" iletisi aldım.** Birim Kullanıcısıysanız kayıt sizin biriminize ait olmalıdır: birim alanı olan kayıtta bu alan sizin biriminizdir; SLA ölçümü, performans olayı ve değerlendirmesi gibi angajmana bağlı kayıtlarda birim alanı yoktur, kapsam angajmanın **satın alan birimidir** (angajmanı yalnızca kullanan birimler bu kayıtları giremez). Birim atamanız eksikse yönetici Kullanıcılar ekranından ekler.
 
 **Kendi hazırladığım kaydı onaylayamıyorum.** Bu bilinçli bir kuraldır (dört göz ilkesi): doküman (hazırlayan, kontrol eden ve onaylayan üç ayrı kişidir), BİA, VKED, sözlük terimi, veri talebi, politika istisnası ve denetim planını hazırlayan kişi onaylayamaz.
 

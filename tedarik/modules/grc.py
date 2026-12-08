@@ -797,16 +797,24 @@ def _rule_supplier_owner(db, app):
     return checked, items, "Aktif tedarikçilerin ilişki sahibi atanmış"
 
 
-def _rule_reviews(db, app):
-    months = int(policy(db, "review.cadence_months", {}).get("critical", 6))
-    limit = (date.today() - timedelta(days=round(months * 30.44))).isoformat()
-    items = rows(db, f"""SELECT s.code, s.name, MAX(r.period_end) AS last_review FROM tdr_suppliers s
-        LEFT JOIN tdr_performance_reviews r ON r.supplier_id=s.id AND r.status='completed'
-        WHERE s.status='active' AND s.tier='critical' AND {supplier_only("s")} GROUP BY s.id, s.code, s.name
-        HAVING MAX(r.period_end) IS NULL OR MAX(r.period_end) < ? ORDER BY s.code""", (limit,))
+def _cadence_rule(db, kind, default):
+    """Kritik tedarikçide periyodik işin gecikmesi; vade takvimle aynı işlevden gelir (PRF-AN-16, K-060)."""
+    from .dashboard import cadence_items
+    months = int(policy(db, CADENCE_POLICY[kind], {}).get("critical") or default)
+    due = cadence_items(db, (kind,), 0, tiers=("critical",))
+    items = [{"code": i["code"], "name": i["name"], "last": i["last"], "due": i["due"]} for i in due
+             if i["state"] == "overdue"]
     checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND tier='critical' "
                       f"AND {supplier_only()}")["n"]
-    return checked, items, f"Kritik tedarikçiler son {months} ayda değerlendirilmiş"
+    return checked, items, months
+
+
+CADENCE_POLICY = {"review": "review.cadence_months", "survey": "survey.cadence_months"}
+
+
+def _rule_reviews(db, app):
+    checked, items, months = _cadence_rule(db, "review", 6)
+    return checked, items, f"Kritik tedarikçiler {months} aylık değerlendirme vadesini geçirmemiş"
 
 
 def _rule_risk_reviews(db, app):
@@ -822,7 +830,10 @@ def _rule_contracts(db, app):
     items = rows(db, """SELECT c.code, c.title, c.end_date FROM tdr_contracts c
         LEFT JOIN tdr_engagements e ON e.id=c.engagement_id JOIN tdr_suppliers s ON s.id=c.supplier_id
         WHERE c.status='active' AND c.end_date BETWEEN ? AND ?
-        AND COALESCE(e.business_owner, s.owner, '')='' ORDER BY c.end_date""", (_today(), horizon))
+        AND COALESCE(e.business_owner, s.owner, '')='' AND NOT EXISTS (SELECT 1 FROM tdr_responsibilities p
+            WHERE p.role='contract_owner' AND (p.engagement_id=c.engagement_id
+            OR (p.supplier_id=c.supplier_id AND p.engagement_id IS NULL)))
+        ORDER BY c.end_date""", (_today(), horizon))
     checked = one(db, "SELECT COUNT(*) AS n FROM tdr_contracts WHERE status='active' AND end_date BETWEEN ? AND ?",
                   (_today(), horizon))["n"]
     return checked, items, "90 gün içinde biten sözleşmelerin sorumlusu belli"
@@ -841,14 +852,8 @@ def _rule_sla(db, app):
 
 
 def _rule_surveys(db, app):
-    months = int(policy(db, "survey.cadence_months", {}).get("critical", 12))
-    limit = (datetime.now(timezone.utc) - timedelta(days=round(months * 30.44))).isoformat(timespec="seconds")
-    items = rows(db, f"""SELECT s.code, s.name FROM tdr_suppliers s WHERE s.status='active' AND s.tier='critical'
-        AND {supplier_only("s")} AND NOT EXISTS (SELECT 1 FROM tdr_survey_targets t JOIN tdr_survey_responses r ON r.target_id=t.id
-        WHERE t.supplier_id=s.id AND r.status='submitted' AND r.submitted_at >= ?) ORDER BY s.code""", (limit,))
-    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='active' AND tier='critical' "
-                      f"AND {supplier_only()}")["n"]
-    return checked, items, f"Kritik tedarikçiler son {months} ayda ankete konu olmuş"
+    checked, items, months = _cadence_rule(db, "survey", 12)
+    return checked, items, f"Kritik tedarikçiler {months} aylık anket vadesini geçirmemiş"
 
 
 AUTOMATIONS = {
@@ -1419,7 +1424,7 @@ def compliance_data(db, standard=None, process=None, audit_id=None):
                           "FROM tdr_controls c WHERE " + " AND ".join(where) + " ORDER BY c.code", params)
     counts = {r: 0 for r in RESULTS}
     counts["untested"] = 0
-    overdue = 0
+    overdue = timely = 0
     for control in candidates:
         last = latest_execution(db, control["id"], audit_id)
         status = last["status"] if last else "untested"
@@ -1428,8 +1433,12 @@ def compliance_data(db, standard=None, process=None, audit_id=None):
                         "execution_id": last["id"] if last else None, "audit_id": last["audit_id"] if last else None})
         control["test"] = test_state(control, last)
         overdue += control["test"]["state"] in ("overdue", "never")
+        # KNT-AN-41 (K-060): tamamlanmış test = sonucu olan ve test sıklığına göre vadesi geçmemiş test; denetim bazlı
+        # görünümde denetimin kendi testi sayılır (zamanlama denetim planındadır)
+        timely += status in ("pass", "fail") and (bool(audit_id) or control["test"]["state"] != "overdue")
     n = len(candidates)
-    completed = counts["pass"] + counts["fail"]
+    tested = counts["pass"] + counts["fail"]
+    completed = timely
     clause_count = mapped = None
     if audit_id or standard:
         clause_sql = "SELECT id FROM tdr_clauses cl WHERE applicable=1"
@@ -1458,7 +1467,7 @@ def compliance_data(db, standard=None, process=None, audit_id=None):
     return {"filter": {"standard_id": standard, "process_id": process, "audit_id": audit_id},
             "total_controls": n, "completed": completed, "pending": n - completed,
             "completion_pct": round(100 * completed / n, 1) if n else None,
-            "pass_pct": round(100 * counts["pass"] / completed, 1) if completed else None,
+            "pass_pct": round(100 * counts["pass"] / tested, 1) if tested else None, "tested": tested,
             "indicative_pct": round(100 * counts["pass"] / n, 1) if n else None,
             "counts": counts, "overdue_tests": overdue, "clause_count": clause_count, "mapped_clauses": mapped,
             "framework_coverage_pct": round(100 * mapped / clause_count, 1) if clause_count else None,

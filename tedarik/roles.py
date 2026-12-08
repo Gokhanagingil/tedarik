@@ -60,15 +60,20 @@ SEGREGATION = [   # (modül, kural, dayanak)
     ("grc", "Kritik ve yüksek kontrolde icra her zaman ikinci kişinin onayına gider; Yönetici atanmış onaylayıcının "
             "yerine yalnızca gerekçeyle ve 'vekâleten' işaretiyle onaylar.",
      "Dört göz (politika: control_task.four_eyes_criticality)"),
+    ("grc", "Kontrol icrasını kaydeden kişi kendi icra kaydını onaylayamaz; uygulayıcının icrası sahibin onayına gider, "
+            "onayı kontrol sahibi veya Yönetici (icra edenden farklı) verir. Sahip kendi icrasını doğrudan tamamlar; "
+            "kritik ve yüksek kontrolde bu da ikinci kişiye gider.", "Dört göz, K-038"),
     ("grc", "Kanıt talebinde teslim eden ve talep edilen kişi kanıtı inceleyemez.", "IIA 2340"),
+    ("grc", "Politika okundu beyanını yalnızca kişinin kendisi verir; yönetici veya başka biri adına beyan verilemez.",
+     "ISO/IEC 27001 A.5.1, A.6.3"),
     ("grc", "Politika istisnasını talep eden veya istisna sahibi onaylayamaz. Bağlı riskin değerlendirilmiş düzeyi beyan "
             "edilenden yüksekse onay farkın açıkça kabul edilmesini ister.", "Dört göz, ISO 31000 6.5.3"),
     ("grc", "Yükümlülük envanteri ve uygulama erişim gözden geçirmesi ikinci hat işidir: Uyum Sorumlusu veya Yönetici "
             "yazar; Denetçi yalnızca politika açıkken yazar.", "Üç hat modeli, IIA 1100 (politika: roles.auditor_second_line)"),
     ("risks", "Risk iştahı istisnasını ve iştah üstündeki riskin kapanışını değerlendirmeyi yapandan farklı bir "
               "yönetici onaylar; riskin iştah eşiğini yalnızca Yönetici değiştirir.", "ISO 31000, COSO ERM"),
-    ("risks", "Erişim gözden geçirmede kişi kendi erişimi hakkında karar veremez; kararı atanan gözden geçiren verir.",
-     "ISO/IEC 27001 A.5.18"),
+    ("grc", "Uygulama erişim gözden geçirmesinde kişi kendi erişimi hakkında karar veremez; kararı atanan gözden geçiren "
+            "verir.", "ISO/IEC 27001 A.5.18"),
     ("documents", "Hazırlayan kendi dokümanını onaylayamaz; onaylayan atanmışsa yalnızca o kişi veya Yönetici onaylar.",
      "ISO 9001 7.5.2"),
     ("continuity", "BİA ve iş sürekliliği planını hazırlayan veya sahibi onaylayamaz.", "ISO 22301 8.2, 8.4"),
@@ -91,6 +96,7 @@ SEGREGATION = [   # (modül, kural, dayanak)
              "doğrulanmamış olarak işaretlenir.", "ISO/IEC 27001 A.5.18"),
     ("core", "Platform erişim gözden geçirmesinde gözden geçiren, gözden geçirmeyi oluşturan ve başlatandan farklı kişidir. "
              "Yönetici atanan gözden geçiren yerine yalnızca gerekçeyle karar verir ve karar \"vekâleten\" işaretlenir. "
+             "Kimse kendi hesabı hakkında karar veremez; kendi hesabına ilişkin kararı başka bir Yönetici uygular. "
              "\"Değiştirilsin\" kararını veren kişi o kararı uygulayamaz.",
      "ISO/IEC 27001 A.5.18 (politika: platform_access.apply_separation)"),
 ]

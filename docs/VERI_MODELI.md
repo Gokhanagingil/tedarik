@@ -100,6 +100,11 @@ Hesap: içsel = olasılık × etki; katkı düşük %20, orta %40, yüksek %60, 
 | `tdr_risk_catalog` | Risk senaryoları (risks modülü) | Risk kaydı `catalog_id` taşır |
 
 `tdr_supplier_risks` tek risk kaydıdır: `supplier_id` isteğe bağlı, tedarikçisiz riskte `entity_name` zorunlu (göç 1).
+`source` salt okunurdur ve `origin_ref`'ten türetilir: `manual`, `supplier`, `survey`, `cmdb_rule`, `exception`,
+`data_asset` (`data_table:<id>`, veri varlığından aktarılan risk). KRİ son ölçümü kırmızıya geçince değerlendirilmiş risk
+`needs_reassessment=1` olur ve `kri.red` bildirimi kuyruğa girer (K-060). Göç 8 (K-060): veri varlığı risklerinin kaynağı,
+tedarikçi ilişkisi satırının sahibinin firmanın `owner` alanına eşitlenmesi (`tdr_firm_relations.owner`, `relation='supplier'`;
+sonrasında iki alan birlikte değişir) ve `survey.cadence_months` açıklaması.
 
 ## GRC platformu (K-016 – K-020)
 

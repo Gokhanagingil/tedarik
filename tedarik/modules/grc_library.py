@@ -28,6 +28,7 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from datetime import date
 from pathlib import Path
 
 from .. import audit, auth as authz, crud
@@ -668,6 +669,18 @@ def link_rules(db, data, current, principal):
     if current is not None and current["source"] == "official" and any(
             k in data and data[k] != current[k] for k in ("relation", "source")):
         raise crud.Invalid("Resmî kaynaktan gelen ilişkinin türü değiştirilemez (pasifleştirilebilir)")
+    # KNT-AN-02 (K-060): resmî ilişki pasifleştirilebilir veya yeniden etkinleştirilebilir; gerekçe zorunludur ve
+    # ilişkinin açıklamasına tarihle eklenir (resmî metin korunur, değişiklik denetim izine yazılır)
+    if current is not None and current["source"] == "official" and "active" in data \
+            and int(data["active"] or 0) != int(current["active"] or 0):
+        reason = (data.get("rationale") or "").strip()
+        if reason == (current.get("rationale") or "").strip() or len(reason) < 10:
+            raise crud.Invalid("rationale: Resmî ilişkiyi pasifleştirmek veya yeniden etkinleştirmek için gerekçe yazın "
+                               "(en az 10 karakter)")
+        what = "Pasifleştirildi" if not int(data["active"] or 0) else "Yeniden etkinleştirildi"
+        who = principal.username if principal else "system"
+        data["rationale"] = "\n".join(x for x in ((current.get("rationale") or "").strip(),
+                                                   f"{what} ({date.today().isoformat()}, {who}): {reason}") if x)
 
 
 # ------------------------------------------------------------------ öneri (metin benzerliği)

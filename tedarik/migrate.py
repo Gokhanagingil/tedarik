@@ -136,6 +136,27 @@ def _idempotency_cache(db):
     db.execute("DELETE FROM tdr_idempotency")
 
 
+def _k060_alignment(db):
+    """K-060: tedarikçi ilişkisi satırının sahibi firmanın ilişki sahibine eşitlenir (FRM-AN-22); veri varlığından
+    aktarılmış riskin kaynağı düzelir (RSK-AN-10); anket sıklığı parametresinin açıklaması amaçtan bağımsız sayımı
+    anlatır (PRF-AN-27; yalnızca yönetici değiştirmediyse)."""
+    if "owner" in db.columns("tdr_firm_relations"):
+        from .modules import firms
+        firms.sync_supplier_owners(db)
+    if "table_id" in db.columns("tdr_risk_data_tables") and "origin_ref" in db.columns("tdr_supplier_risks"):
+        # RSK-AN-10: veri varlığından aktarılmış riskin kaynağı "Veri varlığı", köken başvurusu tablo
+        db.execute("""UPDATE tdr_supplier_risks SET source='data_asset', origin_ref=COALESCE(origin_ref,
+            (SELECT 'data_table:' || MIN(m.table_id) FROM tdr_risk_data_tables m WHERE m.risk_id=tdr_supplier_risks.id))
+            WHERE source='manual' AND id IN (SELECT risk_id FROM tdr_risk_data_tables)""")
+    if "description" in db.columns("tdr_policies"):
+        db.execute("UPDATE tdr_policies SET description=? WHERE code='survey.cadence_months' AND description=?",
+                   (SURVEY_CADENCE_TEXT, "Kritiklik seviyesine göre memnuniyet anketi sıklığı (ay)"))
+
+
+SURVEY_CADENCE_TEXT = ("Kritiklik seviyesine göre tedarikçi anketi sıklığı (ay); amacı ne olursa olsun gönderilmiş "
+                       "her anket yanıtı sayılır")
+
+
 # (sıra, açıklama, işlev(db)). Tablo yapısı bildirimsel eşitlemeden gelir; burada yalnızca dönüşümler.
 MIGRATIONS = [
     (1, "Tek risk kaydı: supplier_risks.supplier_id isteğe bağlı (K-015)", _risk_supplier_optional),
@@ -145,6 +166,7 @@ MIGRATIONS = [
     (5, "Politika istisnası konu türü ve risk bağı (K-042)", _exception_subjects),
     (6, "Firma modeli: ilişki türleri ve müşteri şirketi bağı (K-044)", _firm_model),
     (7, "Tekrar koruması: kullanıcıya bağlı, süreli önbellek (K-045)", _idempotency_cache),
+    (8, "Çelişki düzeltmeleri: tedarikçi ilişkisi sahibi, veri varlığı riski kaynağı, anket sıklığı açıklaması (K-060)", _k060_alignment),
 ]
 
 

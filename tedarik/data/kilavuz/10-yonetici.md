@@ -119,7 +119,7 @@ Parola ve anahtarlar şifreli saklanır, ekranda bir daha gösterilmez. Sunucu k
 
 ## Bildirimler
 
-**Yönetim → Bildirimler** gönderim kutusudur: bekleyen, gönderilen ve hata alan iletiler. İletiler 10 dakikada bir gönderilir. Bir ileti hata aldıysa kanal ayarını Entegrasyonlar'da düzeltip yeniden deneyin.
+**Yönetim → Bildirimler** gönderim kutusudur: bekleyen, gönderilen ve hata alan iletiler. İletiler 10 dakikada bir gönderilir. Bir ileti beş kez hata alırsa **Gönderilemedi** olur ve kendiliğinden yeniden denenmez; hatanın nedeni Not sütunundadır. Kanal ayarını Entegrasyonlar'da düzeltip **Gönderilemeyenleri yeniden dene** düğmesine basın: iletiler yeniden kuyruğa alınır ve hemen gönderilmeye çalışılır. **Şimdi gönder** yalnızca kuyruktaki iletileri gönderir.
 
 Olay anında kanalı (e-posta veya Teams) kapalı olan bildirim kaybolmaz, kutuya **Atlandı — kanal kapalı** olarak yazılır. Böylece kanal kapalıyken kimin neyi almadığı görülür. Kanal açıldıktan sonra aynı olay yeniden oluşursa bildirim normal gönderilir.
 
@@ -195,7 +195,7 @@ Yönetim menüsündeki diğer ekranlar: **Tedarikçi Tipleri**, **Değerlendirme
 2. Dosyayı yükleyin ve **Dene (kayıt yazmaz)** ile sonucu görün: kaç kayıt eklenecek, güncellenecek, hangi satırlarda hata var.
 3. Sonuç doğruysa **Uygula**.
 
-Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer korunur. Kodlar yalnızca var olan kaydı bulmak için okunur. **Tüm portal (tek Excel)** bütün verinin yedeğini tek dosyada verir.
+Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer korunur. Kodlar yalnızca var olan kaydı bulmak için okunur. **Tedarikçi ve risk tabloları (tek Excel)** birimleri, tedarikçi türlerini, katalog kalemlerini, tedarikçileri ve kişilerini, kaynak referanslarını, angajmanları, sorumlulukları, sözleşmeleri, SLA tanımlarını ve ölçümlerini, performans olaylarını, riskleri ve risk faaliyetlerini (14 sayfa; okuma yetkiniz olanlar) tek dosyada verir. Bu dosya yedek değildir: denetim, kontrol, doküman, süreklilik, veri yönetişimi ve KVKK kayıtlarını içermez. Bütün verinin yedeği her gece alınan veritabanı yedeğidir (aşağıdaki zamanlanmış işler tablosu); tek kaynağın verisi aynı paneldeki listede **Excel** veya **CSV** düğmesiyle alınır.
 
 Başka kayda bağlanan sütunlara (ör. *Tedarikçi (kod veya ad)*, *Birim (kod veya ad)*) kaydın **kodunu** veya **adını** yazın. Kayıt numarasıyla bağlamak için `#12` biçimini kullanın. Düz sayı (ör. `12`) kayıt numarası sayılmaz, kod veya ad olarak aranır. Böylece adı "12" olmayan bir hücre yanlışlıkla 12 numaralı kayda bağlanmaz. Dışa aktarılan dosyada kodu olmayan bağlar `#12` biçiminde yazılır ve aynı dosya geri yüklenebilir.
 

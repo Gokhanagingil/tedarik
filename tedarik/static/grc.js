@@ -263,6 +263,18 @@ function linkEffect(l) {
 }
 
 // ------------------------------------------------------------------ madde detayı (ilişkiler dahil)
+function officialLinkOff(l, reload) {
+  const reason = h('textarea', {id: 'linkOffReason', rows: 3, maxlength: 2000});
+  Modal.open('Resmî ilişkiyi pasifleştir', h('div', {},
+    h('p', {class: 'intro', text: `${l.standard} · ${l.code} ilişkisi standardın yayımcısının resmî eşlemesidir. Yalnızca kurumunuz için geçersizse pasifleştirin: ilişki silinmez, etki hesabında ve ortak kontrol önerisinde kullanılmaz. Gerekçe ilişkinin açıklamasına tarih ve adınızla eklenir ve denetim izine yazılır.`}),
+    h('label', {class: 'field', for: 'linkOffReason'}, h('span', {}, 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reason))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Pasifleştir', async () => {
+      if (reason.value.trim().length < 10) { reason.focus(); throw new Error('Gerekçe en az 10 karakter olmalı'); }
+      await api('clause_links/' + l.link_id, {method: 'PATCH', body: {active: 0, rationale: reason.value.trim()}});
+      Modal.close(); toast('Resmî ilişki pasifleştirildi'); reload();
+    }, 'danger')]);
+}
 DETAILS.clauses = async function clauseDetail(id) {
   let c; try { c = await api(`clauses/${id}/context`); } catch (e) { toast(e.message, false); return; }
   const reload = () => { refreshList('clauses'); DETAILS.clauses(id); };
@@ -271,8 +283,10 @@ DETAILS.clauses = async function clauseDetail(id) {
   const linkRows = r.links.length ? h('ul', {class: 'mini'}, r.links.map(l => h('li', {class: 'link', onclick: () => DETAILS.clauses(l.clause_id)},
     h('strong', {text: `${l.standard} · ${l.code}`}), h('span', {class: 'cell-sub', text: l.title}),
     h('div', {class: 'chips'}, relPill(l.relation), pill(META.option('clause_links', 'source', l.source), 'neutral'), l.rationale ? h('span', {class: 'muted small', text: l.rationale}) : null,
-      canWrite('clause_links') && l.source !== 'official' ? h('button', {type: 'button', class: 'btn ghost small', text: 'Pasifleştir', onclick: async e => {
-        e.stopPropagation(); if (!await confirmDialog('İlişkiyi pasifleştir', 'İlişki silinmez; pasif ilişki etki hesabında kullanılmaz.', 'Pasifleştir')) return;
+      canWrite('clause_links') ? h('button', {type: 'button', class: 'btn ghost small', text: 'Pasifleştir', onclick: async e => {
+        e.stopPropagation();
+        if (l.source === 'official') { officialLinkOff(l, reload); return; }      // KNT-AN-02: resmî ilişkide gerekçe zorunlu
+        if (!await confirmDialog('İlişkiyi pasifleştir', 'İlişki silinmez; pasif ilişki etki hesabında kullanılmaz.', 'Pasifleştir')) return;
         await api('clause_links/' + l.link_id, {method: 'PATCH', body: {active: 0}}); toast('İlişki pasifleştirildi'); reload(); }}) : null),
     linkEffect(l)))) :
     h('div', {class: 'muted small', text: 'Başka maddeyle ilişki tanımlı değil.'});

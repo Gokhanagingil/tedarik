@@ -67,8 +67,8 @@ RISK_TABS[0].label = 'Nicel ve kayıplar';
 const quantOnly = RISK_TABS[0].render;
 RISK_TABS[0].render = (r, reload) => h('div', {}, quantOnly(r, reload), section('Gerçekleşen kayıp olayları', lossesOf(r)));
 
-async function quantPanel() {
-  const d = await maybe(api('risks/quant-summary'));
+async function quantPanel(q = '') {
+  const d = await maybe(api('risks/quant-summary' + (String(q) ? '?' + q : '')));     // Risk Panosu süzgeci (RSK-AN-52)
   if (!d || !d.risks.length) return null;
   const cov = d.coverage || {}; const cc = d.portfolio.common_cause;
   return panel('TL cinsinden risk (nicel analiz)', h('div', {},
@@ -172,8 +172,8 @@ DETAILS.rcsa_campaigns = async function rcsaDetail(id) {
   const EFF = {effective: 'good', partially_effective: 'warn', ineffective: 'bad', not_operating: 'bad'};
   const body = h('div', {}, h('div', {class: 'chips'}, display('rcsa_campaigns', 'status', k.status), k.period ? h('span', {class: 'chip', text: k.period}) : null), h('br'),
     p.total ? statStrip([['Kalem', fmt.num(p.total, 0)], ['Yanıtlanan', `${p.submitted} (${fmt.pct(p.pct)})`], ['Resmî değerlendirmeden sapan risk', fmt.num(p.divergent, 0), p.divergent ? 'warn' : ''],
-      ['Etkin olmayan kontrol', fmt.num(p.ineffective, 0), p.ineffective ? 'bad' : '']]) : h('div', {class: 'notice', text: 'Başlatınca kapsamdaki açık riskler ve manuel kontroller sahiplerine atanır.'}),
-    section('Kapsam', kv([['Süreç', display('rcsa_campaigns', 'process_id', k.process_id)], ['Birim', display('rcsa_campaigns', 'org_unit_id', k.org_unit_id)], ['Son tarih', fmt.date(k.due_date)], ['Açıklama', k.instructions]])),
+      ['Etkin olmayan kontrol', fmt.num(p.ineffective, 0), p.ineffective ? 'bad' : '']]) : h('div', {class: 'notice', text: 'Başlatınca kapsamdaki açık riskler ve manuel kontroller sahiplerine atanır.' + (k.company_id ? ' Şirket seçili: kontrollerin şirket alanı olmadığından yalnızca bu şirketin açık risklerine eşlenmiş kontroller kapsama girer.' : '')}),
+    section('Kapsam', kv([['Süreç', display('rcsa_campaigns', 'process_id', k.process_id)], ['Birim', display('rcsa_campaigns', 'org_unit_id', k.org_unit_id)], ['Şirket', display('rcsa_campaigns', 'company_id', k.company_id)], ['Son tarih', fmt.date(k.due_date)], ['Açıklama', k.instructions]])),
     k.items.length ? section('Kalemler', h('ul', {class: 'mini'}, k.items.map(i => h('li', {},
       h('strong', {text: i.item_type === 'risk' ? `${i.risk_code} · ${i.risk_title}` : `${i.control_code || ''} · ${i.control_name || ''}`}),
       h('span', {class: 'cell-sub', text: `${i.respondent}` + (i.comment ? ' · ' + i.comment : '')}),
@@ -308,6 +308,6 @@ function serviceNowSection(a, reload) {
   if (!hasModule('cmdb')) return null;
   return section('ServiceNow', a.external_number ? h('div', {}, kv([['Görev no', a.external_number], ['Durum', a.external_status], ['Eşitleme', fmt.datetime(a.external_synced_at)]]),
     btn('Durumu güncelle', async () => { await api(`grc_actions/${a.id}/servicenow/refresh`, {method: 'POST', body: {}}); reload(); }, 'ghost small')) :
-    h('div', {}, h('div', {class: 'muted small', text: 'Bu faaliyet ServiceNow\'da açılmadı. (Görev eşlemesi Sistem parametrelerindeki servicenow.tasks ile açılır.)'}),
+    h('div', {}, h('div', {class: 'muted small', text: 'Bu faaliyet ServiceNow\'da açılmadı. (Görev eşlemesi Politika Parametreleri ekranındaki servicenow.tasks ile açılır.)'}),
       canWrite('grc_actions') ? btn('ServiceNow\'da görev aç', async () => { const r = await api(`grc_actions/${a.id}/servicenow`, {method: 'POST', body: {}}); toast('ServiceNow görevi: ' + r.external_number); reload(); }, 'ghost small') : null));
 }

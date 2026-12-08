@@ -14,9 +14,10 @@ bir kez kaydedilir (firma), ilişkiler firmaya eklenir.
 - `suppliers.relation_kinds` sona ermemiş ilişki türlerinin sunucuda tutulan özetidir (liste ve rozetler için).
 """
 from datetime import date
+import re
 
 from .. import audit, crud
-from ..db import one, rows, utcnow
+from ..db import fold, one, rows, utcnow
 from ..schema import RESOURCES, Resource, fk
 
 M = "core"
@@ -113,6 +114,8 @@ def _firm_rules(db, data, current, principal):
         _no_duplicate(db, merged["name"], merged.get("tax_id"), current["id"])
     if "relation_kinds" in data:
         raise crud.Invalid("İlişkiler firmanın İlişkiler bölümünden eklenir veya sona erdirilir")
+    if "owner" in data and (data["owner"] or None) != (current.get("owner") or None):
+        _sync_supplier_owner(db, current["id"], data["owner"], principal)
     if "status" in data and data["status"] != current["status"]:
         relation = one(db, "SELECT id, end_date FROM tdr_firm_relations WHERE supplier_id=? AND relation='supplier'",
                        (current["id"],))
@@ -122,6 +125,19 @@ def _firm_rules(db, data, current, principal):
             db.execute("UPDATE tdr_firm_relations SET status=?, end_date=?, updated_at=? WHERE id=?",
                        (state, end, utcnow(), relation["id"]))
             data["relation_kinds"] = kinds_of(db, current["id"])
+
+
+def _sync_supplier_owner(db, firm_id, owner, principal):
+    """FRM-AN-22 (K-060): tedarikçi ilişkisinin sahibi firmanın "İlişki sahibi" alanıdır; firma alanı değişince
+    tedarikçi ilişkisi satırı da değişir (pano ve otomatik kontrol firma alanına bakar)."""
+    relation = one(db, "SELECT id, owner FROM tdr_firm_relations WHERE supplier_id=? AND relation='supplier'",
+                   (firm_id,))
+    if relation and (relation["owner"] or None) != (owner or None):
+        db.execute("UPDATE tdr_firm_relations SET owner=?, updated_at=? WHERE id=?", (owner or None, utcnow(),
+                                                                                      relation["id"]))
+        if principal is not None:
+            audit.log(db, principal, "UPDATE", "firm_relations", relation["id"],
+                      {"owner": owner or None, "reason": "firmanın ilişki sahibi değişti"})
 
 
 def _no_duplicate(db, name, tax_id, exclude=None):
@@ -167,6 +183,15 @@ def _relation_rules(db, data, current, principal):
                     audit.log(db, principal, "UPDATE", "suppliers", firm["id"],
                               {"status": data["status"], "reason": "tedarikçi ilişkisi eklendi"})
                 firm = {**firm, "status": data["status"]}
+        # FRM-AN-22 (K-060): tedarikçi ilişkisinin sahibi ile firmanın ilişki sahibi tek değerdir
+        owner = (merged.get("owner") or "").strip() or None
+        if current is None and owner is None:
+            data["owner"] = merged["owner"] = firm.get("owner")
+        elif (current is None or "owner" in data) and owner != (firm.get("owner") or None):
+            db.execute("UPDATE tdr_suppliers SET owner=?, updated_at=? WHERE id=?", (owner, utcnow(), firm["id"]))
+            if principal is not None:
+                audit.log(db, principal, "UPDATE", "suppliers", firm["id"],
+                          {"owner": owner, "reason": "tedarikçi ilişkisinin sahibi değişti"})
         derived = SUPPLIER_STATUS[firm["status"]]
         if current is not None and "status" in data and data["status"] != current["status"]:
             raise crud.Invalid("Tedarikçi ilişkisinin durumu firmanın tedarikçi durumundan gelir "
@@ -225,6 +250,24 @@ def same_name(db, name, tax_id=None, exclude=None):
     return rows(db, sql + " ORDER BY id", tuple(args))
 
 
+def norm_name(name):
+    """Ad benzerliği için: noktalama ve yaygın şirket eklerini atar ('ABC Bilişim A.Ş.' ~ 'abc bilisim').
+    İçe aktarım ve yeni firma formu aynı işlevi kullanır (FRM-AN-36, K-060)."""
+    words = re.sub(r"[^a-z0-9 ]", " ", " ".join(fold(name or "").split()).replace(".", "")).split()
+    return " ".join(w for w in words if w not in {"as", "ltd", "sti", "san", "tic", "ve", "inc", "llc", "gmbh"})
+
+
+def similar_firms(db, name, exclude=None, limit=5):
+    """Adı norm_name ile aynı olan firmalar (kod ve ad). Engellemez; kullanıcıya uyarı olarak gösterilir."""
+    key = norm_name(name)
+    if not key:
+        return []
+    found = [{"id": r["id"], "code": r["code"], "name": r["name"]}
+             for r in rows(db, "SELECT id, code, name FROM tdr_suppliers ORDER BY id")
+             if r["id"] != exclude and norm_name(r["name"]) == key]
+    return found[:limit]
+
+
 def match_firm(db, name, tax_id):
     """VKN eşleşmesi önceliklidir; olmazsa aynı adlı tek firma aranır."""
     tax_id = str(tax_id).strip() if tax_id else None
@@ -265,6 +308,13 @@ def _company_created(db, company_id, data, principal):
         refresh_kinds(db, data["firm_id"])
     elif (data.get("kind") or "own") == "customer":
         link_company(db, company, principal)
+
+
+def sync_supplier_owners(db):
+    """FRM-AN-22 (K-060): tedarikçi ilişkisi satırının sahibi firmanın ilişki sahibine eşitlenir (kaynak firma alanı)."""
+    db.execute("""UPDATE tdr_firm_relations SET owner=(SELECT s.owner FROM tdr_suppliers s WHERE s.id=supplier_id)
+        WHERE relation='supplier' AND COALESCE(owner, '') <> COALESCE((SELECT s.owner FROM tdr_suppliers s
+        WHERE s.id=supplier_id), '')""")
 
 
 def backfill(db):

@@ -30,8 +30,8 @@ Standart / mevzuat  →  Madde  ⇄  Kontrol  →  Kontrol görevi (icra, 1. hat
 **[Uyum Panosu](#/compliance)** kapsamdaki her standart için şunları gösterir:
 
 - **Madde kapsaması:** uygulanabilir maddelerin kaçı en az bir kontrole eşlenmiş.
-- **Test tamamlanma:** kontrollerin kaçı sıklığına göre zamanında test edilmiş.
-- **Başarı:** son test sonuçlarında başarılı oranı.
+- **Test tamamlanma:** kontrollerin kaçının test sıklığına göre vadesi geçmemiş bir test sonucu var. Vadesi geçmiş eski test tamamlanmış sayılmaz; bu kontroller **Testi geciken** sayısında da görünür. Denetim bazlı görünümde denetimin kendi testleri sayılır.
+- **Başarı:** son test sonuçlarında (vadesi geçmiş olanlar dahil) başarılı oranı.
 
 Bu bir **ön göstergedir**, sertifikasyon veya standart uygunluk kararı değildir.
 
@@ -148,7 +148,7 @@ Madde ekranındaki **Türler rehberi** düğmesi aynı tabloyu örnekleriyle aç
 | Kesişir | Kısmen örtüşüyorsa; emin olmadığınızda da bunu seçin | Olası etki | Aynı soru grubu |
 | İlgili | Konu yakın ama gereksinim farklıysa; yalnızca yönlendirme için | Etkilenmez | Gruplanmaz |
 
-İlişki yönsüzdür ve tek kayıt tutulur: karşı maddeden bakınca alt küme ile üst küme yer değiştirir. Yanlış ilişki silinmez, **Pasifleştir** ile etki hesabından çıkarılır.
+İlişki yönsüzdür ve tek kayıt tutulur: karşı maddeden bakınca alt küme ile üst küme yer değiştirir. Yanlış ilişki silinmez, **Pasifleştir** ile etki hesabından çıkarılır. Standardın yayımcısından gelen **resmî** ilişkinin türü değiştirilemez; kurumunuz için geçersizse pasifleştirilebilir, ama gerekçe (en az 10 karakter) zorunludur. Gerekçe ilişkinin açıklamasına tarih ve adınızla eklenir ve denetim izine yazılır.
 
 **İlişkinin kaynağı** sunucuda belirlenir ve sonradan değişmez:
 
@@ -199,7 +199,7 @@ Yükümlülük envanteri **ikinci hat** (uyum fonksiyonu) işidir: kaydı ve kon
 
 | Durum | Kim | Ne yapar |
 |---|---|---|
-| Talep edildi | Talep eden / sahip | Karar verilene kadar **Düzenle** |
+| Talep edildi | Talep eden / sahip / Yönetici | Karar verilene kadar **Düzenle** (yazma yetkiniz olsa da başkasının talebini düzenleyemezsiniz) |
 | Talep edildi | Yönetici (talep eden ve sahip dışında) | **Onayla** veya **Reddet** (gerekçeyle). Bitişi geçmiş istisna onaylanmaz |
 | Geçerli | Sahip veya Yönetici | Gereksinim karşılanınca **Uyum sağlandı, kapat** |
 | Geçerli | Yönetici | Gerekirse **Geri al** (gerekçeyle) |
@@ -211,7 +211,7 @@ Yükümlülük envanteri **ikinci hat** (uyum fonksiyonu) işidir: kaydı ve kon
 
 ## Okundu beyanı
 
-Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve hedef birimleri seçer. Kişiler İşlerim'den dokümanı okuyup **Beyan ver** der; beyan değiştirilemez. Kampanya kapanınca sonuç dosyası kanıt olarak kaydedilir.
+Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve **Hedef kitle**yi seçer: **Tüm kullanıcılar** (platformdaki tüm etkin hesaplar) veya **Seçilen birimler** (seçtiğiniz birimlere atanmış etkin kullanıcılar; birimler kampanya başlamadan seçilir). Kişiler İşlerim'den dokümanı okuyup **Beyan ver** der; beyan değiştirilemez. Kampanya kapanınca sonuç dosyası kanıt olarak kaydedilir.
 
 ## Sertifikalar
 
@@ -242,7 +242,7 @@ Bu ekran **kurumun diğer sistemlerindeki** (ERP, CRM, ağ ekipmanı, tedarikçi
 
 1. Uyum Sorumlusu veya Yönetici kampanya açar: sistem, kontrol, gözden geçiren. (Erişim gözden geçirmesi ikinci hat faaliyetidir; Denetçi kampanya açmaz, yalnızca gözden geçiren olarak atanırsa karar verir. Politika: `roles.auditor_second_line`.)
 2. Erişim listesi kaynak sistemden alınan dosyayla yüklenir.
-3. Gözden geçirenler her satır için karar verir; kendi erişimine karar veremez, kaldırma gerekçe ister.
+3. Kampanyanın **tek gözden geçireni** (veya Yönetici) her satır için karar verir: **Kalsın**, **Kaldırılsın** veya **Değiştirilsin**. Kişi kendi erişimine karar veremez; kaldırma ve değişiklik kararı açıklama ister. Satır bazında farklı gözden geçiren (ör. kişinin yöneticisi) atanmaz; büyük listeleri birden çok kampanyaya bölün.
 4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası kontrole kanıt olarak bağlanır. Kaldırma kararlarının kaynak sistemde uygulanması ayrı işaretlenir (**Uygulandı**).
 
 ## Denetim

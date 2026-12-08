@@ -608,6 +608,47 @@ def main():
     check("KVKK ve yapay zekâ kuralları: faaliyet akışı, VKED kararı, imha ve başvuru sınırları, yeniden değerlendirme (K-059)",
           privacy_rules)
 
+    def conflict_rules():
+        """Veri yazmayan denetimler (K-060): benzer ad uyarısı; şablon kodu istekten alınmaz; gönderilemeyen bildirimi
+        yalnızca Yönetici geçerli kimliklerle yeniden dener; Risk Panosu süzgeci her göstergede; "İştah üstü" tek tanım;
+        resmî ilişki gerekçesiz pasifleşmez; test tamamlanma zamanında testi sayar; kırmızı KRİ bildirimi."""
+        firm = admin.ok("GET", "suppliers?limit=1&order=id")[0]
+        similar = admin.ok("GET", "suppliers/similar?name=" + quote(firm["name"] + " Ltd. Şti."))["items"]
+        assert any(i["id"] == firm["id"] for i in similar), firm["code"]
+        expect_status(viewer, "GET", "suppliers/similar?name=kabul", 403)
+        templates = admin.ok("GET", "survey_templates?limit=1")
+        if templates:
+            expect_status(admin, "POST", f"survey_templates/{templates[0]['id']}/copy", 400, {"code": "SAB-KABUL"})
+        expect_status(admin, "POST", "notifications/retry", 400, {"ids": "kabul"})
+        expect_status(viewer, "POST", "notifications/retry", 403, {})
+        expect_status(admin, "GET", "risks/overview?company_id=kabul", 400)
+        whole = admin.ok("GET", "risks/overview")
+        above = admin.ok("GET", "dashboard/summary")["risks"]["above_appetite"]
+        health = {c["key"]: c for c in admin.ok("GET", "health-check")["checks"]}
+        assert whole["above_appetite"] == above == health["appetite_breach"]["count"], \
+            (whole["above_appetite"], above, health["appetite_breach"]["count"])
+        scoped = None
+        if whole["by_company"]:
+            company = whole["by_company"][-1]
+            scoped = admin.ok("GET", f"risks/overview?company_id={company['id']}")
+            assert scoped["filtered"] and scoped["total"] == company["count"], (scoped["total"], company["count"])
+            assert scoped["actions_overdue"] <= whole["actions_overdue"]
+            assert sum(k["count"] for k in scoped["kri"]) <= sum(k["count"] for k in whole["kri"])
+        official = admin.ok("GET", "clause_links?source=official&active=1&limit=1")
+        if official:
+            expect_status(admin, "PATCH", f"clause_links/{official[0]['id']}", 400, {"active": 0})
+        comp = admin.ok("GET", "grc/compliance")
+        assert comp["completed"] <= comp["tested"], (comp["completed"], comp["tested"])
+        red = admin.ok("GET", "notifications?event=kri.red&limit=500")
+        flagged = admin.ok("GET", "supplier_risks?needs_reassessment=1&limit=500")
+        return (f"benzer ad uyarısı {len(similar)} firma; şablon kodu ve geçersiz bildirim kimliği reddedildi; iştah üstü "
+                f"pano = Risk Panosu = sağlık kontrolü = {above}; şirket süzgecinde {scoped['total'] if scoped else 0} risk, "
+                f"{scoped['actions_overdue'] if scoped else 0} geciken faaliyet; test tamamlanma {comp['completed']}/"
+                f"{comp['total_controls']} (test edilen {comp['tested']}); {len(red)} kırmızı KRİ bildirimi, "
+                f"{len(flagged)} risk yeniden değerlendirilmeli")
+    check("Kod–kılavuz eşitlemesi: benzer ad, şablon kodu, bildirim yeniden deneme, pano süzgeci, iştah üstü, resmî "
+          "ilişki, test tamamlanma, kırmızı KRİ (K-060)", conflict_rules)
+
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")
         result = auditor.ok("POST", f"controls/{control['id']}/run", {})

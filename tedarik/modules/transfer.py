@@ -9,7 +9,9 @@ Hat: oku (XLSX veya CSV) -> başlıkları kanonik alanlara eşle -> her satırı
 - Her satır kendi geri alma noktasında işlenir; hatalı satır diğerlerini bozmaz, sonuç satır bazında saklanır.
 - `dry_run` ile önce sonuç görülür; deneme veri yazmaz ama kayıt bırakır.
 Tedarikçilerde ek eşleştirme: (kaynak sistem, harici kimlik) -> kod -> VKN -> ad benzerliği (yalnızca
-"inceleme", otomatik birleştirmez). Excel, MCP ve ileride konnektörler aynı hattı kullanır.
+"inceleme", otomatik birleştirmez; yeni firma formu aynı benzerliği engellemeyen uyarı olarak gösterir).
+İçe aktarım kullanıcı oturumu ister (Excel/CSV, arayüz veya API); MCP anahtarı içe aktaramaz (403, MCP sözleşmesi),
+kayıtları kaynak bazında REST ile yazar.
 
 XLSX okuma ve yazma KS GRC `xlsx_io.py` kopyasıyla (defusedxml, formül ve makro reddi, boyut sınırları).
 """
@@ -27,6 +29,7 @@ from ..db import IntegrityError, fold as fold_letters, one, rows, utcnow
 from ..http import API, MAX_UPLOAD_BODY, Raw
 from ..labels import CHOICES, choice, field
 from ..schema import RESOURCES, Resource, fk
+from . import firms
 
 M = "transfer"
 SOURCES = ("sap", "crm", "outsourcing", "servicenow", "manual")
@@ -78,10 +81,7 @@ def fold(text):
     return " ".join(fold_letters(text).split())
 
 
-def norm_name(name):
-    """Ad benzerliği için: noktalama ve yaygın şirket eklerini atar ('ABC Bilişim A.Ş.' ~ 'abc bilisim')."""
-    words = re.sub(r"[^a-z0-9 ]", " ", fold(name).replace(".", "")).split()
-    return " ".join(w for w in words if w not in {"as", "ltd", "sti", "san", "tic", "ve", "inc", "llc", "gmbh"})
+norm_name = firms.norm_name     # ad benzerliği: yeni firma formuyla aynı işlev (FRM-AN-36, K-060)
 
 
 def _xlsx():

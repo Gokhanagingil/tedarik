@@ -16,7 +16,7 @@ Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, 
 |---|---|---|
 | Kayıt | Firmalar ve tedarikçiler → Firmalar → **+ Yeni Firma** (ilişki türü: Tedarikçi) | Firma bir kez kaydedilir; aynı firma müşteri veya iş ortağıysa ilişki olarak eklenir. Vergi numarası tekildir. **Kritiklik** (kritik, önemli, standart) performans değerlendirmesi ve anket sıklığını belirler. |
 | Kullanım | Angajmanlar | Hangi birim, hangi ürün/hizmeti, kimin için (iç birim veya müşteri) ve kimin sahipliğinde alıyor. |
-| Sözleşme | Sözleşme Referansları | Asıl sözleşme kaynak sistemdedir; burada referans, bitiş tarihi ve sorumlu tutulur. |
+| Sözleşme | Sözleşme Referansları | Asıl sözleşme kaynak sistemdedir; burada referans ve tarihler tutulur. Sözleşmenin ayrı sorumlu alanı yoktur: sorumlusu Sorumluluklar'daki **Sözleşme sahibi**, yoksa angajmanın iş sahibi, o da yoksa firmanın ilişki sahibidir. |
 | Hizmet seviyesi | SLA Tanımları, SLA Ölçümleri | Hedef ve dönem (aylık/çeyreklik/yıllık); ölçüm girildiğinde "karşılandı" sistemce hesaplanır. |
 | Performans | Performans Olayları, Performans Değerlendirmeleri | İhlal, kesinti, eskalasyon ve takdir olayları; kriter bazında puanlı dönemsel değerlendirme. |
 | Memnuniyet | Anket Şablonları, Anket Kampanyaları | Ayrıntı "Tedarikçi yönetimi" kılavuzunda. |

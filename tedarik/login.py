@@ -101,7 +101,8 @@ def login(c):
     if not 1 <= len(username) <= 80 or not 1 <= len(password) <= 1024:
         return 401, {"error": "Kullanıcı adı veya parola yanlış"}
     key = (c.client, username)
-    if not c.app.login_limiter.hit(key):
+    # (adres, kullanıcı) sınırı ve adresten bağımsız kullanıcı sınırı (dağıtık deneme, PLT-AN-02, K-060)
+    if not c.app.login_limiter.hit(key) or not c.app.user_login_limiter.hit(username):
         return 429, {"error": "Çok fazla giriş denemesi; daha sonra tekrar deneyin"}
     account = identity.authenticate(c.db, username, password)
     if not account or not c.db.execute("SELECT 1 FROM tdr_user_roles WHERE user_id=?", (account["id"],)).fetchone():
@@ -117,6 +118,7 @@ def login(c):
     audit.log(c.db, audit.actor(account["username"], "session"), "LOGIN", "users", account["id"],
               description=f"Parola ile giriş ({c.client})")
     c.app.login_limiter.clear(key)
+    c.app.user_login_limiter.clear(username)
     return 200, Reply({"username": account["username"], "must_change_password": bool(account["must_change_password"])},
                       {"Set-Cookie": session.cookie(token, config)})
 
@@ -457,6 +459,7 @@ def directory(c):
 def register(app):
     app.route("GET", API + "/directory", directory)
     app.login_limiter = session.LoginLimiter()
+    app.user_login_limiter = session.LoginLimiter(attempts=30)    # kullanıcı başına, tüm adreslerden 5 dakikada 30
     app.route("GET", "/login", login_page, public=True)
     app.route("POST", "/api/login", login, public=True)
     if app.auth.entra:

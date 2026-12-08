@@ -5,7 +5,7 @@ from datetime import date
 from ..db import one, rows, today
 from ..http import API
 from ..schema import RESOURCES
-from .core import policy
+from .core import add_months, policy
 from .firms import supplier_only
 
 M = "dashboard"
@@ -46,14 +46,12 @@ def summary(c):
         data["events_90d"] = rows(db, """SELECT event_type AS key, COUNT(*) AS count FROM tdr_performance_events
             WHERE occurred_at >= ? GROUP BY event_type ORDER BY count DESC""", (today(months=-3),))
     if c.app.enabled("risks"):
+        from .risks import above_appetite_sql, unassessed_sql     # tek tanım (RSK-AN-53, K-060)
         data["risks"] = {
             "open": one(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks "
                             "WHERE status IN ('open','in_treatment')")["n"],
-            "above_appetite": one(db, """SELECT COUNT(*) AS n FROM tdr_supplier_risks r
-                JOIN tdr_risk_assessments a ON a.id=(SELECT MAX(x.id) FROM tdr_risk_assessments x WHERE x.risk_id=r.id)
-                WHERE r.status IN ('open','in_treatment') AND a.residual > a.appetite""")["n"],
-            "unassessed": one(db, """SELECT COUNT(*) AS n FROM tdr_supplier_risks r WHERE r.status='open'
-                AND NOT EXISTS (SELECT 1 FROM tdr_risk_assessments a WHERE a.risk_id=r.id)""")["n"],
+            "above_appetite": one(db, f"SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE {above_appetite_sql()}")["n"],
+            "unassessed": one(db, f"SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE {unassessed_sql()}")["n"],
             "review_overdue": one(db, """SELECT COUNT(*) AS n FROM tdr_supplier_risks
                 WHERE status IN ('open','in_treatment','accepted') AND review_date < ?""", (today(),))["n"],
         }
@@ -67,10 +65,40 @@ def summary(c):
     return data
 
 
-def _add_months(day, months):
-    month = day.month - 1 + months
-    year, month = day.year + month // 12, month % 12 + 1
-    return day.replace(year=year, month=month, day=min(day.day, 28))
+CADENCE = {   # periyodik iş -> (sıklık parametresi, son kaydın tarihi)
+    "review": ("performance", "review.cadence_months",
+               "SELECT MAX(period_end) AS last FROM tdr_performance_reviews WHERE supplier_id=? AND status='completed'"),
+    "survey": ("surveys", "survey.cadence_months",
+               "SELECT MAX(r.submitted_at) AS last FROM tdr_survey_responses r JOIN tdr_survey_targets t "
+               "ON t.id=r.target_id WHERE t.supplier_id=? AND r.status='submitted'")}
+
+
+def cadence_items(db, kinds, warn, tiers=None):
+    """Kritiklik seviyesine göre periyodik işlerin vadesi. Takvim ve otomatik kontroller aynı işlevi kullanır
+    (PRF-AN-16, K-060): vade = son kayıt (yoksa tedarikçi ilişkisinin başlangıcı) + takvim ayı (gün 28'e kırpılır)."""
+    today_, items = date.today(), []
+    cadences = {kind: policy(db, CADENCE[kind][1], {}) for kind in kinds}
+    # Taban: son kayıt; yoksa tedarikçi ilişkisinin başlangıcı (sonradan tedarikçi olan firma hemen gecikmiş görünmez)
+    for supplier in rows(db, """SELECT s.id, s.code, s.name, s.tier, s.owner, s.created_at, r.start_date AS since
+            FROM tdr_suppliers s JOIN tdr_firm_relations r ON r.supplier_id=s.id AND r.relation='supplier'
+            WHERE s.status='active' ORDER BY s.code"""):
+        if tiers and supplier["tier"] not in tiers:
+            continue
+        for kind in kinds:
+            cadence = cadences[kind]
+            months = cadence.get(supplier["tier"]) if isinstance(cadence, dict) else None
+            if not months:
+                continue
+            last = one(db, CADENCE[kind][2], (supplier["id"],))["last"]
+            last = str(last)[:10] if last else None
+            base = date.fromisoformat(last or str(supplier["since"] or supplier["created_at"])[:10])
+            due = add_months(base, int(months))
+            days = (due - today_).days
+            items.append({"supplier_id": supplier["id"], "code": supplier["code"], "name": supplier["name"],
+                          "tier": supplier["tier"], "owner": supplier["owner"], "kind": kind, "last": last,
+                          "due": due.isoformat(), "days": days, "never": last is None, "cadence_months": int(months),
+                          "state": "overdue" if days < 0 else "due_soon" if days <= warn else "ok"})
+    return items
 
 
 def schedule(c):
@@ -79,34 +107,8 @@ def schedule(c):
     authz.check(c.principal, RESOURCES["suppliers"], "read")
     db, today_ = c.db, date.today()
     warn = int(policy(db, "schedule.warning_days", 30))
-    kinds = []
-    if c.app.enabled("performance"):
-        kinds.append(("review", policy(db, "review.cadence_months", {}),
-                      "SELECT MAX(period_end) AS last FROM tdr_performance_reviews WHERE supplier_id=? AND status='completed'"))
-    if c.app.enabled("surveys"):
-        kinds.append(("survey", policy(db, "survey.cadence_months", {}),
-                      "SELECT MAX(r.submitted_at) AS last FROM tdr_survey_responses r JOIN tdr_survey_targets t "
-                      "ON t.id=r.target_id WHERE t.supplier_id=? AND r.status='submitted'"))
-    items = []
-    # Taban: son kayıt; yoksa tedarikçi ilişkisinin başlangıcı (sonradan tedarikçi olan firma hemen gecikmiş görünmez)
-    for supplier in rows(db, """SELECT s.id, s.code, s.name, s.tier, s.owner, s.created_at, r.start_date AS since
-            FROM tdr_suppliers s JOIN tdr_firm_relations r ON r.supplier_id=s.id AND r.relation='supplier'
-            WHERE s.status='active'"""):
-        for kind, cadence, sql in kinds:
-            months = cadence.get(supplier["tier"]) if isinstance(cadence, dict) else None
-            if not months:
-                continue
-            last = one(db, sql, (supplier["id"],))["last"]
-            base = date.fromisoformat(str(last or supplier["since"] or supplier["created_at"])[:10])
-            due = _add_months(base, int(months))
-            days = (due - today_).days
-            state = "overdue" if days < 0 else "due_soon" if days <= warn else "ok"
-            if state == "ok" and c.query.get("all") != "1":
-                continue
-            items.append({"supplier_id": supplier["id"], "code": supplier["code"], "name": supplier["name"],
-                          "tier": supplier["tier"], "owner": supplier["owner"], "kind": kind, "last": last[:10] if last else None,
-                          "due": due.isoformat(), "days": days, "state": state, "never": last is None,
-                          "cadence_months": int(months)})
+    kinds = tuple(kind for kind, (module, _, _) in CADENCE.items() if c.app.enabled(module))
+    items = [i for i in cadence_items(db, kinds, warn) if i["state"] != "ok" or c.query.get("all") == "1"]
     items.sort(key=lambda i: (i["days"], i["name"]))
     risks = rows(db, """SELECT id, code, title, supplier_id, owner, status, review_date FROM tdr_supplier_risks
         WHERE status IN ('open','in_treatment','accepted') AND review_date IS NOT NULL AND review_date <= ?

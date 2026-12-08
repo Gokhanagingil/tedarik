@@ -15,6 +15,7 @@ HTTPS üzerinden `X-API-Key: <TEDARIK_API_KEY>` (en az 32 karakter; sunucuda `/o
 | `performance_events` | Evet | Evet, yalnızca `"source": "mcp"`; güncelleme yalnızca MCP'nin yazdığı olayda |
 | `cmdb_cis`, `cmdb_relations`, `ci_exposures`, `risk_cis`, `companies` | Evet | `POST /api/tdr/cmdb/cis/bulk` (CMDB itmesi, Akış 5) |
 | `kris`, `kri_values` | Evet | `kri_values`: kaynak otomatik `"mcp"` olur (Akış 6) |
+| `loss_events` (kayıp olayları, risk modülü) | Evet | Evet: ITSM büyük olayları (K-027 (1)); açılışta kaynak otomatik `"mcp"` olur; güncelleme yalnızca MCP'nin açtığı olayda (K-060) |
 | `/api/health` | 200 | — |
 | `/api/tdr/schedule` (takvim: geciken değerlendirme, anket ve risk gözden geçirmeleri) | Evet | — |
 

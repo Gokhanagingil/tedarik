@@ -577,10 +577,11 @@ def health(c):
                              tdr_control_risks m WHERE m.risk_id=r.id) AND NOT EXISTS (SELECT 1 FROM tdr_risk_actions a
                              WHERE a.risk_id=r.id AND a.status NOT IN ('cancelled')) ORDER BY code"""), "supplier_risks", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment') AND risk_level IN ('high','critical')")))
     if c.app.enabled("risks"):
+        from .risks import above_appetite_sql, unassessed_sql      # tek tanım (RSK-AN-53, K-060)
         checks.append(_check("risks_unassessed", "Hiç değerlendirilmemiş açık riskler",
                              "Tanımlanan risk analiz ve değerlendirme olmadan önceliklendirilemez (ISO 31000 6.4).",
-                             "medium", rows(db, """SELECT id, code, title FROM tdr_supplier_risks WHERE status IN
-                             ('open','in_treatment') AND last_assessed_at IS NULL ORDER BY code"""), "supplier_risks", population=_n(db, OPEN_RISKS)))
+                             "medium", rows(db, f"""SELECT id, code, title FROM tdr_supplier_risks WHERE {unassessed_sql()}
+                             ORDER BY code"""), "supplier_risks", population=_n(db, OPEN_RISKS)))
         checks.append(_check("risks_reassessment", "Olasılık veya etkisi değerlendirmeden sonra değişen riskler",
                              "Seviye ve artık risk eski değerlendirmeye dayanıyor; ısı haritası ile seviye dağılımı "
                              "birbirini tutmaz (ISO 31000 6.4).", "medium",
@@ -598,8 +599,8 @@ def health(c):
                              "supplier_risks", population=_n(db, OPEN_RISKS)))
         checks.append(_check("appetite_breach", "İştah üstünde kalan ve kabul edilmemiş riskler",
                              "Artık risk iştahı aşıyorsa ya işlenmeli ya da yetkili istisnayla kabul edilmeli.", "critical",
-                             rows(db, """SELECT id, code, title FROM tdr_supplier_risks WHERE status IN ('open','in_treatment')
-                             AND residual_score > appetite ORDER BY residual_score DESC"""), "supplier_risks", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment') AND residual_score IS NOT NULL")))
+                             rows(db, f"""SELECT id, code, title FROM tdr_supplier_risks WHERE {above_appetite_sql()}
+                             ORDER BY residual_score DESC"""), "supplier_risks", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment') AND residual_score IS NOT NULL")))
     if c.app.enabled("cmdb"):
         checks.append(_check("cis_no_company", "Şirketi eşlenmemiş CI'lar",
                              "Şirketi bilinmeyen CI'ın riski kimin riski olduğu belirlenemediği için kayda alınamaz.",

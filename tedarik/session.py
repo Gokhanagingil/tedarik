@@ -73,7 +73,10 @@ def provision(db, username, display_name=None, reset=False, issued_by=None):
 
 
 class LoginLimiter:
-    """KS GRC `handle_login` sınırı: (adres, kullanıcı) başına 5 dakikada 8 deneme, en çok 512 anahtar."""
+    """KS GRC `handle_login` sınırı: anahtar başına 5 dakikada 8 deneme, en çok 512 anahtar (bellekte).
+
+    Tablo dolunca önce süresi geçen anahtarlar, sonra en eski denemesi olan anahtar düşürülür; yeni anahtar hiçbir
+    zaman reddedilmez (tablo dolduğunda kimsenin giriş yapamaması önlenir, PLT-AN-02, K-060)."""
 
     def __init__(self, attempts=8, window=300, keys=512):
         self.attempts, self.window, self.keys = attempts, window, keys
@@ -82,11 +85,13 @@ class LoginLimiter:
     def hit(self, key):
         with self.lock:
             now = time.monotonic()
-            if len(self.failures) >= self.keys:
+            if key not in self.failures and len(self.failures) >= self.keys:
                 for stale in [k for k, hits in self.failures.items() if not hits or hits[-1] <= now - self.window]:
                     del self.failures[stale]
+                while len(self.failures) >= self.keys:
+                    del self.failures[min(self.failures, key=lambda k: self.failures[k][-1] if self.failures[k] else 0)]
             recent = [t for t in self.failures.get(key, []) if t > now - self.window]
-            if len(recent) >= self.attempts or (key not in self.failures and len(self.failures) >= self.keys):
+            if len(recent) >= self.attempts:
                 return False
             self.failures[key] = recent + [now]
             return True

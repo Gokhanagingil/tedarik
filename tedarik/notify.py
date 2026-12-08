@@ -4,7 +4,7 @@
 - Gönderim zamanlanmış görevle yapılır: `python -m tedarik.notify deliver` (10 dakikada bir) ve
   `python -m tedarik.notify digest` (her sabah: kişiye atanmış açık işlerin özeti, `İşlerim` ile aynı kaynak).
   Yönetici "Şimdi gönder" ile de tetikleyebilir.
-- Hangi olayın hangi kanala gideceği `notify.events` sistem parametresindedir (Bildirimler ekranından değişir).
+- Hangi olayın hangi kanala gideceği `notify.events` politika parametresindedir (Bildirimler ekranından değişir).
 - E-posta alıcısı kullanıcı kaydındaki e-posta adresidir (yoksa kullanıcı adı e-posta biçimindeyse o); adresi
   olmayan alıcı "atlandı" olarak işaretlenir. Teams kanala tek kart gönderir.
 - Her ileti en çok 5 kez denenir; sonuç ve son hata kutuda görünür. Aynı `dedupe_key` ile ikinci ileti oluşmaz.
@@ -61,6 +61,7 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "job.failed": ("Zamanlanmış iş hata verdi (Yöneticilere)", True, True),
     "risk.signal_recurred": ("Kapatılmış riskin sinyali yeniden oluştu, yeni risk açıldı (eski riskin sahibine)", True, False),
     "survey.closed": ("Anket kampanyası kapanış tarihi geçtiği için kendiliğinden kapandı (sahibine)", True, False),
+    "kri.red": ("KRİ kırmızı eşiği aştı; risk yeniden değerlendirilmeli (risk ve gösterge sahibine)", True, False),
     "risk.appetite_applied": ("Kategori iştah beyanı riske uygulandı; risk yeniden değerlendirilmeli (sahibine)", True, False),
 }
 
@@ -192,6 +193,21 @@ def teams_card(subject, body, link):
         content["actions"] = [{"type": "Action.OpenUrl", "title": "Platformda aç", "url": link}]
     return {"type": "message", "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive",
                                                  "contentUrl": None, "content": content}]}
+
+
+def requeue_failed(db, ids=None):
+    """"Gönderilemedi" iletileri deneme sayısını sıfırlayıp yeniden kuyruğa alır (PLT-AN-25, K-060). ids verilmezse
+    tümü. Gönderilmiş veya atlanmış ileti etkilenmez. Dönüş: yeniden kuyruğa alınan ileti kimlikleri."""
+    if ids is not None:
+        if not isinstance(ids, list) or not ids or len(ids) > 500 or any(type(i) is not int for i in ids):
+            raise ValueError("ids: en çok 500 ileti kimliği listesi olmalı")
+        found = [r["id"] for r in rows(db, f"SELECT id FROM tdr_notifications WHERE status='failed' AND id IN "
+                                           f"({','.join('?' * len(ids))}) ORDER BY id", ids)]
+    else:
+        found = [r["id"] for r in rows(db, "SELECT id FROM tdr_notifications WHERE status='failed' ORDER BY id LIMIT 500")]
+    for i in found:
+        db.execute("UPDATE tdr_notifications SET status='queued', attempts=0 WHERE id=? AND status='failed'", (i,))
+    return found
 
 
 def deliver(db, app, limit=200, opener=None):

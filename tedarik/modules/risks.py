@@ -74,7 +74,7 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     enums={"category": CATEGORIES, "status": ("open", "in_treatment", "accepted", "closed"),
            "response_strategy": ("mitigate", "avoid", "transfer", "accept", "exploit"),
            "risk_type": ("threat", "opportunity"), "impact_area": IMPACT_AREAS,
-           "source": ("manual", "supplier", "survey", "cmdb_rule", "audit", "bia", "exception"),
+           "source": ("manual", "supplier", "survey", "cmdb_rule", "data_asset", "exception"),
            "risk_level": tuple(LEVELS)})
 
 ASSESSMENTS = Resource("risk_assessments", "Risk Değerlendirmeleri", {
@@ -163,6 +163,46 @@ def level_of(db, score):
     return "critical"
 
 
+def above_appetite_sql(alias=""):
+    """"İştah üstü"nün tek tanımı (RSK-AN-53, K-060): açık veya işlemdeki riskin artık riski (son değerlendirme)
+    güncel iştah eşiğini aşar. Kabul edilmiş risk sayılmaz (kabul kararı verilmiştir). Pano, Risk Panosu, sağlık
+    kontrolü ve risk ekranı bu tanımı kullanır."""
+    a = f"{alias}." if alias else ""
+    return f"{a}status IN ('open','in_treatment') AND {a}residual_score IS NOT NULL AND {a}residual_score > {a}appetite"
+
+
+def unassessed_sql(alias=""):
+    """Değerlendirilmemiş: açık veya işlemdeki riskin artık riski hiç hesaplanmamış (RSK-AN-53)."""
+    a = f"{alias}." if alias else ""
+    return f"{a}status IN ('open','in_treatment') AND {a}residual_score IS NULL"
+
+
+def is_above_appetite(risk):
+    return risk["status"] in ("open", "in_treatment") and risk["residual_score"] is not None \
+        and float(risk["residual_score"]) > float(risk["appetite"])
+
+
+def is_unassessed(risk):
+    return risk["status"] in ("open", "in_treatment") and risk["residual_score"] is None
+
+
+def overview_filter(query, alias="r"):
+    """Risk Panosu süzgeci (şirket, kategori, birim); panonun her göstergesine riskin alanlarından uygulanır
+    (RSK-AN-52, K-060)."""
+    where, params = [], []
+    for key in ("company_id", "category", "org_unit_id"):
+        value = query.get(key)
+        if not value:
+            continue
+        if key.endswith("_id"):
+            if not str(value).isdigit():
+                raise crud.Invalid(f"{key}: sayı olmalı")
+            value = int(value)
+        where.append(f"{alias}.{key}=?")
+        params.append(value)
+    return where, params
+
+
 def derived_appetite(db, category):
     """Kategorinin etkin iştah beyanındaki eşik; beyan yoksa `risk.default_appetite` (RSK-İK-07)."""
     row = one(db, "SELECT appetite FROM tdr_risk_appetites WHERE category=? AND active=1", (category,))
@@ -204,6 +244,7 @@ def _risk_fields(db, data, current, principal):
         data["source"] = ("survey" if merged.get("origin_ref", "") and str(merged["origin_ref"]).startswith("survey")
                           else "cmdb_rule" if str(merged.get("origin_ref") or "").startswith("cmdb:")
                           else "exception" if str(merged.get("origin_ref") or "").startswith("exception:")
+                          else "data_asset" if str(merged.get("origin_ref") or "").startswith("data_table:")
                           else "supplier" if merged.get("supplier_id") else "manual")
     if type(merged.get("appetite")) is not int or not 1 <= merged["appetite"] <= 25:
         raise crud.Invalid("Risk iştahı eşiği 1–25 aralığında tamsayı olmalı")
@@ -504,6 +545,32 @@ def _kri_value_rules(db, data, current, principal):
     if not latest_row or not latest_row["p"] or str(data["period"]) >= str(latest_row["p"]):
         db.execute("UPDATE tdr_kris SET last_value=?, last_status=?, last_measured_at=? WHERE id=?",
                    (value, data["status"], data["period"], kri["id"]))
+        if data["status"] == "red" and kri["last_status"] != "red":
+            _kri_turned_red(db, kri, data, principal)
+
+
+def _kri_turned_red(db, kri, data, principal):
+    """RSK-AN-28 (K-060): son ölçüm kırmızıya geçince değerlendirilmiş açık risk "yeniden değerlendirilmeli"
+    işaretlenir (yeni değerlendirme işareti kaldırır) ve risk sahibi ile gösterge sahibine bildirim gider."""
+    from .. import notify
+    risk = one(db, "SELECT id, code, title, owner, status, residual_score FROM tdr_supplier_risks WHERE id=?",
+               (kri["risk_id"],))
+    if risk is None or risk["status"] == "closed":
+        return
+    if risk["residual_score"] is not None:
+        db.execute("UPDATE tdr_supplier_risks SET needs_reassessment=1, updated_at=? WHERE id=?", (utcnow(), risk["id"]))
+    if principal is not None:
+        audit.log(db, principal, "KRI_RED", RISKS.name, risk["id"],
+                  {"kri": kri["code"], "period": str(data["period"]), "value": data["value"],
+                   "needs_reassessment": risk["residual_score"] is not None})
+    users = [u for u in dict.fromkeys((risk["owner"], kri["owner"])) if u]
+    if users:
+        notify.enqueue(db, "kri.red", f"KRİ kırmızı eşiği aştı: {kri['code']} ({risk['code']})",
+                       f"{kri['code']} {kri['name']} göstergesinin {data['period']} ölçümü {data['value']} "
+                       f"(kırmızı eşik {kri['threshold_red']}). Bağlı risk {risk['code']} ({risk['title']}) yeniden "
+                       "değerlendirilmeli: olasılık ve etkiyi gözden geçirip yeni değerlendirme kaydedin.",
+                       users=users, link=f"#/r/supplier_risks/{risk['id']}", object_type="supplier_risks",
+                       object_id=risk["id"], dedupe=f"kri.red:{kri['id']}:{data['period']}")
 
 
 def _kri_rules(db, data, current, principal):
@@ -572,6 +639,7 @@ def risk_context(c):
                              (risk["id"],))
     risk["actions"] = rows(c.db, "SELECT * FROM tdr_risk_actions WHERE risk_id=? ORDER BY due_date", (risk["id"],))
     risk["kris"] = rows(c.db, "SELECT * FROM tdr_kris WHERE risk_id=? ORDER BY code", (risk["id"],))
+    risk["above_appetite"] = is_above_appetite(risk)          # tek tanım (RSK-AN-53)
     risk["appetite_statement"] = one(c.db, "SELECT * FROM tdr_risk_appetites WHERE category=? AND active=1",
                                      (risk["category"],))
     risk["target_score"] = (risk["target_likelihood"] * risk["target_impact"]
@@ -657,15 +725,13 @@ def apply_appetite(c):
 
 def overview(c):
     """Risk panosu: ısı haritası (içsel olasılık × etki), seviye dağılımı (artık, yoksa içsel), iştah üstü,
-    gözden geçirmesi geciken, KRİ durumu, en yüksek riskler. Şirket ve kategori süzgeci."""
+    gözden geçirmesi geciken, geciken faaliyet, KRİ durumu, dönemler, en yüksek riskler. Şirket, kategori ve birim
+    süzgeci her göstergeye uygulanır (RSK-AN-52)."""
     authz.check(c.principal, RISKS, "read")
-    where, params = ["status IN ('open','in_treatment','accepted')"], []
-    for key in ("company_id", "category", "org_unit_id"):
-        if c.query.get(key):
-            where.append(f"{key}=?")
-            params.append(int(c.query[key]) if key.endswith("_id") else c.query[key])
-    sql = " AND ".join(where)
-    risks = rows(c.db, f"SELECT * FROM tdr_supplier_risks WHERE {sql}", params)
+    where, params = overview_filter(c.query)
+    scope = "".join(f" AND {w}" for w in where)
+    risks = rows(c.db, f"SELECT r.* FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted')"
+                       f"{scope}", params)
     heat = [[0] * 5 for _ in range(5)]
     for r in risks:
         heat[r["likelihood"] - 1][r["impact"] - 1] += 1
@@ -674,25 +740,29 @@ def overview(c):
         if r["risk_level"]:
             levels[r["risk_level"]] += 1
     today = date.today().isoformat()
-    above = [r for r in risks if r["residual_score"] is not None and r["residual_score"] > r["appetite"]
-             and r["status"] != "accepted"]
+    above = [r for r in risks if is_above_appetite(r)]
     top = sorted(risks, key=lambda r: -(r["residual_score"] if r["residual_score"] is not None
                                           else r["inherent_score"] or 0))[:10]
     by_company = rows(c.db, f"""SELECT co.id, co.name, co.kind, COUNT(r.id) AS count FROM tdr_companies co
-        JOIN tdr_supplier_risks r ON r.company_id=co.id WHERE {sql.replace('status', 'r.status')
-        .replace('company_id', 'r.company_id').replace('category', 'r.category').replace('org_unit_id', 'r.org_unit_id')}
+        JOIN tdr_supplier_risks r ON r.company_id=co.id WHERE r.status IN ('open','in_treatment','accepted'){scope}
         GROUP BY co.id, co.name, co.kind ORDER BY count DESC""", params)
-    kri = rows(c.db, "SELECT last_status AS key, COUNT(*) AS count FROM tdr_kris WHERE active=1 AND last_status IS NOT NULL "
-                     "GROUP BY last_status")
-    cycles = rows(c.db, "SELECT * FROM tdr_risk_cycles WHERE status IN ('planned','open') ORDER BY period_start")
+    kri = rows(c.db, f"""SELECT k.last_status AS key, COUNT(*) AS count FROM tdr_kris k
+        JOIN tdr_supplier_risks r ON r.id=k.risk_id WHERE k.active=1 AND k.last_status IS NOT NULL{scope}
+        GROUP BY k.last_status""", params)
+    company = c.query.get("company_id")
+    cycles = rows(c.db, "SELECT * FROM tdr_risk_cycles WHERE status IN ('planned','open')"
+                        + (" AND (company_id=? OR company_id IS NULL)" if company else "") + " ORDER BY period_start",
+                  [int(company)] if company else [])
+    actions_overdue = one(c.db, f"""SELECT COUNT(*) AS n FROM tdr_risk_actions a JOIN tdr_supplier_risks r
+        ON r.id=a.risk_id WHERE a.status IN ('open','in_progress') AND a.due_date < ?{scope}""", [today] + params)["n"]
     return {"total": len(risks), "heat": heat, "levels": levels, "level_bounds": policy(c.db, "risk.levels", LEVELS),
-            "above_appetite": len(above), "unassessed": sum(1 for r in risks if r["residual_score"] is None),
+            "above_appetite": len(above), "unassessed": sum(1 for r in risks if is_unassessed(r)),
             "review_overdue": sum(1 for r in risks if r["review_date"] and str(r["review_date"]) < today),
             "by_category": _count(risks, "category"), "by_source": _count(risks, "source"),
-            "by_company": by_company, "kri": kri, "cycles": [cycle_progress(c.db, x) for x in cycles],
+            "by_company": by_company, "kri": kri,
+            "cycles": [cycle_progress(c.db, x, where, params) for x in cycles],
             "opportunities": sum(1 for r in risks if r["risk_type"] == "opportunity"),
-            "actions_overdue": one(c.db, "SELECT COUNT(*) AS n FROM tdr_risk_actions WHERE status IN ('open','in_progress') "
-                                         "AND due_date < ?", (today,))["n"],
+            "actions_overdue": actions_overdue, "filtered": bool(where),
             "top": [{k: r[k] for k in ("id", "code", "title", "category", "company_id", "inherent_score", "residual_score",
                                        "appetite", "risk_level", "status", "owner")} for r in top]}
 
@@ -704,16 +774,16 @@ def _count(items, key):
     return [{"key": k, "count": v} for k, v in sorted(out.items(), key=lambda x: -x[1])]
 
 
-def cycle_progress(db, cycle):
-    """Dönemdeki ilerleme: kapsamdaki açık risklerden kaçı dönem içinde değerlendirildi."""
-    params = [cycle["period_start"], cycle["period_end"]]
+def cycle_progress(db, cycle, where=(), params=()):
+    """Dönemdeki ilerleme: kapsamdaki açık risklerden kaçı dönem içinde değerlendirildi. `where` panonun süzgecidir
+    (ör. tüm şirketleri kapsayan dönemde seçili şirketin ilerlemesi; RSK-AN-52)."""
+    extra = [cycle["company_id"]] if cycle["company_id"] else []
     company = " AND r.company_id=?" if cycle["company_id"] else ""
-    if company:
-        params.append(cycle["company_id"])
+    scope = "".join(f" AND {w}" for w in where)
     row = one(db, f"""SELECT COUNT(*) AS total, SUM(CASE WHEN EXISTS (SELECT 1 FROM tdr_risk_assessments a
         WHERE a.risk_id=r.id AND a.assessed_at >= ? AND a.assessed_at < ?) THEN 1 ELSE 0 END) AS done
-        FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){company}""",
-              [cycle["period_start"], _next_day(cycle["period_end"])] + params[2:])
+        FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){company}{scope}""",
+              [cycle["period_start"], _next_day(cycle["period_end"])] + extra + list(params))
     total, done = row["total"] or 0, row["done"] or 0
     return {**cycle, "in_scope": total, "assessed": done, "progress_pct": round(100 * done / total, 1) if total else None}
 

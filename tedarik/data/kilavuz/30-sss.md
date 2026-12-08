@@ -22,7 +22,7 @@ Kurumun güvenlik duvarı sınıflandırılmamış adresleri engelliyor olabilir
 Rolünüz o işlemi yapmaya yetkili değildir. Hangi rolün ne yapabildiğini Yönetici, Denetçi ve Uyum Sorumlusu Rol ve Yetki Matrisi'nde görür.
 
 **"Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz."**
-Birim Kullanıcısı yalnızca atandığı birimin kaydına yazar. Kayıttaki birimi kontrol edin veya yöneticiden birim ataması isteyin.
+Birim Kullanıcısı yalnızca atandığı birimin kaydına yazar. Kayıttaki birimi kontrol edin veya yöneticiden birim ataması isteyin. SLA ölçümü, performans olayı ve değerlendirmesinde birim, angajmanın satın alan birimidir; angajmanı yalnızca kullanan birim bu kayıtları giremez.
 
 **"Bu işlem yalnızca kullanıcı oturumuyla yapılabilir."**
 İşlem bir entegrasyon anahtarıyla değil, oturum açmış bir kişiyle yapılmalıdır (onaylar, kararlar).

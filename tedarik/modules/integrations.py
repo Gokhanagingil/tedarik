@@ -101,7 +101,7 @@ CATALOG = {
     "servicenow_mcp": {
         "title": "ServiceNow MCP sunucusu", "group": "Veri kaynağı",
         "description": "CMDB, ServiceNow MCP sunucusunun okuma aracıyla da çekilebilir (Streamable HTTP). Çağrılacak "
-                       "aracın adı ve argümanları Sistem parametrelerinde (cmdb.mcp) tanımlıdır.",
+                       "aracın adı ve argümanları Politika Parametreleri ekranında (cmdb.mcp) tanımlıdır.",
         "fields": [F("url", "MCP uç noktası", "url", True, "https://kurum.service-now.com/api/mcp"),
                    F("auth", "Kimlik doğrulama", "select", True,
                      options=(("bearer", "Bearer belirteci"), ("oauth", "OAuth 2.0 istemci kimlik bilgisi"))),
@@ -110,8 +110,8 @@ CATALOG = {
         "secrets": [S("token", "Bearer belirteci"), S("client_secret", "OAuth istemci sırrı")]},
     "ai": {
         "title": "Yapay zekâ yardımı (Claude)", "group": "Yardım",
-        "description": "Risk ifadesi kalite denetimi, kanıt–kontrol eşleme önerisi, madde eşleme önerisi ve denetim raporu "
-                       "taslağı için Claude API. Öneriler hiçbir zaman kendiliğinden uygulanmaz; kullanıcı onaylar. "
+        "description": "Risk ifadesi kalite denetimi, kanıt–kontrol eşleme önerisi ve denetim raporu taslağı için Claude API "
+                       "(madde eşleme önerisi yalnızca kural tabanlıdır). Öneriler hiçbir zaman kendiliğinden uygulanmaz; kullanıcı onaylar. "
                        "Kısıtlı kanıt ve kişisel veri alanları gönderilmez. Kapalıyken kural tabanlı öneriler çalışır.",
         "fields": [F("model", "Model", "select", True, options=tuple((m, m) for m in AI_MODELS)),
                    F("effort", "Düşünme düzeyi", "select", True,
@@ -484,6 +484,22 @@ def deliver_now(c):
     return result
 
 
+def retry_failed(c):
+    """Hata alan iletileri yeniden kuyruğa alır; isteğe bağlı olarak hemen gönderir (PLT-AN-25, K-060)."""
+    authz.require_human(c.principal)
+    authz.require(c.principal, "admin")
+    from .. import notify
+    try:
+        ids = notify.requeue_failed(c.db, c.body.get("ids"))
+    except ValueError as exc:
+        raise crud.Invalid(str(exc)) from None
+    audit.log(c.db, c.principal, "RETRY", "notifications", None, {"requeued": len(ids), "ids": ids[:50]})
+    out = {"requeued": len(ids)}
+    if ids and c.body.get("send_now"):
+        out.update(notify.deliver(c.db, c.app))
+    return out
+
+
 def _ai_route(kind):
     def route(c):
         from .. import ai
@@ -516,3 +532,4 @@ def register(app):
     app.route("GET", API + "/notifications/settings", notification_settings)
     app.route("POST", API + "/notifications/settings", save_notification_settings)
     app.route("POST", API + "/notifications/deliver", deliver_now)
+    app.route("POST", API + "/notifications/retry", retry_failed)

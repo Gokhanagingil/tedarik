@@ -1395,6 +1395,7 @@ def table_risk(c):
 
 def raise_risk(c):
     """Veri varlığı riskini kurumsal risk kaydına aktarır (tablo başına bir açık risk)."""
+    from .risks import recurrence_ref
     if not c.app.enabled("risks"):
         raise crud.Invalid("Risk modülü kapalı")
     risks = RESOURCES["supplier_risks"]
@@ -1418,7 +1419,8 @@ def raise_risk(c):
         "owner": owner or c.principal.username, "likelihood": score["likelihood"], "impact": score["impact"],
         "cause": "Yönetişim açıkları: " + (", ".join(score["gaps"]) or "yok"),
         "risk_event": f"{name} tablosundaki verinin yetkisiz erişim, ifşa veya mevzuata aykırı işlenmesi",
-        "consequence": "; ".join(score["factors"]), "org_unit_id": unit, "entity_name": source["name"]}
+        "consequence": "; ".join(score["factors"]), "org_unit_id": unit, "entity_name": source["name"],
+        "origin_ref": recurrence_ref(c.db, f"data_table:{t['id']}")}     # kaynak "Veri varlığı" (RSK-AN-10, K-060)
     # RSK-AN-12: risk işlemi yapan kişiyle açılır; Birim Kullanıcısının birim kapsamı denetlenir (crud.check_scope)
     risk_id = crud.insert(c.db, risks, record, c.principal)
     c.db.execute("INSERT INTO tdr_risk_data_tables (risk_id, table_id, created_at) VALUES (?,?,?)", (risk_id, t["id"], utcnow()))

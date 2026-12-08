@@ -153,6 +153,9 @@ def _loss_rules(db, data, current, principal):
         data["created_by"] = principal.username if principal else "system"
         if principal and principal.role == "MACHINE":
             data["source"] = "mcp"
+    elif principal and principal.role == "MACHINE" and current.get("source") != "mcp":
+        # PLT-AN-32 (K-060): MCP anahtarı yalnızca kendi açtığı olayı günceller (performans olaylarıyla aynı kural)
+        raise crud.Forbidden("MCP anahtarı yalnızca MCP ile açılan kayıp olayını güncelleyebilir")
 
 
 LOSS_EVENTS.before_save = _loss_rules
@@ -330,6 +333,12 @@ def rcsa_launch(c):
         if campaign["org_unit_id"]:
             cwhere.append("k.org_unit_id=?")
             cargs.append(campaign["org_unit_id"])
+        if campaign["company_id"]:
+            # RSK-AN-38 (K-060): kontrolün şirket alanı yoktur; şirket seçili kampanyada yalnızca o şirketin açık
+            # risklerine eşlenmiş kontroller kapsama girer
+            cwhere.append("k.id IN (SELECT m.control_id FROM tdr_control_risks m JOIN tdr_supplier_risks r "
+                          "ON r.id=m.risk_id WHERE r.company_id=? AND r.status IN ('open','in_treatment'))")
+            cargs.append(campaign["company_id"])
         controls = rows(c.db, "SELECT k.id, k.owner FROM tdr_controls k WHERE k.active=1 AND k.execution_mode='manual'"
                               + (" AND " + " AND ".join(cwhere) if cwhere else ""), cargs)
     if not risks and not controls:
@@ -609,10 +618,15 @@ def quant_summary(c):
     bağımsız). Ortalama iki varsayımda aynıdır; kuyruk (%90, %95) ortak neden varsayımında yükselir. Kapsam: portföye
     giren, nicel analizi olup dışarıda kalan ve nicel analizi olmayan açık risk sayıları."""
     authz.check(c.principal, RESOURCES["supplier_risks"], "read")
-    latest = rows(c.db, """SELECT q.* , r.code, r.title, r.company_id, r.risk_level, r.supplier_id, r.process_id
+    from .risks import overview_filter          # Risk Panosu süzgeci (RSK-AN-52, K-060)
+    where, params = overview_filter(c.query)
+    scope = "".join(f" AND {w}" for w in where)
+    latest = rows(c.db, f"""SELECT q.* , r.code, r.title, r.company_id, r.risk_level, r.supplier_id, r.process_id
         FROM tdr_risk_quant_runs q JOIN tdr_supplier_risks r ON r.id=q.risk_id WHERE r.status IN ('open','in_treatment','accepted')
-        AND q.id=(SELECT MAX(id) FROM tdr_risk_quant_runs q2 WHERE q2.risk_id=q.risk_id) ORDER BY q.mean_loss DESC, q.risk_id""")
-    open_risks = one(c.db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment','accepted')")["n"]
+        AND q.id=(SELECT MAX(id) FROM tdr_risk_quant_runs q2 WHERE q2.risk_id=q.risk_id){scope}
+        ORDER BY q.mean_loss DESC, q.risk_id""", params)
+    open_risks = one(c.db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted')"
+                           + scope, params)["n"]
     try:
         limit = max(1, min(int(policy(c.db, "quant.portfolio_max", PORTFOLIO_MAX)), 100))
     except (TypeError, ValueError):
@@ -650,10 +664,19 @@ def quant_summary(c):
                                   "p90": round(_percentile(common, 90), 2), "p95": round(_percentile(common, 95), 2),
                                   "groups": sum(1 for n in sizes.values() if n > 1),
                                   "linked_risks": sum(n for n in sizes.values() if n > 1)}}
-    losses_actual = one(c.db, "SELECT COALESCE(SUM(net_loss_try),0) AS s FROM tdr_loss_events WHERE occurred_on >= ?",
-                        ((date.today() - timedelta(days=365)).isoformat(),))["s"]
-    missing_rate = one(c.db, "SELECT COUNT(*) AS n FROM tdr_loss_events WHERE net_loss_try IS NULL AND occurred_on >= ?",
-                       ((date.today() - timedelta(days=365)).isoformat(),))["n"]
+    since = (date.today() - timedelta(days=365)).isoformat()
+    loss_scope, loss_params = "", [since]          # kayıp olayının kendi şirket/birim alanı; kategori bağlı riskten
+    for key in ("company_id", "org_unit_id"):
+        if c.query.get(key):
+            loss_scope += f" AND l.{key}=?"
+            loss_params.append(int(c.query[key]))
+    if c.query.get("category"):
+        loss_scope += " AND l.risk_id IN (SELECT id FROM tdr_supplier_risks WHERE category=?)"
+        loss_params.append(c.query["category"])
+    losses_actual = one(c.db, "SELECT COALESCE(SUM(l.net_loss_try),0) AS s FROM tdr_loss_events l WHERE l.occurred_on >= ?"
+                        + loss_scope, loss_params)["s"]
+    missing_rate = one(c.db, "SELECT COUNT(*) AS n FROM tdr_loss_events l WHERE l.net_loss_try IS NULL AND l.occurred_on >= ?"
+                       + loss_scope, loss_params)["n"]
     return {"risks": [{k: r[k] for k in ("risk_id", "code", "title", "risk_level", "mean_loss", "p90", "p95", "created_at")}
                       for r in latest[:10]], "portfolio": portfolio, "coverage": coverage,
             "actual_losses_12m": float(losses_actual or 0), "losses_without_rate": missing_rate}

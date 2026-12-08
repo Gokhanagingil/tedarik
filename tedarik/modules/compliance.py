@@ -231,6 +231,10 @@ def _exception_rules(db, data, current, principal):
     Risk bağı tanımlıdır: mevcut riske bağlanır, onayda risk kaydı açılır veya (yalnızca düşük/orta) gerekmez."""
     if current is not None and current["status"] != "requested":
         raise crud.Conflict("Karar verilmiş istisna değiştirilemez; yeni talep veya yenileme açın")
+    # KNT-AN-27 (K-060): onay bekleyen talebi yalnızca talep eden, istisna sahibi veya Yönetici düzenler
+    if current is not None and principal is not None and principal.role != "ADMIN" \
+            and principal.username not in (current.get("requested_by"), current.get("owner")):
+        raise crud.Forbidden("Onay bekleyen istisnayı yalnızca talep eden, istisna sahibi veya Yönetici düzenler")
     merged = {**(current or {}), **data}
     subject = merged.get("subject_type")
     if not subject:            # eski istemci: tek hedef verildiyse türü ondan çıkar

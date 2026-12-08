@@ -13,7 +13,7 @@ Bu modül kurumun çalıştığı firmaları tek listede tutar; kimden ne aldı�
 | Tedarikçi | Tedarikçi ilişkisi olan firma. Kritiklik, segment ve tedarikçi durumu bu ilişkiye aittir. | Örnek Bilişim A.Ş. (kritik, aktif) |
 | Ürün ve Hizmet | Satın alınan şeyin katalog tanımı. | Veri merkezi barındırma |
 | Angajman | Hangi birim, hangi ürün/hizmeti, hangi tedarikçiden, kimin için (iç birim veya müşteri), kimin sahipliğinde alıyor. | BT Altyapı → barındırma → Örnek Bilişim, sahibi ayse.yilmaz |
-| Sözleşme Referansı | Sözleşmenin numarası, tarihleri ve sorumlusu; asıl belge kaynak sistemdedir. | SZL-2026-014, bitiş 31.12.2026 |
+| Sözleşme Referansı | Sözleşmenin numarası ve tarihleri; asıl belge kaynak sistemdedir. Sorumlusu kayıtta değil, Sorumluluklar'daki **Sözleşme sahibi** rolünden, yoksa angajmanın iş sahibinden veya firmanın ilişki sahibinden gelir. | SZL-2026-014, bitiş 31.12.2026 |
 | SLA | Angajmana bağlı hizmet seviyesi hedefi. | Erişilebilirlik ≥ %99,9 (aylık) |
 
 ## Firmalar ve ilişki türleri
@@ -58,13 +58,13 @@ Yönetim → Şirketler'deki müşteri kaydı, risk, BİA, plan ve CMDB öğeler
 
 ## Firma eklemek
 
-1. **Firmalar → + Yeni Firma**: ad, vergi numarası, ülke/şehir, ilişki sahibi.
+1. **Firmalar → + Yeni Firma**: ad, vergi numarası, ülke/şehir, ilişki sahibi. Adı yazıp alandan çıktığınızda benzer adlı firma varsa (ör. "Örnek Bilişim" ile "Örnek Bilişim A.Ş.": noktalama ve A.Ş., Ltd. Şti. gibi ekler yok sayılır) uyarı çıkar; kaydı engellemez. İçe aktarımda aynı kural satırı incelemeye düşürür. Birebir aynı ad yalnızca vergi numarası girilirse kaydedilir.
 2. **İlişki türlerini** işaretleyin (en az bir). Tedarikçi işaretliyse tedarikçi durumu, kritiklik ve segment alanları görünür.
-3. **Kritiklik** (yalnızca tedarikçi): *kritik*, *önemli* veya *standart*. Kritiklik, performans değerlendirmesi ve memnuniyet anketi sıklığını belirler (sıklıklar Yönetim → Politika Parametreleri'nde); kritik tedarikçiler ayrıca iç otomatik kontrollerin ve "tüm kritik tedarikçiler" anket hedefinin kapsamındadır.
+3. **Kritiklik** (yalnızca tedarikçi): *kritik*, *önemli* veya *standart*. Kritiklik, performans değerlendirmesi ve tedarikçi anketi sıklığını belirler (sıklıklar Yönetim → Politika Parametreleri'nde; takvim ve otomatik kontrol aynı vadeyi hesaplar: son kayıt, yoksa tedarikçi ilişkisinin başlangıcı + sıklık ayı; amacı memnuniyet, risk veya başka bir şey olsun, gönderilmiş her anket yanıtı anket vadesini yeniler); kritik tedarikçiler ayrıca iç otomatik kontrollerin ve "tüm kritik tedarikçiler" anket hedefinin kapsamındadır.
 4. **Segment** (stratejik, kaldıraç, darboğaz, rutin) isteğe bağlıdır.
 5. Tedarikçi durumu: aday → aktif → askıda / çıkış sürecinde → sona erdi.
 
-Var olan firmaya yeni ilişki eklemek için Firma 360 → İlişkiler → **+ İlişki ekle**; ilişki türü, durum, ilişki sahibi, başlangıç tarihi ve açıklama girilir. Tedarikçi ilişkisi eklediğinizde ardından **Tedarikçi bilgileri** penceresi açılır: kritiklik ve segmenti girin.
+Var olan firmaya yeni ilişki eklemek için Firma 360 → İlişkiler → **+ İlişki ekle**; ilişki türü, durum, ilişki sahibi, başlangıç tarihi ve açıklama girilir. Tedarikçi ilişkisi eklediğinizde ardından **Tedarikçi bilgileri** penceresi açılır: kritiklik ve segmenti girin. Tedarikçi ilişkisinin sahibi firmanın **İlişki sahibi** alanıyla aynıdır: birini değiştirdiğinizde diğeri de değişir (pano ve otomatik kontroller bu alana bakar); boş bırakırsanız firmadaki kişi yazılır. Diğer ilişki türlerinin (müşteri, iş ortağı…) sahibi ayrı tutulur.
 
 Listede **İlişki türü** süzgeciyle yalnızca müşterileri, iş ortaklarını veya belgelendirme kuruluşlarını görebilirsiniz.
 
@@ -108,7 +108,7 @@ Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İli�
 2. **Kampanya başlat**: değerlendirilen tedarikçiler, davetliler veya herkese açık katılım, açılış ve kapanış tarihleri.
 3. Davetliler **Anketlerim** ekranında yanıtlar; yanıt taslak olarak kaydedilir, gönderildikten sonra değişmez.
 4. **Kapanış tarihi** geçince yanıt alınmaz; davet İşlerim'den düşer. Kampanya ertesi sabahki zamanlanmış işte kendiliğinden kapanır; kapanış denetim izine "kendiliğinden kapandı" olarak yazılır ve kampanya sahibine bildirim gider. Kampanyanın sürmesi gerekiyorsa tarih geçmeden **Ayarlar**'dan kapanış tarihini uzatın.
-5. Kampanya ekranında yanıt oranı ve tedarikçi bazında sonuçlar görünür. Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir: **Risk sinyalleri** tablosunda seçip **Seçilenler için risk aç**. Açık riski olan sinyal ikinci kez risk açmaz. Sinyalin riski **Kapatıldı** ise seçilebilir; kapatılmış risk yeniden kullanılmaz, yeni risk açılır ve eski riskin sahibine bildirim gider.
+5. Kampanya ekranında yanıt oranı ve tedarikçi bazında sonuçlar görünür. Risk kategorisi ve eşiği tanımlı sorularda (anketin amacı ne olursa olsun; ör. memnuniyet şablonundaki "Taahhüt edilen sürelere uyum") eşiğin altındaki puan risk sinyali olur ve risk kaydına aktarılabilir: **Risk sinyalleri** tablosunda seçip **Seçilenler için risk aç**. Açık riski olan sinyal ikinci kez risk açmaz. Sinyalin riski **Kapatıldı** ise seçilebilir; kapatılmış risk yeniden kullanılmaz, yeni risk açılır ve eski riskin sahibine bildirim gider.
    - Bir tedarikçi için risk sinyali, en az **`survey.signal_min_responses`** (varsayılan 3) yanıt geldiğinde oluşur. Daha az yanıtı olan tedarikçi sayısı sonuç ekranında belirtilir. Anonim kampanyada kampanyanın en az yanıt eşiği daha büyükse o eşik geçerlidir.
    - Kampanya açıkken sonuçlar **ara sonuçtur**; ekranda belirtilir. Ara sonuçla açılan riskin açıklamasına "Ara sonuç: kampanya açıkken N yanıtla açıldı" yazılır; kapanmış kampanyadan açılan riskte yanıt sayısı yazılır.
    - Açılan riskin iştah eşiği, riskin kategorisi için yayımlanmış iştah beyanından (yoksa `risk.default_appetite` parametresinden) gelir; sinyalden risk açmak için Yönetici olmak gerekmez.
@@ -130,7 +130,7 @@ Tedarikçi riski ayrı bir kayıt değildir: Risk Kaydı'nda tedarikçi seçilen
 
 ## Uyum bağlantıları
 
-Tedarikçi yönetimi için tanımlı otomatik kontroller portal verisinden çalışır: aktif tedarikçinin sahibi atanmış mı, kritik tedarikçi değerlendirmesi zamanında mı, tedarikçi riskleri gözden geçirilmiş mi, biten sözleşmenin sorumlusu belli mi, SLA art arda kaçırılıyor mu, kritik tedarikçi ankete konu olmuş mu. Sonuçlar Uyum Panosu'nda görünür.
+Tedarikçi yönetimi için tanımlı otomatik kontroller portal verisinden çalışır: aktif tedarikçinin sahibi atanmış mı, kritik tedarikçi değerlendirmesi zamanında mı, tedarikçi riskleri gözden geçirilmiş mi, biten sözleşmenin sorumlusu belli mi (Sözleşme sahibi sorumluluğu, angajmanın iş sahibi veya firmanın ilişki sahibi), SLA art arda kaçırılıyor mu, kritik tedarikçi ankete konu olmuş mu. Sonuçlar Uyum Panosu'nda görünür.
 
 ## Kaynak bulma (kapalı modül)
 

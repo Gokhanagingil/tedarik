@@ -1012,6 +1012,37 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     kararıyla etkinleştirilemedi, 1 yasaklı ve 1 yeniden sınıflandırma bekleyen yapay zekâ sistemi, KVKK'da 2 madde yeniden
     değerlendirilmeli); en yavaş yanıtlar sağlık kontrolü 948 ms, SLA ölçümleri 922 ms, kontroller 812 ms, KVKK boşluk
     analizi 810 ms. Analiz sayfası 15. sürüm.
+- **Ö15 — Bölüm 01–05 [Çelişki] açık noktaları (2026-12-08, K-060).** Bölüm 01–05'teki 33 açık [Çelişki] kalemi
+  giderildi (01: PLT-AN-02, 11, 24, 25, 30, 32, 34, 46; 02: FRM-AN-22, 33, 36, 38; 03: PRF-AN-01, 16, 17, 19, 27, 33, 34;
+  04: RSK-AN-10, 11, 28, 38, 39, 42, 52, 53; 05: KNT-AN-02, 22, 27, 33, 34, 41). Hiçbiri kurum seçimi gerektirmedi,
+  11.3'e taşınan olmadı. Kodun yanlış olduğu yerlerde kod, doğru olduğu yerlerde kılavuz, karar veya ekran metni düzeldi.
+  - *Giriş*: kullanıcı adı başına ikinci sınır (tüm adreslerden 5 dakikada 30); tablo dolunca en eski anahtar düşer, yeni
+    deneme reddedilmez. Kılavuz "hesap kilitlenmez" der.
+  - *Bildirim*: `POST /notifications/retry` (Yönetici, kullanıcı oturumu, en çok 500 kimlik, `RETRY` izi); Bildirimler
+    ekranında "Gönderilemeyenleri yeniden dene". Yeni olay `kri.red`.
+  - *Dış denetçi* kılavuz uçlarını okur; *MCP* yalnızca kendi açtığı kayıp olayını günceller; "Politika Parametreleri"
+    adı her yerde; yapay zekâ kartı ve ServiceNow açıklaması düzeldi; tek Excel düğmesi "Tedarikçi ve risk tabloları".
+  - *Firma*: tedarikçi ilişkisi sahibi = firmanın "İlişki sahibi" (iki yönlü eşitleme, iz; göç 8); otomatik sözleşme
+    kontrolü Sorumluluklar'daki "Sözleşme sahibi"ni de sayar; yeni firma formunda engellemeyen "Benzer adlı firma var"
+    uyarısı (`GET /suppliers/similar`, içe aktarımla aynı `firms.norm_name`).
+  - *Performans ve anket*: takvim ve iki otomatik kontrol tek vade işlevi (`dashboard.cadence_items`); takvimde
+    "Tedarikçi anketi" ve yeni parametre açıklaması (göç 8, yalnızca değiştirilmemişse); şablon kopyasında `code` 400,
+    `as_new` sunucuda yeni kod; `/suppliers/{id}/surveys` kampanya okuma izni ister (MCP 403).
+  - *Risk*: kaynak değerleri altı (`data_asset` eklendi; `audit`, `bia` kaldırıldı; göç 8 veri varlığı risklerini düzeltti);
+    kırmızıya geçen KRİ riski "Yeniden değerlendirilmeli" işaretler, risk ve gösterge sahibine bildirir (`KRI_RED` izi);
+    şirket seçili RCSA kampanyası yalnızca o şirketin risklerine eşlenmiş kontrolleri alır; Risk Panosu süzgeci KRİ,
+    geciken faaliyet, dönem ve nicel panele uygulanır (`risks.overview_filter`; nicel özet de); "İştah üstü" ve
+    "Değerlendirilmemiş" tek tanım (`above_appetite_sql`, `unassessed_sql`; pano, Risk Panosu, sağlık kontrolü, risk ekranı).
+  - *Uyum*: resmî madde ilişkisi gerekçeyle (≥10 karakter) pasifleşir/yeniden etkinleşir, gerekçe tarih ve kişiyle eklenir;
+    onay bekleyen istisnayı yalnızca talep eden, sahip veya Yönetici düzenler; "Test tamamlanma" zamanında testi sayar
+    (`tested` ayrı); Rol ve Yetki Matrisi'nin görev ayrılığı listesi koddaki kurallarla eşitlendi.
+  - Kılavuzlar 00, 10, 11, 12, 20, 21, 22, 30; `docs/MCP_SOZLESMESI.md`, `docs/VERI_MODELI.md`. Analiz Bölüm 01–05'te iş
+    kuralları (PLT-İK-04, 25a, 26, 60a, 90; FRM-İK-13a, 33a, 53, 59; PRF-İK-32, 49, 66, 79; RSK-İK-21, 24, 64a, 73, 99, 100,
+    105a; KNT-İK-10, 60a, 99) yeni davranışla yazıldı, "Giderildi" notları eklendi; Bölüm 11'de giderilen 176.
+  - Demo: yeni `volume_conflict_fixes` bölümü: değerlendirilmiş iki açık riske yeni KRİ (son iki ay yeşil/sarı, bu ay
+    kırmızı) — riskler "Yeniden değerlendirilmeli", Okan Yıldız'a bildirim ve `KRI_RED` izi. Taze demoda geçmiş KRİ
+    ölçümleri de kırmızıya geçişte riskleri işaretler. Kabul betiğine `conflict_rules` (veri yazmaz).
+  - Testler: `tests/test_bolum01_05_celiski.py` (25), `test_demo` beklentisi (kırmızı KRİ işaretleri).
 
 ## Bilinen eksikler
 
@@ -1082,8 +1113,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055) → ~~Ö11 (Bölüm 07 riskleri)~~ (K-056) →
      ~~Ö12 (Bölüm 08 riskleri)~~ (K-057) → ~~Ö13 (Bölüm 09 riskleri)~~ (K-058).
      → ~~Ö14 (Bölüm 10 riskleri)~~ (K-059). Bölüm 01–10'da açık [Risk] kalmadı.
-     Sırada: Ö15 [Çelişki] maddeleri (69 kalem; kılavuz, karar metni veya ekranın kodla farklı söylediği yerler): önce
-     Bölüm 01–05, sonra 06–10. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
+     [Çelişki] maddeleri (69 kalem; kılavuz, karar metni veya ekranın kodla farklı söylediği yerler):
+     ~~Ö15 (Bölüm 01–05, 33 kalem)~~ (K-060). Sırada: Ö16 Bölüm 06–10 çelişkileri (36 kalem: 06'da 8, 07'de 5, 08'de 7,
+     09'da 7, 10'da 9); yeni kural gerekirse K-061. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
      ve gerekirse karar yazılır. 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.

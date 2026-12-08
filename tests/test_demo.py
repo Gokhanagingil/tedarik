@@ -174,7 +174,13 @@ class Demo(Base):
             applied_codes = json.loads(one(db, "SELECT changes_json FROM tdr_audit_log WHERE method='APPLY' AND "
                                                "object_type='risk_appetites'")["changes_json"])["risks"]
             flagged = [r["code"] for r in rows(db, "SELECT code FROM tdr_supplier_risks WHERE needs_reassessment=1")]
-            self.assertEqual(len([c for c in flagged if c not in applied_codes]), 2)
+            # K-060: KRİ'si kırmızıya geçen değerlendirilmiş risk de işaretlenir ve sahiplerine bildirim gider
+            red = {r["code"] for r in rows(db, "SELECT DISTINCT r.code FROM tdr_notifications n JOIN tdr_supplier_risks r "
+                                               "ON r.id=n.object_id WHERE n.event='kri.red'")}
+            self.assertTrue(red & set(flagged))
+            self.assertEqual(len(rows(db, "SELECT id FROM tdr_audit_log WHERE method='KRI_RED' AND actor='okan.yildiz'")),
+                             2)                                  # demo bölümü volume_conflict_fixes
+            self.assertEqual(len([c for c in flagged if c not in applied_codes and c not in red]), 2)
             self.assertTrue([c for c in flagged if c in applied_codes])   # K-053: eşiği değişip henüz değerlendirilmeyen
             self.assertFalse(rows(db, "SELECT id FROM tdr_control_tasks WHERE status='completed' AND submitted_at IS NULL"))
             # K-049: zamanlanmış işlerin geçmişi; bir hata, sunucu dışı kopya yapılandırılmamış (atlandı)

@@ -53,17 +53,17 @@ Değerlendirilmiş bir riskte olasılık, etki veya iştah eşiği sonradan değ
 
 ## İzlemek
 
-- **Anahtar Risk Göstergeleri (KRİ):** gösterge, sarı ve kırmızı eşik, ölçüm sıklığı. Ölçüm girildiğinde durum (yeşil/sarı/kırmızı) sistemce hesaplanır ve değiştirilemez. Kırmızı gösterge riskin yeniden değerlendirilmesi gerektiğini bildirir.
+- **Anahtar Risk Göstergeleri (KRİ):** gösterge, sarı ve kırmızı eşik, ölçüm sıklığı. Ölçüm girildiğinde durum (yeşil/sarı/kırmızı) sistemce hesaplanır ve değiştirilemez. Son ölçüm kırmızıya geçtiğinde risk sahibine ve gösterge sahibine bildirim gider; değerlendirilmiş riske **Yeniden değerlendirilmeli** işareti konur (İşlerim'de ve risk ekranında görünür, yeni değerlendirme kaydedilince kalkar). Kırmızıda kalan göstergenin sonraki ölçümleri yeniden bildirim göndermez; geçmiş tarihli ölçüm son durumu değiştirmez.
 - **Risk Değerlendirme Dönemleri:** ör. "2026 2. yarıyıl". Dönem içinde değerlendirilen riskler ilerlemeyi gösterir.
 - **Gözden geçirme tarihi** geçen riskler İşlerim ve GRC Sağlık Kontrolü'nde görünür.
 
 ## Öz değerlendirme (RCSA)
 
-1. **Öz Değerlendirme (RCSA) → + Yeni**: kapsam (süreç, birim, şirket), son tarih, talimat.
-2. **Kampanyayı aç**: kapsamdaki açık riskler ve manuel kontroller sahiplerine atanır.
+1. **Öz Değerlendirme (RCSA) → + Yeni**: kapsam (süreç, birim, şirket), son tarih, talimat. Süreç ve birim hem riskleri hem manuel kontrolleri süzer. Kontrollerin şirket alanı yoktur: şirket seçilirse kapsama o şirketin açık risklerine eşlenmiş manuel kontroller girer (riske eşlenmemiş kontrol şirketli kampanyaya girmez).
+2. **Başlat**: kapsamdaki açık riskler ve manuel kontroller sahiplerine atanır.
 3. Sahipler riskin olasılık/etkisini ve kontrolün işleyişini değerlendirir. Yanıt vermek en az **Birim Kullanıcısı** rolü ister; Görüntüleyici veya Denetçi rolündeki sahip yanıt veremez (sahibi değiştirin veya rolünü yükseltin).
-4. Öz değerlendirme resmî değerlendirmeyle karşılaştırılır; 6 puan ve üzeri sapma işaretlenir. "Etkin değil" denilen kontrol **Bulgu aç** ile tek adımda bulguya dönüştürülür. Her kalemden **bir bulgu** açılır; açıldıktan sonra kalemde düğme yerine bulgunun kodu ve durumu görünür (tıklayınca bulgu açılır).
-5. **Kampanyayı kapat**.
+4. Öz değerlendirme resmî değerlendirmeyle karşılaştırılır; 6 puan ve üzeri sapma işaretlenir. "Kısmen etkin", "Etkin değil" veya "Çalışmıyor" denilen kontrol **Bulgu aç** ile tek adımda bulguya dönüştürülür (bulgunun önemi: kısmen etkinde orta, diğerlerinde yüksek). Her kalemden **bir bulgu** açılır; açıldıktan sonra kalemde düğme yerine bulgunun kodu ve durumu görünür (tıklayınca bulgu açılır).
+5. **Kapat**.
 
 ## Kayıp olayları ve nicel risk
 
@@ -81,4 +81,6 @@ Değerlendirilmiş bir riskte olasılık, etki veya iştah eşiği sonradan değ
 - **CMDB:** destek dışı yazılım, eksik kritik yama ve uzun süre yeniden başlatılmayan sunucular şirket bazında risk açar; etkilenen CI'lar riske bağlanır. Riskin sahibi `cmdb.rules` politikasındaki `risk_owner` kullanıcısıdır; politika boşsa veya kullanıcı etkin değilse risk ilk etkin Yöneticiye atanır, açıklamasına not düşülür ve sağlık kontrolü politikayı listeler. Riski açınca sahibini doğru kişiye devredin.
 - **Anketler:** risk amaçlı anketlerin düşük puanları riske aktarılabilir.
 - **Kapatılmış risk yeniden kullanılmaz.** CMDB kuralı, risk kapatıldıktan sonra yeniden tetiklenirse (giderilen sorun tekrar oluşursa) yeni risk açılır ve CI'lar ona bağlanır. Kapanış sırasında süren ve hâlâ devam eden maruziyet yeni risk açmaz; kapalı riskin CI listesi olduğu gibi kalır. Anket sinyalinin riski kapatılmışsa sinyal yeniden seçilebilir ve yeni risk açılır. Her iki durumda eski riskin sahibine bildirim gider ve eski riskin geçmişine işlenir.
-- **Veri yönetişimi:** veri varlığının risk puanı **Risk kaydına aktar** ile riske dönüşür. Risk işlemi yapan kişinin adıyla açılır; Birim Kullanıcısı yalnızca kendi biriminin veri varlığı için aktarabilir. Risk sahibi veri sahibidir (kullanıcıya eşlenemiyorsa aktaran kişi).
+- **Veri yönetişimi:** veri varlığının risk puanı **Risk kaydına aktar** ile riske dönüşür. Risk işlemi yapan kişinin adıyla açılır; Birim Kullanıcısı yalnızca kendi biriminin veri varlığı için aktarabilir. Risk sahibi veri sahibidir (kullanıcıya eşlenemiyorsa aktaran kişi). Riskin **Kaynak** alanı "Veri varlığı" olur.
+
+Riskin **Kaynak** alanını sistem yazar ve değiştirilemez: elle açılan risk "Elle" (tedarikçi seçildiyse "Tedarikçi"), diğerleri "Anket sinyali", "CMDB kuralı", "Politika istisnası" veya "Veri varlığı"dır. Denetim bulgusundan veya BİA'dan otomatik risk açılmaz; bu kayıtlardan riske bağ elle kurulur.

@@ -598,8 +598,19 @@ def roadmap(c):
             "needs": needs, "can_edit": authz.can_write(c.principal, ROADMAP)}
 
 
+def similar_suppliers(c):
+    """FRM-AN-36 (K-060): yeni firma formunda engellemeyen benzer ad uyarısı; içe aktarımdaki benzerlik işleviyle aynı.
+    Firma açma yetkisi ister (mükerrer ad hatasının gösterdiği bilgiden fazlasını vermez: kod ve ad)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, SUPPLIERS, "write")
+    name = (c.query.get("name") or "").strip()[:200]
+    exclude = int(c.query["exclude"]) if str(c.query.get("exclude") or "").isdigit() else None
+    return {"items": firms.similar_firms(c.db, name, exclude)}
+
+
 def register(app):
     app.route("GET", API + "/roadmap", roadmap)
+    app.route("GET", API + "/suppliers/similar", similar_suppliers)
     app.route("GET", API + "/suppliers/{id}/context", supplier_context)
     app.route("POST", API + "/suppliers/{id}/types", lambda c: _replace_map(
         c, SUPPLIERS, "tdr_supplier_type_map", "supplier_id", "type_id", "type_ids"))
@@ -621,7 +632,8 @@ DEFAULT_POLICIES = (
     ("review.cadence_months", {"critical": 6, "important": 12, "standard": 24},
      "Kritiklik seviyesine göre performans değerlendirmesi sıklığı (ay)"),
     ("survey.cadence_months", {"critical": 12, "important": 12, "standard": 24},
-     "Kritiklik seviyesine göre memnuniyet anketi sıklığı (ay)"),
+     "Kritiklik seviyesine göre tedarikçi anketi sıklığı (ay); amacı ne olursa olsun gönderilmiş her anket yanıtı "
+     "sayılır"),
     ("schedule.warning_days", 30, "Yaklaşan iş olarak gösterilecek gün sayısı"),
     ("core.default_company", "SRK-0001", "Şirket seçilmeden açılan kayıtların (ör. anket sinyalinden veya içe aktarımdan "
      "doğan riskler) bağlanacağı kendi şirketimizin kodu"),

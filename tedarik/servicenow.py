@@ -1,6 +1,8 @@
-"""ServiceNow Table API istemcisi (salt okur). K-019.
+"""ServiceNow Table API istemcisi. K-019; tek yazma istisnası K-027 (7).
 
-- Yalnızca GET: `/api/now/table/<tablo>`; portal ServiceNow'a hiçbir zaman yazmaz.
+- Okuma GET ile: `/api/now/table/<tablo>`. CMDB'ye ve başka tablolara yazılmaz.
+- Tek yazma `create`dır: yalnızca GRC görev eşlemesi (`servicenow.tasks` açıkken), yalnızca görev tablosuna ve yalnızca
+  kullanıcının açık isteğiyle DÖF görevi açar; yazma isteği tekrar denenmez (çift kayıt olmasın).
 - Kimlik: temel kimlik doğrulama (kullanıcı + parola dosyası) veya taşıyıcı belirteç dosyası. Gizli değer dosyadan
   okunur, günlüğe ve hata iletisine yazılmaz.
 - `sysparm_display_value=all`: her alan {"value", "display_value"} döner; tarih ve seçim kodu `value`dan, başvuru

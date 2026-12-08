@@ -58,7 +58,7 @@ Biriminizin riskini açın: risk ifadesini (neden → olay → etki) güncelleyi
 
 ### Öz değerlendirme (RCSA)
 
-Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz değerlendirme kontrolün tasarımına ve genel işleyişine dair görüştür; dönemsel icra kaydı kontrol görevidir). Riskin olasılık ve etkisini, kontrolün işleyip işlemediğini işaretleyin, yorum yazın ve gönderin. "Etkin değil" dediğiniz kontrol risk ekibince bulguya dönüştürülebilir.
+Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz değerlendirme kontrolün tasarımına ve genel işleyişine dair görüştür; dönemsel icra kaydı kontrol görevidir). Riskin olasılık ve etkisini, kontrolün işleyip işlemediğini işaretleyin, yorum yazın ve gönderin. "Kısmen etkin", "Etkin değil" veya "Çalışmıyor" dediğiniz kontrol risk ekibince bulguya dönüştürülebilir; "Etkin değil" ve "Çalışmıyor" seçiminde en az 10 karakterlik yorum istenir.
 
 ### Anket yanıtlamak
 
@@ -87,7 +87,7 @@ Size atanan her hesap–yetki satırı için **Kalsın** veya kaldırılsın kar
 
 ## Biriminizde açabileceğiniz kayıtlar
 
-Risk, risk işleme faaliyeti, KRİ, angajman, SLA ölçümü, performans olayı ve değerlendirmesi, doküman, iş etki analizi (BİA), işleme faaliyeti (KVKK), veri talebi, kanıt, DÖF, politika istisnası talebi, yapay zekâ sistemi. Kayıtta **birim** alanı sizin biriminiz olmalıdır.
+Risk, risk işleme faaliyeti, KRİ, angajman, SLA ölçümü, performans olayı ve değerlendirmesi, doküman, iş etki analizi (BİA), işleme faaliyeti (KVKK), veri talebi, kanıt, DÖF, politika istisnası talebi, yapay zekâ sistemi. Kayıtta **birim** alanı varsa sizin biriminiz olmalıdır. SLA ölçümü, performans olayı ve değerlendirmesinde birim alanı yoktur: kayıt, bağlı olduğu angajmanın **satın alan birimine** aittir. Angajmanı yalnızca kullanan birimler (angajmandaki "Kullanan diğer birimler") bu kayıtları açamaz; ölçümü veya değerlendirmeyi satın alan birim ya da Tedarikçi Yöneticisi girer.
 
 ## Dört göz kuralları
 

@@ -357,7 +357,7 @@ PAGES.risk = async function riskBoard(parts, params) {
     metric('İştah üstü', fmt.num(d.above_appetite, 0), 'Artık risk iştahı aşıyor', d.above_appetite ? 'bad' : 'good'),
     metric('Değerlendirilmemiş', fmt.num(d.unassessed, 0), 'Artık risk hesaplanmadı', d.unassessed ? 'warn' : 'good'),
     metric('Gözden geçirmesi geciken', fmt.num(d.review_overdue, 0), 'Gözden geçirme tarihi geçti', d.review_overdue ? 'warn' : 'good', () => Router.go(base + 'review_date__lte=' + today(-1))),
-    metric('Geciken faaliyet', fmt.num(d.actions_overdue, 0), 'İşleme faaliyeti hedef tarihi', d.actions_overdue ? 'bad' : 'good', () => Router.go(`r/risk_actions?due_date__lte=${today(-1)}&status=open`)));
+    metric('Geciken faaliyet', fmt.num(d.actions_overdue, 0), d.filtered ? 'Seçili risklerin faaliyetleri' : 'İşleme faaliyeti hedef tarihi', d.actions_overdue ? 'bad' : 'good', () => Router.go(`r/risk_actions?due_date__lte=${today(-1)}&status=open`)));
   const levels = Object.entries(d.levels).filter(([, v]) => v).map(([k, v]) => ({label: META.option('supplier_risks', 'risk_level', k), value: v, color: {low: 1, medium: 2, high: 6, critical: 3}[k]}));
   const kri = Object.fromEntries(d.kri.map(k => [k.key, k.count]));
   const cycles = d.cycles.length ? h('ul', {class: 'mini'}, d.cycles.map(c => h('li', {class: 'link', onclick: () => openRecord('risk_cycles', c.id)},
@@ -385,7 +385,7 @@ PAGES.risk = async function riskBoard(parts, params) {
         h('td', {text: titleOf(refRecord('companies', r.company_id)).replace(/^SRK-\d+ — /, '')}), h('td', {}, levelPill(r.risk_level)), h('td', {class: 'num', text: r.inherent_score}),
         h('td', {class: 'num' + (r.residual_score > r.appetite ? ' over' : ''), text: r.residual_score === null ? '—' : fmt.num(r.residual_score)}), h('td', {class: 'num', text: r.appetite}),
         h('td', {}, display('supplier_risks', 'status', r.status))))))) : empty('Risk yok', '')),
-    typeof quantPanel === 'function' ? await quantPanel() : null);
+    typeof quantPanel === 'function' ? await quantPanel(q) : null);
 };
 
 // ------------------------------------------------------------------ risk detayı (ISO 31000)
@@ -406,16 +406,18 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
   await Promise.all(['suppliers', 'engagements', 'companies', 'processes', 'org_units'].map(r => list(r).catch(() => [])));
   let r; try { r = await api(`supplier_risks/${id}/context`); } catch (e) { toast(e.message, false); return; }
   const last = r.assessments[0]; const terminal = ['accepted', 'closed'].includes(r.status); const can = canWrite('supplier_risks');
-  const above = last && Number(last.residual) > Number(last.appetite); const reload = t => { refreshList('supplier_risks'); DETAILS.supplier_risks(id, t); };
+  const above = r.above_appetite; /* tek tanım (RSK-AN-53) */ const reload = t => { refreshList('supplier_risks'); DETAILS.supplier_risks(id, t); };
   const company = refRecord('companies', r.company_id); const tol = r.appetite_statement?.tolerance;
   const scores = statStrip([['İçsel (O×E)', `${r.inherent_score} · ${r.likelihood}×${r.impact}`], ['Artık', last ? fmt.num(last.residual) : '—', !last ? 'warn' : above ? 'bad' : 'good'],
     ['Hedef', r.target_score ? `${r.target_score} · ${r.target_likelihood}×${r.target_impact}` : '—'], ['İştah / tolerans', `${r.appetite}${tol ? ' / ' + tol : ''}`]]);
   const summary = () => h('div', {},
     terminal ? h('div', {class: 'notice', text: 'Karar verilmiş risk değiştirilemez. Değişiklik için önce gerekçeyle yeniden açın.'}) : !last ? h('div', {class: 'notice warn', text: 'Bu risk henüz değerlendirilmedi: artık risk ve seviye içsel puana göre gösterilir.'}) : null,
-    r.needs_reassessment && !terminal ? h('div', {class: 'notice warn', text: last && Number(last.appetite) !== Number(r.appetite) && last.inherent === r.inherent_score
+    r.needs_reassessment && !terminal ? h('div', {class: 'notice warn', text: (r.kris || []).some(k => k.last_status === 'red') && last && last.inherent === r.inherent_score && Number(last.appetite) === Number(r.appetite)
+      ? `Bağlı gösterge kırmızı eşiği aştı (${r.kris.filter(k => k.last_status === 'red').map(k => k.code).join(', ')}). Olasılık ve etkiyi gözden geçirip yeni değerlendirme kaydedin; değerlendirme işareti kaldırır.`
+      : last && Number(last.appetite) !== Number(r.appetite) && last.inherent === r.inherent_score
       ? `İştah eşiği son değerlendirmeden sonra değişti (${last.appetite} → ${r.appetite}). İştah karşılaştırması eski eşiğe dayanıyor; kabul veya kapanıştan önce yeni değerlendirme kaydedin.`
       : `Olasılık, etki veya iştah eşiği son değerlendirmeden sonra değişti (içsel puan şimdi ${r.inherent_score}, eşik ${r.appetite}). Seviye ve artık risk eski değerlendirmeye dayanıyor; yeni değerlendirme kaydedin.`}) : null,
-    above ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(last.residual)}) iştah eşiğinin (${last.appetite}) üstünde${tol && Number(last.residual) > tol ? ' ve toleransı da aşıyor' : ''}: işleme planı gerekli veya yetkili istisna kararı verilmeli.`}) : null,
+    above ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(r.residual_score)}) iştah eşiğinin (${r.appetite}) üstünde${tol && Number(last.residual) > tol ? ' ve toleransı da aşıyor' : ''}: işleme planı gerekli veya yetkili istisna kararı verilmeli.`}) : null,
     scores,
     section('Risk ifadesi', kv([['Neden', r.cause], ['Olay', r.risk_event], ['Sonuç / etki', r.consequence], ['Etki alanı', display('supplier_risks', 'impact_area', r.impact_area)]])),
     section('Bağlam (ISO 31000 6.3)', kv([['Şirket', company ? h('span', {}, company.name, ' ', pill(META.option('companies', 'kind', company.kind), company.kind === 'own' ? 'neutral' : 'purple')) : null],

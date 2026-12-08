@@ -76,6 +76,10 @@ PAGES.notifications = async function notificationsPage(parts, params) {
   const [cfg, items] = await Promise.all([api('notifications/settings'), api('notifications?limit=200')]);
   const status = params.get('status') || '';
   setPage('Bildirimler', 'E-posta ve Teams bildirim kutusu. İletiler zamanlanmış görevle gönderilir (10 dakikada bir; günlük iş özeti her sabah).', [
+    (cfg.counts.failed || 0) ? btn('Gönderilemeyenleri yeniden dene', async () => {
+      if (!await confirmDialog('Gönderilemeyen iletileri yeniden dene', `${cfg.counts.failed} ileti yeniden kuyruğa alınıp hemen gönderilmeye çalışılır. Önce hatanın nedenini (Not sütunu) Entegrasyonlar ekranında düzeltin; düzeltilmemiş kanal yeniden hata verir.`, 'Yeniden dene')) return;
+      const r = await api('notifications/retry', {method: 'POST', body: {send_now: true}});
+      toast(`${r.requeued} ileti yeniden denendi: ${r.sent || 0} gönderildi, ${r.failed || 0} hata, ${r.waiting || 0} bekliyor`); render(); }, 'secondary') : null,
     btn('Şimdi gönder', async () => { const r = await api('notifications/deliver', {method: 'POST', body: {}}); toast(`${r.sent} gönderildi, ${r.failed} hata, ${r.waiting} bekliyor`); render(); })]);
   const c = cfg.counts;
   const rowsTable = items.filter(n => !status || n.status === status);

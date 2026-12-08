@@ -1,22 +1,22 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 140 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 173 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
 | Bölüm | Risk | Eksik | Çelişki | Karar bekliyor | Toplam | Giderildi |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 17 |
-| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 15 |
-| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 14 |
-| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 17 |
-| [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 12 |
+| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 25 |
+| [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 19 |
+| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 21 |
+| [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 25 |
+| [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 18 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 17 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 8 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 14 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 10 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 19 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **143** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **176** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -158,7 +158,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
 | [PLT-AN-01](01-platform.md) | Risk | Başarılı ve başarısız giriş ile çıkış denetim izine yazılmaz; yalnızca son giriş zamanı tutulur. | Giderildi |
-| [PLT-AN-02](01-platform.md) | Çelişki | Başlarken kılavuzu "üst üste hatalı parola denemesi hesabı kısa süreliğine kilitler" der. | Açık |
+| [PLT-AN-02](01-platform.md) | Çelişki | Başlarken kılavuzu "üst üste hatalı parola denemesi hesabı kısa süreliğine kilitler" der. | Giderildi |
 | [PLT-AN-03](01-platform.md) | Eksik | Hareketsizlik zaman aşımı yoktur. | Açık |
 | [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Giderildi |
 | [PLT-AN-05](01-platform.md) | Eksik | Kullanıcının kendi isteğiyle parola değiştireceği bir menü veya düğme yoktur. | Açık |
@@ -167,7 +167,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | Giderildi |
 | [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Giderildi |
 | [PLT-AN-10](01-platform.md) | Karar bekliyor | Birim kapsamı okumayı sınırlamaz ve birim hiyerarşisini (`parent_id`) izlemez. | Açık |
-| [PLT-AN-11](01-platform.md) | Çelişki | Kayıp olayları (`loss_events`, OLY) `write` seviyesindedir ama birim kapsamı tanımlamaz. | Açık |
+| [PLT-AN-11](01-platform.md) | Çelişki | Kayıp olayları (`loss_events`, OLY) `write` seviyesindedir ama birim kapsamı tanımlamaz. | Giderildi |
 | [PLT-AN-12](01-platform.md) | Risk | "Değiştirilsin" kararını uygularken sistem yalnızca not alır; rol veya birimin gerçekten değiştiğini doğrulamaz. | Giderildi |
 | [PLT-AN-13](01-platform.md) | Eksik | "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün) ve süresi yaklaşan (30 gün) eşikleri kodda sabittir. | Açık |
 | [PLT-AN-14](01-platform.md) | Eksik | Erişim sonu yaklaşan hesap için ne Yöneticiye ne kullanıcıya otomatik bildirim gider; durum yalnızca gözden geçirmede işaretlenir. | Açık |
@@ -180,17 +180,17 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-21](01-platform.md) | Risk | Parametre kodu ("Parametre" alanı) değiştirilebilir ve bilinmeyen kodla yeni parametre eklenebilir. | Giderildi |
 | [PLT-AN-22](01-platform.md) | Eksik | Bazı süreç eşikleri kodda sabittir: sağlık kontrolünde sertifika bitişi 90 gün (`certification.warning_days` parametresi kullanılmaz); aksiyonsuz bulgu 14 gün; denetlenmemiş çekirdek süreç 12 ay; İşlerim'de "yakında" 30 gün (`schedule.warning_days` kullanılmaz); platform erişim işaretleri 14, 7 ve 30 gün; oturum süresi 12 saat. | Açık |
 | [PLT-AN-23](01-platform.md) | Eksik | Parametre değişikliğinde gerekçe, önceki değer ve ikinci onay tutulmaz. | Açık |
-| [PLT-AN-24](01-platform.md) | Çelişki | Ekranın adı "Politika Parametreleri"dir. | Açık |
-| [PLT-AN-25](01-platform.md) | Çelişki | Yönetici kılavuzu, hata alan iletinin yeniden denenebileceğini söyler. | Açık |
+| [PLT-AN-24](01-platform.md) | Çelişki | Ekranın adı "Politika Parametreleri"dir. | Giderildi |
+| [PLT-AN-25](01-platform.md) | Çelişki | Yönetici kılavuzu, hata alan iletinin yeniden denenebileceğini söyler. | Giderildi |
 | [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Giderildi |
 | [PLT-AN-27](01-platform.md) | Eksik | Entra hesabının e-posta adresi girişte doldurulmaz. | Açık |
 | [PLT-AN-28](01-platform.md) | Risk | Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. | Giderildi |
 | [PLT-AN-29](01-platform.md) | Eksik | `action.assigned` (DÖF atandı) olayı tanımlıdır ama hiçbir yerde üretilmez. | Açık |
-| [PLT-AN-30](01-platform.md) | Çelişki | K-025 ve Entegrasyonlar ekranındaki yapay zekâ kartı, madde eşleme önerisinde yapay zekânın kullanıldığını söyler. | Açık |
+| [PLT-AN-30](01-platform.md) | Çelişki | K-025 ve Entegrasyonlar ekranındaki yapay zekâ kartı, madde eşleme önerisinde yapay zekânın kullanıldığını söyler. | Giderildi |
 | [PLT-AN-31](01-platform.md) | Eksik | Yapay zekâ durum uç noktası (`/ai/status`) yetki denetimi çağırmaz; oturum açmış olmak yeter. | Açık |
-| [PLT-AN-32](01-platform.md) | Çelişki | ServiceNow istemcisinin açıklaması "ServiceNow'a yazmaz" der, oysa DÖF görevi açan bir işlevi vardır. | Açık |
+| [PLT-AN-32](01-platform.md) | Çelişki | ServiceNow istemcisinin açıklaması "ServiceNow'a yazmaz" der, oysa DÖF görevi açan bir işlevi vardır. | Giderildi |
 | [PLT-AN-33](01-platform.md) | Eksik | Entra ayarının arayüzden değiştirilmesi ancak yeniden başlatmada geçerli olur ve ekran bunu söylemez. | Açık |
-| [PLT-AN-34](01-platform.md) | Çelişki | Yönetici kılavuzu "Tüm portal (tek Excel)" çıktısını bütün verinin yedeği olarak anlatır. | Açık |
+| [PLT-AN-34](01-platform.md) | Çelişki | Yönetici kılavuzu "Tüm portal (tek Excel)" çıktısını bütün verinin yedeği olarak anlatır. | Giderildi |
 | [PLT-AN-35](01-platform.md) | Risk | Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. | Giderildi |
 | [PLT-AN-36](01-platform.md) | Eksik | Dışa aktarma 5000 satırda uyarısız keser. | Açık |
 | [PLT-AN-37](01-platform.md) | Eksik | Deneme çalıştırması yeni satırda tekillik, birim kapsamı ve kayıt sonrası kuralları denemez; güncellenecek satırda hiçbir kural denenmez. | Açık |
@@ -202,7 +202,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PLT-AN-43](01-platform.md) | Eksik | Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. | Açık |
 | [PLT-AN-44](01-platform.md) | Eksik | Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). | Açık |
 | [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Giderildi |
-| [PLT-AN-46](01-platform.md) | Çelişki | K-036 dış denetçinin kılavuzları okuyabildiğini söyler, ancak dış denetçinin izinli yolları yardım yollarını içermez ve dış denetçi 403 alır. | Açık |
+| [PLT-AN-46](01-platform.md) | Çelişki | K-036 dış denetçinin kılavuzları okuyabildiğini söyler, ancak dış denetçinin izinli yolları yardım yollarını içermez ve dış denetçi 403 alır. | Giderildi |
 | [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Giderildi |
 
 ### 02. Firma ve tedarikçi yönetimi
@@ -230,7 +230,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [FRM-AN-19](02-firma-ve-tedarikci.md) | Eksik | Çıkış (Çıkış sürecinde / Sona erdi) için görev listesi yok: açık angajman, sözleşme, SLA, erişim ve veri iadesi denetlenmiyor; sona eren tedarikçinin "Aktif" angajman ve sözleşmeleri kalır. | Açık |
 | [FRM-AN-20](02-firma-ve-tedarikci.md) | Eksik | Kritiklik seviyesinin dayanağı (ölçüt, puan, gerekçe, son belirleme tarihi) tutulmuyor; angajman kritikliğiyle (4 seviye) tutarlılık denetlenmiyor (ör. kritik angajmanı olan Standart tedarikçi). | Açık |
 | [FRM-AN-21](02-firma-ve-tedarikci.md) | Çelişki | Kılavuz kritikliğin risk gözden geçirme sıklığını da belirlediğini söyler; kodda risk gözden geçirme tarihi kritikliğe bağlı değildir (yalnızca değerlendirme ve anket sıklığı). | Giderildi |
-| [FRM-AN-22](02-firma-ve-tedarikci.md) | Çelişki | Aynı sorumluluk üç yerde tutulur: firma "İlişki sahibi", her ilişki satırının "İlişki sahibi" ve Sorumluluklar kaydındaki "İlişki sahibi" rolü; pano ve otomatik kontrol yalnızca firma alanına bakar, firma sahibi değişince ilişki satırına yansımaz. | Açık |
+| [FRM-AN-22](02-firma-ve-tedarikci.md) | Çelişki | Aynı sorumluluk üç yerde tutulur: firma "İlişki sahibi", her ilişki satırının "İlişki sahibi" ve Sorumluluklar kaydındaki "İlişki sahibi" rolü; pano ve otomatik kontrol yalnızca firma alanına bakar, firma sahibi değişince ilişki satırına yansımaz. | Giderildi |
 | [FRM-AN-23](02-firma-ve-tedarikci.md) | Eksik | Angajmanda bitiş tarihinin başlangıçtan sonra olması, "Sona erdi" durumunda bitiş tarihi ve tarih geçtiğinde durumun güncellenmesi denetlenmiyor. | Açık |
 | [FRM-AN-24](02-firma-ve-tedarikci.md) | Eksik | "Müşteri şirket" bağı isteğe bağlı, türü (Müşteri) denetlenmiyor ve müşteri adıyla ilişkilendirilmiyor; K-044'ün "aynı kurum iki kez girilmez" hedefi angajmanda serbest metinle delinir. | Açık |
 | [FRM-AN-25](02-firma-ve-tedarikci.md) | Risk | Tedarikçi ilişkisi sona ermiş (Sona erdi) firmaya yeni angajman açılabiliyor; kural yalnızca ilişkinin varlığına bakıyor. | Giderildi |
@@ -241,12 +241,12 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [FRM-AN-30](02-firma-ve-tedarikci.md) | Eksik | Sözleşmede bitiş ≥ başlangıç ve seçilen angajmanın aynı firmaya ait olması denetlenmiyor. | Açık |
 | [FRM-AN-31](02-firma-ve-tedarikci.md) | Eksik | "Fesih ihbar süresi (gün)" kullanılmıyor; 90 günlük ufuk sabit kodlu. | Açık |
 | [FRM-AN-32](02-firma-ve-tedarikci.md) | Risk | MCP anahtarının İlgili kişiler ve Sorumluluklar kaynaklarına izni yokken Firma 360 uç noktası (`GET /suppliers/{id}/context`) yalnızca firma okuma iznine bakar ve kişilerin ad, e-posta ve telefonunu döner. | Giderildi |
-| [FRM-AN-33](02-firma-ve-tedarikci.md) | Çelişki | Kılavuz (Temel kavramlar; Tedarikçi Yöneticisi kılavuzu) sözleşme referansında "sorumlu" tutulduğunu söyler; kayıtta sorumlu alanı yok, sorumlu angajman iş sahibinden veya firma ilişki sahibinden çıkarılır. | Açık |
+| [FRM-AN-33](02-firma-ve-tedarikci.md) | Çelişki | Kılavuz (Temel kavramlar; Tedarikçi Yöneticisi kılavuzu) sözleşme referansında "sorumlu" tutulduğunu söyler; kayıtta sorumlu alanı yok, sorumlu angajman iş sahibinden veya firma ilişki sahibinden çıkarılır. | Giderildi |
 | [FRM-AN-34](02-firma-ve-tedarikci.md) | Eksik | Birincil kişi tekil değil; e-posta biçimi denetlenmiyor; sözleşme kaynak sistemi serbest metin (Kaynak sistem eşlemesindeki seçim listesiyle uyumsuz). | Açık |
 | [FRM-AN-35](02-firma-ve-tedarikci.md) | Eksik | Arayüzde eşleme ekleme, düzeltme veya başka firmaya taşıma yolu yok (Firma 360 yalnızca listeler; kaynak listesi menüde yok); içe aktarım da var olan bağı değiştirmiyor. | Açık |
-| [FRM-AN-36](02-firma-ve-tedarikci.md) | Çelişki | İçe aktarımdaki ad benzerliği (ekler atılarak) firma mükerrer kuralından (tam ad eşitliği) geniştir; formdan "Örnek Bilişim" ile "Örnek Bilişim A.Ş." ayrı açılabilirken dosyada aynı satır incelemeye düşer. | Açık |
+| [FRM-AN-36](02-firma-ve-tedarikci.md) | Çelişki | İçe aktarımdaki ad benzerliği (ekler atılarak) firma mükerrer kuralından (tam ad eşitliği) geniştir; formdan "Örnek Bilişim" ile "Örnek Bilişim A.Ş." ayrı açılabilirken dosyada aynı satır incelemeye düşer. | Giderildi |
 | [FRM-AN-37](02-firma-ve-tedarikci.md) | Eksik | Var olan firmada tüm ilişkiler sona ermişse "İlişki türleri" sütunu satır hatası üretir. | Açık |
-| [FRM-AN-38](02-firma-ve-tedarikci.md) | Çelişki | `transfer.py` açıklaması "Excel, MCP ve ileride konnektörler aynı hattı kullanır" der; içe aktarım kullanıcı oturumu ister, MCP kullanamaz (MCP sözleşmesi de içe aktarımı 403 sayar). | Açık |
+| [FRM-AN-38](02-firma-ve-tedarikci.md) | Çelişki | `transfer.py` açıklaması "Excel, MCP ve ileride konnektörler aynı hattı kullanır" der; içe aktarım kullanıcı oturumu ister, MCP kullanamaz (MCP sözleşmesi de içe aktarımı 403 sayar). | Giderildi |
 | [FRM-AN-39](02-firma-ve-tedarikci.md) | Eksik | Aynı firma aynı kaynak sistemde birden çok kimlik alabilir ve uzun süredir görülmeyen eşlemeler izlenmez. | Açık |
 | [FRM-AN-40](02-firma-ve-tedarikci.md) | Karar bekliyor | Modüller kapalı ve arayüz eksik (ihtiyaç açma, ihtiyaç ekranı, geçiş düğmeleri yok); açılırsa süreç yalnızca API ile yürür. | Açık |
 | [FRM-AN-41](02-firma-ve-tedarikci.md) | Risk | Onayda dört göz yok: talep eden Tedarikçi Yöneticisiyse kendi ihtiyacını onaylayabilir; kazananı seçen ile onaylayan aynı kişi olabilir. | Giderildi |
@@ -258,7 +258,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
-| [PRF-AN-01](03-performans-ve-anket.md) | Çelişki | Tedarikçi yönetimi kılavuzu ölçümlerin "dosyayla (Yönetim → Aktarım)" gelebileceğini söyler; Aktarım ekranı yalnızca SLA tanımını içe alır, `source=import` değeri hiçbir yolda üretilmez. | Açık |
+| [PRF-AN-01](03-performans-ve-anket.md) | Çelişki | Tedarikçi yönetimi kılavuzu ölçümlerin "dosyayla (Yönetim → Aktarım)" gelebileceğini söyler; Aktarım ekranı yalnızca SLA tanımını içe alır, `source=import` değeri hiçbir yolda üretilmez. | Giderildi |
 | [PRF-AN-02](03-performans-ve-anket.md) | Risk | Ölçüm her zaman güncellenebilir; Kaydeden alanı son güncelleyenle değişir ve MCP anahtarı `source=mcp` vererek elle girilmiş bir ölçümü değiştirebilir. | Giderildi |
 | [PRF-AN-03](03-performans-ve-anket.md) | Risk | Kaynak (Elle, İçe aktarım, MCP) insan kullanıcı için doğrulanmaz; kullanıcı formda "MCP" seçebilir ve kaynak izi güvenilmez olur. | Giderildi |
 | [PRF-AN-04](03-performans-ve-anket.md) | Eksik | Dönem başlangıcının SLA dönemine hizalanması, gelecekteki dönem, pasif SLA'ya ölçüm ve Yüzde biriminde 0–100 aralığı denetlenmez. | Açık |
@@ -273,10 +273,10 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PRF-AN-13](03-performans-ve-anket.md) | Eksik | Kriter ağırlığına alt sınır yoktur (0 veya eksi girilebilir) ve pasif kritere puan girilebilir. | Açık |
 | [PRF-AN-14](03-performans-ve-anket.md) | Eksik | Değerlendirmede dört göz, onay veya sonuç kararı (ör. geliştirme planı, uyarı, çıkış önerisi) yoktur; değerlendirme kimseye atanmaz ve İşlerim'e düşmez. | Açık |
 | [PRF-AN-15](03-performans-ve-anket.md) | Risk | `review.cadence_months`, `survey.cadence_months` ve `schedule.warning_days` için politika doğrulayıcısı yoktur; geçersiz biçim takvimi sessizce boşaltır veya hataya düşürür. | Giderildi |
-| [PRF-AN-16](03-performans-ve-anket.md) | Çelişki | Takvim vadeyi takvim ayı eklemesiyle (gün 28'e kırpılarak), otomatik kontrol 30,44 günlük ay yaklaşımıyla hesaplar; aynı tedarikçi birkaç gün boyunca birinde gecikmiş, ötekinde zamanında görünebilir. | Açık |
-| [PRF-AN-17](03-performans-ve-anket.md) | Çelişki | Birim Kullanıcısı kılavuzu "Kayıtta birim alanı sizin biriminiz olmalıdır" der; SLA ölçümü, performans olayı ve değerlendirmesinde birim alanı yoktur, kapsam angajmanın satın alan biriminden türetilir. | Açık |
+| [PRF-AN-16](03-performans-ve-anket.md) | Çelişki | Takvim vadeyi takvim ayı eklemesiyle (gün 28'e kırpılarak), otomatik kontrol 30,44 günlük ay yaklaşımıyla hesaplar; aynı tedarikçi birkaç gün boyunca birinde gecikmiş, ötekinde zamanında görünebilir. | Giderildi |
+| [PRF-AN-17](03-performans-ve-anket.md) | Çelişki | Birim Kullanıcısı kılavuzu "Kayıtta birim alanı sizin biriminiz olmalıdır" der; SLA ölçümü, performans olayı ve değerlendirmesinde birim alanı yoktur, kapsam angajmanın satın alan biriminden türetilir. | Giderildi |
 | [PRF-AN-18](03-performans-ve-anket.md) | Çelişki | Kılavuzlar kritikliğin risk gözden geçirme sıklığını da belirlediğini söyler; takvim riskleri yalnızca gözden geçirme tarihine göre listeler, kritikliğe bağlı risk sıklığı yoktur (bkz. | Giderildi |
-| [PRF-AN-19](03-performans-ve-anket.md) | Çelişki | Yeni sürüm uç noktası istekte `code` alırsa yeni kodlu şablon (sürüm 1) açar; K-017 ve proje kuralı API'den kod alınmasını yasaklar. | Açık |
+| [PRF-AN-19](03-performans-ve-anket.md) | Çelişki | Yeni sürüm uç noktası istekte `code` alırsa yeni kodlu şablon (sürüm 1) açar; K-017 ve proje kuralı API'den kod alınmasını yasaklar. | Giderildi |
 | [PRF-AN-20](03-performans-ve-anket.md) | Risk | Koşul denetimi ileriye dönük ve döngüsel bağımlılığı engellemez; kaynak soru sonradan kaldırılır veya kodu değiştirilirse bağımlı soru hiçbir zaman gösterilmez. | Giderildi |
 | [PRF-AN-21](03-performans-ve-anket.md) | Eksik | Yeni sürüm yayımlanınca önceki sürüm kendiliğinden kullanımdan kalkmaz; aynı kodun birden çok yayımda sürümü kampanya seçicisinde yan yana görünür. | Açık |
 | [PRF-AN-22](03-performans-ve-anket.md) | Risk | Kullanımdan kaldırma arayüzde yoktur (yalnızca API). | Giderildi |
@@ -284,14 +284,14 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PRF-AN-24](03-performans-ve-anket.md) | Eksik | Kampanya açıldığında davetliye ileti gitmez; kapanıştan önce hatırlatma yoktur; yanıt yalnızca günlük özette dolaylı hatırlatılır. | Açık |
 | [PRF-AN-25](03-performans-ve-anket.md) | Risk | Kapanış tarihi geçen kampanya Açık kalır; bekleyen davetler İşlerim'de ve günlük özette görünmeye devam eder, kullanıcı açınca "Anket şu anda yanıtlamaya açık değil" alır. | Giderildi |
 | [PRF-AN-26](03-performans-ve-anket.md) | Eksik | Davet edilen kullanıcı adının varlığı ve etkinliği denetlenmez; davetteki birim alanı hiçbir sonuçta kullanılmaz; kampanyanın dönem başı ve sonu doğrulanmaz ve yalnızca Firma 360 verisinde döner. | Açık |
-| [PRF-AN-27](03-performans-ve-anket.md) | Çelişki | Takvim ve otomatik kontrol amaçtan bağımsız her gönderilmiş yanıtı "anket yapıldı" sayar (risk değerlendirme anketi memnuniyet vadesini de sıfırlar); takvim bu işi "Memnuniyet anketi" olarak adlandırır, politika açıklaması da "memnuniyet anketi sıklığı" der. | Açık |
+| [PRF-AN-27](03-performans-ve-anket.md) | Çelişki | Takvim ve otomatik kontrol amaçtan bağımsız her gönderilmiş yanıtı "anket yapıldı" sayar (risk değerlendirme anketi memnuniyet vadesini de sıfırlar); takvim bu işi "Memnuniyet anketi" olarak adlandırır, politika açıklaması da "memnuniyet anketi sıklığı" der. | Giderildi |
 | [PRF-AN-28](03-performans-ve-anket.md) | Karar bekliyor | Tedarikçinin kendisinden anket (öz değerlendirme, güvenlik soru formu) toplama ihtiyacı varsayım gereği kapsam dışıdır (PRF-V-11). | Açık |
 | [PRF-AN-29](03-performans-ve-anket.md) | Risk | Anonim kampanyada en az yanıt eşiği kampanya toplamına uygulanır; tek yanıtı olan bir hedefin puanı, soru dağılımı ve metin yanıtları sonuçta görünür. | Giderildi |
 | [PRF-AN-30](03-performans-ve-anket.md) | Risk | Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). | Giderildi |
 | [PRF-AN-31](03-performans-ve-anket.md) | Risk | Sinyalden risk açılırken iştah istekte yoksa 9 gönderilir; bu, risk modülünün kategori bazlı risk iştahı beyanını ve `risk.default_appetite` politikasını devre dışı bırakır (bkz. | Giderildi |
 | [PRF-AN-32](03-performans-ve-anket.md) | Eksik | Sinyal referansı kampanya kodunu içerdiğinden her yeni kampanya aynı tedarikçi ve kategori için yeni risk açabilir; var olan açık riske bağlama önerilmez. | Açık |
-| [PRF-AN-33](03-performans-ve-anket.md) | Çelişki | MCP sözleşmesi "anket sonuçları"nın MCP'ye kapalı olduğunu söyler; MCP anahtarı tedarikçi okuma iznine dayanarak `/suppliers/{id}/surveys` ile kampanya bazında tedarikçi puanlarını okuyabilir. | Açık |
-| [PRF-AN-34](03-performans-ve-anket.md) | Çelişki | Tedarikçi yönetimi kılavuzu "Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir" der; kodda sinyal amaçtan bağımsızdır, risk eşiği olan her soru (memnuniyet başlangıç şablonundaki "Taahhüt edilen sürelere uyum" dahil) sinyal üretir. | Açık |
+| [PRF-AN-33](03-performans-ve-anket.md) | Çelişki | MCP sözleşmesi "anket sonuçları"nın MCP'ye kapalı olduğunu söyler; MCP anahtarı tedarikçi okuma iznine dayanarak `/suppliers/{id}/surveys` ile kampanya bazında tedarikçi puanlarını okuyabilir. | Giderildi |
+| [PRF-AN-34](03-performans-ve-anket.md) | Çelişki | Tedarikçi yönetimi kılavuzu "Risk amaçlı anketlerde düşük puan risk kaydına aktarılabilir" der; kodda sinyal amaçtan bağımsızdır, risk eşiği olan her soru (memnuniyet başlangıç şablonundaki "Taahhüt edilen sürelere uyum" dahil) sinyal üretir. | Giderildi |
 | [PRF-AN-35](03-performans-ve-anket.md) | Eksik | Yanıt başlatma ve taslak kaydı denetim izine yazılmaz; proje kuralı her yazma işleminde iz ister. | Açık |
 | [PRF-AN-36](03-performans-ve-anket.md) | Eksik | Sonuç dışa aktarımı (Excel), önceki kampanyayla karşılaştırma (eğilim) ve skor kartında anket puanı yoktur; Firma 360 "Son 12 ay" bölümü yalnızca SLA ve değerlendirme puanını gösterir. | Açık |
 | [PRF-AN-37](03-performans-ve-anket.md) | Risk | Sinyal ve risk açma en az yanıt şartı olmadan çalışır (anonim olmayan kampanyada tek yanıt yeter) ve kampanya Açık iken ara sonuçtan risk açılabilir. | Giderildi |
@@ -309,8 +309,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-07](04-risk-yonetimi.md) | Karar bekliyor | Kategori listesi kodda sabittir; kurumun risk taksonomisine göre düzenlenemez. | Açık |
 | [RSK-AN-08](04-risk-yonetimi.md) | Risk | Risk sahibi serbest metindir; CMDB riskleri ekip adıyla ("Bilgi Güvenliği") açılır ve hiçbir kullanıcının İşlerim'ine veya RCSA yanıtına düşmez. | Giderildi |
 | [RSK-AN-09](04-risk-yonetimi.md) | Eksik | Risk Kaydı dosyadan içe aktarılamaz (yalnızca dışa aktarılır); K-015'in öngördüğü KS GRC Excel aktarımı yapılmamıştır. | Açık |
-| [RSK-AN-10](04-risk-yonetimi.md) | Çelişki | Kaynak listesinde "Denetim bulgusu" ve "İş etki analizi" vardır ama hiçbir yol bu değeri üretmez; veri varlığından aktarılan risk ise "Elle" görünür. | Açık |
-| [RSK-AN-11](04-risk-yonetimi.md) | Çelişki | Anket sinyalinden açılan risk iştahı istekte verilmezse 9 alır; kategorinin iştah beyanı ve `risk.default_appetite` atlanır. | Açık |
+| [RSK-AN-10](04-risk-yonetimi.md) | Çelişki | Kaynak listesinde "Denetim bulgusu" ve "İş etki analizi" vardır ama hiçbir yol bu değeri üretmez; veri varlığından aktarılan risk ise "Elle" görünür. | Giderildi |
+| [RSK-AN-11](04-risk-yonetimi.md) | Çelişki | Anket sinyalinden açılan risk iştahı istekte verilmezse 9 alır; kategorinin iştah beyanı ve `risk.default_appetite` atlanır. | Giderildi |
 | [RSK-AN-12](04-risk-yonetimi.md) | Risk | Veri varlığı aktarımı riski kullanıcı bilgisi olmadan kaydeder; Birim Kullanıcısı için birim kapsamı denetlenmez (bkz. | Giderildi |
 | [RSK-AN-13](04-risk-yonetimi.md) | Risk | Anket ve CMDB kökenli risk kapatılmış olsa bile aynı köken başvurusuyla yeniden kullanılır: sinyal tekrar oluştuğunda yeni risk açılmaz, CMDB kuralı CI'ları kapalı riske bağlamayı sürdürür. | Giderildi |
 | [RSK-AN-14](04-risk-yonetimi.md) | Karar bekliyor | "KS GRC risk kodu" alanı K-016 sonrası işlevsizdir. | Açık |
@@ -327,7 +327,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-25](04-risk-yonetimi.md) | Eksik | Faaliyet atanınca veya hedef tarih geçince anlık bildirim yoktur; yalnızca İşlerim ve günlük özet vardır. | Açık |
 | [RSK-AN-26](04-risk-yonetimi.md) | Karar bekliyor | Kabulün gözden geçirme tarihi geçince risk kabul edilmiş kalır. | Açık |
 | [RSK-AN-27](04-risk-yonetimi.md) | Eksik | "Aksiyon alınıyor" durumu faaliyet veya stratejiyle ilişkilendirilmemiştir; açık faaliyeti olmayan risk bu durumda kalabilir. | Açık |
-| [RSK-AN-28](04-risk-yonetimi.md) | Çelişki | Kılavuz "Kırmızı gösterge riskin yeniden değerlendirilmesi gerektiğini bildirir" der; kodda bildirim, İşlerim kalemi veya risk işareti yoktur, yalnızca durum gösterilir. | Açık |
+| [RSK-AN-28](04-risk-yonetimi.md) | Çelişki | Kılavuz "Kırmızı gösterge riskin yeniden değerlendirilmesi gerektiğini bildirir" der; kodda bildirim, İşlerim kalemi veya risk işareti yoktur, yalnızca durum gösterilir. | Giderildi |
 | [RSK-AN-29](04-risk-yonetimi.md) | Eksik | Ölçüm sıklığına göre geciken ölçüm hesaplanmaz; pasif KRİ'ye ölçüm girilmesi engellenmez. | Açık |
 | [RSK-AN-30](04-risk-yonetimi.md) | Eksik | Eşik veya yön değişince son durum yeniden hesaplanmaz. | Açık |
 | [RSK-AN-31](04-risk-yonetimi.md) | Karar bekliyor | Hatalı ölçümü düzeltmenin yolu yoktur (değişmez ve dönem tekil). | Açık |
@@ -337,11 +337,11 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-35](04-risk-yonetimi.md) | Eksik | Sapma eşiği (6) ve bulgu hedef süresi (60 gün) kodda sabittir. | Açık |
 | [RSK-AN-36](04-risk-yonetimi.md) | Risk | Aynı kalemden birden çok bulgu açılabilir; tekrar denetimi yoktur. | Giderildi |
 | [RSK-AN-37](04-risk-yonetimi.md) | Karar bekliyor | Yanıt uç noktası rol denetimi yapmaz (CLAUDE.md her uç noktada `authz.check` ister); Görüntüleyici yanıt yazabilir. | Giderildi |
-| [RSK-AN-38](04-risk-yonetimi.md) | Çelişki | Kampanyanın şirket alanı kontrol kalemlerine uygulanmaz; yalnızca şirket seçilen kampanya tüm şirketlerin manuel kontrollerini kapsar. | Açık |
-| [RSK-AN-39](04-risk-yonetimi.md) | Çelişki | Kılavuz "Kampanyayı aç" ve "Kampanyayı kapat" der; RCSA ekranında düğmeler "Başlat" ve "Kapat"tır. | Açık |
+| [RSK-AN-38](04-risk-yonetimi.md) | Çelişki | Kampanyanın şirket alanı kontrol kalemlerine uygulanmaz; yalnızca şirket seçilen kampanya tüm şirketlerin manuel kontrollerini kapsar. | Giderildi |
+| [RSK-AN-39](04-risk-yonetimi.md) | Çelişki | Kılavuz "Kampanyayı aç" ve "Kampanyayı kapat" der; RCSA ekranında düğmeler "Başlat" ve "Kapat"tır. | Giderildi |
 | [RSK-AN-40](04-risk-yonetimi.md) | Eksik | Son tarih yaklaşınca veya geçince hatırlatma yoktur; kapanışta yanıtsız kalemler raporlanmaz ve yanıt yanıtlanmışken değiştirilebilir. | Açık |
 | [RSK-AN-41](04-risk-yonetimi.md) | Risk | Kayıp olaylarında birim kapsamı tanımlı değildir; Birim Kullanıcısı tüm birimlerin olaylarını değiştirebilir (CLAUDE.md: Birim Kullanıcısının yazdığı her kaynak `scope` tanımlar). | Giderildi |
-| [RSK-AN-42](04-risk-yonetimi.md) | Çelişki | Kaynak alanı salt okunur değildir: kullanıcı "ServiceNow" veya "MCP" seçebilir; "ServiceNow" değerini üreten bir yol da yoktur. | Açık |
+| [RSK-AN-42](04-risk-yonetimi.md) | Çelişki | Kaynak alanı salt okunur değildir: kullanıcı "ServiceNow" veya "MCP" seçebilir; "ServiceNow" değerini üreten bir yol da yoktur. | Giderildi |
 | [RSK-AN-43](04-risk-yonetimi.md) | Risk | Para birimi farklı tutarlar dönüşümsüz toplanır. | Giderildi |
 | [RSK-AN-44](04-risk-yonetimi.md) | Eksik | Modül açıklaması kayıp olayının "risk değerlendirmesini gerçek veriyle beslediğini" söyler; kodda yalnızca yan yana gösterim vardır, nicel girdiye, değerlendirmeye veya KRİ'ye aktarım yoktur. | Açık |
 | [RSK-AN-45](04-risk-yonetimi.md) | Eksik | Kapalı olay düzenlenebilir ve yeniden açılabilir; tutarlar kapanıştan sonra değişebilir (yalnızca denetim izi kalır). | Açık |
@@ -351,8 +351,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [RSK-AN-49](04-risk-yonetimi.md) | Risk | `quant.iterations` doğrulanmaz; 0 veya negatif değer "Beklenmeyen işlem hatası" (500) üretir. | Giderildi |
 | [RSK-AN-50](04-risk-yonetimi.md) | Eksik | Kabul edilmiş veya kapalı riskte çalıştırma engellenmez ve riskin nicel alanları kilitli kayıtta değişir. | Açık |
 | [RSK-AN-51](04-risk-yonetimi.md) | Eksik | Girdiler için gerekçe ve dayanak (kayıp verisi, uzman) alanı yoktur; kayıp olaylarıyla kalibrasyon yapılmaz. | Açık |
-| [RSK-AN-52](04-risk-yonetimi.md) | Çelişki | Risk Panosu'ndaki "Geciken faaliyet" kartı, KRİ paneli, dönem paneli ve nicel panel şirket ve kategori süzgecini uygulamaz; müşteri seçildiğinde de tüm kurumun değerlerini gösterir. | Açık |
-| [RSK-AN-53](04-risk-yonetimi.md) | Çelişki | "İştah üstü" üç yerde farklı hesaplanır: Risk Panosu ve sağlık kontrolü riskin güncel iştahını, `dashboard/summary` en son değerlendirmedeki iştahı kullanır; "değerlendirilmemiş" de durum kapsamı bakımından farklıdır. | Açık |
+| [RSK-AN-52](04-risk-yonetimi.md) | Çelişki | Risk Panosu'ndaki "Geciken faaliyet" kartı, KRİ paneli, dönem paneli ve nicel panel şirket ve kategori süzgecini uygulamaz; müşteri seçildiğinde de tüm kurumun değerlerini gösterir. | Giderildi |
+| [RSK-AN-53](04-risk-yonetimi.md) | Çelişki | "İştah üstü" üç yerde farklı hesaplanır: Risk Panosu ve sağlık kontrolü riskin güncel iştahını, `dashboard/summary` en son değerlendirmedeki iştahı kullanır; "değerlendirilmemiş" de durum kapsamı bakımından farklıdır. | Giderildi |
 | [RSK-AN-54](04-risk-yonetimi.md) | Eksik | Artık risk ısı haritası, hedef risk görünümü, tolerans aşımı ve zaman içindeki risk profili (dönemler arası karşılaştırma) yoktur. | Açık |
 | [RSK-AN-55](04-risk-yonetimi.md) | Eksik | Yönetim için yazdırılabilir, tarihli risk raporu (ISO 31000 md. 6.7) yoktur; denetim raporundaki gibi değişmez kayıtlardan üretilen bir rapor önerilir. | Açık |
 | [RSK-AN-56](04-risk-yonetimi.md) | Karar bekliyor | Müşteri şirketlerinin riskleri tüm rollere açıktır. | Açık |
@@ -362,7 +362,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
 | [KNT-AN-01](05-kontrol-ve-uyum.md) | Risk | İlişki eklenirken istemci `source` alanına "Resmî kaynak" değerini gönderebilir. | Giderildi |
-| [KNT-AN-02](05-kontrol-ve-uyum.md) | Çelişki | Resmî ilişki kodda pasifleştirilebilir, arayüz bu düğmeyi gizler. | Açık |
+| [KNT-AN-02](05-kontrol-ve-uyum.md) | Çelişki | Resmî ilişki kodda pasifleştirilebilir, arayüz bu düğmeyi gizler. | Giderildi |
 | [KNT-AN-03](05-kontrol-ve-uyum.md) | Karar bekliyor | NIST SP 800-53 paketindeki 3509 resmî ilişkinin tamamı "İlgili" türündedir. | Açık |
 | [KNT-AN-04](05-kontrol-ve-uyum.md) | Eksik | K-023 metni kütüphanede yalnızca NIST paketlerini sayar. | Açık |
 | [KNT-AN-05](05-kontrol-ve-uyum.md) | Risk | Tek sıklık alanı denetçinin test aralığını da belirler. | Giderildi |
@@ -382,26 +382,26 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KNT-AN-19](05-kontrol-ve-uyum.md) | Eksik | Test sonucu birinci hat sonuçlarını kendiliğinden hesaba katmaz. | Açık |
 | [KNT-AN-20](05-kontrol-ve-uyum.md) | Risk | Sistemde ikinci hat için ayrı rol yoktur. | Giderildi |
 | [KNT-AN-21](05-kontrol-ve-uyum.md) | Eksik | Veri kalitesi kuralı, elle yapılan kontrole de sistem kaynaklı test sonucu yazar. | Açık |
-| [KNT-AN-22](05-kontrol-ve-uyum.md) | Çelişki | Rol ve Yetki Matrisi ekranındaki görev ayrılığı listesinde şu kurallar yoktur: "kendi icrasını onaylayamaz" (5.3), platform erişim gözden geçirmesindeki kendi hesabına karar ve uygulama yasağı (5.9), okundu beyanını yalnızca kişinin kendisinin vermesi (5.7). | Açık |
+| [KNT-AN-22](05-kontrol-ve-uyum.md) | Çelişki | Rol ve Yetki Matrisi ekranındaki görev ayrılığı listesinde şu kurallar yoktur: "kendi icrasını onaylayamaz" (5.3), platform erişim gözden geçirmesindeki kendi hesabına karar ve uygulama yasağı (5.9), okundu beyanını yalnızca kişinin kendisinin vermesi (5.7). | Giderildi |
 | [KNT-AN-23](05-kontrol-ve-uyum.md) | Eksik | Değişiklik incelemesi bildirimi `exception.requested` (istisna talebi) olay türüyle gönderilir. | Açık |
 | [KNT-AN-24](05-kontrol-ve-uyum.md) | Eksik | İncelemeyi sonuçlandıran bir adım yoktur. | Açık |
 | [KNT-AN-25](05-kontrol-ve-uyum.md) | Eksik | Uyum durumu, sonucu çok eski olan testi de geçerli sayar ve geçerli istisnayı hesaba katmaz. | Açık |
 | [KNT-AN-26](05-kontrol-ve-uyum.md) | Risk | Yükümlülük envanteri (ikinci hat) Denetçi rolüyle yazılır (bkz. | Giderildi |
-| [KNT-AN-27](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22, "Onay bekliyor" durumundaki istisnayı yalnızca talep eden veya sahibin düzenleyebileceğini söyler. | Açık |
+| [KNT-AN-27](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22, "Onay bekliyor" durumundaki istisnayı yalnızca talep eden veya sahibin düzenleyebileceğini söyler. | Giderildi |
 | [KNT-AN-28](05-kontrol-ve-uyum.md) | Risk | Risk düzeyi talep edenin beyanıdır. | Giderildi |
 | [KNT-AN-29](05-kontrol-ve-uyum.md) | Eksik | "Süresi geçmiş ama kapanmamış" sağlık maddesi günlük iş çalıştığında boşalır. | Açık |
 | [KNT-AN-30](05-kontrol-ve-uyum.md) | Eksik | Onaylı istisna yükümlülük durumunu (5.5), uygulanabilirlik bildirimini ve izlenebilirliği (5.10) değiştirmez; yalnızca kartta listelenir. | Açık |
 | [KNT-AN-31](05-kontrol-ve-uyum.md) | Eksik | Son tarih yaklaşınca veya geçince beyan vermeyenlere hatırlatma ve yöneticilerine üst bildirim gitmez. | Açık |
 | [KNT-AN-32](05-kontrol-ve-uyum.md) | Eksik | Kampanya başladıktan sonra işe başlayan veya birime katılan kullanıcı kapsama girmez. | Açık |
-| [KNT-AN-33](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22 hedef birimlerin seçildiğini anlatır. | Açık |
-| [KNT-AN-34](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22 "gözden geçirenler" der ve yalnızca kaldırma için gerekçe istendiğini söyler. | Açık |
+| [KNT-AN-33](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22 hedef birimlerin seçildiğini anlatır. | Giderildi |
+| [KNT-AN-34](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22 "gözden geçirenler" der ve yalnızca kaldırma için gerekçe istendiğini söyler. | Giderildi |
 | [KNT-AN-35](05-kontrol-ve-uyum.md) | Eksik | Gözden geçiren serbest metindir. | Açık |
 | [KNT-AN-36](05-kontrol-ve-uyum.md) | Eksik | Son tarih yaklaşınca veya geçince hatırlatma gitmez; tamamlanmamış gözden geçirme sağlık kontrolünde görünmez. | Açık |
 | [KNT-AN-37](05-kontrol-ve-uyum.md) | Risk | Gözden geçirmeyi Denetçi açar ve yürütür; bu ikinci hat faaliyetidir (bkz. | Giderildi |
 | [KNT-AN-38](05-kontrol-ve-uyum.md) | Risk | Aynı Yönetici gözden geçirmeyi başlatabilir, gözden geçiren olabilir, karar verebilir ve kararı uygulayabilir; yalnızca kendi hesabı hariçtir. | Giderildi |
 | [KNT-AN-39](05-kontrol-ve-uyum.md) | Eksik | "Değiştirilsin" kararı platformda değişikliği yapmaz. | Açık |
 | [KNT-AN-40](05-kontrol-ve-uyum.md) | Eksik | Platform erişim gözden geçirmesi günlük özet e-postasına girmez. | Açık |
-| [KNT-AN-41](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22, **Test tamamlanma**yı "kontrollerin kaçı sıklığına göre zamanında test edilmiş" diye tanımlar. | Açık |
+| [KNT-AN-41](05-kontrol-ve-uyum.md) | Çelişki | Kılavuz 22, **Test tamamlanma**yı "kontrollerin kaçı sıklığına göre zamanında test edilmiş" diye tanımlar. | Giderildi |
 | [KNT-AN-42](05-kontrol-ve-uyum.md) | Eksik | İzlenebilirlik zincirinde yükümlülükler ve geçerli istisnalar yoktur; yükümlülük–madde bağı kayıtlı olduğu halde görünmez. | Açık |
 | [KNT-AN-43](05-kontrol-ve-uyum.md) | Eksik | Göstergelerin geçmişi saklanmaz; dönemler arası eğilim ve yönetim gözden geçirmesi için anlık görüntü yoktur. | Açık |
 | [KNT-AN-44](05-kontrol-ve-uyum.md) | Karar bekliyor | Dış denetçi izlenebilirlik ve Uyum Panosu yollarına erişemez; yalnızca denetim kayıtlarını görür. | Açık |

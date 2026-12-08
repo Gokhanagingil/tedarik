@@ -301,7 +301,7 @@ CHOICES = {
                     "reputational": "İtibar", "legal": "Yasal / düzenleyici", "information": "Bilgi güvenliği",
                     "people": "İnsan / iş sağlığı"},
     "supplier_risks.source": {"manual": "Elle", "supplier": "Tedarikçi", "survey": "Anket sinyali",
-                              "cmdb_rule": "CMDB kuralı", "audit": "Denetim bulgusu", "bia": "İş etki analizi",
+                              "cmdb_rule": "CMDB kuralı", "data_asset": "Veri varlığı",
                               "exception": "Politika istisnası"},
     "risk_level": {"low": "Düşük", "medium": "Orta", "high": "Yüksek", "critical": "Kritik"},
     "dimension": {"likelihood": "Olasılık", "impact": "Etki"},

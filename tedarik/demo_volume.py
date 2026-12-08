@@ -3032,6 +3032,32 @@ class VolumeSections:
                         "ürün grubudur, kolon iş kodu tutuyor (sentetik)."}))
 
 
+    def volume_conflict_fixes(self):
+        """Kod, kılavuz ve karar metinlerinin eşitlenmesi (K-060, Bölüm 01–05 çelişki maddeleri). Uygulamanın kendi
+        işlevleriyle: değerlendirilmiş iki açık riske yeni anahtar risk göstergesi tanımlanır; son iki ayın ölçümü
+        yeşil ve sarı, bu ayın ölçümü kırmızıdır. Kırmızıya geçişte risk "Yeniden değerlendirilmeli" işaretlenir, risk ve
+        gösterge sahibine "KRİ kırmızı eşiği aştı" bildirimi kuyruğa girer, denetim izine KRI_RED yazılır (RSK-AN-28)."""
+        from . import crud
+        from .modules.core import add_months
+        from .schema import RESOURCES
+        db = self.db
+        analyst = Principal("okan.yildiz", "SUPPLIER_MANAGER", "session", "Okan Yıldız")
+        this_month = date.today().replace(day=1)
+        months = [add_months(this_month, -n).isoformat() for n in (2, 1, 0)]
+        risks = rows(db, """SELECT id, code, category FROM tdr_supplier_risks WHERE status IN ('open','in_treatment')
+            AND residual_score IS NOT NULL AND needs_reassessment=0 AND category IN ('security','technology','operational')
+            ORDER BY residual_score DESC, id""")
+        plans = (("Kritik yaması 30 günü aşan sunucu oranı", "%", 5, 10, (3.2, 6.8, 12.4)),
+                 ("Başarısız yedek geri yükleme testi", "adet", 1, 3, (0, 2, 4)))
+        for risk, (name, unit, amber, red, values) in zip(risks, plans):
+            kri_id = self.add("kris", {"risk_id": risk["id"], "name": name, "unit": unit, "direction": "higher_worse",
+                                       "threshold_amber": amber, "threshold_red": red, "frequency": "monthly",
+                                       "owner": "okan.yildiz",
+                                       "description": "Aylık ölçülür; kırmızıda risk yeniden değerlendirilir (sentetik)."})
+            for period, value in zip(months, values):
+                crud.insert(db, RESOURCES["kri_values"], {"kri_id": kri_id, "period": period, "value": value,
+                                                          "note": "Aylık ölçüm (sentetik)"}, analyst)
+
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
     "Altyapı Planlama": "mehmet.kaya", "Altyapı ve CMDB": "mehmet.kaya", "BT Varlık": "mehmet.kaya",
@@ -3055,4 +3081,4 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
                    ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"),
                    ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"),
-                   ("volume_privacy_controls", "datagov"))
+                   ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"))

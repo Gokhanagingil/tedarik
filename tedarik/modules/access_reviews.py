@@ -247,7 +247,7 @@ def push_action(c):
         raise crud.Conflict("ServiceNow bağlantısı için CMDB modülü açık olmalı")
     settings = task_settings(c.db)
     if not settings["enabled"]:
-        raise crud.Conflict("ServiceNow görev eşlemesi kapalı (Sistem parametreleri → servicenow.tasks)")
+        raise crud.Conflict("ServiceNow görev eşlemesi kapalı (Politika Parametreleri → servicenow.tasks)")
     if action["external_id"]:
         raise crud.Conflict(f"Bu faaliyet ServiceNow'da zaten açık: {action['external_number']}")
     from ..servicenow import ServiceNowError

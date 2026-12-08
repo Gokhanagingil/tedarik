@@ -40,7 +40,7 @@ PASSWORD_CHANGE_ROUTES = {"/api/me", "/api/change-password", "/api/logout", "/ch
 # Dış denetçi (K-026): salt okunur; yalnızca atanmış denetimler, bulguları, kanıtları ve standart kütüphanesi.
 EXTERNAL_PATHS = re.compile(
     r"^(/|/index\.html|/static/[a-z]+\.(js|css)|/change-password|/api/me|/api/logout|/api/change-password"
-    r"|/api/tdr/metadata"
+    r"|/api/tdr/metadata|/api/tdr/help(/search|/guide)?"     # kullanım kılavuzu (K-036, PLT-AN-46)
     r"|/api/tdr/audits(/\d+(/context|/report|/integrated)?)?"
     r"|/api/tdr/findings(/\d+(/context|/impact)?)?"
     r"|/api/tdr/evidence(/\d+(/context|/files/\d+)?)?"

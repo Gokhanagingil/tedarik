@@ -1057,7 +1057,22 @@ CREATE.suppliers = defaults => {
       return {relation_kinds: kinds.join(',')};
     },
     onsaved: r => { refreshList('suppliers'); openRecord('suppliers', r.id); }});
-  return opened.then(sync);
+  // FRM-AN-36: içe aktarımdaki ad benzerliğiyle aynı kural; engellemez, yalnızca uyarır
+  const hint = h('div', {class: 'notice warn wide hidden', role: 'status'});
+  return opened.then(() => {
+    sync();
+    const input = boxes.closest('form')?.querySelector('[name="name"]'); if (!input) return;
+    input.closest('.field')?.after(hint);
+    input.addEventListener('change', async () => {
+      const name = input.value.trim(); hint.classList.add('hidden'); hint.replaceChildren();
+      if (name.length < 2) return;
+      const r = await api(`suppliers/similar?name=${encodeURIComponent(name)}`).catch(() => null);
+      if (!r?.items?.length || input.value.trim() !== name) return;
+      hint.append(h('strong', {text: 'Benzer adlı firma var: '}), r.items.map(f => `${f.code} ${f.name}`).join(', '),
+        h('div', {class: 'small', text: 'Aynı kurumsa yeni kayıt açmayın; o firmanın Firma 360 ekranından ilişki ekleyin. Farklı tüzel kişiyse vergi numarasını girip devam edebilirsiniz.'}));
+      hint.classList.remove('hidden');
+    });
+  });
 };
 
 async function editTypes(supplier) {
@@ -1595,10 +1610,10 @@ async function respond(id) {
 // ------------------------------------------------------------------ takvim
 async function schedulePage(params) {
   const all = params.get('all') === '1';
-  setPage('Takvim', 'Kritiklik seviyesine göre performans değerlendirmesi ve memnuniyet anketi takvimi, gözden geçirmesi gelen riskler. Sıklıklar Yönetim → Politika Parametreleri\'nde.',
+  setPage('Takvim', 'Kritiklik seviyesine göre performans değerlendirmesi ve tedarikçi anketi takvimi (amacı ne olursa olsun gönderilmiş her anket yanıtı sayılır), gözden geçirmesi gelen riskler. Sıklıklar Yönetim → Politika Parametreleri\'nde.',
     [h('a', {class: 'btn secondary', href: all ? '#/schedule' : '#/schedule?all=1', text: all ? 'Yalnızca geciken ve yaklaşanlar' : 'Tüm tedarikçiler'})]);
   const data = await api('schedule' + (all ? '?all=1' : '')); const sm = data.summary;
-  const kindLabel = {review: 'Performans değerlendirmesi', survey: 'Memnuniyet anketi'};
+  const kindLabel = {review: 'Performans değerlendirmesi', survey: 'Tedarikçi anketi'};
   const stateCell = i => i.state === 'overdue' ? pill(`${-i.days} gün gecikti`, 'bad') : i.state === 'due_soon' ? pill(`${i.days} gün kaldı`, 'warn') : pill('Zamanında', 'good');
   const action = i => i.kind === 'review' && META.def('performance_reviews')?.can_write ? btn('Değerlendirme gir', () => createRecord('performance_reviews', {supplier_id: i.supplier_id}), 'ghost small')
     : i.kind === 'survey' && META.def('survey_campaigns')?.can_write ? h('a', {class: 'btn ghost small', href: '#/r/survey_campaigns', text: 'Kampanyalar'}) : '';
@@ -1675,7 +1690,7 @@ async function transferPage() {
       rows.length >= 500 ? h('p', {class: 'muted small', text: 'İlk 500 satır gösteriliyor; tamamı aktarım kaydındadır.'}) : null);
   };
   draw();
-  const exports = h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {text: 'Dışa aktarma'}), btn('Tüm portal (tek Excel)', () => download('export', 'tedarik-portali.xlsx'))),
+  const exports = h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {text: 'Dışa aktarma'}), btn('Tedarikçi ve risk tabloları (tek Excel)', () => download('export', 'tedarik-portali.xlsx'))),
     h('div', {class: 'tablewrap'}, h('table', {}, h('tbody', {}, catalog.exports.map(e => h('tr', {}, h('td', {class: 'cell-primary', text: e.label}),
       h('td', {class: 'num'}, btn('Excel', () => download(`export/${e.resource}?format=xlsx`, e.resource + '.xlsx'), 'ghost small'), btn('CSV', () => download(`export/${e.resource}`, e.resource + '.csv'), 'ghost small'))))))));
   content(host, exports);
