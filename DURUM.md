@@ -954,7 +954,14 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Arayüz düzeltmesi: kayıt formu ve açılır pencere ilk alana odağı 50/30 ms sonra veriyordu; kullanıcı (veya smoke)
     bu arada başka alana geçtiyse odak geri çekiliyor ve yazılan metin yanlış alana gidiyordu. Odak yalnızca form içinde
     etkin öğe yoksa verilir (`app.js`).
-  - SONUC_O13
+  - Sonuç: SQLite 394 test, PostgreSQL 394 test geçti; yeni Bölüm 09 testleri ve kalite testleri iki motorda; defusedxml
+    olmadan ilgili alt küme 25 (5 atlandı); smoke 139 denetim; yerel kabul 36/36. Tarayıcıda gezildi (konsol hatası yok):
+    seviye kartında bekleyen öneri, Karar ver / Geri çek, öneri penceresi, İşlerim, kural geçmişinde "Örnekleme",
+    içe aktarım sihirbazında toplu kaldırma uyarısı (onaysız "Kaldırmayı onaylamadan içe aktarılamaz", onaylı
+    "4 kolon kaldırıldı, 2 tablo kaldırıldı"). CI 4b1b143: sqlite, postgres, browser, security yeşil. Dağıtım
+    47986522929 (seed_demo + acceptance): `volume_datagov_controls` eklendi, parolalar değişmedi; sunucu kabulü 36/36
+    (K-058: 4 seviyede terim, 1 bekleyen öneri; sahipsiz tablo pano = süzgeç = sağlık kontrolü = 2); en yavaş yanıtlar
+    sağlık kontrolü 950 ms, SLA ölçümleri 904 ms, denetim bağlamı 828 ms. Analiz sayfası 14. sürüm.
 
 ## Bilinen eksikler
 
