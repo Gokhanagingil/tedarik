@@ -18,6 +18,9 @@
 	request_body {
 		max_size 20MB
 	}
+	# Yanıt sıkıştırma (K-063): büyük JSON listeleri uzak ağda hızlanır. Oturum çerezi SameSite=Strict ve yanıtta
+	# CSRF belirteci olmadığından BREACH türü saldırıya açık değildir. Dosya indirmeleri (xlsx, pdf) sıkıştırılmaz.
+	encode zstd gzip
 	reverse_proxy app:8090 {
 		header_up X-Forwarded-Proto https
 		header_up X-Forwarded-For {remote_host}

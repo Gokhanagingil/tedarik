@@ -1034,6 +1034,7 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
    - `0.0.0.0` kabul edilir ama uyarı verilir.
 4. **Çıkış vekili.** `TEDARIK_OUTBOUND_PROXY` verilirse uygulamanın dış HTTPS istekleri bu vekilden gider (Entra, ServiceNow, Teams). `TEDARIK_NO_PROXY` ek muafiyetleri alır; `db` ve `localhost` her zaman muaftır. SMTP vekilden geçmez.
 5. **Modül seçimi.** `TEDARIK_MODULES` ayarı compose'a geçer. Boş değer varsayılan modül listesi demektir; yalnızca çekirdek demek değildir.
+7. **Yanıt sıkıştırma.** Yerleşik vekil (iki Caddyfile) JSON, HTML, JS ve CSS yanıtlarını `zstd` veya `gzip` ile sıkıştırır. Dosya indirmeleri sıkıştırılmaz. Neden: en büyük liste yanıtı (1.000 SLA ölçümü yaklaşık 215 KB) uzak istemcide 1,5 saniye sınırını aştı. Oturum çerezi `SameSite=Strict`'tir ve yanıtlarda CSRF belirteci yoktur; bu yüzden sıkıştırma BREACH türü saldırıya kapı açmaz. Kurumsal vekilde de sıkıştırma önerilir; nginx örneğinde açıktır.
 6. **Kurulum sonu denetimi.** Sağlık denetimi ayrı bir Python imajı çekmez. Uygulamanın kendi imajıyla, dinlenen adres üzerinden yapılır. Böylece kurulum, internete çıkışı kısıtlı sunucuda da tamamlanır.
 
 **Sonuç.**

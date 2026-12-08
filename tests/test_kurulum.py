@@ -106,6 +106,12 @@ class DeployScript(unittest.TestCase):
             self.assertIn("14 gün", out.stderr)
         self.assertIn("/run/secrets/tls_cert /run/secrets/tls_key", (ROOT / "deploy" / "Caddyfile.cert").read_text())
 
+    def test_builtin_proxy_compresses_responses(self):
+        for name in ("Caddyfile", "Caddyfile.cert"):               # uzak istemcide büyük JSON listeleri (K-063)
+            with self.subTest(name=name):
+                self.assertRegex((ROOT / "deploy" / name).read_text(), r"\n\tencode zstd gzip\n")
+        self.assertIn("gzip on;", (ROOT / "deploy" / "nginx-kurum.conf.example").read_text())
+
     def test_certificate_without_key_stops(self):
         self.settings("TEDARIK_DOMAIN=grc.kurum.test\n")
         (self.base / "secrets").mkdir(parents=True)

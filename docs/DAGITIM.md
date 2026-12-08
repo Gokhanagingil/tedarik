@@ -135,6 +135,8 @@ Vekilde dört kural gerekir. Örnek yapılandırma `deploy/nginx-kurum.conf.exam
 3. İstek gövdesi 20 MB'a kadar kabul edilir (kanıt ve doküman yükleme).
 4. Erişim günlüğüne sorgu dizgisi ve çerez yazılmaz.
 
+Ayrıca JSON yanıtlarının sıkıştırılması önerilir (nginx'te `gzip on`). Büyük listeler, örneğin 1.000 SLA ölçümü, sıkıştırmasız yaklaşık 215 KB tutar; sıkıştırınca 10–20 KB'a iner. Yerleşik Caddy vekili sıkıştırmayı kendisi yapar.
+
 Bu kip yerelde nginx ile denendi: aynı kökenden gelen giriş isteği işlendi, başka kökenden gelen 403 aldı. HSTS ve içerik güvenlik politikası başlıkları vekilden geçti.
 
 ### 3.5 Diğer ayarlar

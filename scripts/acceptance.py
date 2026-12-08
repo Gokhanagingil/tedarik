@@ -13,6 +13,7 @@
 Çıktı: <klasör>/sonuc.json, <klasör>/ozet.md ve ekran görüntüleri (yalnızca sentetik demo verisi).
 """
 import base64
+import gzip
 import json
 import os
 import secrets
@@ -50,7 +51,7 @@ class Client:
 
     def request(self, method, path, body=None, origin=BASE, raw=None, timed=None, headers=None):
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
-        headers = {"Accept": "application/json", **(headers or {})}
+        headers = {"Accept": "application/json", "Accept-Encoding": "gzip", **(headers or {})}   # tarayıcı gibi
         if data is not None:
             headers["Content-Type"] = "application/json"
         if origin and method != "GET":
@@ -67,6 +68,8 @@ class Client:
                 status, raw_body, response_headers = r.status, r.read(), r.headers
         except urllib.error.HTTPError as e:
             status, raw_body, response_headers = e.code, e.read(), e.headers
+        if raw_body and (response_headers.get("Content-Encoding") or "").lower() == "gzip":
+            raw_body = gzip.decompress(raw_body)          # yerleşik vekil JSON'u sıkıştırır (K-063)
         elapsed = (time.perf_counter() - started) * 1000
         if timed:
             TIMINGS.append({"name": timed, "ms": round(elapsed)})

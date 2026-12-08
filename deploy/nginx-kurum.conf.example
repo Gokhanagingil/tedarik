@@ -6,9 +6,9 @@
 #   TEDARIK_BIND=10.0.0.15      # uygulama sunucusunun iç adresi; vekil aynı sunucudaysa bu satırı yazmayın (127.0.0.1)
 # Uygulama sunucusunun güvenlik duvarında 18090/tcp yalnızca bu vekilin adresine açılır (port düz HTTP'dir).
 #
-# F5, IIS ARR, HAProxy vb. aynı dört kuralla ayarlanır: Host başlığı özgün haliyle (port dahil) iletilir,
+# F5, IIS ARR, HAProxy vb. aynı kurallarla ayarlanır: Host başlığı özgün haliyle (port dahil) iletilir,
 # X-Forwarded-For gerçek istemci adresini taşır, istek gövdesi 20 MB'a kadar kabul edilir, erişim günlüğüne
-# sorgu dizgisi ve çerez yazılmaz.
+# sorgu dizgisi ve çerez yazılmaz, JSON yanıtları sıkıştırılır.
 server {
     listen 443 ssl;
     http2 on;                                  # nginx 1.25'ten eski sürümde: "listen 443 ssl http2;"
@@ -20,6 +20,9 @@ server {
 
     client_max_body_size 20m;                  # kanıt ve doküman yükleme sınırı (yerleşik vekille aynı)
     access_log off;                            # sorgu dizgisi, çerez ve kimlik kodu günlüğe girmez
+    gzip on;                                   # JSON listeleri büyük olabilir; yerleşik vekil de sıkıştırır
+    gzip_types application/json application/javascript text/css;
+    gzip_min_length 1024;
 
     location / {
         proxy_pass http://10.0.0.15:18090;
