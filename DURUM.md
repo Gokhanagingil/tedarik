@@ -1094,6 +1094,34 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     reddedildi, 5 tamamlanmış denetimin test planı dondurulmuş plandan); en yavaş yanıtlar SLA ölçümleri 1296 ms, sağlık
     kontrolü 1168 ms, KVKK boşluk analizi 1160 ms, denetim bağlamı 1079 ms (sınır 1,5 sn; Ö15'e göre yükseldi, izlenecek).
     Analiz sayfası 17. sürüm.
+- **Ö17 — Bölüm 01 [Eksik] açık noktaları (2026-12-08, K-062).** Bölüm 01'deki 20 [Eksik] kalemin tamamı giderildi
+  (PLT-AN-03, 05, 07, 13, 14, 16, 18, 19, 20, 22, 23, 27, 29, 31, 33, 36, 37, 39, 43, 44); erteleme ve yeni bağımlılık yok.
+  - *Oturum ve kimlik*: `session.idle_minutes` (30 dk) ve `session.max_hours` (12 sa) politikaları; süre dolunca giriş
+    sayfası "oturumunuz sona erdi" der, denetim izine yazılır. Yerel modda sol altta **Parola** düğmesi (kendi parolasını
+    değiştirme; diğer oturumlar kapanır). Giriş, parola ve Entra sayfaları `TEDARIK_APP_NAME` adını taşır. Entra girişinde
+    boş e-posta belirteçten dolar (kopya modül değişmedi; `session.py`).
+  - *Parametreler*: koddaki eşikler politikaya taşındı (`platform_access.flag_days`, `health.thresholds`,
+    `health.weights`; İşlerim "yakında" sınırı `schedule.warning_days`). 29 parametreye doğrulayıcı; doğrulayıcısız
+    parametreyi test yakalar (76 kod). Mevzuat süreleri yasal üst sınırlı. Kişinin yaptığı değişiklik en az 10 karakter
+    gerekçe ister; `policy.dual_control` listesindekiler (KVKK süreleri, resmî tatiller) başka Yöneticinin onayıyla geçerli.
+  - *Kayıt güvenliği*: kayıt formu `If-Match` (okunan `updated_at`; hiç güncellenmemiş kayıtta `none`) gönderir, arada
+    değişen kayıt 409 "Kayıt siz düzenlerken değişti"; çift gönderim engeli ve POST işlem anahtarı (10 sn içinde aynı yanıt).
+  - *Bildirim ve iş*: `platform_access.expiring` (erişim sonu hatırlatması), `action.assigned`, `finding.assigned`,
+    `finding.responded` olayları. Dışa aktarma 5.000 satırda kesilirse başlık, Excel "Uyarı" sayfası ve ekran iletisi.
+    Deneme çalıştırması satırları yazıp geri alır (tekillik, kapsam ve kurallar denemede de çalışır); parti durumu
+    "Deneme (yazılmadı)" / "Uygulandı". `/ai/status` okuma yetkisi ister; Entra ayarı kaydında yeniden başlatma uyarısı.
+  - *Sağlık puanı geçmişi*: değiştirilemez `tdr_health_snapshots`; günlük `grc.run` işi puanı yazar, Sağlık kontrolü
+    ekranı 30 günlük eğilimi çizer (tek gün varsa "eğilim ikinci günden itibaren" iletisi). Demo: `volume_health_history`
+    (dünden geriye 30 günlük sentetik puan; bugünü günlük iş yazar).
+  - Kılavuzlar 00, 10, 13, 22; `docs/VERI_MODELI.md`. Analiz Bölüm 01'in parametre tablosu yeniden üretildi (76 satır),
+    iş kuralları yeni davranışla yazıldı, 20 "Giderildi" notu; Bölüm 11'de giderilen 232, açık [Eksik] 199.
+  - Kabul betiğine `platform_gaps` (veri yazmaz: oturum sonu sayfası, gerekçesiz/yanlış türde parametre 400, eski
+    `If-Match` 409, ikinci onay listesi, sağlık ağırlıkları ve geçmişi, `/ai/status` yetkisi, parti durumu etiketleri).
+  - Testler: `tests/test_bolum01_eksik.py` (16); politika güncelleyen testlere gerekçe; `test_demo` sağlık geçmişi.
+  - Tarayıcıda gezildi: süre dolmuş oturum iletisi, Parola düğmesi ve "Vazgeç ve geri dön", ikinci onay bekleyen
+    parametreyi başka Yöneticinin onaylaması, sağlık eğilimi, doküman kurallarında gerekçe. Smoke 139 denetim, yerel kabul
+    40/40. Bulunup düzeltilenler: Firma 360'ta ilişki ekledikten sonra eski sürümle açılan form 409 veriyordu (form artık
+    taze kaydı okur); giriş sayfasında favicon 404'ü.
 
 ## Bilinen eksikler
 
@@ -1168,7 +1196,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      ~~Ö15 (Bölüm 01–05, 33 kalem)~~ (K-060) → ~~Ö16 (Bölüm 06–10, 36 kalem)~~ (K-061). Açık [Çelişki] kalmadı.
      [Eksik] maddeleri (219 açık + 2 kısmen; en kalabalık tür; bölüm başına 01: 20, 02: 24, 03: 14, 04: 26, 05: 24,
      06: 23, 07: 24, 08: 22, 09: 29, 10: 13). [Karar bekliyor] 19 madde 11.3'te kurum kararını bekler.
-     Sırada: Ö17 — Bölüm 01 [Eksik] (20 kalem). Her madde ayıklanır: en küçük güvenli tasarımla yapılabilenler yapılır;
+     ~~Ö17 (Bölüm 01 [Eksik], 20 kalem)~~ (K-062). Sırada (şirket sunucusundan devam edilecek): Ö18 — Bölüm 02 [Eksik]
+     (24 kalem), ardından Bölüm 03–10 sırasıyla (bölüm başına yaklaşık 4–6 saat). Her madde ayıklanır: en küçük güvenli tasarımla yapılabilenler yapılır;
      kurum seçimi gerektirenler 11.3'e taşınır; yeni bağımlılık veya büyük modül gerektirenler gerekçesiyle
      "Ertelendi" notu alır (kullanıcıya sorulur). Yeni kural gerekirse K-062. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
      ve gerekirse karar yazılır. 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup

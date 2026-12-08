@@ -854,3 +854,14 @@ def seed(db):
     for code, (value, description) in DEFAULT_POLICIES.items():
         db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                    (code, json.dumps(value), description))
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import POLICY_RULES, int_rule, subset_rule
+    POLICY_RULES.update({"control_task.event_due_days": int_rule(1, 90, "Tamamlama süresi (gün)"),
+                         "control_task.review_days": int_rule(1, 90, "Onay süresi (gün)"),
+                         "control_task.four_eyes_criticality": subset_rule(("low", "medium", "high", "critical"),
+                                                                           "Kritiklikler")})
+
+
+_register_policy_rules()

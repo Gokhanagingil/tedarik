@@ -89,7 +89,7 @@ class ParametreKodu(Base):
         status, reply = self.call("PATCH", f"/policies/{p['id']}", {"code": "schedule.warning_days_x"})
         self.assertEqual(status, 400)
         self.assertIn("Parametre kodu değiştirilemez", reply["error"])
-        self.ok("PATCH", f"/policies/{p['id']}", {"code": "schedule.warning_days", "value_json": "45"})
+        self.ok("PATCH", f"/policies/{p['id']}", {"code": "schedule.warning_days", "change_reason": "Test değişikliği gerekçesi", "value_json": "45"})
         self.assertEqual(self.policy("schedule.warning_days")["value_json"], "45")
 
     def test_bilinmeyen_kod_acilamaz_bilinen_acilir(self):
@@ -188,14 +188,14 @@ class VarsayilanSirket(Base):
 
     def test_gecersiz_kod_reddedilir(self):
         pid = self.policy_id()
-        status, reply = self.call("PATCH", f"/policies/{pid}", {"value_json": json.dumps("SRK-9999")})
+        status, reply = self.call("PATCH", f"/policies/{pid}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps("SRK-9999")})
         self.assertEqual(status, 400)
         self.assertIn("etkin bir kendi şirketimiz", reply["error"])
         customer = self.ok("POST", "/companies", {"name": "Müşteri Banka", "kind": "customer"})["id"]
         code = self.ok("GET", f"/companies/{customer}")["code"]
-        self.assertEqual(self.call("PATCH", f"/policies/{pid}", {"value_json": json.dumps(code)})[0], 400)
-        self.ok("PATCH", f"/policies/{pid}", {"value_json": json.dumps("")})          # boş: tek etkin şirket kullanılır
-        self.ok("PATCH", f"/policies/{pid}", {"value_json": json.dumps("SRK-0001")})
+        self.assertEqual(self.call("PATCH", f"/policies/{pid}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(code)})[0], 400)
+        self.ok("PATCH", f"/policies/{pid}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps("")})          # boş: tek etkin şirket kullanılır
+        self.ok("PATCH", f"/policies/{pid}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps("SRK-0001")})
 
     def test_varsayilan_sirket_pasiflestirilemez(self):
         with self.db() as db:
@@ -207,7 +207,7 @@ class VarsayilanSirket(Base):
         self.ok("PATCH", f"/companies/{own}", {"name": "Örnek Holding A.Ş."})            # diğer alanlar serbest
         second = self.ok("POST", "/companies", {"name": "Örnek Teknoloji A.Ş.", "kind": "own"})["id"]
         code = self.ok("GET", f"/companies/{second}")["code"]
-        self.ok("PATCH", f"/policies/{self.policy_id()}", {"value_json": json.dumps(code)})
+        self.ok("PATCH", f"/policies/{self.policy_id()}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(code)})
         self.ok("PATCH", f"/companies/{own}", {"active": 0})                                 # artık varsayılan değil
 
 
@@ -248,9 +248,9 @@ class SonaErenTedarikciyeAngajman(Base):
         self.assertIn("engagement.supplier_statuses", reply["error"])
         self.ok("PATCH", f"/engagements/{engagement}", {"status": "ended", "end_date": day(0)})   # mevcut kayıt kapatılır
         pid = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "engagement.supplier_statuses")["id"]
-        self.assertEqual(self.call("PATCH", f"/policies/{pid}", {"value_json": json.dumps(["bilinmeyen"])})[0], 400)
-        self.assertEqual(self.call("PATCH", f"/policies/{pid}", {"value_json": json.dumps([])})[0], 400)
-        self.ok("PATCH", f"/policies/{pid}", {"value_json": json.dumps(["prospect", "active", "suspended", "terminated"])})
+        self.assertEqual(self.call("PATCH", f"/policies/{pid}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(["bilinmeyen"])})[0], 400)
+        self.assertEqual(self.call("PATCH", f"/policies/{pid}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps([])})[0], 400)
+        self.ok("PATCH", f"/policies/{pid}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(["prospect", "active", "suspended", "terminated"])})
         self.assertEqual(self.call("POST", "/engagements", body)[0], 201)
 
     def test_aday_ve_askidaki_tedarikciye_acilir(self):

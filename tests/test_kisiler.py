@@ -66,7 +66,7 @@ class KisiBase(Base):
 
     def set_policy(self, code, value):
         policy = next(p for p in self.request_ok("GET", "/policies?limit=500") if p["code"] == code)
-        return self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"value_json": json.dumps(value)}, cookie=self.admin)
+        return self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(value)}, cookie=self.admin)
 
     def engagement(self, **extra):
         unit = self.create("org_units", {"name": "Bilgi Teknolojileri"})["id"]

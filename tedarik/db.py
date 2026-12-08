@@ -79,6 +79,18 @@ class _Savepoints:
             raise
         self.execute(f"RELEASE SAVEPOINT {name}")
 
+    @contextmanager
+    def trial(self):
+        """Deneme çalıştırması (K-062, PLT-AN-37): içerideki yazmalar gerçekten yapılır (kurallar, kancalar, benzersizlik
+        ve kod üretimi gerçek sonucu verir), çıkışta hata olsun olmasın tümü geri alınır."""
+        name = f"sp_{next(_SAVEPOINTS)}"
+        self.execute(f"SAVEPOINT {name}")
+        try:
+            yield
+        finally:
+            self.execute(f"ROLLBACK TO SAVEPOINT {name}")
+            self.execute(f"RELEASE SAVEPOINT {name}")
+
 
 # ---------------------------------------------------------------- SQLite
 

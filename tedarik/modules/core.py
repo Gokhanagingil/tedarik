@@ -19,8 +19,16 @@ M = "core"
 ACTIVE = "INTEGER NOT NULL DEFAULT 1"
 
 POLICIES = Resource("policies", "Politika Parametreleri", {
-    "code": "TEXT NOT NULL UNIQUE", "value_json": "TEXT NOT NULL", "description": "TEXT"},
-    module=M, write="admin", search=("code", "description"))
+    "code": "TEXT NOT NULL UNIQUE", "value_json": "TEXT NOT NULL", "description": "TEXT",
+    "change_reason": "TEXT", "pending_value_json": "TEXT", "pending_reason": "TEXT", "pending_by": "TEXT",
+    "pending_at": "TIMESTAMP", "updated_at": "TIMESTAMP"},
+    module=M, write="admin", search=("code", "description"),
+    readonly=("pending_value_json", "pending_reason", "pending_by", "pending_at"))
+# K-062 (PLT-AN-23): kişinin yaptığı değer değişikliği gerekçelidir (change_reason, denetim izinde önceki değerle);
+# `policy.dual_control` listesindeki parametrede yeni değer önce "onay bekliyor" (pending_*) olarak saklanır ve başka
+# bir Yönetici onaylayınca geçerli olur.
+DUAL_CONTROL_DEFAULT = ["privacy.notification_hours", "privacy.subject_request_days",
+                        "privacy.transfer_notice_business_days", "privacy.holidays"]
 
 
 def policy(db, code, default=None):
@@ -56,6 +64,26 @@ def known_policy_codes():
     return codes
 
 
+def human(principal):
+    """Kullanıcı oturumu (yerel, Entra veya geliştirme); sistem işlemi (kurulum, demo, göç) ve makine anahtarı değil."""
+    return principal is not None and getattr(principal, "auth_type", None) in ("session", "dev") \
+        and principal.role not in ("MACHINE", "COLLECTOR")
+
+
+def dual_control_codes(db):
+    """İkinci Yönetici onayıyla değişen parametreler (K-062). Listenin kendisi her zaman ikinci onaya tabidir."""
+    listed = policy(db, "policy.dual_control", DUAL_CONTROL_DEFAULT)
+    return set(listed if isinstance(listed, list) else DUAL_CONTROL_DEFAULT) | {"policy.dual_control"}
+
+
+def _validate_value(db, code, value):
+    rule = POLICY_RULES.get(code)
+    if rule:
+        rule(value)
+    if POLICY_DB_RULES.get(code):
+        POLICY_DB_RULES[code](db, value)
+
+
 def _policy_rules(db, data, current, principal):
     if current is not None and "code" in data and data["code"] != current["code"]:
         raise crud.Invalid("code: Parametre kodu değiştirilemez; modüller parametreyi bu kodla okur")
@@ -68,14 +96,81 @@ def _policy_rules(db, data, current, principal):
         except (TypeError, ValueError):
             raise crud.Invalid("Değer geçerli JSON olmalı (ör. 3 veya {\"critical\": 6})") from None
         code = data.get("code") or (current or {}).get("code")
-        rule = POLICY_RULES.get(code)
-        if rule:
-            rule(value)
-        if POLICY_DB_RULES.get(code):
-            POLICY_DB_RULES[code](db, value)
+        _validate_value(db, code, value)
+        if current is not None and human(principal) and value != json.loads(current["value_json"]):
+            reason = (data.get("change_reason") or "").strip()
+            if len(reason) < 10:
+                raise crud.Invalid("Değişiklik gerekçesi en az 10 karakter olmalı (neden değiştiğini yazın; denetim "
+                                   "izinde önceki değerle birlikte saklanır)")
+            data["change_reason"] = reason
+            if code in dual_control_codes(db):
+                if current.get("pending_value_json"):
+                    raise crud.Conflict("Bu parametrede onay bekleyen bir değişiklik var; önce o değişiklik karara "
+                                        "bağlanır")
+                data.update(pending_value_json=data.pop("value_json"), pending_reason=data.pop("change_reason"),
+                            pending_by=principal.username, pending_at=utcnow())
+    elif "change_reason" in data and current is not None:
+        data["change_reason"] = (data.get("change_reason") or "").strip() or current.get("change_reason")
 
 
 POLICIES.before_save = _policy_rules
+
+
+def _policy_proposed(db, record_id, data, current, principal):
+    if not data.get("pending_value_json"):
+        return
+    from ..notify import enqueue
+    from .operations import admins
+    others = [u for u in admins(db) if u != principal.username]
+    enqueue(db, "policy.change_requested", f"Parametre değişikliği onay bekliyor: {current['code']}",
+            f"{principal.username} {current['code']} parametresini {current['value_json']} değerinden "
+            f"{data['pending_value_json']} değerine değiştirmeyi önerdi.\n\nGerekçe: {data['pending_reason']}\n\n"
+            "Değişiklik ikinci bir Yönetici onaylayınca geçerli olur (K-062).",
+            users=others, link=f"#/r/policies/{record_id}", object_type="policies", object_id=record_id,
+            dedupe=f"policy.change_requested:{record_id}:{data['pending_at']}")
+
+
+def decide_policy(c):
+    """İkinci Yönetici onayı (K-062): approve (değer geçerli olur), reject (gerekçeli red) veya withdraw (öneren geri
+    çeker). Öneren onaylayamaz ve reddedemez."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, POLICIES, "write")
+    row = crud.get(c.db, POLICIES, c.params["id"])
+    if not row.get("pending_value_json"):
+        raise crud.Conflict("Bu parametrede onay bekleyen değişiklik yok")
+    decision, note = c.body.get("decision"), (c.body.get("note") or "").strip()
+    if decision not in ("approve", "reject", "withdraw"):
+        raise crud.Invalid("Karar: approve (onayla), reject (reddet) veya withdraw (geri çek)")
+    own = row["pending_by"] == c.principal.username
+    if decision == "withdraw" and not own:
+        raise crud.Forbidden("Öneriyi yalnızca öneren geri çeker; diğer Yöneticiler onaylar veya reddeder")
+    if decision != "withdraw" and own:
+        raise crud.Forbidden("Değişikliği öneren onaylayamaz veya reddedemez; başka bir Yönetici karar verir")
+    if decision == "reject" and len(note) < 10:
+        raise crud.Invalid("Red gerekçesi en az 10 karakter olmalı")
+    clear = "pending_value_json=NULL, pending_reason=NULL, pending_by=NULL, pending_at=NULL"
+    if decision == "approve":
+        value = json.loads(row["pending_value_json"])
+        _validate_value(c.db, row["code"], value)          # öneriden sonra değişen koşullar (ör. ilişkili kayıt)
+        reason = row["pending_reason"] + f" (onaylayan: {c.principal.username}" + (f"; {note}" if note else "") + ")"
+        c.db.execute(f"UPDATE tdr_policies SET value_json=?, change_reason=?, updated_at=?, {clear} WHERE id=?",
+                     (row["pending_value_json"], reason[:2000], utcnow(), row["id"]))
+        _policy_effect(c.db, row["id"], {"value_json": row["pending_value_json"]}, c.principal)
+    else:
+        c.db.execute(f"UPDATE tdr_policies SET updated_at=?, {clear} WHERE id=?", (utcnow(), row["id"]))
+    if decision != "withdraw":              # öneren sonucu öğrensin
+        from ..notify import enqueue
+        verdict = "onaylandı ve geçerli oldu" if decision == "approve" else "reddedildi"
+        enqueue(c.db, "policy.change_requested", f"Parametre değişikliğiniz {verdict}: {row['code']}",
+                f"{c.principal.username}, {row['code']} için önerdiğiniz {row['pending_value_json']} değerini "
+                f"{'onayladı' if decision == 'approve' else 'reddetti'}." + (f"\n\nNot: {note}" if note else ""),
+                users=[row["pending_by"]], link=f"#/r/policies/{row['id']}", object_type="policies",
+                object_id=row["id"], dedupe=f"policy.decided:{row['id']}:{row['pending_at']}")
+    audit.log(c.db, c.principal, "DECIDE", "policies", row["id"],
+              {"code": row["code"], "decision": decision, "önceki": row["value_json"],
+               "önerilen": row["pending_value_json"], "öneren": row["pending_by"],
+               "öneri_gerekçesi": row["pending_reason"], "not": note or None})
+    return crud.get(c.db, POLICIES, row["id"])
 
 
 def _policy_effect(db, record_id, data, principal):
@@ -88,7 +183,14 @@ def _policy_effect(db, record_id, data, principal):
 
 
 POLICIES.after_insert = _policy_effect
-POLICIES.after_update = lambda db, record_id, data, current, principal: _policy_effect(db, record_id, data, principal)
+
+
+def _policy_after_update(db, record_id, data, current, principal):
+    _policy_effect(db, record_id, data, principal)
+    _policy_proposed(db, record_id, data, current, principal)
+
+
+POLICIES.after_update = _policy_after_update
 
 COMPANIES = Resource("companies", "Şirketler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "kind": "TEXT NOT NULL DEFAULT 'own'",
@@ -619,6 +721,7 @@ def register(app):
     app.route("GET", API + "/reports/usage", usage_report)
     app.route("POST", API + "/engagements/{id}/review", review_engagement)
     app.route("GET", API + "/people", people_directory)
+    app.route("POST", API + "/policies/{id}/decide", decide_policy)
     integrations.register(app)
     operations.register(app)
     platform_access.register(app)
@@ -626,6 +729,11 @@ def register(app):
 
 STARTER_TYPES = ("Donanım", "Yazılım ve Lisans", "Bulut Hizmeti", "Danışmanlık", "Dış Kaynak Personel",
                  "Bakım ve Destek", "Telekom", "Tesis ve Veri Merkezi")
+
+
+FLAG_DAYS = {"never_logged_in": 14, "temp_password": 7, "expiring": 30}
+HEALTH_THRESHOLDS = {"finding_no_action_days": 14, "core_process_audit_months": 12}
+HEALTH_WEIGHTS = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 
 
 DEFAULT_POLICIES = (
@@ -657,7 +765,110 @@ DEFAULT_POLICIES = (
      "true: iç denetimin uyum işini de yürüttüğü kurum için (K-054)"),
     ("platform_access.apply_separation", True, "Platform erişim gözden geçirmesinde \"Değiştirilsin\" kararını veren "
      "kişi o kararı uygulayamaz; başka bir Yönetici uygular (K-054). Devre dışı bırakma kararı kapsam dışıdır"),
+    ("session.idle_minutes", 30, "Hareketsiz oturumun kapanacağı süre (dakika, 5–480). Kullanıcı bu süre boyunca hiç "
+     "istek yapmazsa yeniden giriş yapar (K-062)"),
+    ("session.max_hours", 12, "Oturumun en uzun süresi (saat, 1–12). Süre dolunca etkinlikten bağımsız olarak yeniden "
+     "giriş istenir; Entra oturumu ayrıca en çok 1 saattir (K-062)"),
+    ("platform_access.flag_days", dict(FLAG_DAYS), "Platform erişim işaretlerinin eşikleri (gün): never_logged_in "
+     "hiç giriş yapmadı (açılıştan sonra), temp_password geçici parola değiştirilmedi (açılıştan sonra), expiring "
+     "erişim sonu yaklaşıyor (erişim sonundan önce; kullanıcıya ve Yöneticilere hatırlatma da bu sürede gider)"),
+    ("health.thresholds", dict(HEALTH_THRESHOLDS), "Sağlık kontrolü eşikleri: finding_no_action_days düzeltici "
+     "faaliyeti olmayan açık bulgu (gün), core_process_audit_months denetlenmemiş ana süreç (ay)"),
+    ("health.weights", dict(HEALTH_WEIGHTS), "Sağlık puanında madde önemine göre ağırlık (0–10; 0: o önemdeki maddeler "
+     "puana katılmaz). Puan, ağırlıklı olarak boşluksuz kayıt oranıdır"),
+    ("policy.dual_control", list(DUAL_CONTROL_DEFAULT), "Değeri ikinci bir Yönetici onayıyla değişen parametreler "
+     "(varsayılan: mevzuat süreleri). Öneren kendi önerisini onaylayamaz; bu listenin kendisi de her zaman ikinci "
+     "onayla değişir (K-062)"),
 )
+
+
+# ------------------------------------------------------------------ parametre doğrulayıcıları (PLT-AN-20, K-062)
+
+def int_rule(lo, hi, label):
+    def check(value):
+        if type(value) is not int or not lo <= value <= hi:
+            raise crud.Invalid(f"{label} {lo}–{hi} arasında tamsayı olmalı")
+    return check
+
+
+def number_rule(lo, hi, label):
+    def check(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+            raise crud.Invalid(f"{label} {lo}–{hi} arasında sayı olmalı")
+    return check
+
+
+def bool_rule(label="Değer"):
+    return lambda value: _bool_rule(value, label)
+
+
+def choice_rule(options, label):
+    def check(value):
+        if value not in options:
+            raise crud.Invalid(f"{label} şunlardan biri olmalı: {', '.join(options)}")
+    return check
+
+
+def subset_rule(options, label, allow_empty=True):
+    def check(value):
+        if not isinstance(value, list) or len(set(map(str, value))) != len(value) \
+                or any(v not in options for v in value) or (not allow_empty and not value):
+            raise crud.Invalid(f"{label} şu değerlerden oluşan liste olmalı (her biri en çok bir kez"
+                               f"{'' if allow_empty else ', en az bir değer'}): {', '.join(options)}")
+    return check
+
+
+def keyed_ints_rule(keys, lo, hi, label, ascending=False):
+    """Anahtarları sabit, değerleri tamsayı sözlük (ör. kritiklik → saat). ascending: değerler anahtar sırasıyla artar."""
+    def check(value):
+        if not isinstance(value, dict) or set(value) != set(keys):
+            raise crud.Invalid(f"{label} şu anahtarlarla sözlük olmalı: {', '.join(keys)}")
+        for key in keys:
+            if type(value[key]) is not int or not lo <= value[key] <= hi:
+                raise crud.Invalid(f"{label}: {key} {lo}–{hi} arasında tamsayı olmalı")
+        if ascending and [value[k] for k in keys] != sorted(value[k] for k in keys):
+            raise crud.Invalid(f"{label}: değerler {' ≤ '.join(keys)} sırasında artmalı")
+    return check
+
+
+def _weights_rule(value):
+    keyed_ints_rule(tuple(HEALTH_WEIGHTS), 0, 10, "Ağırlıklar")(value)
+    if not any(value.values()):
+        raise crud.Invalid("Ağırlıklar: en az bir önemin ağırlığı 0'dan büyük olmalı")
+
+
+def _code_list_rule(value):
+    import re
+    if not isinstance(value, list) or len(value) > 50 or len(set(value)) != len(value) or any(
+            not isinstance(v, str) or not re.fullmatch(r"[a-z_]+(\.[a-z_]+)+", v) for v in value):
+        raise crud.Invalid("Değer parametre kodlarının listesi olmalı (ör. [\"privacy.notification_hours\"]; en çok 50)")
+    unknown = sorted(set(value) - known_policy_codes())
+    if unknown:
+        raise crud.Invalid("Bilinmeyen parametre kodu: " + ", ".join(unknown[:5]))
+
+
+def _task_settings_rule(value):
+    import re
+    keys = {"enabled", "table", "assignment_group", "short_description_prefix"}
+    if not isinstance(value, dict) or set(value) - keys:
+        raise crud.Invalid("Değer sözlük olmalı; anahtarlar: " + ", ".join(sorted(keys)))
+    if "enabled" in value:
+        _bool_rule(value["enabled"], "enabled")
+    if "table" in value and (not isinstance(value["table"], str) or not re.fullmatch(r"[a-z0-9_]{1,80}", value["table"])):
+        raise crud.Invalid("table: ServiceNow tablo adı (küçük harf, rakam, alt çizgi) olmalı")
+    for key, limit in (("assignment_group", 100), ("short_description_prefix", 40)):
+        if key in value and (not isinstance(value[key], str) or len(value[key]) > limit):
+            raise crud.Invalid(f"{key}: en çok {limit} karakter metin olmalı")
+
+
+def _notify_events_rule(value):
+    from ..notify import EVENTS
+    if not isinstance(value, dict) or set(value) - set(EVENTS):
+        raise crud.Invalid("Değer olay → {\"email\": true/false, \"teams\": true/false} eşlemesi olmalı; olaylar "
+                           "Bildirimler ekranındaki listedir")
+    for key, item in value.items():
+        if not isinstance(item, dict) or set(item) - {"email", "teams"} or any(type(v) is not bool for v in item.values()):
+            raise crud.Invalid(f"{key}: {{\"email\": true/false, \"teams\": true/false}} olmalı")
 
 
 def _positive_int(limit, label):
@@ -679,7 +890,19 @@ POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklı
                      "engagement.review_months": lambda v: _months_rule(v),
                      "review.cadence_months": lambda v: _tier_months_rule(v),
                      "survey.cadence_months": lambda v: _tier_months_rule(v),
-                     "schedule.warning_days": _positive_int(365, "Gün sayısı")})
+                     "schedule.warning_days": _positive_int(365, "Gün sayısı"),
+                     "session.idle_minutes": int_rule(5, 480, "Hareketsizlik süresi (dakika)"),
+                     "session.max_hours": int_rule(1, 12, "Oturum süresi (saat)"),
+                     "platform_access.flag_days": keyed_ints_rule(tuple(FLAG_DAYS), 1, 365, "Erişim işareti eşikleri"),
+                     "health.thresholds": lambda v: (keyed_ints_rule(tuple(HEALTH_THRESHOLDS), 1, 365,
+                                                                     "Sağlık eşikleri")(v),
+                                                     int_rule(1, 60, "core_process_audit_months")(
+                                                         v["core_process_audit_months"])),
+                     "health.weights": _weights_rule,
+                     "policy.dual_control": _code_list_rule,
+                     "sourcing.min_quotes": int_rule(1, 10, "En az teklif sayısı"),
+                     "servicenow.tasks": _task_settings_rule,
+                     "notify.events": _notify_events_rule})
 
 TIERS = ("critical", "important", "standard")
 

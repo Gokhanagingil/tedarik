@@ -179,7 +179,7 @@ class KontrolGorevleri(Base):
         self.assertEqual(health["controls_single_eye"]["count"], 1)
         # politika düzenlenebilir: liste boşsa sahip kritik kontrolü de doğrudan tamamlar
         rule = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "control_task.four_eyes_criticality")
-        self.ok("PATCH", f"/policies/{rule['id']}", {"value_json": "[]"})
+        self.ok("PATCH", f"/policies/{rule['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "[]"})
         t3 = self.call("POST", f"/controls/{crit['id']}/tasks", {"trigger_note": "Talep: ERS-78"}, app=ayse)[1]
         self.assertEqual(self.ok("POST", f"/control_tasks/{t3['id']}/perform", {"result": "effective", "population": 1},
                                  app=ayse)["status"], "completed")
@@ -204,7 +204,7 @@ class KontrolGorevleri(Base):
         self.ok("POST", "/executions", body, app=zeynep)                   # örneklem dışında bağımsız
         self.ok("POST", "/executions", {**body, "task_ids": [task["id"]]}, app=self.as_user("can", "AUDITOR"))
         rule = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "control_test.independence")
-        self.ok("PATCH", f"/policies/{rule['id']}", {"value_json": "false"})        # küçük ekip: bilinçli kabul
+        self.ok("PATCH", f"/policies/{rule['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "false"})        # küçük ekip: bilinçli kabul
         self.ok("POST", "/executions", body, app=self.as_user("ayse", "ADMIN"))
 
     def test_devretme_iptal_etkinlestirme_ve_gozetim(self):

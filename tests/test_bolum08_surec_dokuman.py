@@ -77,16 +77,20 @@ class KodlamaKurallari(Base):
         self.assertEqual(self.stored("documents.archive_retention_years"), 10)
         self.assertEqual(self.call("POST", "/documents-rules", {"values": {"documents.bilinmeyen": 1}})[0], 400)
         self.assertEqual(self.call("POST", "/documents-rules", {"values": {}})[0], 400)
-        saved = self.ok("POST", "/documents-rules", {"values": {"documents.archive_retention_years": 15,
-                                                                "documents.check_step": True,
-                                                                "documents.code_format": fmt}})
-        self.assertEqual(saved["saved"], ["documents.archive_retention_years"])
+        values = {"documents.archive_retention_years": 15, "documents.check_step": True, "documents.code_format": fmt}
+        status, body = self.call("POST", "/documents-rules", {"values": values})          # K-062: gerekçe zorunlu
+        self.assertEqual(status, 400, body)
+        self.assertIn("gerekçesi", body["error"])
+        self.assertEqual(self.call("POST", "/documents-rules", {"values": {"documents.check_step": True}})[1]["saved"], [])
+        saved = self.ok("POST", "/documents-rules", {"values": values, "reason": "Kalite el kitabı revizyonu"})
+        self.assertEqual((saved["saved"], saved["pending"]), (["documents.archive_retention_years"], []))
         self.assertEqual(saved["rules"]["archive_retention_years"], 15)
         with self.db() as db:
             trail = db.execute("SELECT method, changes_json FROM tdr_audit_log WHERE object_type='policies' "
                                "ORDER BY id DESC LIMIT 1").fetchone()
         self.assertEqual(trail["method"], "UPDATE")
         self.assertIn("15", trail["changes_json"])
+        self.assertIn("Kalite el kitabı revizyonu", trail["changes_json"])
         for role in ("SUPPLIER_MANAGER", "UNIT_USER", "VIEWER"):
             app = self.make(role=role, user=role.lower())
             self.assertEqual(self.call("POST", "/documents-rules", {"values": {
@@ -222,8 +226,8 @@ class CmdbTamSenkron(Base):
         # politika: 1–90 gün tamsayı
         policy = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "cmdb.full_sync_days")
         for bad in ("0", "91", "\"7\"", "7.5"):
-            self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": bad})[0], 400, bad)
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": "30"})
+            self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": bad})[0], 400, bad)
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "30"})
         with self.db() as db, mock.patch.object(cmdb, "datetime", later(20)):
             self.assertFalse(cmdb.full_sync_due(db, "servicenow"))
 
@@ -278,7 +282,7 @@ class CmdbKurallari(Base):
     def test_kismi_kural_varsayilanla_birlesir_bozuk_bicim_reddedilir(self):
         """SDV-AN-40: yalnızca max_days yazılan kural enabled ve classes değerlerini kaybetmez."""
         from tedarik.modules import cmdb
-        self.ok("PATCH", f"/policies/{self.policy()['id']}", {"value_json": json.dumps({"patch": {"max_days": 20}})})
+        self.ok("PATCH", f"/policies/{self.policy()['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"patch": {"max_days": 20}})})
         rules = self.ok("GET", "/cmdb/status")["rules"]
         self.assertEqual(rules["patch"], {**cmdb.DEFAULT_RULES["patch"], "max_days": 20})
         self.assertEqual(rules["uptime"], cmdb.DEFAULT_RULES["uptime"])
@@ -293,7 +297,7 @@ class CmdbKurallari(Base):
         for bad in ({"patch": {"max_gun": 20}}, {"patch": {"enabled": "evet"}}, {"patch": {"classes": ["sunucu"]}},
                     {"patch": {"max_days": -1}}, {"os_eos": {"likelihood": 6}}, {"environments": []},
                     {"environments": ["canli"]}, {"bilinmeyen": {}}, {"risk_owner": 5}, ["patch"]):
-            status, body = self.call("PATCH", f"/policies/{self.policy()['id']}", {"value_json": json.dumps(bad)})
+            status, body = self.call("PATCH", f"/policies/{self.policy()['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(bad)})
             self.assertEqual(status, 400, bad)
         self.assertEqual(json.loads(self.policy()["value_json"]), {"patch": {"max_days": 20}})
 

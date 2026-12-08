@@ -1,13 +1,15 @@
 """Bağlam ve içgörü uçları: kayıt bağlamları (kontrol hedefi, madde, süreç), GRC takvimi, İşlerim, GRC sağlık
 kontrolü (ilişki bütünlüğü), genel arama, şemadan üretilen ilişki modeli ve ISO 9001 süreç haritası.
 
-Bu dosya yalnızca okur; yazma işlemi yoktur. Her uç yetki denetimi yapar ve kapalı modülün verisini döndürmez.
+Ekran uçları yalnızca okur (günlük sağlık puanını zamanlanmış iş yazar, PLT-AN-43). Her uç yetki denetimi yapar ve
+kapalı modülün verisini döndürmez.
 """
+import json
 from datetime import date, timedelta
 
 from .. import auth as authz, crud
 from ..db import fold, one, rows
-from ..schema import RESOURCES
+from ..schema import RESOURCES, Resource
 from .core import policy
 
 API = "/api/tdr"
@@ -352,7 +354,7 @@ def my_work(c):
     names = [c.principal.username]
     marks = ",".join("?" * len(names))
     db, today = c.db, date.today().isoformat()
-    soon = (date.today() + timedelta(days=30)).isoformat()
+    soon = (date.today() + timedelta(days=int(policy(db, "schedule.warning_days", 30)))).isoformat()   # PLT-AN-22
     out = {}
 
     def take(key, res, sql, params=()):
@@ -483,11 +485,32 @@ def people_checks(c):
                population=population)]
 
 
+def health_settings(db):
+    """Sağlık kontrolü eşikleri ve ağırlıkları (K-062, PLT-AN-44): `health.thresholds`, `health.weights`."""
+    from .core import HEALTH_THRESHOLDS, HEALTH_WEIGHTS
+    out = []
+    for code, base in (("health.thresholds", HEALTH_THRESHOLDS), ("health.weights", HEALTH_WEIGHTS)):
+        value = policy(db, code, {})
+        out.append({**base, **{k: v for k, v in (value if isinstance(value, dict) else {}).items() if k in base}})
+    return out
+
+
 def health(c):
+    """Sağlık kontrolü ve (Yönetici, iç denetçi ve yöneticiler için) son 30 günün kurum geneli puanı (PLT-AN-43)."""
+    out = evaluate_health(c)
+    if c.principal.can("manage") or c.principal.role == "AUDITOR":
+        since = (date.today() - timedelta(days=30)).isoformat()
+        out["history"] = rows(c.db, "SELECT snapshot_date, score FROM tdr_health_snapshots WHERE snapshot_date >= ? "
+                                    "ORDER BY snapshot_date", (since,))
+    return out
+
+
+def evaluate_health(c):
     """İlişki bütünlüğü ve yönetişim boşlukları. Her madde neden önemli olduğunu ve ilgili kaydı verir."""
     authz.require(c.principal, "read")
     db, today, checks = c.db, date.today().isoformat(), []
-    stale = (date.today() - timedelta(days=14)).isoformat()
+    limits, weights = health_settings(db)
+    stale = (date.today() - timedelta(days=limits["finding_no_action_days"])).isoformat()
     if c.app.enabled("grc"):
         checks.append(_check("controls_no_objective", "Kontrol hedefine bağlı olmayan kontroller",
                              "Her kontrol bir kontrol hedefine hizmet etmeli; aksi halde neyi güvence altına aldığı belirsiz.",
@@ -555,7 +578,8 @@ def health(c):
                              "medium", rows(db, "SELECT id, code, title FROM tdr_policy_exceptions WHERE status='approved' AND "
                                                 "end_date < ? ORDER BY end_date", (today,)), "policy_exceptions",
                              population=_n(db, "SELECT COUNT(*) AS n FROM tdr_policy_exceptions WHERE status='approved'")))
-        checks.append(_check("findings_no_action", "14 günden eski ve düzeltici faaliyeti olmayan açık bulgular",
+        checks.append(_check("findings_no_action", f"{limits['finding_no_action_days']} günden eski ve düzeltici "
+                             "faaliyeti olmayan açık bulgular",
                              "Bulgu açıldıktan sonra makul sürede DÖF planlanmalı (ISO 9001 10.2).", "high",
                              rows(db, """SELECT id, code, title FROM tdr_findings f WHERE status IN ('open','in_progress') AND
                              created_at < ? AND NOT EXISTS (SELECT 1 FROM tdr_grc_actions a WHERE a.finding_id=f.id)
@@ -564,8 +588,9 @@ def health(c):
                              "Geciken DÖF bulgunun tekrarlama riskini artırır.", "high",
                              rows(db, """SELECT id, code, title FROM tdr_grc_actions WHERE status IN ('open','in_progress')
                              AND due_date < ? ORDER BY due_date""", (today,)), "grc_actions", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_grc_actions WHERE status IN ('open','in_progress')")))
-        year_ago = (date.today() - timedelta(days=365)).isoformat()
-        checks.append(_check("core_process_not_audited", "Son 12 ayda denetlenmemiş ana süreçler",
+        months = limits["core_process_audit_months"]
+        year_ago = (date.today() - timedelta(days=round(months * 30.44))).isoformat()
+        checks.append(_check("core_process_not_audited", f"Son {months} ayda denetlenmemiş ana süreçler",
                              "ISO 9001 9.2: iç denetim programı süreçlerin önemini dikkate alır; ana süreçler düzenli denetlenmeli.",
                              "medium", rows(db, """SELECT id, code, name AS title FROM tdr_processes p WHERE active=1 AND
                              process_type='core' AND NOT EXISTS (SELECT 1 FROM tdr_audit_processes m JOIN tdr_audits a ON
@@ -679,10 +704,28 @@ def health(c):
         checks += people_checks(c)
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     checks.sort(key=lambda x: (x["count"] == 0, order[x["severity"]], -x["count"]))
-    weights = {"critical": 4, "high": 3, "medium": 2, "low": 1}
     total = sum(weights[x["severity"]] for x in checks)
     passed = sum(weights[x["severity"]] * (1 - x["count"] / x["population"] if x["population"] else 1) for x in checks)
-    return {"score": round(100 * passed / total) if total else None, "checks": checks}
+    return {"score": round(100 * passed / total) if total else None, "checks": checks, "weights": weights}
+
+
+def snapshot_health(db, app, principal):
+    """Günlük sağlık puanı (PLT-AN-43): zamanlanmış iş (grc.run) Yönetici görünümüyle hesaplar ve günde bir kez
+    değişmez kayıt olarak saklar; ekrandaki eğilim buradan gelir. Dönüş: puan (o gün zaten alındıysa None)."""
+    from types import SimpleNamespace
+    from .. import audit
+    from ..db import utcnow
+    today = date.today().isoformat()
+    if one(db, "SELECT id FROM tdr_health_snapshots WHERE snapshot_date=?", (today,)):
+        return None
+    result = evaluate_health(SimpleNamespace(db=db, app=app, principal=principal, query={}, params={}, body={}))
+    checks = {x["key"]: {"count": x["count"], "population": x["population"], "severity": x["severity"]}
+              for x in result["checks"]}
+    db.execute("INSERT INTO tdr_health_snapshots (snapshot_date, score, checks_json, created_at) VALUES (?,?,?,?) "
+               "ON CONFLICT (snapshot_date) DO NOTHING", (today, result["score"], json.dumps(checks), utcnow()))
+    audit.log(db, principal, "CREATE", "health_snapshots", None, {"snapshot_date": today, "score": result["score"]},
+              description="Günlük sağlık puanı")
+    return result["score"]
 
 
 # ------------------------------------------------------------------ genel arama
@@ -748,6 +791,11 @@ def model(c):
 
 
 M = "insights"
+
+# PLT-AN-43: günlük sağlık puanı geçmişi; değişmez, yalnızca zamanlanmış iş yazar (genel uç nokta yok)
+SNAPSHOTS = Resource("health_snapshots", "Sağlık Kontrolü Geçmişi", {
+    "snapshot_date": "DATE NOT NULL UNIQUE", "score": "INTEGER", "checks_json": "TEXT NOT NULL",
+    "created_at": "TIMESTAMP NOT NULL"}, module=M, api=(), search=(), immutable=True, write="admin")
 
 
 def register(app):

@@ -123,8 +123,8 @@ class IkinciHat(Base):
     def test_politika_ile_denetci_yazar(self):
         pol = [p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "roles.auditor_second_line"][0]
         self.assertEqual(json.loads(pol["value_json"]), False)
-        self.assertEqual(self.call("PATCH", f"/policies/{pol['id']}", {"value_json": "\"evet\""})[0], 400)
-        self.ok("PATCH", f"/policies/{pol['id']}", {"value_json": "true"})
+        self.assertEqual(self.call("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "\"evet\""})[0], 400)
+        self.ok("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "true"})
         self.ok("POST", "/obligations", self.obligation, app=self.auditor)
         self.assertTrue(self.ok("GET", "/metadata", app=self.auditor)["resources"]["obligations"]["can_write"])
         self.ok("POST", "/access_reviews", {"title": "VPN", "system": "VPN", "reviewer": "nur", "due_date": day(7)},
@@ -245,7 +245,7 @@ class PlatformGorevAyriligi(Base):
         self.ok("POST", f"/platform_access_items/{items['zeynep']['id']}/decide",
                 {"decision": "modify", "comment": "Vekâleten: rol Görüntüleyici olsun"})
         pol = [p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "platform_access.apply_separation"][0]
-        self.ok("PATCH", f"/policies/{pol['id']}", {"value_json": "false"})
+        self.ok("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "false"})
         self.ok("PATCH", f"/users/{self.ids['zeynep']}", {"role": "VIEWER"})
         self.ok("POST", f"/platform_access_items/{items['zeynep']['id']}/apply", {"note": "Rol Görüntüleyici yapıldı"})
 

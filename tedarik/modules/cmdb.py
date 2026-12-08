@@ -813,3 +813,57 @@ def seed(db):
     for code, value_, description in DEFAULT_POLICIES:
         db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                    (code, json.dumps(value_, ensure_ascii=False), description))
+
+
+def _mapping_rule(value):
+    """`cmdb.servicenow` eşlemesi (PLT-AN-20, K-062): senkronun okuduğu şekil; verilmeyen anahtar varsayılandan gelir."""
+    import re
+    keys = {"tables", "query", "fields", "values", "relations", "page_size"}
+    if not isinstance(value, dict) or set(value) - keys:
+        raise crud.Invalid("Eşleme sözlük olmalı; anahtarlar: " + ", ".join(sorted(keys)))
+    name = re.compile(r"[a-z0-9_]{1,80}")
+    tables = value.get("tables", DEFAULT_MAPPING["tables"])
+    if not isinstance(tables, list) or not tables or any(
+            not isinstance(t, dict) or set(t) != {"table", "ci_class"} or not isinstance(t["table"], str)
+            or not name.fullmatch(t["table"]) or t["ci_class"] not in CLASSES for t in tables):
+        raise crud.Invalid("tables: [{\"table\": \"cmdb_ci_server\", \"ci_class\": \"server\"}] biçiminde en az bir tablo; "
+                           "ci_class: " + ", ".join(CLASSES))
+    if not isinstance(value.get("query", ""), str) or len(value.get("query", "")) > 2000:
+        raise crud.Invalid("query: en çok 2000 karakter ServiceNow sorgusu olmalı")
+    fields = value.get("fields", {})
+    if not isinstance(fields, dict) or set(fields) - set(CIS.fields) - {"company"} or any(
+            not isinstance(v, str) or not name.fullmatch(v) for v in fields.values()):
+        raise crud.Invalid("fields: CI alanı → ServiceNow alan adı eşlemesi olmalı")
+    values = value.get("values", {})
+    if not isinstance(values, dict) or set(values) - set(CIS.fields) or any(
+            not isinstance(m, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in m.items())
+            for m in values.values()):
+        raise crud.Invalid("values: alan → {ServiceNow değeri: portal değeri} eşlemesi olmalı")
+    relations = value.get("relations", DEFAULT_MAPPING["relations"])
+    if not isinstance(relations, dict) or set(relations) != {"table", "types"} or not isinstance(relations["table"], str) \
+            or not name.fullmatch(relations["table"]) or not isinstance(relations["types"], list) \
+            or any(not isinstance(t, str) for t in relations["types"]):
+        raise crud.Invalid("relations: {\"table\": \"cmdb_rel_ci\", \"types\": [\"Depends on::Used by\"]} biçiminde olmalı")
+    size = value.get("page_size", 500)
+    if type(size) is not int or not 1 <= size <= 1000:
+        raise crud.Invalid("page_size 1–1000 arasında tamsayı olmalı")
+
+
+def _mcp_rule(value):
+    """`cmdb.mcp` ayarı (PLT-AN-20, K-062)."""
+    import re
+    keys = {"tool", "arguments", "records_path", "page_size"}
+    if not isinstance(value, dict) or set(value) - keys:
+        raise crud.Invalid("Değer sözlük olmalı; anahtarlar: " + ", ".join(sorted(keys)))
+    if "tool" in value and (not isinstance(value["tool"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", value["tool"])):
+        raise crud.Invalid("tool: MCP aracının adı (harf, rakam, _ . -) olmalı")
+    if "arguments" in value and (not isinstance(value["arguments"], dict) or any(
+            not isinstance(k, str) or isinstance(v, (dict, list)) for k, v in value["arguments"].items())):
+        raise crud.Invalid("arguments: ad → değer şablonu sözlüğü olmalı (ör. {\"table_name\": \"{table}\"})")
+    if "records_path" in value and (not isinstance(value["records_path"], str) or len(value["records_path"]) > 200):
+        raise crud.Invalid("records_path: en çok 200 karakter metin olmalı")
+    if "page_size" in value and (type(value["page_size"]) is not int or not 1 <= value["page_size"] <= 1000):
+        raise crud.Invalid("page_size 1–1000 arasında tamsayı olmalı")
+
+
+POLICY_RULES.update({"cmdb.servicenow": _mapping_rule, "cmdb.mcp": _mcp_rule})

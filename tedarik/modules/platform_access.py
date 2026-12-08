@@ -73,6 +73,13 @@ def _policy(db, code, default):
     return policy(db, code, default)
 
 
+def flag_days(db):
+    """Erişim işaretlerinin eşikleri (gün): `platform_access.flag_days` (K-062, PLT-AN-13)."""
+    from .core import FLAG_DAYS
+    value = _policy(db, "platform_access.flag_days", {})
+    return {**FLAG_DAYS, **{k: v for k, v in (value if isinstance(value, dict) else {}).items() if k in FLAG_DAYS}}
+
+
 def _viewer(c):
     authz.require_human(c.principal)
     if c.principal.role not in VIEW_ROLES or getattr(c.principal, "external", False):
@@ -112,6 +119,7 @@ def platform_users(db, app):
         units.setdefault(r["user_id"], []).append(unit_names.get(r["org_unit_id"], f"#{r['org_unit_id']}"))
     access = {r["user_id"]: r for r in rows(db, "SELECT user_id, expires_on, external FROM tdr_user_access")}
     dormant_days = int(_policy(db, "platform_access.dormant_days", 90))
+    days = flag_days(db)
     today = date.today()
     out = []
     for u in rows(db, """SELECT id, username, display_name, email, created_at, last_login_at, must_change_password,
@@ -130,14 +138,14 @@ def platform_users(db, app):
         if last:
             if _day(last) < (today - timedelta(days=dormant_days)).isoformat():
                 flags.append("dormant")
-        elif created and created < (today - timedelta(days=14)).isoformat():
+        elif created and created < (today - timedelta(days=days["never_logged_in"])).isoformat():
             flags.append("never_logged_in")
         if kind == "local" and u["must_change_password"] and u["password_hash"] and created and \
-                created < (today - timedelta(days=7)).isoformat():
+                created < (today - timedelta(days=days["temp_password"])).isoformat():
             flags.append("temp_password")
         if role == "UNIT_USER" and not units.get(u["id"]):
             flags.append("unit_user_no_unit")
-        if expires and today.isoformat() <= expires <= (today + timedelta(days=30)).isoformat():
+        if expires and today.isoformat() <= expires <= (today + timedelta(days=days["expiring"])).isoformat():
             flags.append("expiring")
         if role in PRIVILEGED:
             flags.append("privileged")
@@ -538,6 +546,22 @@ def platform_access_reminders(db, app):
                      users=[r["reviewer"]], link=f"#/r/platform_access_reviews/{r['id']}",
                      object_type="platform_access_reviews", object_id=r["id"], dedupe=f"peg:late:{r['id']}:{r['due_date']}")
     admins = role_holders(db, ("ADMIN",))
+    # K-062 (PLT-AN-14): süreli erişimi bitmek üzere olan hesap sahibine ve Yöneticilere, her bitiş tarihi için bir kez
+    limit = (date.today() + timedelta(days=flag_days(db)["expiring"])).isoformat()
+    for r in rows(db, """SELECT a.user_id, a.expires_on, a.external, u.username, u.display_name FROM tdr_user_access a
+                         JOIN users u ON u.id=a.user_id WHERE u.is_active=1 AND a.expires_on IS NOT NULL
+                         AND a.expires_on >= ? AND a.expires_on <= ? ORDER BY a.expires_on""", (today, limit)):
+        day, name = str(r["expires_on"])[:10], r["display_name"] or r["username"]
+        n += _notify(db, "platform_access.expiring", f"Platform erişiminiz {day} tarihinde sona eriyor",
+                     f"Hesabınızın erişim süresi {day} günü bitiyor; bu tarihten sonra oturum açamazsınız. Erişimin "
+                     "uzatılması gerekiyorsa Yöneticiye başvurun.", users=[r["username"]],
+                     object_type="users", object_id=r["user_id"], dedupe=f"pa:exp:{r['user_id']}:{day}")
+        n += _notify(db, "platform_access.expiring", f"Erişim süresi doluyor: {name} ({day})",
+                     f"{name} hesabının{' (dış denetçi)' if r['external'] else ''} erişimi {day} günü bitiyor. "
+                     "Uzatılacaksa Yönetim → Kullanıcılar ekranından bitiş tarihini güncelleyin; gerekmiyorsa bir şey "
+                     "yapmayın, süre dolunca giriş kapanır.", users=[a for a in admins if a != r["username"]],
+                     link="#/platform-access", object_type="users", object_id=r["user_id"],
+                     dedupe=f"pa:exp:adm:{r['user_id']}:{day}")
     for scope, info in cadence(db).items():
         if info["state"] in ("due", "overdue"):
             n += _notify(db, "platform_access.review", f"Platform erişim gözden geçirmesi zamanı: {info['label']}",

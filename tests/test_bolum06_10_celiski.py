@@ -23,7 +23,12 @@ MCP = {"X-API-Key": KEY}
 
 def set_policy(test, code, value):
     pol = [p for p in test.ok("GET", "/policies?limit=500") if p["code"] == code][0]
-    return test.call("PATCH", f"/policies/{pol['id']}", {"value_json": value if isinstance(value, str) else json.dumps(value)})
+    status, reply = test.call("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi",
+                                                                  "value_json": value if isinstance(value, str) else json.dumps(value)})
+    if status == 200 and reply.get("pending_value_json"):      # K-062: çift onaylı parametre, ikinci Yönetici onaylar
+        second = test.make(role="ADMIN", user="ikinci.yonetici")
+        status, reply = test.call("POST", f"/policies/{pol['id']}/decide", {"decision": "approve"}, app=second)
+    return status, reply
 
 
 def health(test, key):

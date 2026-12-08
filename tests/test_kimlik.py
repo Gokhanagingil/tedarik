@@ -463,6 +463,21 @@ class EntraOturumu(Base):
         self.assertIn(("fail", "İstemci kimlik bilgisi", "istemci sırrı geçersiz"), bad)
         self.assertEqual(check(Config(self.env(TEDARIK_AUTH_MODE="local")), EntraOpener())[0][0], "fail")
 
+    def test_eposta_dogrulanmis_belirtecten_bos_alana_yazilir(self):
+        """K-062 (PLT-AN-27): e-posta boşsa belirteçteki adres yazılır; doluysa veya adres başka hesapta ise yazılmaz."""
+        def email():
+            with self.app.database.connect() as db:
+                return db.execute("SELECT email FROM users WHERE username LIKE 'entra:%'").fetchone()["email"]
+        self.sign_in(email=None, preferred_username="kullanici-adi-eposta-degil")
+        self.assertIsNone(email())
+        self.sign_in(email=None, preferred_username="Kurumsal.Kullanici@Ornek.test")
+        self.assertEqual(email(), "kurumsal.kullanici@ornek.test")
+        self.sign_in(email="baska.adres@ornek.test")                     # dolu alanın üzerine yazılmaz
+        self.assertEqual(email(), "kurumsal.kullanici@ornek.test")
+        with self.app.database.connect() as db:
+            log = db.execute("SELECT description FROM tdr_audit_log WHERE object_type='users' AND method='UPDATE'").fetchall()
+        self.assertEqual([r["description"] for r in log], ["E-posta Entra ID kimlik belirtecinden alındı"])
+
     def test_rol_eslemesi_ve_reddedilen_roller(self):
         manager = self.sign_in()
         self.assertTrue(manager.startswith("__Host-tdr_session="))

@@ -8,6 +8,7 @@
 import json
 import logging
 import re
+from html import escape
 from datetime import date
 from urllib.parse import urlparse
 
@@ -27,11 +28,20 @@ border-radius:18px;box-shadow:0 24px 65px #142b4b20}h1{margin:0;font-size:28px}h
 input{display:block;width:100%;margin-top:8px;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
 button,a.button{display:block;width:100%;text-align:center;background:#2667db;color:#fff;border:0;border-radius:9px;padding:13px;
 font:inherit;font-weight:650;cursor:pointer;text-decoration:none}button:disabled{opacity:.6}
-.msg{color:#b42318;min-height:22px;margin-top:14px;font-size:13px}footer{font-size:12px;color:#94a3b8;margin-top:26px}</style>"""
-BRAND = "<h1>Tedarik<span> Portalı</span></h1>"
+.msg{color:#b42318;min-height:22px;margin-top:14px;font-size:13px}footer{font-size:12px;color:#94a3b8;margin-top:26px}
+.note{background:#fff7e6;border:1px solid #f5c56b;color:#7a4b00;border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.5;margin:0 0 20px}
+.cancel{text-align:center;margin:18px 0 0;font-size:13px}.cancel a{color:#2667db}</style>"""
+def _brand(name):
+    """Uygulama adı `TEDARIK_APP_NAME` ile gelir (K-062, PLT-AN-07); ilk sözcük koyu, kalanı vurgulu."""
+    first, _, rest = name.partition(" ")
+    return f"<h1>{escape(first)}<span>{' ' + escape(rest) if rest else ''}</span></h1>"
 
-LOGIN_PAGE = f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tedarik • Giriş</title>{STYLE}<main>{BRAND}<p class="muted">Tedarikçi, angajman, performans ve risk yönetimi</p>
+
+def login_html(name, expired=False):
+    notice = ('<p class="note" role="status">Oturumunuz uzun süre işlem yapılmadığı veya en uzun oturum süresi '
+              'dolduğu için kapandı. Yeniden oturum açın.</p>') if expired else ""
+    return f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(name)} • Giriş</title><link rel="icon" href="data:,">{STYLE}<main>{_brand(name)}<p class="muted">Yönetişim, risk, uyum, denetim ve tedarikçi yönetimi</p>{notice}
 <form id="login"><label>Kullanıcı adı<input name="username" autocomplete="username" required autofocus></label>
 <label>Parola<input type="password" name="password" autocomplete="current-password" required></label>
 <button id="submit" type="submit">Oturum aç</button><div id="message" class="msg" role="alert"></div></form>
@@ -43,28 +53,47 @@ body:JSON.stringify(Object.fromEntries(new FormData(e.target)))}});const v=await
 if(!r.ok)throw Error(v.error||'Giriş başarısız');location.replace(v.must_change_password?'/change-password':'/');
 }}catch(err){{m.textContent=err.message;b.disabled=false}}}});</script></html>"""
 
-CHANGE_PAGE = f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tedarik • Parola belirle</title>{STYLE}<main>{BRAND}<p class="muted">Geçici parolayı en az 12 karakterli kendi parolanızla değiştirin. Son kullandığınız parolalar yeniden kullanılamaz.</p>
-<form id="change"><label>Geçici parola<input name="current_password" type="password" autocomplete="current-password" required></label>
+
+def change_html(name, forced=True):
+    """forced: geçici parola (ilk giriş, zorunlu); değilse kullanıcının kendi isteğiyle değişim (K-062, PLT-AN-05)."""
+    if forced:
+        title, intro = "Parola belirle", ("Geçici parolayı en az 12 karakterli kendi parolanızla değiştirin. "
+                                          "Son kullandığınız parolalar yeniden kullanılamaz.")
+        current, action, cancel = "Geçici parola", "Parolayı değiştir ve devam et", ""
+    else:
+        title, intro = "Parola değiştir", ("Yeni parolanız en az 12 karakter olmalı ve son kullandığınız parolalardan "
+                                           "biri olamaz. Değişiklikten sonra diğer oturumlarınız kapanır.")
+        current, action = "Mevcut parola", "Parolayı değiştir"
+        cancel = '<p class="cancel"><a href="/">Vazgeç ve geri dön</a></p>'
+    return f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(name)} • {title}</title><link rel="icon" href="data:,">{STYLE}<main>{_brand(name)}<p class="muted">{intro}</p>
+<form id="change"><label>{current}<input name="current_password" type="password" autocomplete="current-password" required></label>
 <label>Yeni parola<input name="new_password" type="password" autocomplete="new-password" minlength="12" required></label>
-<button type="submit">Parolayı değiştir ve devam et</button><div id="message" class="msg" role="alert"></div></form></main>
+<button type="submit">{action}</button><div id="message" class="msg" role="alert"></div></form>{cancel}</main>
 <script>document.getElementById('change').addEventListener('submit',async e=>{{e.preventDefault();
 try{{const r=await fetch('/api/change-password',{{method:'POST',headers:{{'Content-Type':'application/json'}},
 body:JSON.stringify(Object.fromEntries(new FormData(e.target)))}});const v=await r.json();
 if(!r.ok)throw Error(v.error||'İşlem başarısız');location.replace('/');
 }}catch(err){{document.getElementById('message').textContent=err.message}}}});</script></html>"""
 
-ENTRA_PAGE = f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tedarik • Kurumsal giriş</title>{STYLE}<main>{BRAND}<p class="muted">Devam etmek için kurum hesabınızla oturum açın.</p>
+
+def entra_html(name):
+    return f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(name)} • Kurumsal giriş</title><link rel="icon" href="data:,">{STYLE}<main>{_brand(name)}<p class="muted">Devam etmek için kurum hesabınızla oturum açın.</p>
 <a class="button" href="/auth/entra/start">Microsoft ile giriş yap</a><footer>Yalnızca yetkili personel</footer></main></html>"""
 
-ENTRA_SUCCESS = """<!doctype html><html lang="tr"><meta charset="utf-8"><title>Tedarik • Giriş</title>
-<p>Kurumsal oturum açıldı. <a href="/">Tedarik Portalı'na devam et</a></p><script>location.replace('/')</script></html>"""
 
-ENTRA_DENIED = f"""<!doctype html><html lang="tr"><meta charset="utf-8"><title>Tedarik • Giriş</title>{STYLE}
-<main>{BRAND}<p class="muted">Kurumsal oturum açılamadı. Giriş süresi dolmuş olabilir; tekrar deneyin. Sorun sürerse
-yöneticinizden Tedarik uygulama rolünüzü ve MFA ilkesini kontrol etmesini isteyin.</p>
+def entra_success(name):
+    return f"""<!doctype html><html lang="tr"><meta charset="utf-8"><title>{escape(name)} • Giriş</title><link rel="icon" href="data:,">
+<p>Kurumsal oturum açıldı. <a href="/">{escape(name)} uygulamasına devam et</a></p><script>location.replace('/')</script></html>"""
+
+
+def entra_denied(name):
+    return f"""<!doctype html><html lang="tr"><meta charset="utf-8"><title>{escape(name)} • Giriş</title><link rel="icon" href="data:,">{STYLE}
+<main>{_brand(name)}<p class="muted">Kurumsal oturum açılamadı. Giriş süresi dolmuş olabilir; tekrar deneyin. Sorun sürerse
+yöneticinizden {escape(name)} uygulama rolünüzü ve MFA ilkesini kontrol etmesini isteyin.</p>
 <a class="button" href="/login">Tekrar giriş yap</a></main></html>"""
+
 
 def page(content, status=200, cookie=None):
     return status, Reply(Raw(content, HTML), {"Set-Cookie": cookie} if cookie else None)
@@ -82,7 +111,8 @@ def login_page(c):
     mode = c.app.config.auth_mode
     if mode == "dev":
         return redirect("/")
-    return page(ENTRA_PAGE if mode == "entra" else LOGIN_PAGE)
+    name = c.app.config.app_name
+    return page(entra_html(name) if mode == "entra" else login_html(name, expired=c.query.get("expired") == "1"))
 
 
 def login(c):
@@ -149,11 +179,13 @@ def entra_callback(c):
     if not entra_host_ok(c):
         raise crud.Invalid("Kurumsal uygulama adresini kullanın")
     try:
-        oid, role, expiry, display = provider.finish(c.raw_query, c.headers.get("Cookie", ""))
+        verified = provider.finish(c.raw_query, c.headers.get("Cookie", ""))
+        oid, role, expiry, display = verified
         c.db.lock("entra:" + oid)
         user_id = identity.entra_account(c.db, provider.config.tenant, oid, display)
         if user_id is None:
             raise entra_auth.Denied("inactive_account")
+        _entra_email(c, user_id, getattr(verified, "email", None))
         token = identity.new_session(c.db, user_id, scope=provider.config.session_scope, role=role, expires=expiry)
         name = c.db.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()
         audit.log(c.db, audit.actor(name["username"] if name else oid, "session"), "LOGIN", "users", user_id,
@@ -162,11 +194,27 @@ def entra_callback(c):
         LOG.warning("Entra oturumu reddedildi (%s)", exc)      # neden kodu gizli bilgi içermez
         audit.log(c.db, audit.actor("(entra)", "session"), "LOGIN_FAILED", "users", None,
                   description=f"Entra oturumu reddedildi: {exc} ({c.client})")
-        return page(ENTRA_DENIED, 403)
+        return page(entra_denied(c.app.config.app_name), 403)
     except entra_auth.Unavailable as exc:
         LOG.warning("Entra kullanılamıyor (%s)", exc)
         return 503, {"error": "Kurumsal oturum hizmeti geçici olarak kullanılamıyor"}
-    return page(ENTRA_SUCCESS, cookie=session.cookie(token, c.app.config))
+    return page(entra_success(c.app.config.app_name), cookie=session.cookie(token, c.app.config))
+
+
+def _entra_email(c, user_id, email):
+    """K-062 (PLT-AN-27): Entra hesabının e-postası boşsa doğrulanmış belirteçteki adres yazılır; bildirimler gider.
+    Yönetici elle bir adres girdiyse üzerine yazılmaz; adres başka hesapta kayıtlıysa yazılmaz (eşsizlik)."""
+    if not email:
+        return
+    row = c.db.execute("SELECT username, email FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row or row["email"]:
+        return
+    if c.db.execute("SELECT id FROM users WHERE lower(email)=? AND id<>?", (email, user_id)).fetchone():
+        LOG.warning("Entra e-postası başka bir hesapta kayıtlı; yazılmadı")
+        return
+    c.db.execute("UPDATE users SET email=?, updated_at=? WHERE id=?", (email, utcnow(), user_id))
+    audit.log(c.db, audit.actor(row["username"], "session"), "UPDATE", "users", user_id, {"email": email},
+              description="E-posta Entra ID kimlik belirtecinden alındı")
 
 
 # ------------------------------------------------------------------ oturumlu yollar
@@ -181,9 +229,10 @@ def me(c):
 
 
 def change_page(c):
-    if c.app.config.auth_mode != "local":
+    if c.app.config.auth_mode != "local" or c.principal.auth_type != "session":
         return redirect("/")
-    return page(CHANGE_PAGE)
+    row = c.db.execute("SELECT must_change_password FROM users WHERE id=?", (c.principal.user_id,)).fetchone()
+    return page(change_html(c.app.config.app_name, forced=bool(row and row["must_change_password"])))
 
 
 def change_password(c):

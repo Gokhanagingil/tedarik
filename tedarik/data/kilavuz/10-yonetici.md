@@ -115,7 +115,7 @@ Son tarihi geçen gözden geçirme için gözden geçirene hatırlatma gider; a�
 | ServiceNow (Table API veya MCP) | CMDB senkronu (salt okunur). |
 | Yapay zekâ | Risk ifadesi, eşleme ve rapor taslağı önerileri (insan onaylı). |
 
-Parola ve anahtarlar şifreli saklanır, ekranda bir daha gösterilmez. Sunucu kurulum dosyasıyla verilmiş bir bağlantı arayüzden değiştirilemez.
+Parola ve anahtarlar şifreli saklanır, ekranda bir daha gösterilmez. Sunucu kurulum dosyasıyla verilmiş bir bağlantı arayüzden değiştirilemez. **Entra ID** ayarları uygulama yeniden başlatıldığında geçerli olur; kaydettiğinizde bu uyarı çıkar, sistem yöneticisinden hizmeti yeniden başlatmasını isteyin. Kurumsal girişte kullanıcının e-posta alanı boşsa Microsoft kimlik belirtecindeki adres (doğrulanmış `email` veya e-posta biçimindeki kullanıcı adı) ilk girişte yazılır; elle girilmiş adresin üzerine yazılmaz.
 
 ## Bildirimler
 
@@ -160,7 +160,16 @@ Bir işin "gecikti" sayılacağı süre (saat) `jobs.max_age_hours` politikasın
 
 **Yönetim → Politika Parametreleri** süreç kurallarını tutar: tedarikçi değerlendirme ve anket sıklıkları, uyarı süreleri, KVKK başvuru süresi (30 gün), periyodik imha aralığı (en çok 6 ay), veri kalitesi eşikleri gibi. Değerler JSON biçimindedir; açıklama sütunu her değerin anlamını yazar. Değişiklik denetim izine girer.
 
-Parametreler modüllerle birlikte gelir: yalnızca **değeri** değiştirilir. Parametre kodu (ör. `schedule.warning_days`) düzenleme formunda görünmez ve değiştirilemez, çünkü modüller parametreyi bu kodla okur. Modüllerin tanımadığı bir kodla yeni parametre açılamaz.
+Parametreler modüllerle birlikte gelir: yalnızca **değeri** değiştirilir. Parametre kodu (ör. `schedule.warning_days`) düzenleme formunda görünmez ve değiştirilemez, çünkü modüller parametreyi bu kodla okur. Modüllerin tanımadığı bir kodla yeni parametre açılamaz. Her parametrenin bir doğrulama kuralı vardır (aralık, izin verilen seçenekler, anahtarlar); kurala uymayan değer neden reddedildiğini söyleyen iletiyle kaydedilmez. Yasal üst sınırlar da burada korunur: ihlal bildirimi en çok 72 saat, ilgili kişi başvurusu en çok 30 gün, yurt dışı aktarım bildirimi en çok 5 iş günü.
+
+**Değişiklik gerekçesi ve ikinci onay (K-062).** Bir parametrenin değerini değiştirirken **Değişiklik gerekçesi** (en az 10 karakter) zorunludur; gerekçe önceki ve yeni değerle birlikte denetim izine yazılır ve kayıtta görünür. Yalnızca açıklamayı değiştirmek gerekçe istemez. `policy.dual_control` listesindeki parametreler (varsayılan: `privacy.notification_hours`, `privacy.subject_request_days`, `privacy.transfer_notice_business_days`, `privacy.holidays`; listenin kendisi her zaman) **çift onaylıdır**: kaydettiğinizde değer hemen değişmez, **Onay bekleyen değer** olarak durur ve diğer Yöneticilere bildirim gider. Başka bir Yönetici kaydı açıp **Onayla** (değer o an geçerli olur) veya gerekçeyle **Reddet** der; öneren onaylayamaz, yalnızca **Önerimi geri çek** diyebilir. Bekleyen öneri varken o parametre yeniden değiştirilemez. Sonuç önerene bildirilir. Doküman kütüphanesinin **Kodlama ve hiyerarşi kuralları** penceresi de aynı gerekçeyi ister.
+
+**Oturum, erişim ve sağlık eşikleri (K-062).**
+- `session.idle_minutes` (5–480; varsayılan 30): bu kadar dakika işlem yapılmazsa oturum kapanır. `session.max_hours` (1–12; varsayılan 12): oturum açıldıktan bu kadar saat sonra, kullanılıyor olsa da kapanır. Kapanan oturum denetim izine `LOGOUT` "Oturum süresi doldu" olarak yazılır.
+- `platform_access.flag_days`: platform erişim gözden geçirmesindeki işaretlerin eşikleri (gün): `never_logged_in` (hiç giriş yapmadı; 14), `temp_password` (geçici parola değiştirilmedi; 7), `expiring` (erişim süresi yaklaşıyor; 30). `expiring` aynı zamanda bitiş hatırlatmasının ne kadar önce gideceğidir: süreli hesabın sahibine ve Yöneticilere her bitiş tarihi için bir kez bildirim gider (olay: *Süreli platform erişimi bitmek üzere*).
+- `health.thresholds`: sağlık kontrolünde düzeltici faaliyeti olmayan bulgunun kaç gün sonra listeleneceği (`finding_no_action_days`, 14) ve ana süreçlerin kaç ayda bir denetlenmesi gerektiği (`core_process_audit_months`, 12). Madde başlıkları bu değerleri gösterir.
+- `health.weights`: sağlık puanında madde önemine göre ağırlık (0–10; varsayılan kritik 4, yüksek 3, orta 2, düşük 1). 0 verilen önem puana katılmaz; ağırlıklar sağlık ekranındaki puan göstergesinin altında yazar.
+- İşlerim ekranındaki "yaklaşan" penceresi de `schedule.warning_days` parametresini kullanır.
 
 Şirket seçilmeden açılan kayıtların (ör. anket sinyalinden doğan risk) bağlanacağı şirket `core.default_company` parametresindedir. Değer etkin bir **kendi şirketimiz** kaydının kodu olmalıdır (ör. `SRK-0001`). Boş bırakılırsa tek etkin kendi şirketimiz kullanılır. Bu parametrede yazılı şirket pasifleştirilemez ve müşteri türüne çevrilemez; önce parametreyi başka bir şirkete çevirin.
 
@@ -192,10 +201,10 @@ Yönetim menüsündeki diğer ekranlar: **Tedarikçi Tipleri**, **Değerlendirme
 **Yönetim → Aktarım** Excel (XLSX) veya CSV ile içe ve dışa aktarır:
 
 1. Kayıt türünü seçin, **Şablonu indir** ile başlıkları alın.
-2. Dosyayı yükleyin ve **Dene (kayıt yazmaz)** ile sonucu görün: kaç kayıt eklenecek, güncellenecek, hangi satırlarda hata var.
-3. Sonuç doğruysa **Uygula**.
+2. Dosyayı yükleyin ve **Dene (kayıt yazmaz)** ile sonucu görün: kaç kayıt eklenecek, güncellenecek, hangi satırlarda hata var. Deneme kayıtları gerçekten yazar ve sonunda tümünü geri alır; böylece benzersizlik, kurallar ve kod üretimi uygulamadaki sonucu verir. Eklenecek kayıtların numarası denemede gösterilmez.
+3. Sonuç doğruysa **Uygula**. İçe Aktarım Kayıtları listesinde her çalıştırma **Deneme (yazılmadı)** veya **Uygulandı** olarak görünür.
 
-Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer korunur. Kodlar yalnızca var olan kaydı bulmak için okunur. **Tedarikçi ve risk tabloları (tek Excel)** birimleri, tedarikçi türlerini, katalog kalemlerini, tedarikçileri ve kişilerini, kaynak referanslarını, angajmanları, sorumlulukları, sözleşmeleri, SLA tanımlarını ve ölçümlerini, performans olaylarını, riskleri ve risk faaliyetlerini (14 sayfa; okuma yetkiniz olanlar) tek dosyada verir. Bu dosya yedek değildir: denetim, kontrol, doküman, süreklilik, veri yönetişimi ve KVKK kayıtlarını içermez. Bütün verinin yedeği her gece alınan veritabanı yedeğidir (aşağıdaki zamanlanmış işler tablosu); tek kaynağın verisi aynı paneldeki listede **Excel** veya **CSV** düğmesiyle alınır.
+Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer korunur. Kodlar yalnızca var olan kaydı bulmak için okunur. **Tedarikçi ve risk tabloları (tek Excel)** birimleri, tedarikçi türlerini, katalog kalemlerini, tedarikçileri ve kişilerini, kaynak referanslarını, angajmanları, sorumlulukları, sözleşmeleri, SLA tanımlarını ve ölçümlerini, performans olaylarını, riskleri ve risk faaliyetlerini (14 sayfa; okuma yetkiniz olanlar) tek dosyada verir. Bu dosya yedek değildir: denetim, kontrol, doküman, süreklilik, veri yönetişimi ve KVKK kayıtlarını içermez. Bütün verinin yedeği her gece alınan veritabanı yedeğidir (aşağıdaki zamanlanmış işler tablosu); tek kaynağın verisi aynı paneldeki listede **Excel** veya **CSV** düğmesiyle alınır. Dışa aktarımda her sayfaya en çok 5.000 kayıt yazılır; aşılırsa indirme sonrası **Dışa aktarım kesildi** uyarısı çıkar, Excel dosyasına eksikleri sayan bir **Uyarı** sayfası eklenir ve denetim izine kesilme yazılır.
 
 Başka kayda bağlanan sütunlara (ör. *Tedarikçi (kod veya ad)*, *Birim (kod veya ad)*) kaydın **kodunu** veya **adını** yazın. Kayıt numarasıyla bağlamak için `#12` biçimini kullanın. Düz sayı (ör. `12`) kayıt numarası sayılmaz, kod veya ad olarak aranır. Böylece adı "12" olmayan bir hücre yanlışlıkla 12 numaralı kayda bağlanmaz. Dışa aktarılan dosyada kodu olmayan bağlar `#12` biçiminde yazılır ve aynı dosya geri yüklenebilir.
 

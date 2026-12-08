@@ -58,7 +58,7 @@ Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onayla
 
 Başarısız sonuçtan veya **+ Bulgu** ile bulgu açın: başlık, önem, madde, kontrol, sahip, hedef tarih. Yüksek ve kritik bulguda hedef tarih zorunludur.
 
-- **Yanıt iste:** bulgu sahibinden yönetim yanıtı istenir (katılıyorum / kısmen / katılmıyorum ve gerekçe).
+- **Yanıt iste:** bulgu sahibinden yönetim yanıtı istenir (katılıyorum / kısmen / katılmıyorum ve gerekçe). Sahip yanıt verince size *Bulguya yönetim yanıtı verildi* bildirimi gelir.
 - **Bulgu etkisi:** bulgunun maddesi ve kontrolünün eşlendiği maddeler doğrudan; eşdeğer ve kapsayan maddeler kesin; kesişen ve kapsanan (üst küme ilişkisindeki) maddeler olası etkilenir. **İlgili** ilişki etki sayılmaz; bulgu ekranında ayrı "İlgili" düzeyinde yalnızca yönlendirme için listelenir. Bulgu ekranında hangi standartların hangi maddelerinin etkilendiğini görürsünüz.
 - Bulgu, açık düzeltici faaliyeti varken kapanmaz; kapatmak için kapanış notu gerekir. Bulgu riskinin kabulü yalnızca Yöneticidedir.
 - Kapalı bulguyu **Yeniden aç** ile açarken en az 10 karakterlik **yeniden açma gerekçesi** yazılır. Yeniden açma önceki kapanış notunu ve DÖF'süz kapanış gerekçesini temizler, ama silinmez: her kapanış, kabul ve yeniden açma bulgu ekranındaki **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak kalır (kim, ne zaman, hangi not).

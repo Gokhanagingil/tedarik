@@ -133,7 +133,7 @@ class TakvimPolitikalari(Base):                           # PRF-AN-15 + 37 polit
         return next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == code)
 
     def set(self, code, value):
-        return self.call("PATCH", f"/policies/{self.policy(code)['id']}", {"value_json": value})
+        return self.call("PATCH", f"/policies/{self.policy(code)['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": value})
 
     def test_kritiklik_ay_eslemesi(self):
         for code in ("review.cadence_months", "survey.cadence_months"):

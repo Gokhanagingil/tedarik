@@ -54,11 +54,34 @@ const today = (days = 0) => { const d = new Date(); d.setDate(d.getDate() + days
 
 // ------------------------------------------------------------------ durum ve API
 const S = {meta: null, me: null, cache: {}, filters: {}, mySurveys: 0, renderSeq: 0, renderDone: 0, renderAgain: false};
-async function api(path, {method = 'GET', body, raw} = {}) {
-  const opts = {method, credentials: 'same-origin', headers: {}};
+// Çift gönderim koruması (K-062, PLT-AN-19): aynı yazma isteği sürerken yeniden gönderilmez, aynı sonucu bekler;
+// POST isteği işlem anahtarı taşır ve aynı istek 10 saniye içinde tekrarlanırsa sunucu ilk yanıtı yeniden verir.
+const INFLIGHT = new Map(), RECENT = new Map();
+function idemKey(signature) {
+  const now = Date.now();
+  for (const [k, v] of RECENT) if (now - v.at > 10000) RECENT.delete(k);
+  const seen = RECENT.get(signature);
+  if (seen) return seen.key;
+  const key = 'ui-' + (crypto.randomUUID ? crypto.randomUUID() : now.toString(36) + '-' + Math.random().toString(36).slice(2));
+  RECENT.set(signature, {key, at: now});
+  return key;
+}
+function api(path, options = {}) {
+  const method = options.method || 'GET';
+  if (method === 'GET' || options.raw) return request(path, options);
+  const signature = method + ' ' + path + ' ' + JSON.stringify(options.body ?? null) + ' ' + JSON.stringify(options.headers ?? null);
+  if (INFLIGHT.has(signature)) return INFLIGHT.get(signature);
+  if (method === 'POST' && (options.body === undefined || (options.body && typeof options.body === 'object' && !Array.isArray(options.body))))
+    options = {...options, body: {...(options.body || {}), idempotency_key: idemKey(signature)}};
+  const pending = request(path, options).finally(() => INFLIGHT.delete(signature));
+  INFLIGHT.set(signature, pending);
+  return pending;
+}
+async function request(path, {method = 'GET', body, raw, headers = {}} = {}) {
+  const opts = {method, credentials: 'same-origin', headers: {...headers}};
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const r = await fetch(path.startsWith('/') ? path : '/api/tdr/' + path, opts);
-  if (r.status === 401) { location.assign('/login'); throw new Error('Oturum süresi doldu'); }
+  if (r.status === 401) { location.assign('/login?expired=1'); throw new Error('Oturum süresi doldu'); }
   const type = r.headers.get('Content-Type') || '';
   if (!r.ok) {
     let message = 'İşlem başarısız (' + r.status + ')';
@@ -86,7 +109,11 @@ async function download(path, fallbackName) {
     const url = URL.createObjectURL(blob);
     const a = h('a', {href: url, download: name}); document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    toast(name + ' indirildi');
+    const cut = r.headers.get('X-Export-Truncated');      // PLT-AN-36: sınır aşıldıysa kullanıcı bilsin
+    if (cut) {
+      const [limit, sheets, total] = cut.split(';').map(Number);
+      await alertDialog('Dışa aktarım kesildi', `${name} indirildi, ancak ${sheets > 1 ? sheets + ' sayfada' : 'dosyada'} kayıt sayısı sınırı aşıldı: her sayfaya en çok ${limit.toLocaleString('tr-TR')} kayıt yazılır (en büyük sayfada toplam ${total.toLocaleString('tr-TR')} kayıt var). Eksik kayıtlar dosyada yok; ${name.endsWith('.xlsx') ? 'ayrıntı dosyadaki "Uyarı" sayfasında. ' : ''}Tamamı gerekiyorsa sistem yöneticisinden veritabanı dökümü isteyin.`);
+    } else toast(name + ' indirildi');
   } catch (e) { toast(e.message, false); }
 }
 
@@ -120,7 +147,7 @@ async function ensurePeople() {
   const active = Object.values(S.people).filter(p => p.active).sort((a, b) => a.display_name.localeCompare(b.display_name, TR));
   document.body.append(h('datalist', {id: 'peopleList'}, active.map(p => h('option', {value: p.username, label: p.display_name}))));
 }
-const LONG = new Set(['value_json', 'description', 'cause', 'risk_event', 'consequence', 'treatment', 'note', 'comment', 'intro', 'outro',
+const LONG = new Set(['value_json', 'change_reason', 'description', 'cause', 'risk_event', 'consequence', 'treatment', 'note', 'comment', 'intro', 'outro',
   'help', 'rationale', 'resolution', 'decision_rationale', 'exception_rationale', 'text', 'details', 'method', 'expected_result',
   'audit_objective', 'scope', 'conclusion', 'root_cause', 'closure_note', 'verification_note', 'justification', 'definition', 'calculation',
   'technical_description', 'needs', 'purpose', 'security_measures', 'necessity', 'risks', 'measures', 'response_summary', 'keywords', 'weak_keywords',
@@ -260,6 +287,18 @@ function confirmDialog(title, message, okText = 'Onayla', variant = '') {
     Modal.open(title, h('p', {class: 'intro', text: message}), [
       h('button', {type: 'button', class: 'btn secondary', text: 'Vazgeç', onclick: () => { Modal.close(); resolve(false); }}),
       h('button', {type: 'button', class: 'btn ' + variant, text: okText, onclick: () => { Modal.close(); resolve(true); }})]);
+  });
+}
+// Eşzamanlı düzenleme (K-062): kaydın okunduğu andaki sürümü. API'den gelen ama hiç güncellenmemiş kayıtta
+// (`updated_at` boş) "none" gider; sürüm alanı taşımayan türetilmiş nesnede başlık gönderilmez.
+function versionHeader(record) {
+  if (!record || !('updated_at' in record)) return {};
+  return {'If-Match': record.updated_at ? String(record.updated_at) : 'none'};
+}
+function alertDialog(title, message) {
+  return new Promise(resolve => {
+    Modal.open(title, h('p', {class: 'intro', text: message}), [
+      h('button', {type: 'button', class: 'btn', text: 'Tamam', onclick: () => { Modal.close(); resolve(true); }})]);
   });
 }
 function setupResize() {
@@ -430,7 +469,10 @@ function editableFields(res, {only, skip = []} = {}) {
 /** Kayıt formu: oluşturma ve düzenleme. Yalnızca değişen alanlar gönderilir. */
 async function recordForm(res, record = null, {defaults = {}, only, skip, title, onsaved, extra, choices, collect, oncancel} = {}) {
   // PLT-AN-21: parametre kodu açıldıktan sonra değişmez (modüller parametreyi bu kodla okur)
-  if (record && res === 'policies') skip = [...(skip || []), 'code'];
+  if (record && res === 'policies') {
+    skip = [...(skip || []), 'code'];
+    record = {...record, change_reason: null};      // K-062: her değer değişikliği kendi gerekçesini ister; eski gerekçe öne gelmez
+  }
   const def = META.def(res); const fields = editableFields(res, {only, skip});
   await Promise.all([loadRefs(res, fields.map(f => f.name)), fields.some(f => isPerson(res, f.name)) ? ensurePeople() : null]);
   const form = h('form', {class: 'formgrid', novalidate: true});
@@ -452,7 +494,9 @@ async function recordForm(res, record = null, {defaults = {}, only, skip, title,
       for (const [k, v] of Object.entries(defaults)) if (!(k in payload) && !fields.some(f => f.name === k) && META.field(res, k)) payload[k] = v;   // gizli bağlam (ör. şablon)
     }
     try {
-      const result = record ? await api(`${res}/${record.id}`, {method: 'PATCH', body: payload}) : await api(res, {method: 'POST', body: payload});
+      // PLT-AN-16: kayıt açıldıktan sonra başkası değiştirdiyse sunucu 409 döner (iyimser eşzamanlılık)
+      const result = record ? await api(`${res}/${record.id}`, {method: 'PATCH', body: payload, headers: versionHeader(record)}) : await api(res, {method: 'POST', body: payload});
+      if (record && result?.updated_at) record.updated_at = result.updated_at;    // aynı formdan yeniden kayıt çakışma sayılmasın
       invalidate(res); toast(record ? 'Kaydedildi' : 'Kayıt oluşturuldu');
       if (onsaved) await onsaved(record ? result : {...payload, id: result.id});
     } catch (e) {
@@ -567,7 +611,7 @@ const COLUMNS = {
   survey_campaigns: ['code', 'name', 'template_id', 'subject', 'audience', 'status', 'closes_on'],
   audit_log: ['occurred_at', 'actor', 'method', 'object_type', 'object_id', 'description'],
   import_batches: ['created_at', 'kind', 'source_system', 'filename', 'status', 'created_by'],
-  policies: ['code', 'value_json', 'description'],
+  policies: ['code', 'value_json', 'pending_value_json', 'description'],
   standards: ['code', 'name', 'version', 'issuer', 'active'], clauses: ['code', 'title', 'standard_id', 'clause_type', 'applicable'],
   clause_links: ['from_clause_id', 'relation', 'to_clause_id', 'source', 'active'],
   control_tasks: ['code', 'title', 'control_id', 'assignee', 'due_date', 'status'],
@@ -683,7 +727,7 @@ const DESCRIPTIONS = {
   survey_campaigns: 'Şablonun uygulanması: değerlendirilen tedarikçiler, davetliler, yanıtlar ve sonuçlar.',
   audit_log: 'Her yazma işleminin değiştirilemez izi.', import_batches: 'İçe aktarım geçmişi ve satır sonuçları.',
   org_units: 'İş birimleri. Birim Kullanıcıları yalnızca kendi birimlerinin kayıtlarına yazar.',
-  policies: 'Süreç kuralları kodda değil burada durur: değerlendirme ve anket sıklığı, uyarı süresi, teklif sayısı. Değer JSON biçimindedir.',
+  policies: 'Süreç kuralları kodda değil burada durur: değerlendirme ve anket sıklığı, uyarı süresi, teklif sayısı, oturum süresi, sağlık kontrolü eşikleri. Değer JSON biçimindedir ve kurala uymayan değer kaydedilmez. Değeri değiştirirken gerekçe yazılır; policy.dual_control listesindeki parametreler başka bir Yöneticinin onayıyla geçerli olur.',
   data_domains: 'İş alanına göre veri grupları (Müşteri, Satış, Finans...). Sorumlu birim, veri sahibi ve veri yöneticisi buradan alanın tablolarına ve terimlerine devralınır.',
   data_sources: 'Verinin durduğu sistemler: SAP HANA, ServiceNow, Dynamics 365, Power BI, veritabanları ve dosyalar. Tablo ve kolonlar kaynağın ekranından dosyayla içe aktarılır.',
   catalog_imports: 'Katalog içe aktarımlarının değiştirilemez geçmişi.', catalog_changes: 'İçe aktarımlarda görülen şema değişiklikleri: eklenen, kaldırılan, geri gelen ve tipi değişen tablo ve kolonlar.',
@@ -1020,10 +1064,12 @@ function addFirmRelation(ctx, done) {
   const opened = recordForm('firm_relations', null, {only: ['relation', 'status', 'owner', 'start_date', 'note'], choices: {relation: free, status: ['prospect', 'active']},
     title: 'İlişki ekle: ' + ctx.name, oncancel: () => DETAILS.suppliers(ctx.id),
     defaults: {supplier_id: ctx.id, relation: free[0], status: free[0] === 'supplier' ? 'prospect' : 'active', owner: S.me.username, start_date: today()},
-    onsaved: r => r && r.relation === 'supplier'          // yeni tedarikçi: kritiklik ve segment hemen sorulur
-      ? recordForm('suppliers', {...ctx, status: r.status === 'prospect' ? 'prospect' : 'active'}, {only: ['tier', 'segment'], title: 'Tedarikçi bilgileri: ' + ctx.name,
+    // yeni tedarikçi: kritiklik ve segment hemen sorulur. İlişki eklemek firma kaydını da güncellediği için form
+    // güncel kayıttan açılır (eski sürümle kaydetmek eşzamanlı düzenleme denetimine takılır, K-062).
+    onsaved: r => r && r.relation === 'supplier'
+      ? api('suppliers/' + ctx.id).then(fresh => recordForm('suppliers', {...ctx, ...fresh, status: r.status === 'prospect' ? 'prospect' : 'active'}, {only: ['tier', 'segment'], title: 'Tedarikçi bilgileri: ' + ctx.name,
           oncancel: () => DETAILS.suppliers(ctx.id), onsaved: done,
-          extra: h('div', {class: 'notice wide', text: 'Tedarikçi ilişkisi eklendi. Kritiklik değerlendirme ve anket sıklığını belirler; takvim ilişkinin başlangıç tarihinden sayılır.'})})
+          extra: h('div', {class: 'notice wide', text: 'Tedarikçi ilişkisi eklendi. Kritiklik değerlendirme ve anket sıklığını belirler; takvim ilişkinin başlangıç tarihinden sayılır.'})}))
       : done(r),
     extra: h('div', {class: 'notice wide', text: 'Var olan ilişki türleri listelenmez; sona ermiş ilişkiyi yeniden başlatmak için onu düzenleyin. Tedarikçi ilişkisinde durum firmanın tedarikçi durumu olur (Aday: değerlendirme sürüyor).'})});
   return opened.then(() => {                              // önerilen durum seçilen türe göre: tedarikçi Aday, diğerleri Sürüyor
@@ -1928,6 +1974,18 @@ DETAILS.controls = async function controlDetail(id) {
     canExecute() && c.active && !c.automation ? btn('Test sonucu kaydet', () => recordResult(c, {done: reload})) : null], 'Kontrol');
 };
 EXTRA_ACTIONS.executions = x => [btn('Ayrıntı', () => showExecution(x.id), 'secondary')];
+// K-062 (PLT-AN-23): gerekçe ve ikinci Yönetici onayı. Bekleyen öneri varken değer değiştirilemez.
+LOCKED.policies = p => p.pending_value_json ? `Onay bekleyen değişiklik: ${p.pending_value_json} (öneren ${personName(p.pending_by)}, ${fmt.date(p.pending_at)}). Gerekçe: ${p.pending_reason}. Başka bir Yönetici onaylayana veya reddedene kadar değer değiştirilemez.` : null;
+EXTRA_ACTIONS.policies = p => {
+  if (!p.pending_value_json || S.me.role !== 'ADMIN') return [];
+  const decide = async (decision, note = '') => { await api(`policies/${p.id}/decide`, {method: 'POST', body: {decision, note}}); invalidate('policies'); refreshList('policies'); openRecord('policies', p.id); };
+  if (p.pending_by === S.me.username) return [btn('Önerimi geri çek', async () => { if (await confirmDialog('Öneriyi geri çek', `${p.code} için önerdiğiniz ${p.pending_value_json} değeri geri çekilir; geçerli değer (${p.value_json}) aynen kalır.`, 'Geri çek')) { await decide('withdraw'); toast('Öneri geri çekildi'); } }, 'secondary')];
+  return [
+    btn('Reddet', () => transition('Değişikliği reddet: ' + p.code, `${personName(p.pending_by)} bu parametreyi ${p.value_json} değerinden ${p.pending_value_json} değerine değiştirmeyi önerdi. Red gerekçesi önerene bildirilir ve denetim izine yazılır.`,
+      'Red gerekçesi (en az 10 karakter)', 'Reddet', async note => { await decide('reject', note); toast('Öneri reddedildi'); }), 'secondary'),
+    btn('Onayla', () => transition('Değişikliği onayla: ' + p.code, `Yeni değer (${p.pending_value_json}) onaylandığı anda geçerli olur. Öneren: ${personName(p.pending_by)}. Gerekçe: ${p.pending_reason}`,
+      'Not (isteğe bağlı)', 'Onayla', async note => { await decide('approve', note); toast('Değişiklik onaylandı ve geçerli oldu'); }, {required: false}))];
+};
 
 // PRF-AN-11: değerlendirme taslakta puanlanır, "Tamamla" ile kapanır; düzeltme yerine geçen yeni değerlendirmedir
 FORM_SKIP.performance_reviews = ['supersedes_id', 'correction_reason'];
@@ -2322,6 +2380,7 @@ async function start() {
   append(clear($('identity')), [h('strong', {text: S.me.display_name || S.me.username}), h('span', {class: 'role', text: S.me.role_label})]);
   $('avatar').textContent = (S.me.display_name || S.me.username).split(/[\s.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toLocaleUpperCase(TR)).join('');
   $('brandName').textContent = S.meta.app_name || 'GRC Platformu';
+  $('password').classList.toggle('hidden', S.meta.auth_mode !== 'local');      // PLT-AN-05: yerel hesap kendi parolasını değiştirir
   if (S.meta.modules.includes('surveys')) api('my/surveys').then(items => { S.mySurveys = items.filter(i => i.open && i.state !== 'submitted').length; navigation(); }).catch(() => {});
   if (S.meta.modules.includes('insights') && S.me.auth_type !== 'api_key') api('my-work').then(w => { S.myWork = w.total; navigation(); }).catch(() => {});
   window.addEventListener('hashchange', render);

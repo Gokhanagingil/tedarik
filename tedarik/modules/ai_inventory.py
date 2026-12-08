@@ -698,3 +698,11 @@ def register(app):
     app.route("POST", API + "/ai_systems/{id}/classification-review", review_route)
     app.route("POST", API + "/ai_systems/{id}/tables", tables_route)
     app.route("GET", API + "/data_tables/{id}/ai-systems", table_systems)
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import POLICY_RULES, choice_rule
+    POLICY_RULES["ai.classification_approval"] = choice_rule(("derogation", "all", "none"), "Onay kapsamı")
+
+
+_register_policy_rules()

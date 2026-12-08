@@ -103,8 +103,8 @@ class IstisnaTasarimi(IstisnaBase):
         self.assertEqual((ctx["renewal_count"], [r["id"] for r in ctx["renewals"]]), (1, [first]))
         self.assertEqual([r["id"] for r in self.ok("GET", f"/policy_exceptions/{first}/context")["renewed_by"]], [second])
         pol = [p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "exceptions.max_renewals"][0]
-        self.assertEqual(self.call("PATCH", f"/policies/{pol['id']}", {"value_json": "-1"})[0], 400)
-        self.ok("PATCH", f"/policies/{pol['id']}", {"value_json": "1"})
+        self.assertEqual(self.call("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "-1"})[0], 400)
+        self.ok("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "1"})
         status, body = self.call("POST", "/policy_exceptions", {**self.base, "renewal_of": second})
         self.assertEqual(status, 400)
         self.assertIn("en çok 1 kez", body["error"])

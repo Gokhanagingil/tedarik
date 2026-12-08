@@ -18,7 +18,7 @@ class Ortak(KvkkBase):
 
     def policy(self, code, value):
         row = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == code)
-        return self.call("PATCH", f"/policies/{row['id']}", {"value_json": json.dumps(value)})
+        return self.call("PATCH", f"/policies/{row['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(value)})
 
     def gaps(self, path):
         return {g["key"]: g for g in self.ok("GET", path)["gaps"]}

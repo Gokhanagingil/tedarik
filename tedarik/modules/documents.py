@@ -786,15 +786,23 @@ def save_rules(c):
         text = json.dumps(value, ensure_ascii=False)
         if current is None or json.loads(current["value_json"]) != value:
             changes.append((code, current, text))
+    reason = (c.body.get("reason") or "").strip()
+    if any(current is not None for _, current, _ in changes) and len(reason) < 10:   # K-062: değişiklik gerekçesi
+        raise crud.Invalid("Değişiklik gerekçesi en az 10 karakter olmalı (neden değiştiğini yazın; denetim izinde "
+                           "önceki değerle birlikte saklanır)")
+    from .core import dual_control_codes
+    pending = []
     for code, current, text in changes:
         if current is None:
             record_id = crud.insert(c.db, POLICIES, {"code": code, "value_json": text}, c.principal)
             audit.log(c.db, c.principal, "CREATE", "policies", record_id, {"code": code, "value_json": text})
         else:
-            crud.update(c.db, POLICIES, current["id"], {"value_json": text}, c.principal)
+            crud.update(c.db, POLICIES, current["id"], {"value_json": text, "change_reason": reason}, c.principal)
             audit.log(c.db, c.principal, "UPDATE", "policies", current["id"],
-                      audit.update_changes(current, {"value_json": text}))
-    return {"saved": [code for code, _, _ in changes], "rules": rules(c.db)}
+                      audit.update_changes(current, {"value_json": text, "change_reason": reason}))
+            if code in dual_control_codes(c.db):
+                pending.append(code)
+    return {"saved": [code for code, _, _ in changes if code not in pending], "pending": pending, "rules": rules(c.db)}
 
 
 def register(app):

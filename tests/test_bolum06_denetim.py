@@ -16,7 +16,7 @@ class Base06(GuvenceBase):
 
     def policy(self, code, value):
         pol = [p for p in self.ok("GET", "/policies?limit=500") if p["code"] == code][0]
-        self.ok("PATCH", f"/policies/{pol['id']}", {"value_json": value})
+        self.ok("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": value})
 
 
 class TestEdilmeyenKontrol(Base06):

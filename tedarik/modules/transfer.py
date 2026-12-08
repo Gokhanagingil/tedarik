@@ -26,7 +26,7 @@ from datetime import date, timedelta
 
 from .. import audit, auth as authz, crud
 from ..db import IntegrityError, fold as fold_letters, one, rows, utcnow
-from ..http import API, MAX_UPLOAD_BODY, Raw
+from ..http import API, MAX_UPLOAD_BODY, Raw, Reply
 from ..labels import CHOICES, choice, field
 from ..schema import RESOURCES, Resource, fk
 from . import firms
@@ -69,7 +69,8 @@ BATCHES = Resource("import_batches", "İçe Aktarım Kayıtları", {
     "kind": "TEXT NOT NULL", "source_system": "TEXT NOT NULL", "filename": "TEXT NOT NULL",
     "status": "TEXT NOT NULL", "summary_json": "TEXT", "created_by": "TEXT NOT NULL",
     "created_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list", "get"), search=("filename", "source_system"), write="manage")
+    module=M, api=("list", "get"), search=("filename", "source_system"), write="manage",
+    enums={"status": ("dry_run", "applied")})
 
 Resource("import_rows", "İçe Aktarım Satırları", {
     "batch_id": fk("import_batches", cascade=True), "row_no": "INTEGER NOT NULL", "payload_json": "TEXT NOT NULL",
@@ -262,26 +263,28 @@ def _finish(c, batch_id, kind, summary, results, dry_run):
     return 201, {"batch_id": batch_id, "dry_run": dry_run, **summary, "rows": preview}
 
 
-def _apply(c, res, values, current, dry_run):
-    """Yeni kayıt açar veya yalnızca boş alanları doldurur. Dönüş: (işlem, kimlik, mesaj)."""
+def _apply(c, res, values, current):
+    """Yeni kayıt açar veya yalnızca boş alanları doldurur. Dönüş: (işlem, kimlik, mesaj). Deneme çalıştırmasında da
+    yazma gerçekten yapılır ve sonunda geri alınır (`_run_rows`), böylece deneme sonucu uygulamayla aynıdır."""
     if current is None:
-        if dry_run:
-            crud.validate(res, crud.clean(dict(values)))
-            if res.before_save:
-                res.before_save(c.db, crud.clean(dict(values)), None, c.principal)
-            return "create", None, None
         return "create", crud.insert(c.db, res, values, c.principal), None
     fill = {k: v for k, v in values.items() if current.get(k) in (None, "") and k not in res.readonly}
     kept = sorted(field(k) for k, v in values.items() if current.get(k) not in (None, "") and current.get(k) != v)
     message = ("Portaldaki değer korundu: " + ", ".join(kept)) if kept else None
     if not fill:
         return "skip", current["id"], message
-    if not dry_run:
-        crud.update(c.db, res, current["id"], fill, c.principal)
+    crud.update(c.db, res, current["id"], fill, c.principal)
     return "update", current["id"], message
 
 
-def _run_rows(c, records, handle):
+def _run_rows(c, records, handle, dry_run=False):
+    """Satırları sırayla işler; her satır kendi geri alma noktasındadır (hatalı satır diğerlerini bozmaz). Deneme
+    çalıştırmasında tüm satırlar bir deneme bloğunda gerçekten yazılır ve sonra geri alınır; yeni kayıtların
+    numaraları (geri alındıkları için) sonuçta gösterilmez."""
+    if dry_run:
+        with c.db.trial():
+            summary, results = _run_rows(c, records, handle)
+        return summary, [(n, v, a, m, None if a == "create" else t) for n, v, a, m, t in results]
     summary = {"total": 0, "create": 0, "update": 0, "skip": 0, "review": 0, "error": 0}
     results = []
     for row_no, record in enumerate(records, start=2):
@@ -335,10 +338,10 @@ def import_generic(c, res, key):
         seen.add(natural)
         if current is None:
             current = one(c.db, f"SELECT * FROM {res.table} WHERE " + " AND ".join(f"{k}=?" for k in key), natural)
-        return _apply(c, res, values, current, dry_run)
+        return _apply(c, res, values, current)
 
     batch_id = _batch(c, res.name, "manual", filename, dry_run)
-    summary, results = _run_rows(c, records, handle)
+    summary, results = _run_rows(c, records, handle, dry_run)
     summary["unmapped_columns"] = [h for h in headers if h not in mapping]
     return _finish(c, batch_id, res.name, summary, results, dry_run)
 
@@ -379,10 +382,10 @@ def import_suppliers(c):
             return "review", known[norm_name(values["name"])], \
                 "Aynı ada sahip tedarikçi var; VKN veya harici kimlikle doğrulayın"
         current = crud.get(c.db, suppliers, match) if match else None
-        action, target, message = _apply(c, suppliers, values, current, dry_run)
+        action, target, message = _apply(c, suppliers, values, current)
         if action == "create" and target:
             known[norm_name(values["name"])] = target
-        if external and target and not dry_run:
+        if external and target:          # deneme çalıştırmasında da yazılır, sonra geri alınır
             c.db.execute("""INSERT INTO tdr_source_refs (supplier_id, source_system, external_id, external_name,
                 last_seen_at) VALUES (?,?,?,?,?) ON CONFLICT(source_system, external_id) DO UPDATE SET
                 external_name=excluded.external_name, last_seen_at=excluded.last_seen_at""",
@@ -392,7 +395,7 @@ def import_suppliers(c):
         return action, target, message
 
     batch_id = _batch(c, "suppliers", source, filename, dry_run)
-    summary, results = _run_rows(c, records, handle)
+    summary, results = _run_rows(c, records, handle, dry_run)
     summary["unmapped_columns"] = [h for h in headers if h not in mapping and h != external_header]
     return _finish(c, batch_id, "suppliers", summary, results, dry_run)
 
@@ -414,19 +417,44 @@ def _display(db, res, name, value, codes):
     return value
 
 
+class Sheet(list):
+    """Dışa aktarım sayfası (başlık + satırlar). truncated: kayıt sayısı sınırı aştı; total: süzgeç sonrası toplam."""
+    truncated, total = False, 0
+
+
 def sheet(db, res, principal=None):
     """Listeleme ile aynı görünürlük: satır süzgeci ve kayıt okuma kuralı (ör. kısıtlı kanıt, başkasının okundu
-    beyanı) dışa aktarmada da uygulanır (analiz PLT-AN-35)."""
+    beyanı) dışa aktarmada da uygulanır (analiz PLT-AN-35). En çok MAX_ROWS kayıt yazılır; aşılırsa sayfa
+    `truncated` olarak işaretlenir ve kesilme kullanıcıya bildirilir (K-062, PLT-AN-36)."""
     columns = ["id", *(f for f in res.fields if f not in res.private)]
-    data = [["Kayıt No" if c == "id" else header_label(res, c) for c in columns]]
+    data = Sheet([["Kayıt No" if c == "id" else header_label(res, c) for c in columns]])
     codes = {}
     visible = res.row_filter(principal) if res.row_filter and principal is not None else None
     where, args = (f"WHERE {visible[0]}", tuple(visible[1])) if visible else ("", ())
-    for record in rows(db, f"SELECT * FROM {res.table} {where} ORDER BY id LIMIT {MAX_ROWS}", args):
+    for record in rows(db, f"SELECT * FROM {res.table} {where} ORDER BY id LIMIT {MAX_ROWS + 1}", args):
+        if len(data) > MAX_ROWS:
+            data.truncated = True
+            break
         if res.can_read and principal is not None and not res.can_read(principal, record, db):
             continue
         data.append([_display(db, res, c, record.get(c), codes) for c in columns])
+    data.total = one(db, f"SELECT COUNT(*) AS n FROM {res.table} {where}", args)["n"] if data.truncated \
+        else len(data) - 1
     return data
+
+
+def _truncation_sheet(cut):
+    """XLSX'e eklenen "Uyarı" sayfası: kesilen sayfalar ve toplam kayıt sayıları."""
+    out = [["Uyarı"], [f"Dışa aktarımda her sayfaya en çok {MAX_ROWS} kayıt yazılır. Aşağıdaki sayfalar kesildi; "
+                       "eksik kayıtlar dosyada yok."], [], ["Sayfa", "Dosyadaki kayıt", "Toplam kayıt (yaklaşık)"]]
+    return out + [[label, MAX_ROWS, total] for label, total in cut]
+
+
+def _with_notice(result, cut):
+    if not cut:
+        return result
+    status, raw = result
+    return status, Reply(raw, {"X-Export-Truncated": f"{MAX_ROWS};{len(cut)};{max(t for _, t in cut)}"})
 
 
 def _may(principal, res, action):
@@ -453,14 +481,19 @@ def exporter(res):
         authz.require(c.principal, "manage")
         authz.check(c.principal, res, "read")
         data = sheet(c.db, res, c.principal)
-        audit.log(c.db, c.principal, "EXPORT", res.name, None, {"rows": len(data) - 1})
+        cut = [(res.label, data.total)] if data.truncated else []
+        audit.log(c.db, c.principal, "EXPORT", res.name, None,
+                  {"rows": len(data) - 1, **({"truncated": True, "total": data.total} if cut else {})})
         if c.query.get("format", "csv") == "xlsx":
-            return _xlsx_reply(OrderedDict([(res.label, data)]), f"{res.name}.xlsx")
+            sheets = OrderedDict([(res.label, data)])
+            if cut:
+                sheets["Uyarı"] = _truncation_sheet(cut)
+            return _with_notice(_xlsx_reply(sheets, f"{res.name}.xlsx"), cut)
         out = io.StringIO()
         writer = csv.writer(out, delimiter=";", lineterminator="\r\n")
         for row in data:
             writer.writerow([_safe_cell(v) for v in row])
-        return 200, Raw("﻿" + out.getvalue(), "text/csv; charset=utf-8", f"{res.name}.csv")
+        return _with_notice((200, Raw("﻿" + out.getvalue(), "text/csv; charset=utf-8", f"{res.name}.csv")), cut)
     return export
 
 
@@ -472,8 +505,12 @@ def export_all(c):
         res = RESOURCES.get(name)
         if res is not None and c.app.enabled(res.module) and _may(c.principal, res, "read"):
             sheets[res.label] = sheet(c.db, res, c.principal)
-    audit.log(c.db, c.principal, "EXPORT", "all", None, {"sheets": list(sheets)})
-    return _xlsx_reply(sheets, "tedarik-portali.xlsx")
+    cut = [(label, data.total) for label, data in sheets.items() if data.truncated]
+    audit.log(c.db, c.principal, "EXPORT", "all", None,
+              {"sheets": list(sheets), **({"truncated": [label for label, _ in cut]} if cut else {})})
+    if cut:
+        sheets["Uyarı"] = _truncation_sheet(cut)
+    return _with_notice(_xlsx_reply(sheets, "tedarik-portali.xlsx"), cut)
 
 
 def template_columns(name):

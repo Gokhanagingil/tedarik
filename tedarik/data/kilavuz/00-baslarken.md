@@ -12,7 +12,11 @@ Bu platform kurumun yönetişim, risk ve uyum (GRC) işlerini tek yerde toplar: 
 
 Çok sayıda giriş denemesi girişi kısa süreliğine durdurur: aynı bilgisayardan aynı kullanıcı adıyla 5 dakikada 8 deneme, tüm bilgisayarlardan aynı kullanıcı adıyla 5 dakikada 30 deneme. Sınır 5 dakika içinde kendiliğinden kalkar; başarılı giriş sayacı sıfırlar. Parolanızı unuttuysanız yöneticiden yeni geçici parola isteyin; yönetici parolanızı göremez, yalnızca yenisini verebilir.
 
-Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tarih geçince giriş yapılamaz.
+Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tarih geçince giriş yapılamaz. Bitişe 30 gün kala (süre Yöneticinin ayarıdır) size ve Yöneticilere bir kez bildirim gider; erişimin uzaması gerekiyorsa Yöneticiye başvurun.
+
+**Oturum süresi.** Varsayılan olarak 30 dakika hiçbir işlem yapmazsanız veya oturumu açalı 12 saat olduysa oturum kendiliğinden kapanır (süreleri Yönetici ayarlar). Kapanınca giriş ekranı "Oturumunuz ... kapandı" iletisiyle açılır; yeniden giriş yapın. Kaydedilmemiş form bilgisi kaybolabilir, uzun metinleri ara ara kaydedin.
+
+**Parolanızı değiştirmek (yerel hesap).** Sol alttaki **Parola** düğmesine basın, mevcut parolanızı ve en az 12 karakterli yeni parolanızı yazın. Yeni parola son kullandığınız parolalardan biri olamaz. Değişiklikten sonra diğer bilgisayarlardaki oturumlarınız kapanır. Kurumsal (Microsoft) girişte parola Microsoft hesabınızdan değiştirilir; bu düğme görünmez.
 
 ## Ekranın bölümleri
 
@@ -22,14 +26,14 @@ Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tari
 | Üst çubuk | Sayfanın yeri (Genel Bakış / … ), hızlı arama ve sayfaya özel düğmeler. |
 | Kırmızı bant | Herkesin bilmesi gereken acil durum (ör. süresi işleyen kişisel veri ihlali). |
 | Sağ çekmece | Bir kayda tıkladığınızda ayrıntısı sağda açılır; sayfadan ayrılmadan düzenleyebilirsiniz. |
-| Sol alt köşe | Adınız, rolünüz ve **Çıkış**. |
+| Sol alt köşe | Adınız, rolünüz, **Parola** (yerel hesapta kendi parolanızı değiştirme) ve **Çıkış**. |
 
 ## Her gün kullanacağınız ekranlar
 
 - **[Genel Bakış](#/home):** risk, uyum, süreklilik, doküman, varlık ve tedarikçi alanlarının özeti. Kartlar ilgili ekranı açar.
 - **[İşlerim](#/my-work):** size atanmış açık işler — kontrol görevleri (icra), riskler, faaliyetler, bulgular, onay bekleyenler, kanıt talepleri, gözden geçirmeler, anketler. Tarihi geçenler kırmızıdır. Güne buradan başlayın.
 - **[GRC Takvimi](#/calendar):** denetimler, tatbikatlar, değerlendirme dönemleri, kontrol görevleri, kontrol testleri ve hedef tarihler tek takvimde.
-- **[GRC Sağlık Kontrolü](#/health):** kayıtlar arasındaki eksik bağlar (kontrolsüz yüksek risk, BİA'sı olmayan ana süreç, sahibi olmayan veri tablosu gibi). Her madde nedenini ve etkilenen kayıtları gösterir.
+- **[GRC Sağlık Kontrolü](#/health):** kayıtlar arasındaki eksik bağlar (kontrolsüz yüksek risk, BİA'sı olmayan ana süreç, sahibi olmayan veri tablosu gibi). Her madde nedenini ve etkilenen kayıtları gösterir. Puan, görebildiğiniz kayıtlara göre hesaplanır; Yönetici, denetçi ve yöneticiler ayrıca **Son 30 gün (kurum geneli)** eğilimini görür (her sabah tüm kayıtlar üzerinden kaydedilen günlük puan).
 - **[Anketlerim](#/my-surveys):** yanıtlamanız istenen anketler.
 
 ## Haritalar
@@ -57,6 +61,8 @@ Menüdeki kayıt ekranlarının çoğu aynı biçimde çalışır:
 - **Kayıt kodları (ör. RSK-0001, BLG-2026-0007) sistem tarafından verilir** ve değiştirilemez.
 - **Kişi alanları** (sahip, sorumlu, gözden geçiren, onaylayan, iş sahibi, veri yöneticisi...) bir platform kullanıcısını gösterir. Yazmaya başladığınızda etkin kullanıcılar ad ve kullanıcı adıyla önerilir; listeden seçin. Görünen adı yazarsanız (büyük/küçük harf ve Türkçe harf farkı önemli değil) tek bir kullanıcıyla eşleşiyorsa kullanıcı adına çevrilir. Ekip adı, kurum dışı kişi, devre dışı veya erişim süresi bitmiş hesap kabul edilmez; aynı görünen adda iki kişi varsa kullanıcı adını seçmeniz istenir. Kayıtta kullanıcı adı saklanır, ekranda görünen ad gösterilir; hesabı kapatılmış kişinin adının yanında "(pasif)" yazar.
 - Bazı alanlar yalnızca iş akışıyla değişir (ör. onay durumu, risk sınıfı, kapanış tarihi); formda görünmez veya kilitlidir.
+- **Başkası aynı anda değiştirdiyse** kaydınız diğerinin değişikliğini ezmez: "Kayıt siz düzenlerken başka biri tarafından değiştirildi" iletisi çıkar. Kaydı yeniden açıp değişikliğinizi güncel hâlin üzerine yapın.
+- Kaydet düğmesine art arda basmak çift kayıt açmaz; ilk istek bitene kadar ikinci basış beklenir ve aynı sonuç döner.
 - **Değiştirilemez kayıtlar** vardır: kontrol test sonuçları, risk kararları, doküman revizyonları, tamamlanmış periyodik imha, denetim izi. Bunlar düzeltilmez; yeni kayıtla güncellenir. Bu, denetimde kanıt değeri taşır.
 
 ## Hızlı arama
@@ -77,7 +83,7 @@ Rolünüze göre ayrıntılı kılavuz için Yardım ekranındaki **Rol kılavuz
 
 ## Bildirimler
 
-Size bir iş atandığında, süre yaklaştığında veya onayınız gerektiğinde e-posta ve/veya Teams iletisi gider (kurum bu kanalları açtıysa). Her sabah açık işlerinizin özeti gelir. İletideki bağlantı doğrudan ilgili kayda götürür.
+Size bir iş atandığında (ör. bir bulgunun veya düzeltici faaliyetin sahibi yapıldığınızda), süre yaklaştığında veya onayınız gerektiğinde e-posta ve/veya Teams iletisi gider (kurum bu kanalları açtıysa). Kendinizi sahip yaptığınızda bildirim gitmez. Her sabah açık işlerinizin özeti gelir. İletideki bağlantı doğrudan ilgili kayda götürür.
 
 ## Güvenlik ve kişisel veri
 

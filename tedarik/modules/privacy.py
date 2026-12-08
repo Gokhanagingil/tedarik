@@ -964,6 +964,28 @@ POLICY_RULES.update({
 })
 
 
+def _buckets_rule(value):
+    if not isinstance(value, list) or len(value) != 4 or any(type(v) is not int or v < 1 for v in value) \
+            or value != sorted(set(value)):
+        raise crud.Invalid("Hacim sınırları artan 4 pozitif tamsayı olmalı (ör. [1000, 100000, 1000000, 10000000])")
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import choice_rule, int_rule, number_rule
+    classes = tuple(CLASS_ORDER)
+    POLICY_RULES.update({
+        "privacy.min_class_personal": choice_rule(classes, "Gizlilik sınıfı"),
+        "privacy.min_class_special": choice_rule(classes, "Gizlilik sınıfı"),
+        "privacy.risk_volume_buckets": _buckets_rule,
+        "privacy.sample_threshold": number_rule(0.05, 1, "Geçerli değer oranı"),
+        # yasal üst sınırlar: KVKK md. 13 (30 gün), standart sözleşme bildirimi (5 iş günü)
+        "privacy.subject_request_days": int_rule(1, 30, "Başvuru yanıt süresi (gün; KVKK md. 13: en çok 30)"),
+        "privacy.transfer_notice_business_days": int_rule(1, 5, "Bildirim süresi (iş günü; yönetmelik: en çok 5)")})
+
+
+_register_policy_rules()
+
+
 DISPOSALS.before_save = _disposal_rules
 DISPOSAL_ITEMS.before_save = _disposal_item_rules
 

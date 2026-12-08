@@ -27,7 +27,7 @@ class KurumsalRisk(Base):
         auto = self.ok("POST", "/supplier_risks", body)["id"]          # şirket seçilmezse politikadaki varsayılan şirket
         self.assertEqual(self.ok("GET", f"/supplier_risks/{auto}")["company_id"], own["id"])
         policy = next(p for p in self.ok("GET", "/policies") if p["code"] == "core.default_company")
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": "null"})
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "null"})
         self.assertEqual(self.call("POST", "/supplier_risks", body)[0], 400)    # varsayılan yok, iki kendi şirket: seçim zorunlu
         rid2 = self.risk(company_id=customer)
         self.assertEqual(self.ok("GET", f"/supplier_risks?company_id={customer}")[0]["id"], rid2)

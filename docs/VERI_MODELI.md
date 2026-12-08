@@ -270,4 +270,13 @@ Varsayılan akış: Taslak → Aday İnceleme → (mevcut tedarikçi seçildiyse
 
 ## Destek tabloları
 
-`audit_log` (denetim izi; KS GRC `activity_log` ile aynı sütun adları), `idempotency` (tekrar koruması), `import_batches` ve `import_rows` (aktarım geçmişi).
+`audit_log` (denetim izi; KS GRC `activity_log` ile aynı sütun adları), `idempotency` (tekrar koruması), `import_batches` (`status`: dry_run "Deneme (yazılmadı)", applied "Uygulandı") ve `import_rows` (aktarım geçmişi).
+
+K-062 ile eklenenler:
+
+| Kaynak / alan | Amaç |
+| --- | --- |
+| `policies.change_reason` | Son değer değişikliğinin gerekçesi (insan değişikliğinde en az 10 karakter, zorunlu) |
+| `policies.pending_value_json`, `pending_reason`, `pending_by`, `pending_at` | Çift onaylı parametrede (`policy.dual_control`) ikinci Yönetici onayını bekleyen öneri; `POST /policies/{id}/decide` (approve, reject, withdraw) |
+| `auth_sessions.last_seen_at` | Oturumun son etkinlik zamanı (en çok dakikada bir yazılır); `session.idle_minutes` ve `session.max_hours` buna ve `created_at`'e göre uygulanır |
+| `health_snapshots` | Günlük sağlık puanı (değiştirilemez; `snapshot_date` tekil, `score`, `checks_json`); `grc.run` işi Yönetici görünümüyle yazar, sağlık ekranı son 30 günü gösterir |

@@ -349,7 +349,11 @@ def save(c):
     audit.log(c.db, c.principal, "UPDATE", "integrations", None,
               {"kind": kind, "enabled": bool(enable), "settings": new_settings,
                "secrets_changed": changed_secrets}, description=CATALOG[kind]["title"])
-    return _public(c.db, c.app.config, kind)
+    out = _public(c.db, c.app.config, kind)
+    if kind == "entra":     # K-062 (PLT-AN-33): oturum sağlayıcısı uygulama açılırken kurulur
+        out["notice"] = ("Kaydedildi. Entra ID ayarları uygulama yeniden başlatıldığında geçerli olur; o zamana kadar "
+                         "giriş eski ayarlarla çalışır. Sistem yöneticisinden hizmeti yeniden başlatmasını isteyin.")
+    return out
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -517,6 +521,7 @@ def _ai_route(kind):
 
 
 def ai_status(c):
+    authz.require(c.principal, "read")      # K-062 (PLT-AN-31): her uç nokta yetki denetler
     return {"enabled": enabled(c.db, "ai")}
 
 

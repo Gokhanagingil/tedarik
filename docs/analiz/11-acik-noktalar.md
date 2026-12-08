@@ -1,12 +1,12 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 209 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 229 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
 | Bölüm | Risk | Eksik | Çelişki | Karar bekliyor | Toplam | Giderildi |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 25 |
+| [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 45 |
 | [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 19 |
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 21 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 25 |
@@ -16,7 +16,7 @@
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 21 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 17 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 28 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **212** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **232** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -159,48 +159,48 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | --- | --- | --- | --- |
 | [PLT-AN-01](01-platform.md) | Risk | Başarılı ve başarısız giriş ile çıkış denetim izine yazılmaz; yalnızca son giriş zamanı tutulur. | Giderildi |
 | [PLT-AN-02](01-platform.md) | Çelişki | Başlarken kılavuzu "üst üste hatalı parola denemesi hesabı kısa süreliğine kilitler" der. | Giderildi |
-| [PLT-AN-03](01-platform.md) | Eksik | Hareketsizlik zaman aşımı yoktur. | Açık |
+| [PLT-AN-03](01-platform.md) | Eksik | Hareketsizlik zaman aşımı yoktur. | Giderildi |
 | [PLT-AN-04](01-platform.md) | Risk | Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. | Giderildi |
-| [PLT-AN-05](01-platform.md) | Eksik | Kullanıcının kendi isteğiyle parola değiştireceği bir menü veya düğme yoktur. | Açık |
+| [PLT-AN-05](01-platform.md) | Eksik | Kullanıcının kendi isteğiyle parola değiştireceği bir menü veya düğme yoktur. | Giderildi |
 | [PLT-AN-06](01-platform.md) | Karar bekliyor | Yerel modda çok etkenli doğrulama yoktur. | Açık |
-| [PLT-AN-07](01-platform.md) | Eksik | Giriş sayfasının sekme başlığı "Tedarik • Giriş", alt başlığı "Tedarikçi, angajman, performans ve risk yönetimi"dir. | Açık |
+| [PLT-AN-07](01-platform.md) | Eksik | Giriş sayfasının sekme başlığı "Tedarik • Giriş", alt başlığı "Tedarikçi, angajman, performans ve risk yönetimi"dir. | Giderildi |
 | [PLT-AN-08](01-platform.md) | Risk | Son etkin Yöneticinin rolünün düşürülmesini veya devre dışı bırakılmasını engelleyen kural yoktur; Yönetici kendi rolünü de düşürebilir. | Giderildi |
 | [PLT-AN-09](01-platform.md) | Risk | "Geçici parola ver" işlemi devre dışı hesabı yeniden etkinleştirir. | Giderildi |
 | [PLT-AN-10](01-platform.md) | Karar bekliyor | Birim kapsamı okumayı sınırlamaz ve birim hiyerarşisini (`parent_id`) izlemez. | Açık |
 | [PLT-AN-11](01-platform.md) | Çelişki | Kayıp olayları (`loss_events`, OLY) `write` seviyesindedir ama birim kapsamı tanımlamaz. | Giderildi |
 | [PLT-AN-12](01-platform.md) | Risk | "Değiştirilsin" kararını uygularken sistem yalnızca not alır; rol veya birimin gerçekten değiştiğini doğrulamaz. | Giderildi |
-| [PLT-AN-13](01-platform.md) | Eksik | "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün) ve süresi yaklaşan (30 gün) eşikleri kodda sabittir. | Açık |
-| [PLT-AN-14](01-platform.md) | Eksik | Erişim sonu yaklaşan hesap için ne Yöneticiye ne kullanıcıya otomatik bildirim gider; durum yalnızca gözden geçirmede işaretlenir. | Açık |
+| [PLT-AN-13](01-platform.md) | Eksik | "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün) ve süresi yaklaşan (30 gün) eşikleri kodda sabittir. | Giderildi |
+| [PLT-AN-14](01-platform.md) | Eksik | Erişim sonu yaklaşan hesap için ne Yöneticiye ne kullanıcıya otomatik bildirim gider; durum yalnızca gözden geçirmede işaretlenir. | Giderildi |
 | [PLT-AN-15](01-platform.md) | Risk | Tekrar koruması saklanan yanıtı rotanın yetki denetiminden önce döndürür ve anahtarı kullanıcıya bağlamaz. | Giderildi |
-| [PLT-AN-16](01-platform.md) | Eksik | Güncellemede iyimser eşzamanlılık denetimi yoktur. | Açık |
+| [PLT-AN-16](01-platform.md) | Eksik | Güncellemede iyimser eşzamanlılık denetimi yoktur. | Giderildi |
 | [PLT-AN-17](01-platform.md) | Risk | Denetim izi güncellemede yalnızca gönderilen yeni değerleri tutar; önceki değerler yoktur. | Giderildi |
-| [PLT-AN-18](01-platform.md) | Eksik | Değiştirilemez kayda güncelleme denemesinde kullanıcı tetikleyicinin "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)" iletisini değil, genel "Kayıt çakışması veya geçersiz ilişki" iletisini görür. | Açık |
-| [PLT-AN-19](01-platform.md) | Eksik | Arayüz POST isteklerinde tekrar koruma anahtarı göndermez. | Açık |
-| [PLT-AN-20](01-platform.md) | Eksik | 47 parametreden yalnızca 13'ünde değer doğrulayıcı vardır. | Açık |
+| [PLT-AN-18](01-platform.md) | Eksik | Değiştirilemez kayda güncelleme denemesinde kullanıcı tetikleyicinin "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)" iletisini değil, genel "Kayıt çakışması veya geçersiz ilişki" iletisini görür. | Giderildi |
+| [PLT-AN-19](01-platform.md) | Eksik | Arayüz POST isteklerinde tekrar koruma anahtarı göndermez. | Giderildi |
+| [PLT-AN-20](01-platform.md) | Eksik | 47 parametreden yalnızca 13'ünde değer doğrulayıcı vardır. | Giderildi |
 | [PLT-AN-21](01-platform.md) | Risk | Parametre kodu ("Parametre" alanı) değiştirilebilir ve bilinmeyen kodla yeni parametre eklenebilir. | Giderildi |
-| [PLT-AN-22](01-platform.md) | Eksik | Bazı süreç eşikleri kodda sabittir: sağlık kontrolünde sertifika bitişi 90 gün (`certification.warning_days` parametresi kullanılmaz); aksiyonsuz bulgu 14 gün; denetlenmemiş çekirdek süreç 12 ay; İşlerim'de "yakında" 30 gün (`schedule.warning_days` kullanılmaz); platform erişim işaretleri 14, 7 ve 30 gün; oturum süresi 12 saat. | Açık |
-| [PLT-AN-23](01-platform.md) | Eksik | Parametre değişikliğinde gerekçe, önceki değer ve ikinci onay tutulmaz. | Açık |
+| [PLT-AN-22](01-platform.md) | Eksik | Bazı süreç eşikleri kodda sabittir: sağlık kontrolünde sertifika bitişi 90 gün (`certification.warning_days` parametresi kullanılmaz); aksiyonsuz bulgu 14 gün; denetlenmemiş çekirdek süreç 12 ay; İşlerim'de "yakında" 30 gün (`schedule.warning_days` kullanılmaz); platform erişim işaretleri 14, 7 ve 30 gün; oturum süresi 12 saat. | Giderildi |
+| [PLT-AN-23](01-platform.md) | Eksik | Parametre değişikliğinde gerekçe, önceki değer ve ikinci onay tutulmaz. | Giderildi |
 | [PLT-AN-24](01-platform.md) | Çelişki | Ekranın adı "Politika Parametreleri"dir. | Giderildi |
 | [PLT-AN-25](01-platform.md) | Çelişki | Yönetici kılavuzu, hata alan iletinin yeniden denenebileceğini söyler. | Giderildi |
 | [PLT-AN-26](01-platform.md) | Risk | Kanal olay anında kapalıysa bildirim hiç kaydedilmez. | Giderildi |
-| [PLT-AN-27](01-platform.md) | Eksik | Entra hesabının e-posta adresi girişte doldurulmaz. | Açık |
+| [PLT-AN-27](01-platform.md) | Eksik | Entra hesabının e-posta adresi girişte doldurulmaz. | Giderildi |
 | [PLT-AN-28](01-platform.md) | Risk | Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. | Giderildi |
-| [PLT-AN-29](01-platform.md) | Eksik | `action.assigned` (DÖF atandı) olayı tanımlıdır ama hiçbir yerde üretilmez. | Açık |
+| [PLT-AN-29](01-platform.md) | Eksik | `action.assigned` (DÖF atandı) olayı tanımlıdır ama hiçbir yerde üretilmez. | Giderildi |
 | [PLT-AN-30](01-platform.md) | Çelişki | K-025 ve Entegrasyonlar ekranındaki yapay zekâ kartı, madde eşleme önerisinde yapay zekânın kullanıldığını söyler. | Giderildi |
-| [PLT-AN-31](01-platform.md) | Eksik | Yapay zekâ durum uç noktası (`/ai/status`) yetki denetimi çağırmaz; oturum açmış olmak yeter. | Açık |
+| [PLT-AN-31](01-platform.md) | Eksik | Yapay zekâ durum uç noktası (`/ai/status`) yetki denetimi çağırmaz; oturum açmış olmak yeter. | Giderildi |
 | [PLT-AN-32](01-platform.md) | Çelişki | ServiceNow istemcisinin açıklaması "ServiceNow'a yazmaz" der, oysa DÖF görevi açan bir işlevi vardır. | Giderildi |
-| [PLT-AN-33](01-platform.md) | Eksik | Entra ayarının arayüzden değiştirilmesi ancak yeniden başlatmada geçerli olur ve ekran bunu söylemez. | Açık |
+| [PLT-AN-33](01-platform.md) | Eksik | Entra ayarının arayüzden değiştirilmesi ancak yeniden başlatmada geçerli olur ve ekran bunu söylemez. | Giderildi |
 | [PLT-AN-34](01-platform.md) | Çelişki | Yönetici kılavuzu "Tüm portal (tek Excel)" çıktısını bütün verinin yedeği olarak anlatır. | Giderildi |
 | [PLT-AN-35](01-platform.md) | Risk | Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. | Giderildi |
-| [PLT-AN-36](01-platform.md) | Eksik | Dışa aktarma 5000 satırda uyarısız keser. | Açık |
-| [PLT-AN-37](01-platform.md) | Eksik | Deneme çalıştırması yeni satırda tekillik, birim kapsamı ve kayıt sonrası kuralları denemez; güncellenecek satırda hiçbir kural denenmez. | Açık |
+| [PLT-AN-36](01-platform.md) | Eksik | Dışa aktarma 5000 satırda uyarısız keser. | Giderildi |
+| [PLT-AN-37](01-platform.md) | Eksik | Deneme çalıştırması yeni satırda tekillik, birim kapsamı ve kayıt sonrası kuralları denemez; güncellenecek satırda hiçbir kural denenmez. | Giderildi |
 | [PLT-AN-38](01-platform.md) | Risk | Başvuru sütununda sayısal değer kayıt kimliği olarak da eşleşir. | Giderildi |
-| [PLT-AN-39](01-platform.md) | Eksik | Parti durumu ekranda Türkçe etiket almaz (`dry_run`, `applied`). | Açık |
+| [PLT-AN-39](01-platform.md) | Eksik | Parti durumu ekranda Türkçe etiket almaz (`dry_run`, `applied`). | Giderildi |
 | [PLT-AN-40](01-platform.md) | Risk | Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. | Giderildi |
 | [PLT-AN-41](01-platform.md) | Risk | İşlerim'in okuma isteği kontrol görevlerini üretir; GET isteği veri yazar. | Giderildi |
 | [PLT-AN-42](01-platform.md) | Risk | Görev eşleşmesi serbest metne dayanır. | Giderildi |
-| [PLT-AN-43](01-platform.md) | Eksik | Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. | Açık |
-| [PLT-AN-44](01-platform.md) | Eksik | Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). | Açık |
+| [PLT-AN-43](01-platform.md) | Eksik | Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. | Giderildi |
+| [PLT-AN-44](01-platform.md) | Eksik | Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). | Giderildi |
 | [PLT-AN-45](01-platform.md) | Risk | Periyodik işlerin çıktısı atılır ve çalışıp çalışmadıkları izlenmez. | Giderildi |
 | [PLT-AN-46](01-platform.md) | Çelişki | K-036 dış denetçinin kılavuzları okuyabildiğini söyler, ancak dış denetçinin izinli yolları yardım yollarını içermez ve dış denetçi 403 alır. | Giderildi |
 | [PLT-AN-47](01-platform.md) | Risk | Yedek yalnızca aynı sunucuda ve 14 gün tutulur. | Giderildi |

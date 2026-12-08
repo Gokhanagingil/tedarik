@@ -642,3 +642,12 @@ def register(app):
     app.route("GET", API + "/data_collectors/{id}/context", collector_context)
     app.route("POST", API + "/data_collectors/{id}/rotate-key", collector_rotate)
     app.route("POST", API + "/data_collectors/{id}/revoke", collector_revoke)
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import POLICY_RULES, number_rule
+    POLICY_RULES.update({"datagov.collector_max_removal_pct": number_rule(0, 100, "Toplu kaldırma eşiği (%)"),
+                         "datagov.collector_overdue_factor": number_rule(1, 10, "Gecikme katsayısı")})
+
+
+_register_policy_rules()

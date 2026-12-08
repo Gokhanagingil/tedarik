@@ -95,12 +95,12 @@ class Auth:
             return Principal(self.config.dev_user, self.config.dev_role, "dev", "Geliştirici",
                              units=frozenset(self.config.dev_units))
         from . import session
-        with self.database.connect() as db:
+        principal = None
+        with self.database.connect() as db:   # süresi dolan oturumun silinmesi ve izi kaydedilsin diye hata dışarıda
             user = session.read(db, headers.get("Cookie", ""), self.session_scope)
-            if not user:
-                raise Unauthenticated()
-            role = ENTRA_ROLES.get(user["app_role"]) if self.entra else stored_role(db, user["id"])
-            principal = principal_of(db, user, role)
+            if user:
+                role = ENTRA_ROLES.get(user["app_role"]) if self.entra else stored_role(db, user["id"])
+                principal = principal_of(db, user, role)
         if principal is None:
             raise Unauthenticated()
         return principal

@@ -200,7 +200,7 @@ class ServiceNowGorev(Base):
                                                   "control_id": ctl}, app=app)["id"]
         self.assertEqual(self.call("POST", f"/grc_actions/{action}/servicenow", {}, app=app)[0], 409)    # kapalı
         self.ok("PATCH", "/policies/" + str(self.ok("GET", "/policies?code=servicenow.tasks", app=app)[0]["id"]),
-                {"value_json": json.dumps({"enabled": True, "table": "task"})}, app=app)
+                {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"enabled": True, "table": "task"})}, app=app)
         pushed = self.ok("POST", f"/grc_actions/{action}/servicenow", {}, app=app)
         self.assertTrue(pushed["external_number"].startswith("TASK"))
         created = next(iter(fake.created.values()))

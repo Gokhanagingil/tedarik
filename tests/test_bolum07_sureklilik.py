@@ -65,9 +65,9 @@ class GozdenGecirme(Base07):
         self.assertEqual(self.call("POST", "/bias", {"title": "x", "process_id": self.process, "owner": "z",
                                                      "review_date": "2040-01-01"})[0], 400)
         policy = next(p for p in self.ok("GET", "/policies") if p["code"] == "bcm.review_months")
-        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": "0"})[0], 400)
-        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": "48"})[0], 400)
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": "6"})
+        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "0"})[0], 400)
+        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "48"})[0], 400)
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "6"})
         bia = self.approved_bia()
         self.assertEqual(self.ok("GET", f"/bias/{bia}")["review_date"], months_later(6))
         with self.db() as db:                     # erken revizyon: eski (gelecekteki) tarih korunmaz

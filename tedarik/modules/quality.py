@@ -843,3 +843,12 @@ def register(app):
     app.route("GET", API + "/data_columns/{id}/quality", column_quality)
     app.route("GET", API + "/glossary_terms/{id}/quality", term_quality)
     app.route("POST", API + "/glossary_terms/{id}/dq-rules", term_rules)
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import POLICY_RULES, int_rule, number_rule
+    POLICY_RULES.update({"datagov.dq_stale_days": int_rule(1, 365, "Gün sayısı"),
+                         "datagov.dq_volume_change_pct": number_rule(1, 1000, "Sapma oranı (%)")})
+
+
+_register_policy_rules()

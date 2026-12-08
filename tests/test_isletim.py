@@ -101,8 +101,8 @@ class IsKaydi(Base):
         # politika: 0 → izlenmez; geçersiz değer reddedilir
         policy = next(p for p in self.ok("GET", "/policies?limit=200") if p["code"] == "jobs.max_age_hours")
         value = json.loads(policy["value_json"])
-        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": json.dumps({"bilinmeyen": 1})})[0], 400)
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": json.dumps({**value, "backup": 0, "restore.test": 0})})
+        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"bilinmeyen": 1})})[0], 400)
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({**value, "backup": 0, "restore.test": 0})})
         state = {j["job"]: j["state"] for j in self.ok("GET", "/jobs/status")["jobs"]}
         self.assertEqual((state["backup"], state["restore.test"]), ("off", "off"))
         viewer = self.make(role="VIEWER", user="izleyici")
@@ -262,8 +262,8 @@ class GeciciParola(Base):
         # politika süresi kısaltılır; yeni geçici parola yeni süreyle başlar
         policy = next(p for p in self.request("GET", "/api/tdr/policies?limit=200", cookie=admin)[1]
                       if p["code"] == "auth.temp_password_hours")
-        self.assertEqual(self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"value_json": "0"}, cookie=admin)[0], 400)
-        self.assertEqual(self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"value_json": "24"}, cookie=admin)[0], 200)
+        self.assertEqual(self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "0"}, cookie=admin)[0], 400)
+        self.assertEqual(self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "24"}, cookie=admin)[0], 200)
         status, reset = self.request("POST", f"/api/tdr/users/{created['id']}/reset-password", {}, cookie=admin)
         self.assertEqual(status, 200)
         until = datetime.fromisoformat(reset["temp_password_expires_at"])
@@ -331,7 +331,7 @@ class GeciciParola(Base):
         # politika 1: yalnızca şimdiki parolanın tekrarı reddedilir, geçmiş temizlenir
         policy = next(p for p in self.request("GET", "/api/tdr/policies?limit=200", cookie=admin)[1]
                       if p["code"] == "auth.password_history")
-        self.assertEqual(self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"value_json": "1"}, cookie=admin)[0], 200)
+        self.assertEqual(self.request("PATCH", f"/api/tdr/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "1"}, cookie=admin)[0], 200)
         self.assertEqual(change(reset["temporary_password"], current)[0], 200)
         self.assertEqual(change(current, "Mert-Parola-2-2026")[0], 200)
         with self.db() as db:

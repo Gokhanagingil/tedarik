@@ -358,7 +358,7 @@ class ServiceNowMcp(Base):
             handle.write("sentetik-mcp-belirteci\n")
         self.app = self.make(TEDARIK_SN_MCP_URL=self.mcp.url + "/mcp", TEDARIK_SN_MCP_TOKEN_FILE=token, TEDARIK_SN_ALLOW_HTTP="1")
         self.company = self.ok("POST", "/companies", {"name": "Örnek Grup A.Ş.", "kind": "own", "servicenow_ref": "c0mp4ny"})["id"]
-        self.ok("PATCH", f"/policies/{self.policy('cmdb.mcp')['id']}", {"value_json": json.dumps({"page_size": 2})})
+        self.ok("PATCH", f"/policies/{self.policy('cmdb.mcp')['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"page_size": 2})})
 
     def policy(self, code):
         return next(p for p in self.ok("GET", "/policies") if p["code"] == code)
@@ -385,11 +385,11 @@ class ServiceNowMcp(Base):
         self.assertEqual(self.call("POST", "/cmdb/mcp/test", {}, app=viewer)[0], 403)
 
     def test_arac_hatasi_kimlik_ve_oauth(self):
-        self.ok("PATCH", f"/policies/{self.policy('cmdb.mcp')['id']}", {"value_json": json.dumps({"tool": "olmayan_arac"})})
+        self.ok("PATCH", f"/policies/{self.policy('cmdb.mcp')['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"tool": "olmayan_arac"})})
         check = self.ok("POST", "/cmdb/mcp/test", {})
         self.assertFalse(check["ok"])
         self.assertIn("yok", check["steps"][1]["detail"])
-        self.ok("PATCH", f"/policies/{self.policy('cmdb.mcp')['id']}", {"value_json": json.dumps({"page_size": 2})})
+        self.ok("PATCH", f"/policies/{self.policy('cmdb.mcp')['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"page_size": 2})})
         self.mcp.tables.pop("cmdb_ci_appl")
         partial = self.ok("POST", "/cmdb/sync", {})
         self.assertEqual(partial["status"], "partial")

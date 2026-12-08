@@ -48,9 +48,9 @@ class Client:
     def __init__(self, cookie=None, key=None):
         self.cookie, self.key = cookie, key
 
-    def request(self, method, path, body=None, origin=BASE, raw=None, timed=None):
+    def request(self, method, path, body=None, origin=BASE, raw=None, timed=None, headers=None):
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", **(headers or {})}
         if data is not None:
             headers["Content-Type"] = "application/json"
         if origin and method != "GET":
@@ -676,6 +676,44 @@ def main():
                 f"bulgu reddedildi; {frozen} tamamlanmış denetimin test planı dondurulmuş plandan")
     check("Kod–kılavuz eşitlemesi (Bölüm 06–10): kritik BİA tedarikçisi, sertifika uyarısı, CMDB itmesi, hedef tarih, "
           "dondurulmuş plan, resmî tatil (K-061)", conflict_rules_b)
+
+    def platform_gaps():
+        """Veri yazmayan denetimler (K-062): giriş sayfası uygulama adını ve süresi dolan oturum iletisini taşır;
+        gerekçesiz veya yanlış türde parametre değişikliği reddedilir; eski sürümle güncelleme 409 (yanıt doğrulamadan
+        önce döner); ikinci onay listesi; sağlık ağırlıkları ve geçmişi; /ai/status kimlik ister; parti etiketleri."""
+        status, page, _ = Client().request("GET", "/login?expired=1")
+        html = page.decode("utf-8", "replace") if isinstance(page, bytes) else str(page)
+        assert status == 200 and "Oturumunuz" in html and "Tedarik • Giriş" not in html, status
+        meta = admin.ok("GET", "metadata")
+        assert meta["app_name"] in html, meta["app_name"]
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        for code in ("session.idle_minutes", "session.max_hours", "platform_access.flag_days", "health.thresholds",
+                     "health.weights", "policy.dual_control"):
+            assert code in policies, code
+        warn = policies["schedule.warning_days"]
+        changed = json.dumps(json.loads(warn["value_json"]) + 1)
+        expect_status(admin, "PATCH", f"policies/{warn['id']}", 400, {"value_json": changed})
+        idle = policies["session.idle_minutes"]
+        expect_status(admin, "PATCH", f"policies/{idle['id']}", 400,
+                      {"value_json": "\"kabul\"", "change_reason": "Kabul testi: yanlış türde değer denemesi"})
+        expect_status(admin, "PATCH", f"policies/{warn['id']}", 409, {"value_json": "geçersiz"},
+                      headers={"If-Match": "2000-01-01T00:00:00+00:00"})
+        dual = json.loads(policies["policy.dual_control"]["value_json"])
+        pending = [c for c, p in policies.items() if p.get("pending_value_json")]
+        health = admin.ok("GET", "health-check")
+        assert set(health["weights"]) == {"critical", "high", "medium", "low"}, health["weights"]
+        assert isinstance(health.get("history"), list)
+        expect_status(Client(), "GET", "ai/status", 401)
+        viewer.ok("GET", "ai/status")
+        batch_labels = {o["value"]: o["label"] for f in meta["resources"].get("import_batches", {}).get("fields", [])
+                        if f["name"] == "status" for o in f.get("options", [])}
+        if batch_labels:
+            assert batch_labels.get("dry_run") == "Deneme (yazılmadı)", batch_labels
+        return (f"giriş sayfası '{meta['app_name']}'; gerekçesiz ve yanlış türde değişiklik reddedildi; eski sürüm 409; "
+                f"ikinci onay listesinde {len(dual)} parametre, {len(pending)} bekleyen öneri; sağlık ağırlıkları "
+                f"{health['weights']}, geçmişte {len(health['history'])} gün")
+    check("Platform ortak işleyişi: oturum süreleri, parametre gerekçesi ve ikinci onay, eşzamanlı düzenleme, sağlık "
+          "geçmişi (K-062)", platform_gaps)
 
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")

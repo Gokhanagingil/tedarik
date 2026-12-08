@@ -386,10 +386,10 @@ class Takvim(Base):
         self.assertTrue(next(i for i in due["items"] if i["supplier_id"] == standard)["never"])
         self.assertEqual(due["summary"]["review_overdue"], 2)
         policy = next(p for p in self.ok("GET", "/policies") if p["code"] == "review.cadence_months")
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": '{"critical": 24, "important": 24, "standard": 36}'})
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": '{"critical": 24, "important": 24, "standard": 36}'})
         self.assertEqual(self.ok("GET", "/schedule")["summary"]["review_overdue"], 0)    # kural veriyle değişti
-        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": "{bozuk"})[0], 400)
-        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": "1"},
+        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "{bozuk"})[0], 400)
+        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "1"},
                                    app=self.make(role="SUPPLIER_MANAGER"))[0], 403)
 
 

@@ -306,7 +306,7 @@ class YapayZekaEnvanteri(KvkkBase):
                 db.execute("UPDATE tdr_ai_classifications SET note='x'")
         # politika düzenlenebilir: none → onay istenmez
         rule = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "ai.classification_approval")
-        self.ok("PATCH", f"/policies/{rule['id']}", {"value_json": json.dumps("none")})
+        self.ok("PATCH", f"/policies/{rule['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps("none")})
         self.assertEqual(self.ok("POST", f"/ai_systems/{sid}/classify", derog,
                                  app=unit_user)["classification_status"], "approved")
         self.assertIsNotNone(back)

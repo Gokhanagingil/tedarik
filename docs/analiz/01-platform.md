@@ -71,7 +71,7 @@ flowchart TD
   J -->|Evet| X2["Sistem: 429 reddeder"]
   J -->|Hayır| K{"Parola doğru, rol var, erişim süresi geçerli mi?"}
   K -->|Hayır| X3["Sistem: 401 reddeder"]
-  K -->|Evet| S["Sistem: 12 saatlik oturum açar"]
+  K -->|Evet| S["Sistem: oturum açar (hareketsizlik ve en uzun süre parametrede)"]
   I --> L{"Uygulama rolü ve kimlik doğrulama bağlamı var mı?"}
   L -->|Hayır| X4["Sistem: 403 kurumsal oturum açılamadı"]
   L -->|Evet| S2["Sistem: en çok 1 saatlik oturum açar"]
@@ -110,10 +110,13 @@ flowchart TD
 | PLT-İK-07 | Parola 12–1024 karakter olmalıdır. PBKDF2-SHA256 ile 600.000 tekrarla saklanır. Yeni parola eskisiyle aynı olamaz | Sistem engeller |
 | PLT-İK-08 | Geçici parolalı hesap parolasını değiştirene kadar yalnızca dört yolu çağırabilir | Sistem engeller (403 "Parolanızı değiştirmeniz gerekiyor") |
 | PLT-İK-09 | Parola değişince kullanıcının tüm oturumları silinir ve yeni oturum açılır | Sistem otomatik yapar |
-| PLT-İK-10 | Yerel oturum 12 saat sürer. Entra oturumunun süresi şu üçünün en kısasıdır: belirteç bitişi, 12 saat, 1 saat. Süre mutlaktır, hareketsizlik süresi yoktur | Sistem otomatik yapar (kodda sabit) |
+| PLT-İK-10 | Oturum, `session.idle_minutes` süresince hiç istek gelmezse veya açılışından bu yana `session.max_hours` dolarsa kapanır. Son etkinlik zamanı en çok dakikada bir yazılır. Kapanan oturum silinir, denetim izine "Oturum süresi doldu" (`LOGOUT`) yazılır ve tarayıcı giriş sayfasına "oturumunuz kapandı" iletisiyle döner. Entra oturumu ayrıca belirteç bitişi ve 1 saatle sınırlıdır; hangisi önce dolarsa oturum o zaman kapanır (K-062) | Politika parametresi (`session.idle_minutes` 30 dakika, 5–480; `session.max_hours` 12 saat, 1–12; Yönetici değiştirir) |
+| PLT-İK-10a | Yerel modda kullanıcı sol alttaki **Parola** düğmesiyle kendi parolasını değiştirir. Mevcut parola, parola geçmişi (`auth.password_history`) ve en az 12 karakter kuralı geçerlidir. Değişiklik kullanıcının diğer oturumlarını kapatır (PLT-İK-09). Entra modunda düğme görünmez | Sistem engeller / otomatik yapar |
+| PLT-İK-10b | Giriş, parola ve Entra dönüş sayfaları uygulamanın adını (`TEDARIK_APP_NAME`, varsayılan "GRC Platformu") ve alt başlığını ("Yönetişim, risk, uyum, denetim ve tedarikçi yönetimi") taşır | Sistem otomatik yapar |
 | PLT-İK-11 | Entra uygulama rolleri şu öncelik sırasıyla sistem rolüne çevrilir: `KS.TDR.Admin`, `KS.TDR.SupplierManager`, `KS.TDR.UnitUser`, `KS.TDR.Auditor`, `KS.TDR.Compliance` (K-054), `KS.TDR.Viewer`. İlk eşleşen rol alınır. Rolsüz belirteç reddedilir (K-012) | Sistem engeller |
 | PLT-İK-12 | Entra girişinde yapılandırılmış kimlik doğrulama bağlamı (`c1`–`c99`) `acrs` talebinde yoksa giriş reddedilir. MFA şartını bu bağlama Entra koşullu erişimi bağlar | Sistem engeller (bağlam) / Prosedürel (MFA politikası Entra'dadır) |
 | PLT-İK-13 | Entra hesabı yalnızca değişmez kiracı ve nesne kimliğiyle eşleşir. Kullanıcı adı `entra:<kiracı>:<nesne>` olur. E-posta veya ad ile eşleştirme yapılmaz. Devre dışı hesap girişte reddedilir | Sistem otomatik yapar / engeller |
+| PLT-İK-13a | Entra girişinde hesabın e-postası boşsa, doğrulanmış kimlik belirtecindeki `email` talebi (yoksa e-posta biçimindeki `preferred_username`) yazılır. Yöneticinin yazdığı adres değişmez; adres başka bir hesapta varsa yazılmaz. Denetim izine "E-posta Entra ID kimlik belirtecinden alındı" düşer (K-062) | Sistem otomatik yapar |
 | PLT-İK-14 | Aynı Entra kullanıcısının başka uygulama rolüyle açılmış oturumları yeni girişte silinir | Sistem otomatik yapar |
 | PLT-İK-15 | Oturumla yapılan her yazma isteğinde `Origin` başlığı uygulama adresiyle aynı olmalıdır. Birden çok `Origin` başlığı reddedilir | Sistem engeller (403) |
 | PLT-İK-16 | Oturum çerezi HttpOnly ve SameSite=Strict'tir. Entra modunda veya `COOKIE_SECURE` açıkken Secure olur ve `__Host-` önekini taşır | Sistem otomatik yapar |
@@ -136,17 +139,17 @@ flowchart TD
 - `PLT-V-05` Yerel modda geçici parola kullanıcıya platform dışı güvenli bir kanalla iletilir. Geçersizse: parola süresiz geçerli olduğu için (PLT-AN-04) ele geçirilen geçici parola hesabı açar.
 
 ### İstisnalar ve hata durumları
-"Kullanıcı adı veya parola yanlış" (401). Yanlış parolada, olmayan kullanıcıda ve rolsüz hesapta aynı ileti döner; hesabın var olup olmadığı açığa çıkmaz. "Hesabınızın erişim süresi doldu; yöneticinize başvurun" (401). "Çok fazla giriş denemesi; daha sonra tekrar deneyin" (429). "Kurum hesabınızla giriş yapın" (403, Entra modunda yerel giriş). "Parolalar Entra ID üzerinden yönetilir" (403). "Mevcut parola yanlış" (403), "Yeni parola eski paroladan farklı olmalı", "Parola en az 12 karakter olmalı" (400). "Güvenlik doğrulaması başarısız" (403, köken uyuşmazlığı), "Geçersiz istek boyutu". Entra reddi: rol yoksa, bağlam eksikse veya akış tekrar oynatılmışsa giriş reddedilir. Ret sayfası kullanıcıdan yöneticiye uygulama rolünü ve MFA politikasını kontrol ettirmesini ister. Kimlik hizmetine ulaşılamazsa 503 "Kurumsal oturum hizmeti geçici olarak kullanılamıyor" döner. Farklı bir adresle girişte "Kurumsal uygulama adresini kullanın" iletisi çıkar. Unutulan parolanın kullanıcı tarafında geri dönüş yolu yoktur; Yönetici geçici parola verir (1.2).
+"Oturumunuz uzun süre işlem yapılmadığı veya en uzun oturum süresi dolduğu için kapandı. Yeniden oturum açın." (giriş sayfası, süresi dolan oturumdan dönüşte). "Kullanıcı adı veya parola yanlış" (401). Yanlış parolada, olmayan kullanıcıda ve rolsüz hesapta aynı ileti döner; hesabın var olup olmadığı açığa çıkmaz. "Hesabınızın erişim süresi doldu; yöneticinize başvurun" (401). "Çok fazla giriş denemesi; daha sonra tekrar deneyin" (429). "Kurum hesabınızla giriş yapın" (403, Entra modunda yerel giriş). "Parolalar Entra ID üzerinden yönetilir" (403). "Mevcut parola yanlış" (403), "Yeni parola eski paroladan farklı olmalı", "Parola en az 12 karakter olmalı" (400). "Güvenlik doğrulaması başarısız" (403, köken uyuşmazlığı), "Geçersiz istek boyutu". Entra reddi: rol yoksa, bağlam eksikse veya akış tekrar oynatılmışsa giriş reddedilir. Ret sayfası kullanıcıdan yöneticiye uygulama rolünü ve MFA politikasını kontrol ettirmesini ister. Kimlik hizmetine ulaşılamazsa 503 "Kurumsal oturum hizmeti geçici olarak kullanılamıyor" döner. Farklı bir adresle girişte "Kurumsal uygulama adresini kullanın" iletisi çıkar. Unutulan parolanın kullanıcı tarafında geri dönüş yolu yoktur; Yönetici geçici parola verir (1.2).
 
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 | --- | --- | --- | --- |
 | Kullanıcı hesabı (`users`) | Kişinin kimliği | `username`, `display_name`, `email` (tekil), `password_hash`, `must_change_password`, `is_active`, `last_login_at` | Değişebilir; kod yok |
-| Oturum (`auth_sessions`) | Açık oturum | `token_hash`, `user_id`, `expires_at`, `auth_scope`, `app_role` | Silinerek kapanır; kod yok |
+| Oturum (`auth_sessions`) | Açık oturum | `token_hash`, `user_id`, `created_at`, `last_seen_at` (son etkinlik, K-062), `expires_at`, `auth_scope`, `app_role` | Silinerek kapanır; kod yok |
 | Entra kimliği (`entra_subjects`) | Entra nesnesi ile hesap eşlemesi | `tenant`, `oid`, `user_id` (tekil) | Değişebilir; kod yok |
 
 ### Kontroller, izlenebilirlik ve raporlama
-Denetim izine yalnızca şu kimlik olayları yazılır: parola değişikliği (`PASSWORD`), geçici parola verme (`RESET_PASSWORD`) ve ilk Yönetici (`BOOTSTRAP`). Giriş, başarısız giriş ve çıkış yazılmaz. Son giriş zamanı (`last_login_at`) Platform Erişim Gözden Geçirmesinde "Uzun süredir giriş yok" ve "Hiç giriş yapmadı" işaretlerinin kaynağıdır (1.2). Güvenlik başlıkları her yanıtta gönderilir: içerik türü koklama yasağı, önbellek yasağı, çerçeve yasağı, yönlendiren bilgisi yasağı, izin politikası, güvenli bağlantıda HSTS ve betik ile stil özetli sıkı içerik güvenlik politikası (K-010).
+Denetim izine yalnızca şu kimlik olayları yazılır: parola değişikliği (`PASSWORD`), geçici parola verme (`RESET_PASSWORD`) ve ilk Yönetici (`BOOTSTRAP`). Süresi dolan oturum `LOGOUT` olarak "Oturum süresi doldu: …" açıklamasıyla yazılır (K-062). Giriş, başarısız giriş ve kullanıcının kendi çıkışı yazılmaz. Son giriş zamanı (`last_login_at`) Platform Erişim Gözden Geçirmesinde "Uzun süredir giriş yok" ve "Hiç giriş yapmadı" işaretlerinin kaynağıdır (1.2). Güvenlik başlıkları her yanıtta gönderilir: içerik türü koklama yasağı, önbellek yasağı, çerçeve yasağı, yönlendiren bilgisi yasağı, izin politikası, güvenli bağlantıda HSTS ve betik ile stil özetli sıkı içerik güvenlik politikası (K-010).
 
 ### Diğer süreçlerle bağ ve entegrasyon
 Entra bağlantısı Yönetim → Entegrasyonlar ekranında tanımlanır ve sınanır (1.5). Ayar kurulum dosyasıyla verildiyse arayüzden değiştirilemez. MCP anahtarıyla gelen isteklerin hangi kaynağa yazabileceği 1.2'de, MCP sözleşmesi 1.5'te anlatılır. Toplayıcı kimliği yalnızca katalog yollarına girer (bkz. Bölüm 09).
@@ -154,11 +157,11 @@ Entra bağlantısı Yönetim → Entegrasyonlar ekranında tanımlanır ve sına
 ### Açık noktalar ve öneriler
 - `PLT-AN-01` **[Risk]** Başarılı ve başarısız giriş ile çıkış denetim izine yazılmaz; yalnızca son giriş zamanı tutulur. Bu durum ISO/IEC 27001 A.8.15 Kayıt tutma beklentisini karşılamaz. Öneri: `LOGIN`, `LOGIN_FAILED`, `LOGOUT` olaylarını denetim izine yazın. Başarısız girişte kullanıcı adını ve kaynak adresi kaydedin. **Giderildi (2026-12-07):** Parolayla ve Entra ID ile başarılı giriş `LOGIN`, başarısız giriş `LOGIN_FAILED` (var olmayan kullanıcı adı "(bilinmeyen kullanıcı)" olarak), çıkış `LOGOUT` olarak denetim izine yazılır; açıklamada giriş yöntemi ve istemci adresi bulunur (K-048).
 - `PLT-AN-02` **[Çelişki]** Başlarken kılavuzu "üst üste hatalı parola denemesi hesabı kısa süreliğine kilitler" der. Kod ise hesabı değil (adres, kullanıcı adı) çiftini sınırlar ve sayacı bellekte tutar. Ayrıca 512 anahtarlık tablo dolunca yeni anahtar reddedilir ve bu süre boyunca kimse giriş yapamaz. Öneri: kılavuz metnini düzeltin. Tablo dolduğunda en eski girdiyi düşürün. Kullanıcı başına adresten bağımsız ikinci bir sınır ekleyin. **Giderildi (2026-12-08):** Kılavuz "hesap kilitlenmez; 5 dakikada adres ve kullanıcı adı başına 8, kullanıcı adı başına tüm adreslerden 30 deneme" der. Kodda ikinci, kullanıcı adı başına sınır eklendi (dağıtık deneme); başarılı giriş iki sayacı da sıfırlar. Tablo dolduğunda yeni anahtar artık reddedilmez, önce süresi geçen sonra en eski anahtar düşürülür; tablo dolunca kimsenin giriş yapamaması önlendi (PLT-İK-04, K-060 md. 1). Test: `tests/test_bolum01_05_celiski.py` (GirisSiniri).
-- `PLT-AN-03` **[Eksik]** Hareketsizlik zaman aşımı yoktur. Yerel oturum 12 saat açık kalır ve süre kodda sabittir. Öneri: `session.idle_minutes` ve `session.max_hours` politika parametreleri tanımlayın.
+- `PLT-AN-03` **[Eksik]** Hareketsizlik zaman aşımı yoktur. Yerel oturum 12 saat açık kalır ve süre kodda sabittir. Öneri: `session.idle_minutes` ve `session.max_hours` politika parametreleri tanımlayın. **Giderildi (2026-12-08):** İki yeni politika parametresi var: `session.idle_minutes` (hareketsizlik, 30 dakika, 5–480) ve `session.max_hours` (en uzun oturum, 12 saat, 1–12). Süre dolan oturum silinir, denetim izine "Oturum süresi doldu" yazılır ve tarayıcı giriş sayfasına "oturumunuz kapandı" iletisiyle döner (PLT-İK-10, K-062 md. 1). Test: `tests/test_bolum01_eksik.py` (Oturum).
 - `PLT-AN-04` **[Risk]** Geçici parolanın geçerlilik süresi yoktur ve değiştirilene kadar tekrar tekrar kullanılabilir. Başlarken kılavuzu ise "geçici parola bir kez kullanılır" der. Parola politikası yalnızca uzunluk denetler; parola geçmişi ve sızmış parola listesi denetimi yoktur. Öneri: geçici parolaya süre koyun (ör. 72 saat). Son birkaç parolanın tekrarını reddedin. Kılavuzu koda uydurun. **Giderildi (2026-12-07):** Geçici parola `auth.temp_password_hours` (varsayılan 72) saat geçerlidir; süresi dolan parolayla giriş reddedilir ve izde nedeniyle görünür. Yeni parola son `auth.password_history` (varsayılan 5) paroladan biri olamaz. Kılavuz koda uyduruldu. Karar öncesi verilmiş geçici parolalar kullanıcı listesinde "süresiz geçici parola" olarak işaretlenir. Sızmış parola listesi denetimi kapsam dışıdır (K-049).
-- `PLT-AN-05` **[Eksik]** Kullanıcının kendi isteğiyle parola değiştireceği bir menü veya düğme yoktur. "Parola belirle" sayfası yalnızca zorunlu değişiklikte açılır. Buna karşın Kullanıcılar ekranındaki ret iletisi "Parola değiştir ekranı"na yönlendirir. Öneri: yerel modda kullanıcı menüsüne "Parola değiştir" ekleyin.
+- `PLT-AN-05` **[Eksik]** Kullanıcının kendi isteğiyle parola değiştireceği bir menü veya düğme yoktur. "Parola belirle" sayfası yalnızca zorunlu değişiklikte açılır. Buna karşın Kullanıcılar ekranındaki ret iletisi "Parola değiştir ekranı"na yönlendirir. Öneri: yerel modda kullanıcı menüsüne "Parola değiştir" ekleyin. **Giderildi (2026-12-08):** Yerel modda sol alttaki **Parola** düğmesi parola değiştirme sayfasını açar. Sayfada mevcut parola istenir ve "Vazgeç ve geri dön" bağlantısı vardır. Parola geçmişi ve 12 karakter kuralı geçerlidir; değişiklik diğer oturumları kapatır (PLT-İK-10a, K-062 md. 2).
 - `PLT-AN-06` **[Karar bekliyor]** Yerel modda çok etkenli doğrulama yoktur. Öneri: üretimde yalnızca Entra modunu kabul edin veya yerel moda TOTP ekleyin. Hangisi seçilirse `docs/KARARLAR.md`'ye yazın.
-- `PLT-AN-07` **[Eksik]** Giriş sayfasının sekme başlığı "Tedarik • Giriş", alt başlığı "Tedarikçi, angajman, performans ve risk yönetimi"dir. Uygulama ise "GRC Platformu" adını taşır. Öneri: adları birleştirin.
+- `PLT-AN-07` **[Eksik]** Giriş sayfasının sekme başlığı "Tedarik • Giriş", alt başlığı "Tedarikçi, angajman, performans ve risk yönetimi"dir. Uygulama ise "GRC Platformu" adını taşır. Öneri: adları birleştirin. **Giderildi (2026-12-08):** Giriş, parola ve Entra dönüş sayfaları uygulamanın adını (`TEDARIK_APP_NAME`, varsayılan "GRC Platformu") ve "Yönetişim, risk, uyum, denetim ve tedarikçi yönetimi" alt başlığını taşır (PLT-İK-10b, K-062 md. 3).
 
 ## 1.2 Kullanıcı ve rol yönetimi, birim kapsamı
 
@@ -301,7 +304,8 @@ Hesap kararları şunlardır: "Karar bekliyor", "Uygun", "Değiştirilsin", "Dev
 | PLT-İK-28 | Hesap devre dışı bırakılınca, parola sıfırlanınca veya erişim sonu geçmiş bir tarihe çekilince açık oturumlar silinir | Sistem otomatik yapar |
 | PLT-İK-29 | Rol ve Yetki Matrisini yalnızca Yönetici ve iç Denetçi görür. Matris yetki vermez | Sistem engeller |
 | PLT-İK-30 | Platform erişim gözden geçirme sıklığı tüm hesaplar için 6 ay, ayrıcalıklı hesaplar için 3 aydır. Tüm hesaplar gözden geçirmesi ayrıcalıklı gözden geçirmeyi de karşılar | Politika parametresi (`platform_access.review_months` 6, `platform_access.privileged_review_months` 3; 1–24; Yönetici değiştirir) |
-| PLT-İK-31 | Risk işaretleri: "Süresi geçmiş ama aktif", "Rol atanmamış", "Uzun süredir giriş yok", "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün), "Birim Kullanıcısı, birim yok", süresi yaklaşan (30 gün), ayrıcalıklı, dış denetçi | Sistem uyarır / işaretler. Giriş yapılmayan gün eşiği politika parametresidir (`platform_access.dormant_days` 90; 1–730). 14, 7 ve 30 gün kodda sabittir |
+| PLT-İK-31 | Risk işaretleri: "Süresi geçmiş ama aktif", "Rol atanmamış", "Uzun süredir giriş yok", "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün), "Birim Kullanıcısı, birim yok", süresi yaklaşan (30 gün), ayrıcalıklı, dış denetçi | Sistem uyarır / işaretler. Eşikler politika parametresidir: `platform_access.dormant_days` 90 (1–730); `platform_access.flag_days` hiç giriş yapmadı 14, geçici parola 7, erişim sonu yaklaşıyor 30 gün (1–365) |
+| PLT-İK-31a | Erişim sonu `platform_access.flag_days.expiring` gün içine giren etkin hesap için kullanıcıya "Platform erişiminiz … tarihinde sona eriyor" ve öteki Yöneticilere "Erişim süresi doluyor: …" hatırlatması gider. Hatırlatma erişim sonu tarihi başına bir kez yazılır; tarih değişirse yeniden gider. Günlük hatırlatma işinde çalışır (olay `platform_access.expiring`, K-062) | Sistem uyarır |
 | PLT-İK-32 | Kişi kendi hesabı hakkında karar veremez. Kendi hesabına ilişkin kararı başka Yönetici uygular | Sistem engeller |
 | PLT-İK-33 | "Değiştirilsin" ve "Devre dışı bırakılsın" kararları açıklama ister. Toplu "Uygun" yalnızca işaretsiz hesaplara uygulanır | Sistem engeller |
 | PLT-İK-34 | Değişikliğin kendisi kullanıcı formunda yapılır; uygulama kaydı yalnızca not tutar | Prosedürel |
@@ -348,8 +352,8 @@ Birimler (`tdr_org_units`) ve şirketler ana verinin parçasıdır (bkz. Bölüm
 - `PLT-AN-10` **[Karar bekliyor]** Birim kapsamı okumayı sınırlamaz ve birim hiyerarşisini (`parent_id`) izlemez. Kodda bu bilinçli bir kabul gibi çalışır ama karar kaydı yoktur. Öneri: okuma kapsamı ve üst birim yetkisi için `docs/KARARLAR.md`'ye karar yazın. Gerekirse hiyerarşik kapsam seçeneği ekleyin.
 - `PLT-AN-11` **[Çelişki]** Kayıp olayları (`loss_events`, OLY) `write` seviyesindedir ama birim kapsamı tanımlamaz. Birim Kullanıcısı her birimin kayıp olayına yazabilir; bu durum proje kuralına aykırıdır. Öneri: `scope` ekleyin (bkz. Bölüm 04). **Giderildi (2026-12-08):** Kayıp olayının birim kapsamı Ö8'de eklenmişti (K-053, RSK-AN-41); bu madde açık listede kalmıştı. Ayrıca MCP anahtarı yalnızca kendi açtığı kayıp olayını günceller (PLT-İK-25a, K-060). Test: `tests/test_bolum04_riskler.py`, `tests/test_bolum01_05_celiski.py` (MakineKayipOlayi).
 - `PLT-AN-12` **[Risk]** "Değiştirilsin" kararını uygularken sistem yalnızca not alır; rol veya birimin gerçekten değiştiğini doğrulamaz. Öneri: uygulama anında hesabın güncel rolünü ve birimini karar anındaki görüntüyle karşılaştırın. Fark yoksa uyarın. **Giderildi (2026-12-07):** "Değiştirilsin" kalemi uygulandı işaretlenirken hesabın şu anki rolü, birimi, dış denetçi işareti, erişim sonu ve etkinliği gözden geçirme başlangıcındaki görüntüyle karşılaştırılır (K-051). Fark yoksa işaret reddedilir. Değişiklik Entra ID gibi platform dışında yapıldıysa kullanıcı bunu kutuyla belirtir ve kalem "doğrulanmadı" olarak kaydedilir. Bulunan farklar kalemde, denetim izinde ve CSV dışa aktarımında görünür.
-- `PLT-AN-13` **[Eksik]** "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün) ve süresi yaklaşan (30 gün) eşikleri kodda sabittir. Öneri: `policies` tablosuna taşıyın.
-- `PLT-AN-14` **[Eksik]** Erişim sonu yaklaşan hesap için ne Yöneticiye ne kullanıcıya otomatik bildirim gider; durum yalnızca gözden geçirmede işaretlenir. Öneri: erişim sonundan önce hatırlatma olayı ekleyin.
+- `PLT-AN-13` **[Eksik]** "Hiç giriş yapmadı" (14 gün), "Geçici parola değiştirilmedi" (7 gün) ve süresi yaklaşan (30 gün) eşikleri kodda sabittir. Öneri: `policies` tablosuna taşıyın. **Giderildi (2026-12-08):** Eşikler `platform_access.flag_days` parametresindedir (hiç giriş yapmadı 14, geçici parola 7, erişim sonu yaklaşıyor 30 gün; 1–365) (PLT-İK-31, K-062 md. 4).
+- `PLT-AN-14` **[Eksik]** Erişim sonu yaklaşan hesap için ne Yöneticiye ne kullanıcıya otomatik bildirim gider; durum yalnızca gözden geçirmede işaretlenir. Öneri: erişim sonundan önce hatırlatma olayı ekleyin. **Giderildi (2026-12-08):** Yeni olay `platform_access.expiring`. Erişim sonu eşik içine giren etkin hesap için kullanıcıya ve öteki Yöneticilere, erişim sonu tarihi başına bir kez hatırlatma gider. Hatırlatma günlük hatırlatma işinde çalışır (PLT-İK-31a, K-062 md. 5).
 
 ## 1.3 Ortak kayıt kuralları
 
@@ -406,15 +410,16 @@ flowchart TD
 | PLT-İK-36 | Kodu olan her iş kaydının kodu sunucuda üretilir. API'den veya arayüzden kod alınmaz; içe aktarımda kod yalnızca var olan kaydı bulmak için okunur (K-017) | Sistem engeller / otomatik yapar |
 | PLT-İK-37 | Kod biçimi ana veride `ÖNEK-0001`, dönemsel kayıtta (denetim, bulgu, DÖF, kanıt, tatbikat vb.) `ÖNEK-YYYY-0001` olur. Kod bir kez verilir ve değişmez. Dokümanın kodu ayrı kalıpla üretilir (bkz. Bölüm 08) | Sistem otomatik yapar |
 | PLT-İK-38 | Silme uç noktası yoktur. Sunucu yalnızca GET, POST ve PATCH işler. Kayıt durum alanıyla kapatılır (K-009) | Sistem engeller |
-| PLT-İK-39 | Değiştirilemez olarak tanımlanan 27 tabloda güncelleme ve silme veritabanı tetikleyicisiyle reddedilir | Sistem engeller (409) |
+| PLT-İK-39 | Değiştirilemez olarak tanımlanan 35 tabloda güncelleme ve silme veritabanı tetikleyicisiyle reddedilir | Sistem engeller (409 "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)") |
 | PLT-İK-40 | Her yazma denetim izine düşer. `content_base64`, `password`, `current_password`, `new_password` ve `api_key` alanları "gizlendi" olarak maskelenir. Açıklama 600 karakterde kesilir; 20.000 karakteri aşan değişiklik gövdesi yerine yalnızca alan adları yazılır | Sistem otomatik yapar |
 | PLT-İK-41 | Denetim izi yalnızca listelenir; Yönetici, Tedarikçi Yöneticisi ve Denetçi okur. İzde değişikliğin yeni değerleri vardır, eski değerler yoktur | Sistem engeller / otomatik yapar |
 | PLT-İK-42 | Alan sınırları: metin en çok 20.000 karakter; tamsayı ±2^62; ondalık en çok 10^15; para (`DECIMAL`) 2 haneye yuvarlanır; tarih `YYYY-AA-GG`; zaman damgası saat dilimli girilir ve UTC'ye saniye hassasiyetinde çevrilir | Sistem engeller |
 | PLT-İK-43 | Bilinmeyen alan, seçenek dışı değer ve eksik zorunlu alan kaydı reddeder | Sistem engeller |
 | PLT-İK-44 | Okuma yetkisi olmayan kayda doğrudan erişim ve güncelleme 404 döner | Sistem engeller |
 | PLT-İK-45 | Liste varsayılan 200, en çok 1000 satır döner. Süzgeçler: eşitlik, `__gte`, `__lte`, `__ne`, `__in` (en çok 1000 değer), `__null`. Arama Türkçe harf katlamalıdır (`tdr_fold`) | Sistem otomatik yapar |
-| PLT-İK-46 | Güncellemede sürüm denetimi yoktur; son yazan kazanır | Sistem otomatik yapar (kabul, bkz. PLT-AN-16) |
-| PLT-İK-47 | Tekrar koruma anahtarı aynı istekle yeniden gelirse ilk yanıt döner, farklı istekle gelirse reddedilir. Yalnızca nesne yanıtları saklanır ve kayıt silinmez | Sistem otomatik yapar / engeller |
+| PLT-İK-46 | Güncelleme isteği `If-Match` başlığında kaydın okunduğu andaki `updated_at` değerini taşıyabilir; hiç güncellenmemiş kayıtta (`updated_at` boş) değer `none` olur. Kayıt o andan sonra değişmişse güncelleme yapılmaz; sürüm denetimi alan doğrulamasından önce yapılır. Arayüzdeki kayıt formu başlığı her zaman gönderir. Başlıksız API isteğinde son yazan kazanır. Zaman damgası saniye duyarlıdır (K-062) | Sistem engeller (409 "Kayıt siz düzenlerken başka biri tarafından değiştirildi; sayfayı yenileyip değişikliği yeniden yapın") |
+| PLT-İK-47 | Tekrar koruma anahtarı kullanıcıya bağlıdır. Aynı kullanıcı aynı istekle yeniden gelirse ilk yanıt döner; farklı istekle veya başka kimlikle gelirse reddedilir. Yalnızca nesne yanıtları 24 saat saklanır; gizli alanlar saklanmaz (K-045) | Sistem otomatik yapar / engeller |
+| PLT-İK-47a | Arayüz, süren bir isteği (aynı yöntem, adres, gövde) ikinci kez göndermez. POST isteğine işlem anahtarı ekler. Aynı istek 10 saniye içinde yinelenirse aynı anahtarla gider ve sunucu ilk yanıtı döndürür; çift tıklama çift kayıt üretmez (K-062) | Sistem otomatik yapar |
 | PLT-İK-48 | Her istek tek veritabanı işlemidir. PostgreSQL'de sorgu süresi 30 saniyeyle sınırlıdır | Sistem otomatik yapar |
 | PLT-İK-49 | Açılışta şema bildirimsel tanımla eşitlenir. Boş bırakılabilir yeni sütun kendiliğinden eklenir; zorunlu veya tekil yeni sütun açık göç gerektirir. Sürümlü göçler `tdr_schema_migrations` içinde tutulur | Sistem otomatik yapar / engeller |
 
@@ -433,7 +438,7 @@ Kod önekleri (61 kaynak):
 | Veri yönetişimi | VA alan, VK kaynak, TRM terim, TKB kayıt kümesi, VKK kalite kuralı, AKS soy işi, TPL toplayıcı, YZS yapay zekâ sistemi |
 | Kişisel veri | IF işleme faaliyeti, VKED, SS saklama kuralı; yıllık: VT veri talebi, IHL ihlal, IKB ilgili kişi başvurusu, IMH imha çalıştırması |
 
-Değiştirilemez tablolar (27) şunlardır: denetim izi; denetim planı geçmişi; risk değerlendirmeleri ve risk kararları; KRİ değerleri; nicel risk çalıştırmaları; kontrol testleri ve test kanıtları; kanıt dosyaları ve içerikleri; doküman dosyaları, sürümleri ve olayları; kriz günlüğü; içe aktarım satırları; tekrar koruma kayıtları; CMDB senkron çalıştırmaları; katalog içe aktarımları ve değişiklikleri; toplayıcı ve soy olayları; kalite profilleri, sonuçları ve tablo istatistikleri; terim sürümleri; veri yönetişimi gösterge anlık görüntüleri.
+Değiştirilemez tablolar (35) şunlardır: denetim izi; denetim planı geçmişi, denetim düzeltmeleri ve rapor sürümleri; bulgu geçmişi; risk değerlendirmeleri ve risk kararları; KRİ değerleri; nicel risk çalıştırmaları; kontrol testleri ve test kanıtları; kanıt dosyaları ve içerikleri; doküman dosyaları, içerikleri, sürümleri ve olayları; kriz günlüğü; içe aktarım satırları; iş akışı geçmişi; mevzuat değerlendirme geçmişi; SLA ölçüm düzeltmeleri; zamanlanmış iş çalıştırmaları; CMDB senkron çalıştırmaları; katalog içe aktarımları ve değişiklikleri; toplayıcı ve soy olayları; kalite profilleri, sonuçları ve tablo istatistikleri; terim sürümleri; yapay zekâ sınıflandırmaları; veri yönetişimi gösterge anlık görüntüleri; sağlık puanı anlık görüntüleri (K-062). Tekrar koruma kayıtları değiştirilemez değildir; 24 saatlik önbellektir (K-045).
 
 ### Kabuller
 - `PLT-KB-12` Hiçbir uç nokta kayıt silmez; kapatma durum alanıyla yapılır. Kişisel verinin silinmesi veya anonimleştirilmesi ayrı ele alınır (K-009, bkz. Bölüm 10).
@@ -464,7 +469,7 @@ Değiştirilemez tablolar (27) şunlardır: denetim izi; denetim planı geçmiş
 | --- | --- | --- | --- |
 | Denetim İzi (`tdr_audit_log`) | Her yazmanın kaydı | `occurred_at`, `actor`, `auth_type`, `method`, `object_type`, `object_id`, `description`, `changes_json` | Değişmez; kod yok |
 | Sayaçlar (`tdr_sequences`) | Kod sayaçları | ad, son değer | Sistem tablosu |
-| Tekrar koruma (`tdr_idempotency`) | Saklanan yanıtlar | anahtar özeti, rota, istek özeti, yanıt | Değişmez |
+| Tekrar koruma (`tdr_idempotency`) | Saklanan yanıtlar | anahtar özeti (kullanıcıya bağlı), rota, istek özeti, yanıt | Önbellek; 24 saat sonra silinir (K-045) |
 | Şema göçleri (`tdr_schema_migrations`) | Uygulanan sürümlü göçler | sürüm, karar | Sistem tablosu |
 
 ### Kontroller, izlenebilirlik ve raporlama
@@ -475,10 +480,10 @@ Bütün bölümlerin kayıtları bu hattan geçer. Bölümlerdeki iş kuralları
 
 ### Açık noktalar ve öneriler
 - `PLT-AN-15` **[Risk]** Tekrar koruması saklanan yanıtı rotanın yetki denetiminden önce döndürür ve anahtarı kullanıcıya bağlamaz. Anahtarı ve istek gövdesini bilen başka bir kimlik ilk yanıtı alabilir. Kullanıcı açma veya parola sıfırlama yanıtında bu yanıt geçici parolayı da içerir. Kayıtlar değiştirilemez olduğu için hiç silinmez. Öneri: anahtarı kullanıcı ve rota ile birleştirin; yanıtı yetki denetiminden sonra döndürün; gizli alanları saklamayın; saklama süresi tanımlayın. **Giderildi (2026-12-07):** Tekrar koruması kullanıcıya bağlı ve 24 saatlik bir önbellek oldu (K-045, göç 7). Başka kimlik aynı anahtarla 409 alır. Gizli alanlar (geçici parola, anahtar) saklanmaz; tekrar yanıtında `secrets_withheld` işareti döner.
-- `PLT-AN-16` **[Eksik]** Güncellemede iyimser eşzamanlılık denetimi yoktur. Öneri: `updated_at` veya sürüm alanıyla koşullu güncelleme yapın ve uyuşmazlıkta 409 "Kayıt siz düzenlerken değişti" döndürün.
+- `PLT-AN-16` **[Eksik]** Güncellemede iyimser eşzamanlılık denetimi yoktur. Öneri: `updated_at` veya sürüm alanıyla koşullu güncelleme yapın ve uyuşmazlıkta 409 "Kayıt siz düzenlerken değişti" döndürün. **Giderildi (2026-12-08):** Güncelleme isteği `If-Match` başlığında kaydın okunduğu andaki `updated_at` değerini taşır. Kayıt arada değişmişse 409 "Kayıt siz düzenlerken başka biri tarafından değiştirildi; …" döner. Arayüzdeki kayıt formu başlığı her zaman gönderir; başlıksız API istemcisinin davranışı değişmez (PLT-İK-46, K-062 md. 8).
 - `PLT-AN-17` **[Risk]** Denetim izi güncellemede yalnızca gönderilen yeni değerleri tutar; önceki değerler yoktur. Neyin neyden neye değiştiği izden çıkarılamaz. Öneri: değişen alanların önceki değerlerini de yazın. **Giderildi (2026-12-07):** Genel güncelleme ve kullanıcı değişikliği izine değişen alanların önceki değerleri de yazılır (`önceki` / `yeni`); gizli alanlar maskelenir (K-048).
-- `PLT-AN-18` **[Eksik]** Değiştirilemez kayda güncelleme denemesinde kullanıcı tetikleyicinin "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)" iletisini değil, genel "Kayıt çakışması veya geçersiz ilişki" iletisini görür. Öneri: tetikleyici iletisini 409 yanıtına taşıyın.
-- `PLT-AN-19` **[Eksik]** Arayüz POST isteklerinde tekrar koruma anahtarı göndermez. Çift tıklama veya ağ yinelemesi çift kayıt üretebilir. Öneri: kayıt ve karar düğmelerinde istemci anahtar üretsin.
+- `PLT-AN-18` **[Eksik]** Değiştirilemez kayda güncelleme denemesinde kullanıcı tetikleyicinin "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)" iletisini değil, genel "Kayıt çakışması veya geçersiz ilişki" iletisini görür. Öneri: tetikleyici iletisini 409 yanıtına taşıyın. **Giderildi (2026-12-08):** Tetikleyici iletisi Ö3'te 409 yanıtına taşınmıştı: "Bu kayıt değiştirilemez ve silinemez (denetim kanıtı)". Bunu artık bir test denetler (PLT-İK-39, K-062 md. 10).
+- `PLT-AN-19` **[Eksik]** Arayüz POST isteklerinde tekrar koruma anahtarı göndermez. Çift tıklama veya ağ yinelemesi çift kayıt üretebilir. Öneri: kayıt ve karar düğmelerinde istemci anahtar üretsin. **Giderildi (2026-12-08):** Arayüz, süren bir isteği ikinci kez göndermez. POST isteklerine işlem anahtarı ekler; aynı istek 10 saniye içinde yinelenirse aynı anahtarla gider ve sunucu ilk yanıtı döndürür (PLT-İK-47a, K-062 md. 9).
 
 ## 1.4 Politika parametreleri
 
@@ -502,11 +507,16 @@ flowchart TD
   B --> C["Yönetici: Değer (JSON) alanını değiştirir"]
   C --> D{"Değer geçerli JSON mı?"}
   D -->|Hayır| X1["Sistem: kaydı reddeder"]
-  D -->|Evet| E{"Bu kod için doğrulayıcı var mı?"}
-  E -->|Evet| F{"Değer aralıkta mı?"}
-  F -->|Hayır| X2["Sistem: aralık iletisiyle reddeder"]
-  F -->|Evet| G["Sistem: kaydeder ve denetim izine yazar"]
-  E -->|Hayır| G
+  D -->|Evet| E{"Değer, kodun doğrulayıcısındaki tür ve aralıkta mı?"}
+  E -->|Hayır| X2["Sistem: beklenen yapıyı ve aralığı söyleyen iletiyle reddeder"]
+  E -->|Evet| R{"Değişiklik gerekçesi en az 10 karakter mi?"}
+  R -->|Hayır| X3["Sistem: gerekçe ister"]
+  R -->|Evet| DC{"Kod policy.dual_control listesinde mi?"}
+  DC -->|Hayır| G["Sistem: kaydeder; önceki değer, yeni değer ve gerekçe denetim izine düşer"]
+  DC -->|Evet| PD["Sistem: değeri 'onay bekliyor' olarak saklar; eski değer geçerli kalır"]
+  PD --> AP{"Başka bir Yönetici onaylıyor mu?"}
+  AP -->|Onaylar| G
+  AP -->|Reddeder, gerekçe yazar| RJ["Sistem: öneriyi kaldırır; önerene bildirim gider"]
   G --> H["Modül: sonraki istekte veya periyodik işte yeni değeri okur"]
   H --> I{"Parametre kaydı var mı?"}
   I -->|Hayır| J["Modül: koddaki varsayılanı kullanır"]
@@ -516,69 +526,101 @@ flowchart TD
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 | --- | --- | --- | --- |
 | 1 | Sistem | Açılışta varsayılanları yazar | Yalnızca eksik kodu ekler; Yöneticinin değiştirdiği değer korunur |
-| 2 | Yönetici | Değeri değiştirir | Değer geçerli JSON olmalıdır. Koda kayıtlı doğrulayıcı varsa tür ve aralık denetlenir |
-| 3 | Sistem | Değişikliği kaydeder | Denetim izine `UPDATE policies` yazılır |
+| 2 | Yönetici | Değeri değiştirir ve "Değişiklik gerekçesi" yazar | Değer geçerli JSON olmalıdır. Her kodun doğrulayıcısı tür ve aralığı denetler. Kişi var olan değeri değiştirirken en az 10 karakterlik gerekçe yazar; kurulum, demo ve göç gibi sistem işlemleri gerekçe istemez |
+| 3 | Sistem | Değişikliği kaydeder | `policy.dual_control` listesindeki kodda yeni değer "onay bekliyor" (`pending_value_json`, `pending_reason`, `pending_by`, `pending_at`) olarak saklanır ve eski değer geçerli kalır; diğer kodlarda değer hemen geçerli olur. Denetim izine `UPDATE policies` önceki değer ve gerekçeyle yazılır |
+| 3a | İkinci Yönetici | Bekleyen öneriyi onaylar veya reddeder | Öneren kendi önerisini onaylayamaz; yalnızca geri çekebilir. Red gerekçe ister. Karar önerene `policy.change_requested` bildirimiyle iletilir |
 | 4 | Modül | Değeri okur | Kayıt yoksa modül kendi varsayılanını kullanır. Değer her kullanımda okunur, önbellek yoktur |
 
 ### İş kuralları
 | No | Kural | Uygulama |
 | --- | --- | --- |
 | PLT-İK-50 | Parametre değeri geçerli JSON olmalıdır ("Değer geçerli JSON olmalı (ör. 3 veya {"critical": 6})") | Sistem engeller |
-| PLT-İK-51 | 13 parametrenin tür ve aralık doğrulayıcısı vardır; diğerlerinde yalnızca JSON geçerliliği denetlenir | Sistem engeller (aşağıdaki tablo) |
+| PLT-İK-51 | Her parametrenin tür ve aralık doğrulayıcısı vardır. Doğrulayıcısız yeni parametre eklenemez; bunu bir test denetler. Mevzuat süreleri yasal üst sınırla sınırlıdır: ihlal bildirimi en çok 72 saat, ilgili kişi başvurusu en çok 30 gün, standart sözleşme bildirimi en çok 5 iş günü, periyodik imha en çok 6 ay (K-062) | Sistem engeller (aşağıdaki tablo) |
+| PLT-İK-51a | Kişi (kullanıcı oturumu) var olan bir parametrenin değerini değiştirirken en az 10 karakterlik değişiklik gerekçesi (`change_reason`) yazar. Gerekçe kayıtta ve denetim izinde önceki değerle birlikte durur. Doküman kuralları ekranından yapılan toplu değişiklik de gerekçe ister | Sistem engeller ("Değişiklik gerekçesi en az 10 karakter olmalı") |
+| PLT-İK-51b | `policy.dual_control` listesindeki parametrenin yeni değeri ikinci bir Yöneticinin onayıyla geçerli olur. Öneren onaylayamaz; red gerekçe ister. Listenin kendisi her zaman ikinci onaya tabidir. Varsayılan liste: `privacy.notification_hours`, `privacy.subject_request_days`, `privacy.transfer_notice_business_days`, `privacy.holidays` | Politika parametresi (`policy.dual_control`; hangi parametrenin listeye gireceği kurumun seçimidir) |
 | PLT-İK-52 | Parametre kaydı yoksa modül koddaki varsayılanı kullanır | Sistem otomatik yapar |
 | PLT-İK-53 | Bildirim olay–kanal eşlemesi (`notify.events`) açılışta yazılmaz; Bildirimler ekranında ilk kayıtta oluşur | Sistem otomatik yapar |
 
-Varsayılan parametreler (açılışta 46 kayıt, ilk kayıtta oluşan `notify.events` ile 47):
+Parametre kodları (76): açılışta etkin modüllerin varsayılanları yazılır; `notify.events` Bildirimler ekranında ilk kayıtta oluşur. Her kodun doğrulayıcısı vardır (PLT-İK-51); "Doğrulama" sütunu doğrulayıcının kabul ettiği yapıyı özetler.
 
 | Kod | Anlamı | Varsayılan | Doğrulama | Kullanan |
 | --- | --- | --- | --- | --- |
-| `core.default_company` | Şirketsiz açılan kaydın bağlanacağı kendi şirketimizin kodu | `"SRK-0001"` | JSON | Çekirdek, risk (bkz. Bölüm 02, 04) |
-| `schedule.warning_days` | "Yaklaşan iş" sayılan gün | 30 | JSON | Değerlendirme takvimi (bkz. Bölüm 03) |
-| `review.cadence_months` | Kritikliğe göre performans değerlendirme sıklığı (ay) | `{"critical":6,"important":12,"standard":24}` | JSON | Bölüm 03 |
-| `survey.cadence_months` | Kritikliğe göre anket sıklığı (ay) | `{"critical":12,"important":12,"standard":24}` | JSON | Bölüm 03 |
-| `platform_access.review_months` | Tüm hesaplar gözden geçirme sıklığı (ay) | 6 | 1–24 tamsayı | 1.2 |
-| `platform_access.privileged_review_months` | Ayrıcalıklı hesap gözden geçirme sıklığı (ay) | 3 | 1–24 tamsayı | 1.2 |
-| `platform_access.dormant_days` | "Uzun süredir giriş yok" eşiği (gün) | 90 | 1–730 tamsayı | 1.2 |
-| `risk.levels` | Risk seviyesi üst sınırları (olasılık × etki) | `{"low":4,"medium":9,"high":15,"critical":25}` | JSON | Bölüm 04 |
-| `risk.default_appetite` | İştah beyanı olmayan kategoride iştah eşiği | 9 | JSON | Bölüm 04 |
-| `quant.iterations` | Nicel risk benzetim sayısı | 10000 | JSON | Bölüm 04 |
-| `privacy.notification_hours` | Kişisel veri ihlali bildirim süresi (saat) | 72 | JSON | Bölüm 04, 10 |
-| `audit.require_workpaper_review` | Gözden geçirilmemiş çalışma kâğıdı varken denetim tamamlanamaz | true | JSON | Bölüm 06 |
-| `certification.warning_days` | Sertifika bitişinden önce hatırlatma (gün) | 90 | JSON | Bölüm 06 |
-| `evidence_request.default_days` | Kanıt talebi varsayılan teslim süresi (gün) | 10 | JSON | Bölüm 06 |
-| `grc.evidence_warning_days` | Kanıt geçerlilik sonu uyarısı (gün) | 30 | JSON | Bölüm 05, 06 |
-| `control_task.event_due_days` | Olaya bağlı kontrol görevinin süresi (gün) | 5 | JSON | Bölüm 05 |
-| `control_task.review_days` | İcranın kontrol sahibince onay süresi (gün) | 5 | JSON | Bölüm 05 |
-| `exceptions.max_days` | İstisnanın en uzun süresi (gün) | 365 | 1–1095 tamsayı | Bölüm 05 |
-| `exceptions.warning_days` | İstisna bitiş hatırlatması (gün) | 14 | 1–180 tamsayı | Bölüm 05 |
-| `exceptions.max_renewals` | En çok yenileme sayısı | 2 | 0–10 tamsayı | Bölüm 05 |
-| `servicenow.tasks` | DÖF'ün ServiceNow görevi olarak açılması | `{"enabled":false,"table":"task","assignment_group":"","short_description_prefix":"[GRC]"}` | JSON | Bölüm 06, 1.5 |
-| `bcm.criticality_hours` | Azami kabul edilebilir kesinti süresine göre kritiklik sınırları (saat) | `{"critical":4,"high":24,"medium":72}` | JSON | Bölüm 07 |
-| `bcm.exercise_months` | Planın en geç tatbik aralığı (ay) | 12 | JSON | Bölüm 07, 1.7 |
-| `bcm.intolerable_level` | BİA'da tolere edilemez etki seviyesi (1–5) | 4 | JSON | Bölüm 07 |
-| `documents.types` | Doküman türleri, kısaltmaları ve üst türleri | 10 tür (POL, SUR, PR, TL, FR, PL, STD, RH, SZ, KY) | Tür yapısı | Bölüm 08 |
+| `ai.classification_approval` | Yapay zekâ sınıflandırmasının uyum onayına gideceği durum: derogation (Ek III alanı veya md. 6(3) istisnası seçilip yüksek risk dışı çıkan sonuç), all… | `"derogation"` | derogation, all veya none | Bölüm 10 |
+| `audit.require_workpaper_review` | Gözden geçirilmemiş çalışma kâğıdı varken denetim tamamlanamaz | `true` | Mantıksal | Bölüm 06 |
+| `audit.untested_requires_reason` | Planlanan kontrollerden bu denetimde test edilmeyenler varsa denetim ancak test edilmeme gerekçesiyle (en az 20 karakter) tamamlanır; gerekçe raporda … | `true` | Mantıksal | Bölüm 05, 06 |
+| `auth.password_history` | Yeni parola son bu kadar paroladan (şimdiki dahil) biri olamaz | `5` | 1–24 tamsayı | 1.1 |
+| `auth.temp_password_hours` | Yöneticinin verdiği geçici parolanın geçerlilik süresi (saat); süresi dolan geçici parolayla giriş yapılamaz, Yönetici yeni parola verir | `72` | 1–720 tamsayı | 1.1 |
+| `bcm.criticality_hours` | Azami kabul edilebilir kesinti süresine göre kritiklik sınırları (saat) | `{"critical":4,"high":24,"medium":72}` | critical, high, medium → saat, tamsayı | Bölüm 07 |
+| `bcm.exercise_months` | Planın en geç tatbik aralığı (ay) | `12` | 1–36 tamsayı | Bölüm 07, 1.7 |
+| `bcm.intolerable_level` | BİA'da tolere edilemez etki seviyesi (1–5) | `4` | 1–5 tamsayı | Bölüm 07 |
+| `bcm.offline_copy_days` | Kriz el kitabının (onaylı planların çevrimdışı kopyası) en geç kaç günde bir yenilenmesi gerektiği; sonra onaylanan plan varsa da yenileme uyarısı ver… | `90` | 1–365 tamsayı | Bölüm 07 |
+| `bcm.review_months` | Onaylı BİA ve planın gözden geçirme aralığı (ay, 1–36) | `12` | 1–36 tamsayı | Bölüm 07 |
+| `certification.warning_days` | Sertifika bitişinden önce hatırlatma (gün) | `90` | 1–365 tamsayı | Bölüm 06 |
+| `cmdb.full_sync_days` | Gece CMDB senkronu artımlıdır; son başarılı tam senkron bu kadar günden eskiyse tam senkron yapılır ve ServiceNow'da görülmeyen (emekliye ayrılan) CI'… | `7` | 1–90 tamsayı | Bölüm 08 |
+| `cmdb.mcp` | ServiceNow MCP aracı ve argüman şablonu | Araç `query_table`, sayfa 200 | Yapı denetimli sözlük | Bölüm 08 |
+| `cmdb.rules` | CI risk kuralları (ortam, sınıf, gün, olasılık, risk sahibi) | Kural nesnesi | Kural yapısı ve değer aralıkları (ortam, sınıf, gün, olasılık) | Bölüm 08 |
+| `cmdb.servicenow` | ServiceNow CMDB tablo ve alan eşlemesi | Eşleme nesnesi | Yapı denetimli sözlük | Bölüm 08 |
+| `control_task.event_due_days` | Olaya bağlı kontrol görevinin süresi (gün) | `5` | 1–90 tamsayı | Bölüm 05 |
+| `control_task.four_eyes_criticality` | Bu kritiklikteki kontrollerde icra her zaman ikinci kişinin onayına gider: kontrol sahibi kendi icrasını tek başına tamamlamaz, onaylayan yoksa Yöneti… | `["critical","high"]` | İzinli değerlerden liste | Bölüm 05 |
+| `control_task.review_days` | İcranın kontrol sahibince onay süresi (gün) | `5` | 1–90 tamsayı | Bölüm 05 |
+| `control_test.independence` | Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi o kontrolün testini (kontrol sonucu) elle kaydedemez; üçüncü hat ba… | `true` | Mantıksal | Bölüm 05, 06 |
+| `core.default_company` | Şirketsiz açılan kaydın bağlanacağı kendi şirketimizin kodu | `"SRK-0001"` | Etkin kendi şirketimizin kodu | Çekirdek, risk (bkz. Bölüm 02, 04) |
+| `datagov.catalog_ci_classes` | Katalog kapsamasında sayılan CMDB sınıfları | `["business_app","application","database"]` | İzinli değerlerden liste | Bölüm 09 |
+| `datagov.collector_max_removal_pct` | Toplayıcı gönderiminde en yüksek kaldırma oranı (%) | `30` | 0–100 sayı | Bölüm 09 |
+| `datagov.collector_overdue_factor` | Toplayıcı gecikme katsayısı | `1.5` | 1–10 sayı | Bölüm 09 |
+| `datagov.dq_stale_days` | Çalışmayan kalite kuralı eşiği (gün) | `7` | 1–365 tamsayı | Bölüm 09 |
+| `datagov.dq_volume_change_pct` | Hacim anomalisi eşiği (%) | `50` | 1–1000 sayı | Bölüm 09 |
+| `datagov.kpi_targets` | Veri yönetişimi gösterge hedefleri (%) | 8 hedef (ör. katalog kapsaması 90) | Gösterge → 0–100 | Bölüm 09 |
+| `documents.archive_retention_years` | Arşiv saklama süresi (yıl) | `10` | 0–100 yıl, tamsayı | Bölüm 08 |
+| `documents.check_step` | Onaydan önce kontrol eden zorunlu | `true` | Mantıksal | Bölüm 08 |
 | `documents.code_format` | Doküman kodu kalıbı | `{"pattern":"{type}-{process}-{seq}","digits":3,"no_process":"GNL"}` | Kalıp, 2–6 hane | Bölüm 08 |
-| `documents.check_step` | Onaydan önce kontrol eden zorunlu | true | Mantıksal | Bölüm 08 |
-| `documents.protected_levels` | Süreç bazlı erişimin uygulandığı gizlilik düzeyleri | `["confidential","restricted"]` | Düzey listesi | Bölüm 08 |
-| `documents.archive_retention_years` | Arşiv saklama süresi (yıl) | 10 | 0–100 tamsayı | Bölüm 08 |
-| `cmdb.servicenow` | ServiceNow CMDB tablo ve alan eşlemesi | Eşleme nesnesi | JSON | Bölüm 08 |
-| `cmdb.mcp` | ServiceNow MCP aracı ve argüman şablonu | Araç `query_table`, sayfa 200 | JSON | Bölüm 08 |
-| `cmdb.rules` | CI risk kuralları (ortam, sınıf, gün, olasılık, risk sahibi) | Kural nesnesi | JSON | Bölüm 08 |
-| `datagov.catalog_ci_classes` | Katalog kapsamasında sayılan CMDB sınıfları | `["business_app","application","database"]` | Liste | Bölüm 09 |
-| `datagov.kpi_targets` | Veri yönetişimi gösterge hedefleri (%) | 8 hedef (ör. katalog kapsaması 90) | 0–100 değerler | Bölüm 09 |
-| `datagov.collector_max_removal_pct` | Toplayıcı gönderiminde en yüksek kaldırma oranı (%) | 30 | JSON | Bölüm 09 |
-| `datagov.collector_overdue_factor` | Toplayıcı gecikme katsayısı | 1.5 | JSON | Bölüm 09 |
-| `datagov.dq_stale_days` | Çalışmayan kalite kuralı eşiği (gün) | 7 | JSON | Bölüm 09 |
-| `datagov.dq_volume_change_pct` | Hacim anomalisi eşiği (%) | 50 | JSON | Bölüm 09 |
-| `privacy.min_class_personal` | Kişisel veri kolonunun en düşük gizlilik sınıfı | `"confidential"` | JSON | Bölüm 10 |
-| `privacy.min_class_special` | Özel nitelikli verinin en düşük sınıfı | `"restricted"` | JSON | Bölüm 10 |
-| `privacy.risk_volume_buckets` | Satır sayısına göre hacim puanı sınırları | `[1000,100000,1000000,10000000]` | JSON | Bölüm 10 |
-| `privacy.sample_threshold` | Örnek doğrulamada öneri oranı | 0.6 | JSON | Bölüm 10 |
-| `privacy.subject_request_days` | İlgili kişi başvurusu yanıt süresi (gün) | 30 | JSON | Bölüm 10 |
-| `privacy.transfer_notice_business_days` | Standart sözleşme bildirim süresi (iş günü) | 5 | JSON | Bölüm 10 |
-| `privacy.disposal_interval_months` | Periyodik imha aralığı (ay) | 6 | JSON | Bölüm 10 |
-| `sourcing.min_quotes` | En az teklif sayısı (kaynak bulma modülü kapalı) | 3 | JSON | Bölüm 02 |
-| `notify.events` | Olay başına e-posta ve Teams açık/kapalı | İlk kayıtta oluşur | Bildirimler ekranı | 1.5 |
+| `documents.protected_levels` | Süreç bazlı erişimin uygulandığı gizlilik düzeyleri | `["confidential","restricted"]` | İzinli değerlerden liste | Bölüm 08 |
+| `documents.types` | Doküman türleri, kısaltmaları ve üst türleri | 10 tür (POL, SUR, PR, TL, FR, PL, STD, RH, SZ, KY) | Tür yapısı (kısaltma, üst türler) | Bölüm 08 |
+| `engagement.review_months` | Kritikliğe göre angajmanın iş sahibi tarafından gözden geçirilme sıklığı (ay); tarih yaklaşınca İşlerim'de görünür | `{"critical":6,"high":12,"medium":12,"low":24}` | Kritiklik → 1–60 ay | Bölüm 02 |
+| `engagement.supplier_statuses` | Yeni angajman açılabilecek tedarikçi durumları (prospect: Aday, active: Aktif, suspended: Askıda); Sona erdi ve Çıkış sürecindeki tedarikçiye açılmaz | `["prospect","active","suspended"]` | İzinli değerlerden liste | Bölüm 02 |
+| `evidence_request.default_days` | Kanıt talebi varsayılan teslim süresi (gün) | `10` | 1–365 tamsayı | Bölüm 06 |
+| `exceptions.max_days` | İstisnanın en uzun süresi (gün) | `365` | 1–1095 tamsayı | Bölüm 05 |
+| `exceptions.max_renewals` | En çok yenileme sayısı | `2` | 0–10 tamsayı | Bölüm 05 |
+| `exceptions.warning_days` | İstisna bitiş hatırlatması (gün) | `14` | 1–180 tamsayı | Bölüm 05 |
+| `finding.closure_requires_action` | Bu önemdeki bulgu, doğrulanmış (tamamlanmış) en az bir düzeltici faaliyet olmadan kapatılamaz; DÖF'süz kapanışta gerekçe (en az 20 karakter) zorunludu… | `["high","critical"]` | İzinli değerlerden liste | Bölüm 05, 06 |
+| `grc.evidence_warning_days` | Kanıt geçerlilik sonu uyarısı (gün) | `30` | 1–365 tamsayı | Bölüm 05, 06 |
+| `health.thresholds` | Sağlık kontrolü eşikleri: finding_no_action_days düzeltici faaliyeti olmayan açık bulgu (gün), core_process_audit_months denetlenmemiş ana süreç (ay) | `{"finding_no_action_days":14,"core_process_audit_months":12}` | finding_no_action_days 1–365 gün, core_process_audit_months 1–60 ay | 1.7 |
+| `health.weights` | Sağlık puanında madde önemine göre ağırlık (0–10; 0: o önemdeki maddeler puana katılmaz) | `{"critical":4,"high":3,"medium":2,"low":1}` | critical, high, medium, low → 0–10 tamsayı | 1.7 |
+| `jobs.max_age_hours` | Zamanlanmış işin en geç kaç saatte bir başarıyla çalışması beklenir (iş adı → saat; 0: izlenmez) | Sözlük (7 anahtar) | Bilinen iş → saat | 1.8 |
+| `notify.events` | Olay başına e-posta ve Teams açık/kapalı | İlk kayıtta oluşur | Olay → e-posta / Teams açık-kapalı | 1.5 |
+| `people.require_user` | Kişi alanlarına (sahip, sorumlu, gözden geçiren...) yalnızca platform kullanıcısı yazılır; değer kullanıcı adına çevrilir. false: eşleşmeyen metin kab… | `true` | Mantıksal | 1.3 |
+| `platform_access.apply_separation` | Platform erişim gözden geçirmesinde "Değiştirilsin" kararını veren kişi o kararı uygulayamaz; başka bir Yönetici uygular (K-054) | `true` | Mantıksal | 1.2 |
+| `platform_access.dormant_days` | "Uzun süredir giriş yok" eşiği (gün) | `90` | 1–730 tamsayı | 1.2 |
+| `platform_access.flag_days` | Platform erişim işaretlerinin eşikleri (gün): never_logged_in hiç giriş yapmadı (açılıştan sonra), temp_password geçici parola değiştirilmedi (açılışt… | `{"never_logged_in":14,"temp_password":7,"expiring":30}` | never_logged_in, temp_password, expiring → 1–365 gün | 1.2 |
+| `platform_access.privileged_review_months` | Ayrıcalıklı hesap gözden geçirme sıklığı (ay) | `3` | 1–24 tamsayı | 1.2 |
+| `platform_access.review_months` | Tüm hesaplar gözden geçirme sıklığı (ay) | `6` | 1–24 tamsayı | 1.2 |
+| `policy.dual_control` | Değeri ikinci bir Yönetici onayıyla değişen parametreler (varsayılan: mevzuat süreleri) | Liste (4 öğe) | Bilinen parametre kodlarından liste (en çok 50) | 1.4 |
+| `privacy.disposal_failed_action_days` | Yapılamayan imha kalemi için açılan düzeltici faaliyetin süresi (gün, 1–180) | `30` | 1–180 tamsayı | Bölüm 10 |
+| `privacy.disposal_interval_months` | Periyodik imha aralığı (ay) | `6` | 1–6 tamsayı; yasal üst sınır (imha yönetmeliği md. 11) | Bölüm 10 |
+| `privacy.holidays` | İş günü hesabında atlanan resmî tatil günleri (YYYY-AA-GG listesi; ör. ["2027-01-01", "2027-04-23"]) | `[]` | YYYY-AA-GG tarih listesi (en çok 400) | Bölüm 10 |
+| `privacy.min_class_personal` | Kişisel veri kolonunun en düşük gizlilik sınıfı | `"confidential"` | İzinli değerlerden biri | Bölüm 10 |
+| `privacy.min_class_special` | Özel nitelikli verinin en düşük sınıfı | `"restricted"` | İzinli değerlerden biri | Bölüm 10 |
+| `privacy.notification_hours` | Kişisel veri ihlali bildirim süresi (saat) | `72` | 1–72 tamsayı; yasal üst sınır (Kurul kararı) | Bölüm 04, 10 |
+| `privacy.risk_volume_buckets` | Satır sayısına göre hacim puanı sınırları | `[1000,100000,1000000,10000000]` | Artan 4 pozitif tamsayı | Bölüm 10 |
+| `privacy.sample_threshold` | Örnek doğrulamada öneri oranı | `0.6` | 0.05–1 sayı | Bölüm 10 |
+| `privacy.subject_request_days` | İlgili kişi başvurusu yanıt süresi (gün) | `30` | 1–30 tamsayı; yasal üst sınır (KVKK md. 13) | Bölüm 10 |
+| `privacy.subject_text_checks` | İlgili kişi başvurusunun içerik, kişi referansı ve yanıt özetinde engellenen kişisel veri türleri (tckn, iban, card, email, phone, ipv4) | `["tckn","iban","card","email","phone"]` | İzinli değerlerden liste | Bölüm 10 |
+| `privacy.transfer_notice_business_days` | Standart sözleşme bildirim süresi (iş günü) | `5` | 1–5 tamsayı; yasal üst sınır (yönetmelik) | Bölüm 10 |
+| `quant.iterations` | Nicel risk benzetim sayısı | `10000` | 1.000–50.000 tamsayı | Bölüm 04 |
+| `quant.portfolio_max` | Risk Panosu portföy benzetimine giren en çok risk (beklenen yıllık kayba göre en yüksekler, 1–100); dışarıda kalan risk sayısı ve kaybı panoda gösteri… | `25` | 1–100 tamsayı | Bölüm 04, 10 |
+| `regulation.reassess_months` | Mevzuat maddesi değerlendirmesinin geçerlilik süresi (ay, 1–60); süre geçince 'yeniden değerlendirme gerekli' işareti çıkar | `12` | 1–60 tamsayı | Bölüm 05 |
+| `review.cadence_months` | Kritikliğe göre performans değerlendirme sıklığı (ay) | `{"critical":6,"important":12,"standard":24}` | Kritiklik seviyesi → 1–60 ay | Bölüm 03 |
+| `risk.default_appetite` | İştah beyanı olmayan kategoride iştah eşiği | `9` | 1–25 tamsayı | Bölüm 04 |
+| `risk.levels` | Risk seviyesi üst sınırları (olasılık × etki) | `{"low":4,"medium":9,"high":15,"critical":25}` | Dört seviyenin artan üst sınırı (1–25) | Bölüm 04 |
+| `risk.max_mitigation_pct` | Değerlendirmede azaltıcı önlemlerin toplam katkısının üst sınırı (%, 1–100): artık risk önlem beyanıyla bu orandan fazla düşürülemez | `80` | 1–100 tamsayı | Bölüm 04 |
+| `roles.auditor_second_line` | Denetçi ikinci hat kayıtlarını (yükümlülük envanteri, uygulama erişim gözden geçirmesi) yazabilir mi. false (önerilen): bu işleri Uyum Sorumlusu ve Yö… | `false` | Mantıksal | Bölüm 05 |
+| `schedule.warning_days` | "Yaklaşan iş" sayılan gün | `30` | 1–365 tamsayı | Değerlendirme takvimi (bkz. Bölüm 03) |
+| `servicenow.tasks` | DÖF'ün ServiceNow görevi olarak açılması | `{"enabled":false,"table":"task","assignment_group":"","short_description_prefix":"[GRC]"}` | Yapı denetimli sözlük | Bölüm 06, 1.5 |
+| `session.idle_minutes` | Hareketsiz oturumun kapanacağı süre (dakika, 5–480) | `30` | 5–480 tamsayı | 1.1 |
+| `session.max_hours` | Oturumun en uzun süresi (saat, 1–12) | `12` | 1–12 tamsayı | 1.1 |
+| `sourcing.min_quotes` | En az teklif sayısı (kaynak bulma modülü kapalı) | `3` | 1–10 tamsayı | Bölüm 02 |
+| `survey.cadence_months` | Kritikliğe göre anket sıklığı (ay) | `{"critical":12,"important":12,"standard":24}` | Kritiklik seviyesi → 1–60 ay | Bölüm 03 |
+| `survey.signal_min_responses` | Bir tedarikçide risk sinyali oluşması ve sinyalden risk açılabilmesi için gereken en az gönderilmiş yanıt sayısı (1–100); anonim kampanyada kampanyanı… | `3` | 1–100 tamsayı | Bölüm 03 |
 
 ### Kabuller
 - `PLT-KB-18` Süreç kuralının sayısal değerleri `policies` tablosunda tutulur. Kural mantığı kodda, değeri veridedir (K-006).
@@ -586,28 +628,28 @@ Varsayılan parametreler (açılışta 46 kayıt, ilk kayıtta oluşan `notify.e
 - `PLT-KB-20` Parametre değeri her kullanımda veritabanından okunur. Değişiklik yeniden başlatma gerektirmez. Tek istisna Entra ayarıdır (1.5).
 
 ### Varsayımlar
-- `PLT-V-12` Yönetici JSON biçimini ve parametrenin beklediği yapıyı bilir. Geçersizse: doğrulayıcısı olmayan bir koda yanlış türde değer yazıldığında ilgili ekran veya periyodik iş çalışma anında hata verir.
-- `PLT-V-13` Parametre değişikliği kurumun yetkili kararına dayanır ve kayıt dışında onaylanır. Geçersizse: denetim veya mevzuat süresi tek kişinin işlemiyle ve gerekçesiz değişir.
+- `PLT-V-12` Yönetici JSON biçimini ve parametrenin beklediği yapıyı bilir. Geçersizse: değer kaydedilmez; doğrulayıcının iletisi beklenen yapıyı ve aralığı söyler.
+- `PLT-V-13` İkinci onay listesi (`policy.dual_control`) kurumun dört göz istediği parametreleri kapsar; listede olmayan parametrenin değişikliği kurumun yetkili kararına dayanır. Geçersizse: listede olmayan bir süre veya eşik tek Yöneticinin gerekçeli işlemiyle değişir; gerekçe ve önceki değer denetim izindedir.
 
 ### İstisnalar ve hata durumları
-"Değer geçerli JSON olmalı (ör. 3 veya {"critical": 6})". Aralık iletileri: "Sıklık (ay) 1–24 arasında tamsayı olmalı"; "Gün sayısı 1–730 arasında tamsayı olmalı"; "En uzun süre (gün) 1–1095 arasında tamsayı olmalı"; "Saklama süresi 0–100 yıl olmalı". Aynı kodla ikinci parametre tekillik ihlalidir (409). Parametre kodu değiştirilirse modül eski kodu bulamaz ve sessizce varsayılana döner. Ekran uyarmaz.
+"Değer geçerli JSON olmalı (ör. 3 veya {"critical": 6})". "Değişiklik gerekçesi en az 10 karakter olmalı (…)". "Bilinmeyen parametre kodu: …" (`policy.dual_control`). "Bu parametrede onay bekleyen bir değişiklik var; önce o değişiklik karara bağlanmalı" (409). "Değişikliği öneren onaylayamaz veya reddedemez; başka bir Yönetici karar verir" (403). "Red gerekçesi en az 10 karakter olmalı". Aralık iletileri: "Sıklık (ay) 1–24 arasında tamsayı olmalı"; "Gün sayısı 1–730 arasında tamsayı olmalı"; "En uzun süre (gün) 1–1095 arasında tamsayı olmalı"; "Saklama süresi 0–100 yıl olmalı". Aynı kodla ikinci parametre tekillik ihlalidir (409). Parametre kodu değiştirilirse modül eski kodu bulamaz ve sessizce varsayılana döner. Ekran uyarmaz.
 
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 | --- | --- | --- | --- |
-| Politika Parametreleri (`tdr_policies`) | Süreç kuralı değerleri | `code` ("Parametre", tekil), `value_json` ("Değer (JSON)"), `description` | Değişebilir; kod öneki yok (anahtar dış tanımlayıcıdır) |
+| Politika Parametreleri (`tdr_policies`) | Süreç kuralı değerleri | `code` ("Parametre", tekil), `value_json` ("Değer (JSON)"), `description`, `change_reason` ("Değişiklik gerekçesi"), onay bekleyen öneri (`pending_value_json`, `pending_reason`, `pending_by`, `pending_at`) | Değişebilir; kod öneki yok (anahtar dış tanımlayıcıdır) |
 
 ### Kontroller, izlenebilirlik ve raporlama
-Her değişiklik denetim izine yeni değeriyle düşer. Parametrenin etkisi ilgili ekranlarda görünür: sağlık kontrolü, takvim, hatırlatmalar.
+Her değişiklik denetim izine önceki değer, yeni değer ve gerekçeyle düşer; ikinci onay bekleyen öneri, onay ve ret ayrıca yazılır. Parametrenin etkisi ilgili ekranlarda görünür: sağlık kontrolü, takvim, hatırlatmalar.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 Tablodaki "Kullanan" sütunu, parametreyi okuyan bölümü gösterir. Parametrenin iş kuralına etkisi o bölümde anlatılır. `servicenow.tasks` ve `cmdb.*` parametreleri ServiceNow entegrasyonunu yönlendirir (1.5, bkz. Bölüm 06, 08).
 
 ### Açık noktalar ve öneriler
-- `PLT-AN-20` **[Eksik]** 47 parametreden yalnızca 13'ünde değer doğrulayıcı vardır. Doğrulayıcısı olmayanların bir kısmı kullanım anında tamsayıya çevrilerek okunur; yanlış türde değer ilgili ekranı veya periyodik işi 500 hatasıyla durdurabilir. Öneri: her parametreye şema ve aralık doğrulayıcısı ekleyin. Önce `risk.levels`, `bcm.*`, `privacy.*` ve `cmdb.rules`.
+- `PLT-AN-20` **[Eksik]** 47 parametreden yalnızca 13'ünde değer doğrulayıcı vardır. Doğrulayıcısı olmayanların bir kısmı kullanım anında tamsayıya çevrilerek okunur; yanlış türde değer ilgili ekranı veya periyodik işi 500 hatasıyla durdurabilir. Öneri: her parametreye şema ve aralık doğrulayıcısı ekleyin. Önce `risk.levels`, `bcm.*`, `privacy.*` ve `cmdb.rules`. **Giderildi (2026-12-08):** 76 parametrenin her birinin tür ve aralık doğrulayıcısı vardır. Doğrulayıcısız yeni parametre eklenemez; bunu bir test denetler. Mevzuat süreleri yasal üst sınırla sınırlıdır (72 saat, 30 gün, 5 iş günü, 6 ay) (PLT-İK-51, K-062 md. 6).
 - `PLT-AN-21` **[Risk]** Parametre kodu ("Parametre" alanı) değiştirilebilir ve bilinmeyen kodla yeni parametre eklenebilir. Yeniden adlandırılan kod kullanılmaz ve modül uyarısız olarak varsayılana döner. Öneri: `code` alanını salt okunur yapın ve yalnızca bilinen kodlara izin verin. **Giderildi (2026-12-07):** Politika parametresinin kodu değiştirilemez; düzenleme formunda kod alanı yoktur (K-051). Yeni parametre yalnızca modüllerin tanıdığı bir kodla açılır; bilinmeyen kod reddedilir. Böylece parametre adı yanlışlıkla kopup değer sessizce varsayılana dönmez.
-- `PLT-AN-22` **[Eksik]** Bazı süreç eşikleri kodda sabittir: sağlık kontrolünde sertifika bitişi 90 gün (`certification.warning_days` parametresi kullanılmaz); aksiyonsuz bulgu 14 gün; denetlenmemiş çekirdek süreç 12 ay; İşlerim'de "yakında" 30 gün (`schedule.warning_days` kullanılmaz); platform erişim işaretleri 14, 7 ve 30 gün; oturum süresi 12 saat. Öneri: mevcut parametreleri kullanın veya yeni parametre tanımlayın.
-- `PLT-AN-23` **[Eksik]** Parametre değişikliğinde gerekçe, önceki değer ve ikinci onay tutulmaz. Öneri: gerekçe alanı ekleyin, önceki değeri denetim izine yazın, mevzuat süreli parametrelerde ikinci Yönetici onayı isteyin.
+- `PLT-AN-22` **[Eksik]** Bazı süreç eşikleri kodda sabittir: sağlık kontrolünde sertifika bitişi 90 gün (`certification.warning_days` parametresi kullanılmaz); aksiyonsuz bulgu 14 gün; denetlenmemiş çekirdek süreç 12 ay; İşlerim'de "yakında" 30 gün (`schedule.warning_days` kullanılmaz); platform erişim işaretleri 14, 7 ve 30 gün; oturum süresi 12 saat. Öneri: mevcut parametreleri kullanın veya yeni parametre tanımlayın. **Giderildi (2026-12-08):** Sağlık kontrolündeki sertifika eşiği `certification.warning_days` parametresini kullanır. İşlerim'deki "yakında" sınırı `schedule.warning_days` ile aynıdır. Aksiyonsuz bulgu ve denetlenmemiş ana süreç eşikleri `health.thresholds`, platform erişim işaretleri `platform_access.flag_days`, oturum süreleri `session.*` parametrelerindedir (PLT-İK-10, 31, 80, 85; K-062 md. 1, 4).
+- `PLT-AN-23` **[Eksik]** Parametre değişikliğinde gerekçe, önceki değer ve ikinci onay tutulmaz. Öneri: gerekçe alanı ekleyin, önceki değeri denetim izine yazın, mevzuat süreli parametrelerde ikinci Yönetici onayı isteyin. **Giderildi (2026-12-08):** Kişi var olan parametreyi değiştirirken en az 10 karakterlik gerekçe yazar. Gerekçe kayıtta ve denetim izinde önceki değerle birlikte durur. `policy.dual_control` listesindeki parametrelerin (varsayılan: dört mevzuat süresi) yeni değeri ikinci bir Yönetici onaylayınca geçerli olur (PLT-İK-51a, 51b; K-062 md. 7). Listeye hangi parametrenin gireceği kurumun seçimidir.
 - `PLT-AN-24` **[Çelişki]** Ekranın adı "Politika Parametreleri"dir. Oysa üç yerde "Sistem parametreleri" adı geçer: CMDB MCP parametresinin açıklaması, erişim gözden geçirme hata iletisi ve operasyon ekranı. K-017 de "sistem parametresi anahtarı" der. Öneri: tek ad kullanın. **Giderildi (2026-12-08):** CMDB MCP parametresinin açıklaması, erişim gözden geçirme hata iletisi, operasyon ekranı ve bildirim modülü açıklaması "Politika Parametreleri" adını kullanır; K-017'deki ifade K-060 md. 2 ile bu ada bağlandı. Metin düzeltmesi; davranış değişmedi.
 
 ## 1.5 Bildirimler ve entegrasyonlar
@@ -690,17 +732,19 @@ stateDiagram-v2
 | PLT-İK-55 | Bağlantı adresleri yalnızca HTTPS olabilir. Yerel ve bağlantı-yerel adresler yasaktır. Yönlendirme izlenmez. Geliştirmede `TEDARIK_SN_ALLOW_HTTP` ile ServiceNow ve MCP adreslerinde HTTP'ye izin verilebilir | Sistem engeller |
 | PLT-İK-56 | Sırlar Fernet ile şifreli saklanır. Anahtar veritabanı dışındaki dosyadadır (`TEDARIK_SECRET_KEY_FILE`). Sır API'den geri dönmez ve denetim izinde maskelenir | Sistem otomatik yapar |
 | PLT-İK-57 | Kurulum dosyasıyla verilen Entra, ServiceNow ve ServiceNow MCP bağlantısı önceliklidir ve arayüzden değiştirilemez | Sistem engeller (409) |
+| PLT-İK-57a | Arayüzden kaydedilen Entra ID ayarı uygulama yeniden başlatıldığında geçerli olur; kaydetme sonrasında ekran bunu "Yeniden başlatma gerekiyor" iletisiyle söyler (K-062) | Sistem uyarır |
 | PLT-İK-58 | Etkinleştirmek için bağlantının zorunlu sırları dolu olmalıdır | Sistem engeller ("Etkinleştirmek için sır gerekli: …") |
 | PLT-İK-59 | Olay–kanal eşlemesi Yöneticinin seçimidir. Varsayılanda Teams yalnızca şu olaylarda açıktır: istisna bitişi, sertifika bitişi, kişisel veri ihlali, kriz, ilgili kişi başvurusu süresi, toplayıcı | Yöneticinin tanımladığı veri (`notify.events`) |
 | PLT-İK-60 | Gönderim 10 dakikada bir, en çok 200 iletiyle yapılır; ileti en çok 5 kez denenir | Sistem otomatik yapar (kodda sabit) |
 | PLT-İK-60a | "Gönderilemedi" iletileri yalnızca Yönetici, kullanıcı oturumuyla yeniden kuyruğa alır (tümü veya seçili iletiler, tek işlemde en çok 500). Gönderilmiş veya atlanmış ileti etkilenmez. İşlem denetim izine `RETRY` olarak yazılır; isteğe bağlı olarak hemen gönderim tetiklenir (K-060) | Sistem engeller (yalnızca Yönetici) |
 | PLT-İK-61 | Sabah özeti etkin her kullanıcıya İşlerim içeriğinden günde bir kez gider. İşi olmayana gitmez | Sistem otomatik yapar |
-| PLT-İK-62 | Yapay zekâ önerisi kendiliğinden uygulanmaz. Kural tabanlı sonuç her zaman üretilir. Kişi adı, kısıtlı kanıt ve dosya içeriği gönderilmez. Kurum veri işleme onayı referansı (`data_approval`) zorunludur (K-025) | Sistem engeller / Prosedürel ("Uygula") |
+| PLT-İK-61a | Bulgu veya DÖF açılınca ya da sahibi değişince yeni sahibe "… size atandı" bildirimi gider (`finding.assigned`, `action.assigned`). Yönetim yanıtı verilince bulguyu açana `finding.responded` gider. Kişinin kendine atadığı iş ile demo ve göç gibi sistem işlemleri bildirim üretmez (K-062) | Sistem otomatik yapar |
+| PLT-İK-62 | Yapay zekâ önerisi kendiliğinden uygulanmaz. Kural tabanlı sonuç her zaman üretilir. Kişi adı, kısıtlı kanıt ve dosya içeriği gönderilmez. Kurum veri işleme onayı referansı (`data_approval`) zorunludur (K-025). Yapay zekâ durum bilgisi (`/ai/status`) okuma yetkisi ister | Sistem engeller / Prosedürel ("Uygula") |
 | PLT-İK-63 | Yapay zekâ model seçenekleri `claude-opus-5-5`, `claude-sonnet-5-5` ve `claude-haiku-5-5`'tir; varsayılan `claude-opus-5-5` ve orta çabadır. Ret durumunda sunucu tarafında yedek model kullanılır | Yöneticinin tanımladığı veri |
 | PLT-İK-64 | Platform MCP sunucusu değildir. Dış MCP uygulaması REST API'ye MCP anahtarıyla yazar (K-008). Platform yalnızca ServiceNow MCP sunucusuna istemci olarak bağlanır (K-021) | Sistem otomatik yapar |
 | PLT-İK-65 | ServiceNow'a yazma tek durumda yapılır: `servicenow.tasks` etkinse DÖF görev olarak açılır (K-027) | Politika parametresi (`servicenow.tasks`, kapalı; Yönetici açar) |
 
-Bildirim olayları (31): sabah özeti; kanıt talebi; kontrol görevi; doküman gözden geçirme; bulgu ve DÖF; çalışma kâğıdı; istisna; okundu beyanı; erişim gözden geçirme; platform erişim gözden geçirmesi; RCSA; sertifika; kişisel veri ihlali; kriz; sözlük; veri talebi; ilgili kişi başvurusu; katalog değişikliği ve etkisi; toplayıcı; veri kalitesi. Olayların iş kuralı ilgili bölümdedir.
+Bildirim olayları (44): sabah özeti; kanıt talebi; kontrol görevi; doküman gözden geçirme; bulgu ve DÖF (sahibi atandı / değişti, yönetim yanıtı verildi, doğrulama); çalışma kâğıdı; istisna; okundu beyanı; erişim gözden geçirme; platform erişim gözden geçirmesi ve erişim sonu yaklaşan hesap; parametre değişikliği onayı; RCSA; sertifika; kişisel veri ihlali; kriz; sözlük; veri talebi; ilgili kişi başvurusu; katalog değişikliği ve etkisi; toplayıcı; veri kalitesi. Olayların iş kuralı ilgili bölümdedir.
 
 ### Kabuller
 - `PLT-KB-21` Bildirimler kuyrukla gider; dış sistem yavaşlığı kullanıcı isteğini bekletmez (K-024).
@@ -734,13 +778,13 @@ E-posta ve Teams olaylarını iş modülleri üretir (Bölüm 02–10). İçerik
 ### Açık noktalar ve öneriler
 - `PLT-AN-25` **[Çelişki]** Yönetici kılavuzu, hata alan iletinin yeniden denenebileceğini söyler. Oysa "Gönderilemedi" iletisini yeniden kuyruğa alan bir işlem yoktur; "Şimdi gönder" yalnızca kuyruktakileri gönderir. Öneri: seçili iletiler için "Yeniden dene" işlemi ekleyin veya kılavuzu düzeltin. **Giderildi (2026-12-08):** Bildirimler ekranına "Gönderilemeyenleri yeniden dene" düğmesi eklendi. Yönetici, kullanıcı oturumuyla, "Gönderilemedi" iletilerini (tümü veya seçili kimlikler, en çok 500) deneme sayısı sıfırlanmış olarak yeniden kuyruğa alır; gönderilmiş ve atlanmış ileti etkilenmez, işlem denetim izine `RETRY` yazılır (PLT-İK-60a, K-060 md. 3). Test: `tests/test_bolum01_05_celiski.py` (BildirimYenidenDeneme).
 - `PLT-AN-26` **[Risk]** Kanal olay anında kapalıysa bildirim hiç kaydedilmez. Kanal sonradan açılsa da ileti kaybolmuştur ve bunun izi yoktur. Öneri: olayı "Atlandı — kanal kapalı" olarak kaydedin. **Giderildi (2026-12-07):** Olay anında kanalı kapalı olan bildirim kutuya "Atlandı — kanal kapalı" olarak yazılır. Kanal sonradan açılıp olay yeniden oluşursa normal kuyruğa girer (K-049).
-- `PLT-AN-27` **[Eksik]** Entra hesabının e-posta adresi girişte doldurulmaz. Yönetici adresi elle girmezse Entra kullanıcısına giden bütün e-postalar "Atlandı" olur. Öneri: ilk girişte belirteçteki e-posta talebini kaydedin.
+- `PLT-AN-27` **[Eksik]** Entra hesabının e-posta adresi girişte doldurulmaz. Yönetici adresi elle girmezse Entra kullanıcısına giden bütün e-postalar "Atlandı" olur. Öneri: ilk girişte belirteçteki e-posta talebini kaydedin. **Giderildi (2026-12-08):** Hesabın e-postası boşsa, doğrulanmış kimlik belirtecindeki `email` talebi (yoksa e-posta biçimindeki `preferred_username`) Entra girişinde yazılır. Yöneticinin yazdığı adres değişmez; kopya modül değişmedi (PLT-İK-13a, K-062 md. 11).
 - `PLT-AN-28` **[Risk]** Sabah özetinin kimlik hesabı oturumdakinden farklıdır: erişim süresi dolmuş hesap ayıklanmaz. Rol yalnızca `tdr_user_roles`'tan okunur; Entra kullanıcısı Görüntüleyici sayılır. Dış denetçi kısıtı uygulanmaz. Dış denetçi, Denetçi rolüyle bütün denetimlerin "doğrulanacak DÖF" ve "gözden geçirilecek kanıt" başlıklarını alabilir. Öneri: özeti oturumdaki gibi erişim süresi, son uygulama rolü ve denetim atamasıyla hesaplayın. **Giderildi (2026-12-07):** Oturum ve sabah özeti aynı kimlik hesabını kullanır (`auth.principal_of`): Entra'da son oturumdaki uygulama rolü, erişim süresi, birim ve dış denetçi kapsamı. Süresi dolmuş veya rolsüz hesaba özet gitmez.
-- `PLT-AN-29` **[Eksik]** `action.assigned` (DÖF atandı) olayı tanımlıdır ama hiçbir yerde üretilmez. `finding.assigned` ("Bulgu atandı") ise yalnızca yönetim yanıtı verildiğinde bulguyu açan kişiye gider; ad içerikle uyuşmaz. Öneri: DÖF sahibi atandığında `action.assigned` üretin ve olay adını düzeltin (bkz. Bölüm 06).
+- `PLT-AN-29` **[Eksik]** `action.assigned` (DÖF atandı) olayı tanımlıdır ama hiçbir yerde üretilmez. `finding.assigned` ("Bulgu atandı") ise yalnızca yönetim yanıtı verildiğinde bulguyu açan kişiye gider; ad içerikle uyuşmaz. Öneri: DÖF sahibi atandığında `action.assigned` üretin ve olay adını düzeltin (bkz. Bölüm 06). **Giderildi (2026-12-08):** DÖF açılınca veya sahibi değişince yeni sahibe `action.assigned` gider. Bulgu açılınca veya sahibi değişince bulgu sahibine `finding.assigned` gider. Yönetim yanıtı bildirimi yeni `finding.responded` olayıdır. Kişinin kendine atadığı iş ve sistem işlemi bildirim üretmez (PLT-İK-61a, K-062 md. 12).
 - `PLT-AN-30` **[Çelişki]** K-025 ve Entegrasyonlar ekranındaki yapay zekâ kartı, madde eşleme önerisinde yapay zekânın kullanıldığını söyler. Madde eşleme önerisi ise yalnızca kural tabanlıdır. Öneri: kartı ve kararı düzeltin veya özelliği tamamlayın. **Giderildi (2026-12-08):** Yapay zekâ kartı madde eşleme önerisinin yalnızca kural tabanlı olduğunu söyler; K-025'e ilişkin açıklama K-060 md. 4'te düzeltildi. Metin düzeltmesi; davranış değişmedi.
-- `PLT-AN-31` **[Eksik]** Yapay zekâ durum uç noktası (`/ai/status`) yetki denetimi çağırmaz; oturum açmış olmak yeter. Öneri: okuma seviyesi denetimi ekleyin.
+- `PLT-AN-31` **[Eksik]** Yapay zekâ durum uç noktası (`/ai/status`) yetki denetimi çağırmaz; oturum açmış olmak yeter. Öneri: okuma seviyesi denetimi ekleyin. **Giderildi (2026-12-08):** `/ai/status` okuma yetkisi ister (`authz.require`) (K-062 md. 13).
 - `PLT-AN-32` **[Çelişki]** ServiceNow istemcisinin açıklaması "ServiceNow'a yazmaz" der, oysa DÖF görevi açan bir işlevi vardır. Ayrıca MCP sözleşmesi belgesi kayıp olaylarındaki makine yazma iznini listelemez. Öneri: iki belgeyi koda uydurun. **Giderildi (2026-12-08):** ServiceNow istemcisinin açıklaması tek yazma işlemini (K-027 kapsamındaki DÖF görevi) anlatır; MCP sözleşmesi kayıp olayı satırını listeler. Kodda da MCP anahtarı yalnızca kaynağı MCP olan kayıp olayını günceller, kullanıcı kaydında 403 alır (PLT-İK-25a, K-060 md. 4). Test: `tests/test_bolum01_05_celiski.py` (MakineKayipOlayi).
-- `PLT-AN-33` **[Eksik]** Entra ayarının arayüzden değiştirilmesi ancak yeniden başlatmada geçerli olur ve ekran bunu söylemez. Öneri: kaydetme sonrasında uyarı gösterin.
+- `PLT-AN-33` **[Eksik]** Entra ayarının arayüzden değiştirilmesi ancak yeniden başlatmada geçerli olur ve ekran bunu söylemez. Öneri: kaydetme sonrasında uyarı gösterin. **Giderildi (2026-12-08):** Entra ayarı kaydedilince ekran "Yeniden başlatma gerekiyor" iletisiyle ayarın uygulama yeniden başlatıldığında geçerli olacağını söyler (PLT-İK-57a, K-062 md. 13).
 
 ## 1.6 Veri aktarımı
 
@@ -781,14 +825,14 @@ flowchart TD
 | 3 | Sistem | Başlıkları eşler | Alan adı, Türkçe etiket veya kaynak sistem eş adı kabul edilir. Büyük-küçük harf, Türkçe karakter ve `*` yok sayılır |
 | 4 | Sistem | Değerleri çevirir | Başvurular şu sırayla çözülür: kod, ad veya başlık, sayısal kimlik. Seçenekler kod veya Türkçe etiketle verilebilir. Mantıksal değerler: evet/hayır, var/yok, aktif/pasif. Sayılar Türkçe biçimde, tarihler `GG.AA.YYYY` veya Excel tarih sayısı olarak okunur |
 | 5 | Sistem | Var olan kaydı bulur | Tedarikçide sıra şöyledir: kaynak sistem ve dış kimlik, kod, vergi numarası, ad benzerliği. Ad benzerliği birleştirmez, "İnceleme" sonucu verir. Diğer türlerde doğal anahtar kullanılır |
-| 6 | Sistem | Deneme sonucunu gösterir | Parti ve satır sonuçları yazılır, iş verisi yazılmaz. Yeni satırda doğrulama ve modül kuralı denenir |
+| 6 | Sistem | Deneme sonucunu gösterir | Satırlar gerçekten yazılır ve işlemin sonunda hepsi geri alınır; iş verisi kalmaz. Tekillik, birim kapsamı, kayıt öncesi ve sonrası kurallar ile güncellenecek satırın kuralları denemede de çalışır. Parti ve satır sonuçları saklanır; yeni kaydın kimliği gösterilmez (K-062) |
 | 7 | Tedarikçi Yöneticisi | "Uygula" der | Hatalı satır varsa onay istenir. Her satır kendi kayıt noktasında çalışır; hatalı satır geri alınır, diğerleri yazılır |
 | 8 | Sistem | Var olan kaydı günceller | Yalnızca boş alanları doldurur; dolu değer için "Portaldaki değer korundu: …" yazar |
-| 9 | Tedarikçi Yöneticisi | Kaynak ekranında veya "Tedarikçi ve risk tabloları (tek Excel)" ile dışa aktarır | CSV (`;` ayraçlı, BOM'lu, formül enjeksiyonuna karşı korumalı) veya XLSX üretilir. Denetim izine `EXPORT` yazılır |
+| 9 | Tedarikçi Yöneticisi | Kaynak ekranında veya "Tedarikçi ve risk tabloları (tek Excel)" ile dışa aktarır | CSV (`;` ayraçlı, BOM'lu, formül enjeksiyonuna karşı korumalı) veya XLSX üretilir. Kayıt sayısı 5000'i aşarsa dosya kesilir: XLSX'e "Uyarı" sayfası eklenir, ekran "Dışa aktarım kesildi" iletisi gösterir. Denetim izine `EXPORT` (kesildiyse toplam satır sayısıyla) yazılır |
 | 10 | Sunucu işletmeni | `python -m tedarik.dataio export` / `import` çalıştırır | Döküm gzip JSON biçimindedir. Hesaplar, atamalar, tekrar koruma kayıtları, entegrasyonlar, toplayıcı anahtarları ve bildirimler dökümde yoktur. Yükleme yalnızca iş kaydı olmayan kuruluma, tek işlemde yapılır |
 
 ### Durumlar ve geçişler
-Her deneme ve uygulama ayrı bir parti kaydı açar; parti durumu "deneme" (`dry_run`) veya "uygulandı" (`applied`) olur ve arayüzden değiştirilemez. Satır sonuçları şunlardır:
+Her deneme ve uygulama ayrı bir parti kaydı açar; parti durumu "Deneme (yazılmadı)" (`dry_run`) veya "Uygulandı" (`applied`) olur ve arayüzden değiştirilemez. Satır sonuçları şunlardır:
 
 | Durum (ekrandaki ad) | Anlamı | Kim geçirir | Koşul / kural |
 | --- | --- | --- | --- |
@@ -811,7 +855,7 @@ Her deneme ve uygulama ayrı bir parti kaydı açar; parti durumu "deneme" (`dry
 | PLT-İK-73 | Tedarikçide kaynak sistem bağı (`source_refs`) her aktarımda güncellenir. Kaynak sistemler: SAP, CRM, dış kaynak yönetimi, ServiceNow, elle | Sistem otomatik yapar |
 | PLT-İK-74 | İçe ve dışa aktarma yalnızca kullanıcı oturumuyla ve `manage` seviyesiyle yapılır | Sistem engeller |
 | PLT-İK-75 | Denetim izi ve İçe Aktarım Kayıtları dışa aktarılamaz | Sistem engeller |
-| PLT-İK-76 | Dışa aktarma kaynak başına en çok 5000 satır verir | Sistem otomatik yapar |
+| PLT-İK-76 | Dışa aktarma kaynak başına en çok 5000 satır verir; bu, tek dosyada içe aktarılabilen satır sayısıyla aynıdır. Kesilen dışa aktarmada XLSX'in "Uyarı" sayfası ve yanıt başlığı (`X-Export-Truncated`) kesildiğini, toplam satır sayısını ve süzgeç önerisini söyler; ekran ileti gösterir; denetim izine kesilme yazılır (K-062) | Sistem otomatik yapar / uyarır |
 | PLT-İK-77 | Veri taşıma yalnızca iş kaydı olmayan kuruluma yapılır. Kimlikler korunur, başlangıç kayıtları dökümdekilerle değiştirilir. Başka tablonun başvurduğu değiştirilemez başlangıç kaydı varsa yükleme hata verir | Sistem engeller / otomatik yapar |
 
 ### Kabuller
@@ -821,7 +865,7 @@ Her deneme ve uygulama ayrı bir parti kaydı açar; parti durumu "deneme" (`dry
 - `PLT-KB-29` SAP ve Dynamics başlık eş adları tanımlıdır ama gerçek dosyayla doğrulanmamıştır.
 
 ### Varsayımlar
-- `PLT-V-18` Kaynak sistemlerden gelen dosyalar 5000 satırı aşmaz veya parçalara bölünür. Geçersizse: dosya reddedilir; dışa aktarmada fazla satırlar uyarısız düşer.
+- `PLT-V-18` Kaynak sistemlerden gelen dosyalar 5000 satırı aşmaz veya parçalara bölünür. Geçersizse: dosya reddedilir; dışa aktarmada fazla satırlar dosyaya girmez, kesilme dosyada ve ekranda bildirilir.
 - `PLT-V-19` Taşıma sonrasında hedefte aynı kullanıcı adları açılır. Geçersizse: kayıt düzeyindeki sahip alanları hiçbir hesapla eşleşmez; İşlerim boş, bildirimler alıcısız kalır.
 - `PLT-V-20` Vergi numarası tüzel kişiyi tekil tanımlar. Geçersizse: aynı vergi numaralı şube veya grup şirketleri tek firmaya eşleşir (bkz. Bölüm 02).
 
@@ -831,7 +875,7 @@ Dosya biçimi, boyutu, formül veya makro nedeniyle reddedilebilir; satır sın�
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 | --- | --- | --- | --- |
-| İçe Aktarım Kayıtları (`tdr_import_batches`) | Parti kaydı | `kind`, `source_system`, `filename`, `status` (deneme / uygulandı), `summary_json`, `created_by` | Yalnızca liste ve görüntüleme; kod yok |
+| İçe Aktarım Kayıtları (`tdr_import_batches`) | Parti kaydı | `kind`, `source_system`, `filename`, `status` ("Deneme (yazılmadı)" / "Uygulandı"), `summary_json`, `created_by` | Yalnızca liste ve görüntüleme; kod yok |
 | İçe aktarım satırı (`tdr_import_rows`) | Satır sonucu ve satırın ham değerleri | `batch_id`, `row_no`, `payload_json`, `action`, `message`, `target_id` | Değişmez |
 | Kaynak sistem bağı (`tdr_source_refs`) | Firma ile kaynak sistem kimliği eşlemesi | kaynak sistem, dış kimlik, firma | Değişebilir (bkz. Bölüm 02) |
 
@@ -844,10 +888,10 @@ Firma, angajman ve sözleşme (bkz. Bölüm 02) ile SLA tanımı (bkz. Bölüm 0
 ### Açık noktalar ve öneriler
 - `PLT-AN-34` **[Çelişki]** Yönetici kılavuzu "Tüm portal (tek Excel)" çıktısını bütün verinin yedeği olarak anlatır. Çıktı ise yalnızca 14 tedarikçi ve risk tablosunu içerir. Öneri: kılavuzu düzeltin ve yedek için veritabanı yedeğine (1.8) yönlendirin. **Giderildi (2026-12-08):** Düğmenin adı "Tedarikçi ve risk tabloları (tek Excel)" oldu; Yönetici kılavuzu bunun yedek olmadığını, bütün verinin yedeğinin gecelik veritabanı yedeği olduğunu (1.8) söyler (K-060 md. 4). Metin düzeltmesi; davranış değişmedi.
 - `PLT-AN-35` **[Risk]** Kaynak başına dışa aktarma, listelemedeki satır süzgecini ve kayıt okuma kuralını uygulamaz. Tedarikçi Yöneticisi kısıtlı kanıtın başlığını ve diğer kişilerin okundu beyanlarını indirebilir; bu, K-022 ile çelişir. Öneri: dışa aktarmada listeleme ile aynı süzgeci kullanın. **Giderildi (2026-12-07):** Tek kaynak ve toplu dışa aktarma satır süzgecini ve kayıt okuma kuralını uygular. Toplu dışa aktarma okunamayan kaynağı içermez (K-045).
-- `PLT-AN-36` **[Eksik]** Dışa aktarma 5000 satırda uyarısız keser. Öneri: kesildiğini dosyada ve ekranda bildirin veya sayfalı üretin.
-- `PLT-AN-37` **[Eksik]** Deneme çalıştırması yeni satırda tekillik, birim kapsamı ve kayıt sonrası kuralları denemez; güncellenecek satırda hiçbir kural denenmez. Öneri: denemeyi gerçek yazmayla yapıp kayıt noktasında geri alın.
+- `PLT-AN-36` **[Eksik]** Dışa aktarma 5000 satırda uyarısız keser. Öneri: kesildiğini dosyada ve ekranda bildirin veya sayfalı üretin. **Giderildi (2026-12-08):** Sınır 5000 satır olarak kaldı. Kesilen dışa aktarmada XLSX'in "Uyarı" sayfası ve `X-Export-Truncated` başlığı toplam satır sayısını ve süzgeç önerisini verir. Ekran "Dışa aktarım kesildi" iletisi gösterir; denetim izine kesilme yazılır (PLT-İK-76, K-062 md. 14).
+- `PLT-AN-37` **[Eksik]** Deneme çalıştırması yeni satırda tekillik, birim kapsamı ve kayıt sonrası kuralları denemez; güncellenecek satırda hiçbir kural denenmez. Öneri: denemeyi gerçek yazmayla yapıp kayıt noktasında geri alın. **Giderildi (2026-12-08):** Deneme satırları gerçekten yazar ve işlemin sonunda hepsini geri alır. Tekillik, birim kapsamı, kayıt öncesi ve sonrası kurallar ile güncellenecek satırın kuralları denemede de çalışır (1.6 adım 6, K-062 md. 15).
 - `PLT-AN-38` **[Risk]** Başvuru sütununda sayısal değer kayıt kimliği olarak da eşleşir. Adı "12" olmayan bir hücre, kimliği 12 olan kayda bağlanabilir. Öneri: kimlikle eşlemeyi kapatın veya ayrı, açık bir sütun isteyin. **Giderildi (2026-12-07):** İçe aktarımda bağ sütunundaki düz değer önce kodla, sonra adla eşlenir; kayıt numarasıyla eşleme yalnızca `#12` biçimiyle yapılır (K-051). Dışa aktarımda kodu olmayan bağ da `#12` biçiminde yazılır; dışa aktarılan dosya aynen geri yüklenebilir. Şablondaki ipucu ve hata iletisi biçimi anlatır.
-- `PLT-AN-39` **[Eksik]** Parti durumu ekranda Türkçe etiket almaz (`dry_run`, `applied`). Öneri: etiket ekleyin.
+- `PLT-AN-39` **[Eksik]** Parti durumu ekranda Türkçe etiket almaz (`dry_run`, `applied`). Öneri: etiket ekleyin. **Giderildi (2026-12-08):** Parti durumu "Deneme (yazılmadı)" ve "Uygulandı" etiketlerini alır (K-062 md. 16).
 
 ## 1.7 İş takibi ve izleme
 
@@ -894,7 +938,7 @@ flowchart TD
 
 Sağlık kontrolü maddeleri (ağırlık: K kritik, Y yüksek, O orta, D düşük):
 - **Uyum (bkz. Bölüm 05):** kontrol hedefine bağlı olmayan kontrol (O), hiçbir standart maddesine eşlenmemiş kontrol (D); geciken kontrol görevi (Y), kontrol sahibinin onayını uzun süredir bekleyen icra (O), dönemsel icra görevi üretilmeyen manuel kontrol (D); kontrolsüz hedef (Y), kontrolle karşılanmayan uygulanabilir madde (O), kontrolsüz yükümlülük (Y); süresi geçmiş açık istisna (O).
-- **Denetim (bkz. Bölüm 06):** 90 gün içinde süresi dolan sertifika (Y); 14 günden eski ve düzeltici faaliyeti olmayan açık bulgu (Y); geciken DÖF (Y); son 12 ayda denetlenmemiş ana süreç (O).
+- **Denetim (bkz. Bölüm 06):** `certification.warning_days` (90) gün içinde süresi dolan sertifika (Y); `health.thresholds.finding_no_action_days` (14) günden eski ve düzeltici faaliyeti olmayan açık bulgu (Y); geciken DÖF (Y); son `health.thresholds.core_process_audit_months` (12) ayda denetlenmemiş ana süreç (O). Madde başlıkları parametredeki değeri yazar.
 - **Risk (bkz. Bölüm 04):** kontrolü veya işleme faaliyeti olmayan yüksek/kritik risk (K), iştah üstünde kalan ve kabul edilmemiş risk (K); değerlendirilmemiş risk (O), gözden geçirmesi geciken risk (O); süreç, tedarikçi veya varlık bağı olmayan risk (D).
 - **CMDB (bkz. Bölüm 08):** şirketi eşlenmemiş CI (O), etkilenen CI'ı kalmayan CMDB riski (D).
 - **İş sürekliliği (bkz. Bölüm 07):** onaylı BİA'sı olmayan ana süreç (Y); onaylı planı olmayan kritik veya yüksek BİA (K); `bcm.exercise_months` süresince tatbik edilmemiş plan (Y).
@@ -906,13 +950,14 @@ Sağlık kontrolü maddeleri (ağırlık: K kritik, Y yüksek, O orta, D düşü
 | --- | --- | --- |
 | PLT-İK-78 | Takvim, sağlık kontrolü ve İşlerim bölümleri yalnızca açık modüllerden ve kullanıcının okuyabildiği kaynaklardan hesaplanır | Sistem otomatik yapar |
 | PLT-İK-79 | İşlerim'de kişiye düşen iş, kayıt alanındaki kullanıcı adı veya görünen adla eşleşmeyle bulunur | Sistem otomatik yapar |
-| PLT-İK-80 | İşlerim'de "yakında" eşiği 30 gündür | Sistem otomatik yapar (kodda sabit) |
+| PLT-İK-80 | İşlerim'de "yakında" eşiği takvimdeki yaklaşan iş eşiğiyle aynıdır (K-062) | Politika parametresi (`schedule.warning_days` 30; 1–365) |
 | PLT-İK-81 | Görev ayrılığı İşlerim'e de yansır: kişi kendi DÖF'ünü doğrulama listesinde görmez | Sistem otomatik yapar |
 | PLT-İK-82 | Takvim aralığı en çok 400 gündür | Sistem engeller ("Aralık en çok 400 gün olmalı") |
 | PLT-İK-83 | Takvimdeki kanıt geçerlilik olayları kanıt görünürlük süzgecinden geçer | Sistem otomatik yapar (K-022) |
-| PLT-İK-84 | Sağlık puanı = 100 × Σ ağırlık × (1 − bulgu sayısı / kapsam) / Σ ağırlık | Sistem otomatik yapar (ağırlıklar kodda sabit) |
-| PLT-İK-85 | Plan tatbikat eşiği parametredir; diğer sağlık eşikleri kodda sabittir | Politika parametresi (`bcm.exercise_months` 12) |
+| PLT-İK-84 | Sağlık puanı = 100 × Σ ağırlık × (1 − bulgu sayısı / kapsam) / Σ ağırlık. Ağırlığı 0 olan önemdeki maddeler puana katılmaz; ekran kullanılan ağırlıkları gösterir | Politika parametresi (`health.weights`: kritik 4, yüksek 3, orta 2, düşük 1; 0–10) |
+| PLT-İK-85 | Sağlık eşikleri parametredir: plan tatbikatı `bcm.exercise_months`, sertifika bitişi `certification.warning_days`, düzeltici faaliyeti olmayan bulgu ve denetlenmemiş ana süreç `health.thresholds` (K-062) | Politika parametresi (`bcm.exercise_months` 12; `certification.warning_days` 90; `health.thresholds` 14 gün, 12 ay) |
 | PLT-İK-86 | Genel arama ve İşlerim kullanıcı oturumu ister; makine anahtarıyla çağrılamaz | Sistem engeller |
+| PLT-İK-86a | Günlük iç kontroller işi (`grc.run`) sağlık puanını ve madde sayılarını Yönetici görünümüyle günde bir kez değiştirilemez anlık görüntü olarak yazar (`tdr_health_snapshots`). Sağlık kontrolü ekranı yönetim yetkisi olanlara ve Denetçiye son 30 günün eğilimini "Son 30 gün (kurum geneli)" başlığıyla gösterir (K-062) | Sistem otomatik yapar |
 
 ### Kabuller
 - `PLT-KB-30` Göstergeler saklanmaz; her açılışta kayıtlardan anlık hesaplanır.
@@ -929,7 +974,8 @@ Arama 2 karakterden kısaysa sonuç dönmez. Takvimde 400 günden uzun aralık r
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 | --- | --- | --- | --- |
-| Kalıcı kayıt yok | Ekranlar modüllerin tablolarından hesaplanır | — | — |
+| Kalıcı iş kaydı yok | Ekranlar modüllerin tablolarından hesaplanır | — | — |
+| Sağlık puanı geçmişi (`tdr_health_snapshots`) | Günlük sağlık puanı ve madde sayıları (K-062) | `snapshot_date` (tekil), `score`, `checks_json` | Değişmez; kod yok |
 | Kontrol görevleri (`tdr_control_tasks`) | İşlerim açılırken üretilebilir | bkz. Bölüm 05 | KGR (yıllık) |
 
 ### Kontroller, izlenebilirlik ve raporlama
@@ -942,8 +988,8 @@ Bütün bölümlerin tarihli kayıtları takvime, açık ve sahipli kayıtları 
 - `PLT-AN-40` **[Risk]** Genel arama kanıt görünürlük süzgecini ve kaynakların satır süzgecini uygulamaz. Kısıtlı kanıtın kodu ve başlığı Görüntüleyici dahil herkese görünür. Görüntüleyici kılavuzu "kısıtlı gizlilikteki kanıtlar görünmez" der; bu, K-022 ile çelişir. Öneri: aramada `evidence_filter` ve satır süzgeçlerini uygulayın. **Giderildi (2026-12-07):** Genel arama, listedeki satır süzgecini ve kayıt okuma kuralını uygular; kısıtlı kanıt aramada görünmez (K-045).
 - `PLT-AN-41` **[Risk]** İşlerim'in okuma isteği kontrol görevlerini üretir; GET isteği veri yazar. Eşzamanlı açılışta kilitlenme ve yük oluşabilir. Öneri: görev üretimini yalnızca periyodik işe bırakın (1.8). **Giderildi (2026-12-07):** İşlerim, Kontrol Görevleri ve kontrol ayrıntısı görev üretmez; okuma istekleri veri yazmaz (K-051). Görevler zamanlanmış işte, **Görevleri şimdi üret** düğmesiyle ve kontrol kaydedildiğinde üretilir. Kontrol eklenince veya görev alanlarından biri değişince yalnızca o kontrolün vadesi gelmiş görevi açılır (`Resource.after_update` kancası).
 - `PLT-AN-42` **[Risk]** Görev eşleşmesi serbest metne dayanır. Görünen ad değişince geçmiş işler kişiden kopar; eş adlı iki kişi birbirinin işini görür. Öneri: kayıt düzeyindeki görev alanlarını kullanıcı kimliğine bağlayın ve eski metinleri göçle eşleyin. **Giderildi (2026-12-07):** Kişi alanları (sahip, sorumlu, gözden geçiren, onaylayan, iş sahibi, veri yöneticisi...) platform kullanıcısının kullanıcı adını tutar (K-050). Kayıt yazılırken değer kullanıcı adına çevrilir. Görünen ad yazılırsa büyük/küçük harf ve Türkçe harf farkı gözetilmez; değer yalnızca tek bir etkin kullanıcıyla eşleşiyorsa çevrilir. Eşleşmeyen, eş adlı, devre dışı veya erişimi bitmiş kullanıcı kişinin işleminde reddedilir (`people.require_user`). İşlerim, kontrol görevleri, dokümanlar, veri yönetişimi ve RCSA yalnızca kullanıcı adıyla eşleşir; eş adlı kişi başkasının işini görmez. Eski görünen ad metinleri açılışta göçle kullanıcı adına çevrilir; belirsiz olanlar sağlık kontrolünde listelenir. Değişmez ve kilitli kayıtlar tarihsel olarak korunur. Ekranda görünen ad gösterilir.
-- `PLT-AN-43` **[Eksik]** Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. Öneri: günlük puan ve madde sayılarını anlık görüntü olarak saklayın; veri yönetişimi göstergelerinde bu zaten vardır.
-- `PLT-AN-44` **[Eksik]** Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). Öneri: `health.*` parametreleri tanımlayın.
+- `PLT-AN-43` **[Eksik]** Sağlık puanının geçmişi saklanmaz; eğilim ve dönemsel raporlama yapılamaz. Öneri: günlük puan ve madde sayılarını anlık görüntü olarak saklayın; veri yönetişimi göstergelerinde bu zaten vardır. **Giderildi (2026-12-08):** Yeni değiştirilemez tablo `tdr_health_snapshots`. Günlük iç kontroller işi puanı ve madde sayılarını günde bir kez yazar. Sağlık kontrolü ekranı son 30 günün eğilimini gösterir (PLT-İK-86a, K-062 md. 17).
+- `PLT-AN-44` **[Eksik]** Sağlık ağırlıkları ve eşikleri (14 gün, 12 ay, 90 gün) kodda sabittir (PLT-AN-22). Öneri: `health.*` parametreleri tanımlayın. **Giderildi (2026-12-08):** Ağırlıklar `health.weights`, eşikler `health.thresholds` parametresindedir. Sertifika eşiği `certification.warning_days`'tir. Ekran kullanılan ağırlıkları gösterir (PLT-İK-84, 85; K-062 md. 4).
 
 ## 1.8 Periyodik işler, uygulama içi yol haritası ve yardım
 
@@ -1059,11 +1105,11 @@ Hatırlatmaların iş kuralı ilgili bölümdedir: kanıt talebi ve sertifika (b
 
 | Alt süreç | Kod (modül / kaynak) | Kararlar | Kılavuz |
 | --- | --- | --- | --- |
-| 1.1 Kimlik doğrulama ve oturum | `tedarik/auth.py`, `tedarik/session.py` (`tedarik/vendor/identity.py`, `tedarik/vendor/entra_auth.py`), `tedarik/login.py`, `tedarik/http.py`, `tedarik/config.py`, `tedarik/bootstrap.py`; `users`, `auth_sessions`, `entra_subjects` | K-010, K-012, K-013, K-024 | 00-baslarken, 30-sss |
-| 1.2 Kullanıcı ve rol yönetimi, birim kapsamı | `tedarik/auth.py`, `tedarik/roles.py`, `tedarik/accounts.py`, `tedarik/login.py`, `tedarik/crud.py` (`check_scope`), `tedarik/modules/platform_access.py`; `tdr_user_roles`, `tdr_user_units`, `tdr_user_access`, `tdr_user_audits`, `tdr_platform_access_reviews`, `tdr_platform_access_items` | K-004, K-012, K-035, K-042 | 10-yonetici, 30-sss |
-| 1.3 Ortak kayıt kuralları | `tedarik/schema.py`, `tedarik/crud.py`, `tedarik/http.py`, `tedarik/audit.py`, `tedarik/migrate.py`; `tdr_audit_log`, `tdr_sequences`, `tdr_idempotency`, `tdr_schema_migrations` | K-003, K-004, K-009, K-011, K-017 | 10-yonetici, 30-sss |
-| 1.4 Politika parametreleri | `tedarik/modules/core.py` (`POLICIES`, `DEFAULT_POLICIES`, `POLICY_RULES`) ve modüllerin `policy(...)` çağrıları; `tdr_policies` | K-006, K-017 | 10-yonetici |
-| 1.5 Bildirimler ve entegrasyonlar | `tedarik/notify.py`, `tedarik/modules/integrations.py`, `tedarik/ai.py`, `tedarik/servicenow.py`, `tedarik/mcp_client.py`, `tedarik/secretbox.py`; `tdr_integrations`, `tdr_notifications` | K-008, K-021, K-024, K-025, K-027 | 10-yonetici, 30-sss |
-| 1.6 Veri aktarımı | `tedarik/modules/transfer.py`, `tedarik/vendor/xlsx_io.py`, `tedarik/dataio.py`; `tdr_import_batches`, `tdr_import_rows`, `tdr_source_refs` | K-007, K-017, K-037, K-044 | 00-baslarken, 10-yonetici, 30-sss |
-| 1.7 İş takibi ve izleme | `tedarik/modules/dashboard.py`, `tedarik/modules/insights.py` (`calendar`, `my_work`, `health`, `search`, `model`) | K-022, K-038, K-043, K-044 | 00-baslarken, 14-goruntuleyici |
+| 1.1 Kimlik doğrulama ve oturum | `tedarik/auth.py`, `tedarik/session.py` (`tedarik/vendor/identity.py`, `tedarik/vendor/entra_auth.py`), `tedarik/login.py`, `tedarik/http.py`, `tedarik/config.py`, `tedarik/bootstrap.py`; `users`, `auth_sessions`, `entra_subjects` | K-010, K-012, K-013, K-024, K-062 | 00-baslarken, 30-sss |
+| 1.2 Kullanıcı ve rol yönetimi, birim kapsamı | `tedarik/auth.py`, `tedarik/roles.py`, `tedarik/accounts.py`, `tedarik/login.py`, `tedarik/crud.py` (`check_scope`), `tedarik/modules/platform_access.py`; `tdr_user_roles`, `tdr_user_units`, `tdr_user_access`, `tdr_user_audits`, `tdr_platform_access_reviews`, `tdr_platform_access_items` | K-004, K-012, K-035, K-042, K-062 | 10-yonetici, 30-sss |
+| 1.3 Ortak kayıt kuralları | `tedarik/schema.py`, `tedarik/crud.py`, `tedarik/http.py`, `tedarik/audit.py`, `tedarik/migrate.py`; `tdr_audit_log`, `tdr_sequences`, `tdr_idempotency`, `tdr_schema_migrations` | K-003, K-004, K-009, K-011, K-017, K-045, K-062 | 10-yonetici, 30-sss |
+| 1.4 Politika parametreleri | `tedarik/modules/core.py` (`POLICIES`, `DEFAULT_POLICIES`, `POLICY_RULES`) ve modüllerin `policy(...)` çağrıları; `tdr_policies` | K-006, K-017, K-062 | 10-yonetici |
+| 1.5 Bildirimler ve entegrasyonlar | `tedarik/notify.py`, `tedarik/modules/integrations.py`, `tedarik/ai.py`, `tedarik/servicenow.py`, `tedarik/mcp_client.py`, `tedarik/secretbox.py`; `tdr_integrations`, `tdr_notifications` | K-008, K-021, K-024, K-025, K-027, K-062 | 10-yonetici, 30-sss |
+| 1.6 Veri aktarımı | `tedarik/modules/transfer.py`, `tedarik/vendor/xlsx_io.py`, `tedarik/dataio.py`; `tdr_import_batches`, `tdr_import_rows`, `tdr_source_refs` | K-007, K-017, K-037, K-044, K-062 | 00-baslarken, 10-yonetici, 30-sss |
+| 1.7 İş takibi ve izleme | `tedarik/modules/dashboard.py`, `tedarik/modules/insights.py` (`calendar`, `my_work`, `health`, `snapshot_health`, `search`, `model`); `tdr_health_snapshots` | K-022, K-038, K-043, K-044, K-062 | 00-baslarken, 14-goruntuleyici |
 | 1.8 Periyodik işler, yol haritası ve yardım | `deploy/deploy.sh`, `deploy/backup.sh`, `tedarik/notify.py` (`REMINDERS`), `tedarik/grc_run.py`, `tedarik/cmdb_sync.py`, `tedarik/modules/core.py` (`roadmap_items`), `tedarik/help.py`, `tedarik/data/kilavuz/` | K-024, K-028, K-036 | 10-yonetici |

@@ -153,6 +153,12 @@ def _k060_alignment(db):
                    (SURVEY_CADENCE_TEXT, "Kritiklik seviyesine göre memnuniyet anketi sıklığı (ay)"))
 
 
+def _session_activity(db):
+    """K-062 (PLT-AN-03): oturumun son etkinlik zamanı; hareketsizlik süresi buna göre hesaplanır."""
+    if "last_seen_at" not in db.columns("auth_sessions"):
+        db.execute("ALTER TABLE auth_sessions ADD COLUMN last_seen_at TEXT")
+
+
 SURVEY_CADENCE_TEXT = ("Kritiklik seviyesine göre tedarikçi anketi sıklığı (ay); amacı ne olursa olsun gönderilmiş "
                        "her anket yanıtı sayılır")
 
@@ -167,6 +173,7 @@ MIGRATIONS = [
     (6, "Firma modeli: ilişki türleri ve müşteri şirketi bağı (K-044)", _firm_model),
     (7, "Tekrar koruması: kullanıcıya bağlı, süreli önbellek (K-045)", _idempotency_cache),
     (8, "Çelişki düzeltmeleri: tedarikçi ilişkisi sahibi, veri varlığı riski kaynağı, anket sıklığı açıklaması (K-060)", _k060_alignment),
+    (9, "Oturum hareketsizlik süresi: auth_sessions.last_seen_at (K-062)", _session_activity),
 ]
 
 
@@ -182,7 +189,7 @@ def _identity_ddl(dialect):
             must_change_password INTEGER NOT NULL DEFAULT 1, last_login_at TEXT)""",
         f"""CREATE TABLE IF NOT EXISTS auth_sessions (token_hash TEXT PRIMARY KEY,
             user_id {integer} NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL,
-            created_at TEXT NOT NULL, auth_scope TEXT NOT NULL DEFAULT 'local', app_role TEXT)""",
+            created_at TEXT NOT NULL, auth_scope TEXT NOT NULL DEFAULT 'local', app_role TEXT, last_seen_at TEXT)""",
         f"""CREATE TABLE IF NOT EXISTS entra_subjects (tenant TEXT NOT NULL, oid TEXT NOT NULL,
             user_id {integer} UNIQUE NOT NULL REFERENCES users(id), PRIMARY KEY(tenant, oid))""",
         "CREATE INDEX IF NOT EXISTS auth_sessions_expiry ON auth_sessions(expires_at)",

@@ -88,6 +88,10 @@ class Demo(Base):
         health = self.ok("GET", "/health-check")
         self.assertGreater(health["score"], 0)
         self.assertEqual({c["key"]: c for c in health["checks"]}["bia_suppliers_no_contract"]["count"], 1)   # K-061
+        history = health["history"]          # K-062 md. 17: dünden geriye 30 günlük örnek puan; bugünü günlük iş yazar
+        self.assertEqual(len(history), 30)
+        self.assertNotIn(date.today().isoformat(), [str(h["snapshot_date"])[:10] for h in history])
+        self.assertLessEqual(history[0]["score"], history[-1]["score"])
         # veri yönetişimi tanımları (K-041): seviyeler dokümana bağlı, kayıt kümeleri, kurala terim, gösterge geçmişi
         defs = self.ok("GET", "/datagov/definitions")
         self.assertTrue(all(lv["document_id"] for lv in defs["levels"]))

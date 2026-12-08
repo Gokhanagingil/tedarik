@@ -662,9 +662,14 @@ DEFAULT_POLICIES = (
 
 
 def _register_policy_rules():
-    from .core import POLICY_RULES, _positive_int
+    from .core import POLICY_RULES, _positive_int, int_rule, keyed_ints_rule
     POLICY_RULES.update({"bcm.review_months": _positive_int(36, "Gözden geçirme aralığı (ay)"),
-                         "bcm.offline_copy_days": _positive_int(365, "Gün sayısı")})
+                         "bcm.offline_copy_days": _positive_int(365, "Gün sayısı"),
+                         # PLT-AN-20, K-062: MTPD sınırları kritiklik sırasıyla artar
+                         "bcm.criticality_hours": keyed_ints_rule(("critical", "high", "medium"), 1, 8760,
+                                                                  "Kritiklik sınırları (saat)", ascending=True),
+                         "bcm.exercise_months": int_rule(1, 36, "Tatbikat aralığı (ay)"),
+                         "bcm.intolerable_level": int_rule(1, 5, "Tolere edilemez etki seviyesi")})
 
 
 _register_policy_rules()

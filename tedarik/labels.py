@@ -794,3 +794,13 @@ CHOICES.update({
 
 # K-054: ayrı test sıklığı aynı seçenekleri kullanır
 CHOICES["test_frequency"] = CHOICES["frequency"]
+
+# K-062: platform ortak işleyişi (Bölüm 01 [Eksik])
+FIELDS.update({
+    "change_reason": "Değişiklik gerekçesi", "pending_value_json": "Onay bekleyen değer",
+    "pending_reason": "Önerinin gerekçesi", "pending_by": "Öneren", "pending_at": "Öneri zamanı",
+    "snapshot_date": "Gün", "checks_json": "Kontrol sonuçları", "health_snapshots.score": "Sağlık puanı",
+})
+CHOICES.update({
+    "import_batches.status": {"dry_run": "Deneme (yazılmadı)", "applied": "Uygulandı"},
+})

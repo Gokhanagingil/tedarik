@@ -75,14 +75,14 @@ class Kodlama(DokumanTemel):
         fmt = policies["documents.code_format"]
         for bad in ({"pattern": "{process}-{seq}"}, {"pattern": "{type}-{seq}-{process}"}, {"pattern": "{type}{seq}", "digits": 9},
                     {"pattern": "{type} {seq}"}):
-            self.assertEqual(self.call("PATCH", f"/policies/{fmt['id']}", {"value_json": json.dumps(bad)})[0], 400, bad)
-        self.ok("PATCH", f"/policies/{fmt['id']}", {"value_json": json.dumps({"pattern": "{process}.{type}.{seq}", "digits": 4})})
+            self.assertEqual(self.call("PATCH", f"/policies/{fmt['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(bad)})[0], 400, bad)
+        self.ok("PATCH", f"/policies/{fmt['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"pattern": "{process}.{type}.{seq}", "digits": 4})})
         types = policies["documents.types"]
         value = json.loads(types["value_json"])
         value["procedure"]["abbr"] = "POL"                                           # iki türde aynı kısaltma
-        self.assertEqual(self.call("PATCH", f"/policies/{types['id']}", {"value_json": json.dumps(value)})[0], 400)
+        self.assertEqual(self.call("PATCH", f"/policies/{types['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(value)})[0], 400)
         value["procedure"]["abbr"] = "PRS"
-        self.ok("PATCH", f"/policies/{types['id']}", {"value_json": json.dumps(value)})
+        self.ok("PATCH", f"/policies/{types['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(value)})
         self.assertEqual(self.get(self.doc(category="procedure", process_id=self.olay))["code"], "INC.PRS.0001")
 
 
@@ -190,8 +190,8 @@ class OnayAkisi(DokumanTemel):
 
     def test_kontrol_adimi_politikayla_kapatilir(self):
         policy = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "documents.check_step")
-        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": "\"evet\""})[0], 400)
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": "false"})
+        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "\"evet\""})[0], 400)
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "false"})
         self.ok("PATCH", f"/documents/{self.d}", {"approver": "selin"}, app=self.ayse)
         self.assertEqual(self.submit()[1]["status"], "in_review")                       # kontrol eden yoksa doğrudan onaya
 
@@ -304,11 +304,11 @@ class SurecBazliErisim(DokumanTemel):
             self.assertEqual(self.call("GET", f"/documents/{doc}/files/{file_id}", app=app)[0], 200)
         # iç kullanım dokümanı herkese açık; korunan düzeyler politikadır
         policy = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "documents.protected_levels")
-        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"value_json": "[\"gizli\"]"})[0], 400)
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": "[\"restricted\"]"})
+        self.assertEqual(self.call("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "[\"gizli\"]"})[0], 400)
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "[\"restricted\"]"})
         self.assertEqual(self.call("GET", f"/documents/{doc}/files/{file_id}", app=outsider)[0], 200)
         # okundu beyanı istenen kişi açar
-        self.ok("PATCH", f"/policies/{policy['id']}", {"value_json": "[\"confidential\", \"restricted\"]"})
+        self.ok("PATCH", f"/policies/{policy['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "[\"confidential\", \"restricted\"]"})
         with self.db() as db:
             campaign = db.execute("INSERT INTO tdr_attestation_campaigns (code, title, document_id, statement, due_date, "
                                   "status, created_at) VALUES ('OKB-T','t',?,'s','2030-01-01','open','2026-01-01')",

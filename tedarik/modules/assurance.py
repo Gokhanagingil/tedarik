@@ -454,7 +454,7 @@ def respond(c):
                  "updated_at=? WHERE id=?", (status, text, c.principal.username, utcnow(), utcnow(), finding["id"]))
     audit.log(c.db, c.principal, "RESPOND", "findings", finding["id"], {"response_status": status, "response": text})
     if finding["created_by"]:
-        _notify(c.db, "finding.assigned", f"Yönetim yanıtı verildi: {finding['code']}", text[:500],
+        _notify(c.db, "finding.responded", f"Yönetim yanıtı verildi: {finding['code']}", text[:500],
                 users=[finding["created_by"]], link=f"#/r/findings/{finding['id']}", object_type="findings",
                 object_id=finding["id"])
     return crud.get(c.db, FINDINGS, finding["id"])
@@ -856,3 +856,13 @@ def seed(db):
     for code, (value, description) in DEFAULT_POLICIES.items():
         db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                    (code, json.dumps(value), description))
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import POLICY_RULES, bool_rule, int_rule
+    POLICY_RULES.update({"audit.require_workpaper_review": bool_rule(),
+                         "certification.warning_days": int_rule(1, 365, "Uyarı süresi (gün)"),
+                         "evidence_request.default_days": int_rule(1, 365, "Teslim süresi (gün)")})
+
+
+_register_policy_rules()

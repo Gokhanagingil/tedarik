@@ -3120,6 +3120,30 @@ class VolumeSections:
             "active": 0})
         db.execute("UPDATE tdr_data_tables SET retention_rule_id=? WHERE id=?", (rule, table["id"]))
 
+    def volume_health_history(self):
+        """K-062 md. 17 (PLT-AN-43): Sağlık kontrolü ekranındaki 30 günlük eğilim için dünden geriye 30 günlük örnek
+        puan. Bugünün puanını günlük iç kontroller işi (grc.run) yazar. Bugünkü puandan geriye doğru düşen, hafta
+        sonları yatay giden sentetik bir iyileşme eğrisi; madde sayıları kaydedilmez (yalnızca puan örnektir)."""
+        from types import SimpleNamespace
+        from .demo_platform import TAG
+        from .modules.insights import evaluate_health
+        db = self.db
+        system = Principal("system", "ADMIN", "system", "Demo")
+        now = evaluate_health(SimpleNamespace(db=db, app=self.app, principal=system, query={}, params={}, body={}))
+        if now["score"] is None:
+            return
+        rnd = random.Random(62)
+        score = float(now["score"])
+        today = date.today()
+        for back in range(1, 31):
+            day = today - timedelta(days=back)
+            if day.weekday() < 5:
+                score -= rnd.choice((0, 0.5, 1, 1, 1.5))
+            value = max(0, min(100, round(score)))
+            db.execute("INSERT INTO tdr_health_snapshots (snapshot_date, score, checks_json, created_at) "
+                       "VALUES (?,?,?,?) ON CONFLICT (snapshot_date) DO NOTHING",
+                       (day.isoformat(), value, json.dumps({"demo": TAG}), f"{day.isoformat()}T06:15:00+00:00"))
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -3145,4 +3169,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"),
                    ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"),
                    ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"),
-                   ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"))
+                   ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"),
+                   ("volume_health_history", "insights"))

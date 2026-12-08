@@ -978,3 +978,42 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Tamamlanmış denetimin test planı ve kanıt durumu sonradan değişmez; iade edilen kanıt güvence sayılmaz.
 - Dış denetçi yalnızca atandığı denetimin kontrollerini ve sertifikalarını görür.
 - Aynı "saklama süresi var" bilgisi risk puanında, boşluk analizinde ve periyodik imhada aynı sonucu verir.
+
+## K-062 Platform ortak işleyişinin eksik işlevleri (Bölüm 01 [Eksik])
+
+**Bağlam.** Analiz Bölüm 01'de 20 [Eksik] madde açıktı: oturum süresi ve kendi parolasını değiştirme, uygulama adı, kodda sabit eşikler, doğrulayıcısız parametreler, parametre değişikliğinin gerekçesi ve ikinci onayı, eşzamanlı düzenleme, çift gönderim, Entra e-postası, bildirim olayları, dışa aktarma sınırı, deneme çalıştırması ve sağlık puanının geçmişi. Kural değişikliği içerenler için karar gerekir.
+
+**Karar.**
+1. **Oturum süresi (PLT-AN-03, 22).** İki yeni politika: `session.idle_minutes` (hareketsizlik, varsayılan 30 dakika, 5–480) ve `session.max_hours` (oturumun en uzun süresi, varsayılan 12 saat, 1–12). Oturumun son etkinlik zamanı (`auth_sessions.last_seen_at`) en çok dakikada bir yazılır. Süre aşılınca oturum silinir ve denetim izine "Oturum süresi doldu" yazılır; tarayıcı giriş sayfasına "oturumunuz sona erdi" iletisiyle döner. Entra oturumunun bir saatlik üst sınırı aynen kalır.
+2. **Kendi parolasını değiştirme (PLT-AN-05).** Yerel modda sol alttaki **Parola** düğmesi parola değiştirme sayfasını açar. Mevcut parola, parola geçmişi ve en az 12 karakter kuralı geçerlidir. Değişiklik bütün diğer oturumları kapatır.
+3. **Uygulama adı (PLT-AN-07).** Giriş, parola ve Entra sayfaları uygulamanın kendisiyle aynı adı (`TEDARIK_APP_NAME`, varsayılan "GRC Platformu") ve alt başlığı kullanır.
+4. **Kodda sabit eşikler politikaya taşınır (PLT-AN-13, 22, 44).**
+   - `platform_access.flag_days`: "hiç giriş yapmadı" 14, "geçici parola değiştirilmedi" 7, "erişim sonu yaklaşıyor" 30 gün.
+   - `health.thresholds`: "düzeltici faaliyeti olmayan bulgu" 14 gün, "denetlenmemiş ana süreç" 12 ay.
+   - `health.weights`: sağlık puanındaki önem ağırlıkları (kritik 4, yüksek 3, orta 2, düşük 1).
+   - İşlerim'deki "yakında" sınırı var olan `schedule.warning_days` parametresini kullanır. Sağlık kontrolü başlıkları parametredeki değeri yazar.
+5. **Erişim sonu hatırlatması (PLT-AN-14).** Yeni olay `platform_access.expiring`. Erişim sonu `platform_access.flag_days.expiring` gün içine giren etkin hesap için kullanıcıya ve Yöneticilere bir kez (erişim sonu tarihi başına) hatırlatma yazılır. İş günlük hatırlatma işinde çalışır.
+6. **Her parametrenin doğrulayıcısı vardır (PLT-AN-20).** Doğrulayıcısı olmayan 29 parametreye tür ve aralık doğrulayıcısı eklendi. Yeni parametre doğrulayıcısız eklenemez; bunu bir test denetler. Mevzuat süreleri yasal üst sınırla sınırlıdır: ihlal bildirimi en çok 72 saat, başvuru yanıtı en çok 30 gün, standart sözleşme bildirimi en çok 5 iş günü.
+7. **Parametre değişikliğinin gerekçesi ve ikinci onayı (PLT-AN-23).**
+   - Kişi (kullanıcı oturumu) var olan bir parametrenin değerini değiştirirken en az 10 karakterlik gerekçe yazar (`change_reason`). Gerekçe kayıtta ve denetim izinde önceki değerle birlikte durur. Kurulum, demo ve göç gibi sistem işlemleri gerekçe istemez.
+   - `policy.dual_control` listesindeki parametrelerde (varsayılan: `privacy.notification_hours`, `privacy.subject_request_days`, `privacy.transfer_notice_business_days`, `privacy.holidays`) yeni değer hemen uygulanmaz. Değer "onay bekliyor" olarak saklanır ve başka bir Yönetici onaylayınca geçerli olur. Öneren kendi önerisini onaylayamaz; red gerekçe ister. `policy.dual_control` parametresinin kendisi her zaman ikinci onaya tabidir. Listeye hangi parametrenin gireceği kurumun seçimidir; liste parametrede düzenlenir.
+8. **Eşzamanlı düzenleme (PLT-AN-16).** Genel güncelleme isteği `If-Match` başlığında kaydın okunduğu andaki `updated_at` değerini taşıyabilir. Kayıt o andan sonra değişmişse güncelleme yapılmaz; yanıt 409 "Kayıt siz düzenlerken değişti" olur. Hiç güncellenmemiş kayıtta (açılışta veya toplu yüklemede yazılmış, `updated_at` boş) istemci `none` gönderir; kayıt arada güncellenmişse yine 409 döner. Arayüzdeki kayıt formu bu başlığı her zaman gönderir. Başlığı göndermeyen API istemcisinin davranışı değişmez. Başlık adı harfe duyarsızdır; zaman damgası saniye duyarlıdır.
+9. **Çift gönderim (PLT-AN-19).** Arayüz aynı isteği (yöntem, adres ve gövde aynı) sürerken ikinci kez göndermez. POST isteklerine işlem anahtarı ekler; aynı istek 10 saniye içinde yinelenirse aynı anahtarla gider ve sunucu ilk yanıtı döndürür.
+10. **Değiştirilemez kayıt iletisi (PLT-AN-18).** Tetikleyicinin iletisi 409 yanıtına Ö3'te taşınmıştı. Bunu artık bir test denetler.
+11. **Entra e-postası (PLT-AN-27).** Doğrulanmış kimlik belirtecindeki `email` (yoksa e-posta biçimindeki `preferred_username`) talebi, kullanıcının e-postası boşsa girişte yazılır. Yöneticinin yazdığı adres değiştirilmez. Belirteç önce kopya modülde doğrulanır; e-posta sarmalayıcıda (`session.py`) aynı belirteçten okunur. Kopya dosya değişmez.
+12. **Bildirim olayları (PLT-AN-29).**
+    - `action.assigned`: DÖF açılınca veya sahibi değişince yeni sahibe gider.
+    - `finding.assigned`: bulgu açılınca veya sahibi değişince bulgu sahibine gider.
+    - Yönetim yanıtı verildiğinde bulguyu açana giden ileti yeni `finding.responded` olayıdır.
+    - Kişinin kendine atadığı iş ve sistem işlemi (demo, göç) bildirim üretmez.
+13. **Yetki denetimi ve ekran uyarısı (PLT-AN-31, 33).** `/ai/status` okuma yetkisi ister. Entra ayarı kaydedilince ekran, ayarın uygulama yeniden başlatıldığında geçerli olacağını söyler.
+14. **Dışa aktarma sınırı (PLT-AN-36).** Sınır 5.000 satır olarak kalır; bu, tek seferde içe aktarılabilecek satır sayısıyla aynıdır. Kesilen dışa aktarmada yanıt başlığı (`X-Export-Truncated`) ve Excel'deki "Uyarı" sayfası kesildiğini, toplam satır sayısını ve süzgeç önerisini söyler. Ekran da bunu ileti olarak gösterir. Denetim izine kesilme yazılır.
+15. **Deneme çalıştırması (PLT-AN-37).** Deneme, satırları gerçekten yazar ve işlemin sonunda hepsini geri alır. Tekillik, birim kapsamı, kayıt öncesi ve sonrası kurallar ile güncellenecek satırın kuralları denemede de çalışır. Denemenin parti kaydı ve satır sonuçları saklanır; yeni kayıt kimliği gösterilmez.
+16. **Parti durumu etiketi (PLT-AN-39).** "Deneme (yazılmadı)" / "Uygulandı".
+17. **Sağlık puanı geçmişi (PLT-AN-43).** Yeni değiştirilemez tablo `tdr_health_snapshots`. Günlük iç kontroller işi (`grc.run`) Yönetici görünümüyle puanı ve madde sayılarını günde bir kez yazar. Sağlık kontrolü ekranı son 30 günün eğilimini gösterir.
+
+**Sonuç.**
+- Süreç eşikleri ve oturum süreleri Politika Parametreleri'ndedir; her parametrenin doğrulayıcısı vardır.
+- Parametre değişikliği gerekçelidir. Mevzuat süreli parametreler dört gözle değişir.
+- Eşzamanlı düzenleme ve çift gönderim kayıt kaybına veya çift kayda yol açmaz.
+- Deneme çalıştırması gerçek uygulamayla aynı hataları gösterir.

@@ -66,9 +66,12 @@ function integrationForm(it, d) {
     btn('Kaydet', async () => {
       const settings = {}; for (const [k, el] of Object.entries(inputs)) settings[k] = el.value.trim() === '' ? null : (el.type === 'number' ? Number(el.value) : el.value.trim());
       const sec = {}; for (const [k, s] of Object.entries(secrets)) { if (s.clearBox && s.clearBox.checked) sec[k] = null; else if (s.input.value) sec[k] = s.input.value; }
-      try { await api('integrations/save', {method: 'POST', body: {kind: it.kind, settings, secrets: sec}}); }
+      let saved;
+      try { saved = await api('integrations/save', {method: 'POST', body: {kind: it.kind, settings, secrets: sec}}); }
       catch (e) { err.textContent = e.message; err.classList.remove('hidden'); throw e; }
-      Modal.close(); toast('Kaydedildi; "Sına" ile bağlantıyı doğrulayın'); render();
+      Modal.close(); render();
+      if (saved?.notice) await alertDialog('Yeniden başlatma gerekiyor', saved.notice);
+      else toast('Kaydedildi; "Sına" ile bağlantıyı doğrulayın');
     })], true);
 }
 

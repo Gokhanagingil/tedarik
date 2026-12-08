@@ -134,7 +134,7 @@ class Seviyeler(TanimBase):
         policies = {p["code"]: p for p in self.ok("GET", "/policies?limit=500")}
         for code, bad in (("datagov.kpi_targets", {"linked_tables": 150}), ("datagov.kpi_targets", {"olmayan": 5}),
                           ("datagov.catalog_ci_classes", ["sunucu"]), ("datagov.catalog_ci_classes", [])):
-            self.assertEqual(self.call("PATCH", f"/policies/{policies[code]['id']}", {"value_json": json.dumps(bad)})[0], 400, bad)
+            self.assertEqual(self.call("PATCH", f"/policies/{policies[code]['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(bad)})[0], 400, bad)
 
     def test_ilk_kurulumda_kritik_terimler_cde_seviyesine(self):
         with self.db() as db:
@@ -346,9 +346,9 @@ class Gostergeler(TanimBase):
         self.assertEqual([h["day"] for h in cov["history"]], [(date.today() - timedelta(days=40)).isoformat(), date.today().isoformat()])
         self.assertEqual(cov["status"], "bad")                       # hedef %90
         policies = {p["code"]: p for p in self.ok("GET", "/policies?limit=500")}
-        self.ok("PATCH", f"/policies/{policies['datagov.kpi_targets']['id']}", {"value_json": json.dumps({"catalog_coverage": 50})})
+        self.ok("PATCH", f"/policies/{policies['datagov.kpi_targets']['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps({"catalog_coverage": 50})})
         self.assertEqual(self.kpi("catalog_coverage")["status"], "good")
-        self.ok("PATCH", f"/policies/{policies['datagov.catalog_ci_classes']['id']}", {"value_json": json.dumps(["business_app"])})
+        self.ok("PATCH", f"/policies/{policies['datagov.catalog_ci_classes']['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(["business_app"])})
         self.assertEqual(self.kpi("catalog_coverage")["value"], 100.0)
         with self.db() as db:
             self.assertEqual(data_policy.kpi_snapshot(db, self.app), 0)

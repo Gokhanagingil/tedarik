@@ -102,7 +102,9 @@ def _range_rule(low, high, label):
 
 
 POLICY_RULES.update({"quant.iterations": _range_rule(1000, 50000, "Benzetim sayısı"),       # RSK-AN-49
-                     "quant.portfolio_max": _range_rule(1, 100, "Portföydeki en çok risk")})
+                     "quant.portfolio_max": _range_rule(1, 100, "Portföydeki en çok risk"),
+                     # PLT-AN-20, K-062: Kurul kararı 2019/10 en geç 72 saat
+                     "privacy.notification_hours": _range_rule(1, 72, "Bildirim süresi (saat; Kurul kararı: en çok 72)")})
 
 
 def _notify(db, *args, **kw):

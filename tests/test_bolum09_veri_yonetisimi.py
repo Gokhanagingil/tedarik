@@ -113,7 +113,7 @@ class ElleIceAktarimEsigi(KaldirmaBase):
         self.assertEqual(self.columns("musteri"), sorted(COLS))
         # eşik politikadan gelir; 100 denetimi kapatır
         pol = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == "datagov.collector_max_removal_pct")
-        self.ok("PATCH", f"/policies/{pol['id']}", {"value_json": "100"})
+        self.ok("PATCH", f"/policies/{pol['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": "100"})
         out = self.imp(("musteri", ("id",)))
         self.assertIsNone(out["removal_guard"])
         self.assertEqual(self.columns("musteri"), ["id"])

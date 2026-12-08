@@ -540,6 +540,36 @@ ACTIONS.before_save = _action_rules
 ACTIONS.scope = _action_scope
 
 
+# ------------------------------------------------------------------ atama bildirimleri (K-062, PLT-AN-29)
+
+def _owner_notice(res_name, event, noun, link_res):
+    """Kişi kayıt açarken veya sahibi değiştirirken yeni sahibe bildirim. Kendine atama ve sistem işlemleri
+    (demo, göç, zamanlanmış iş) bildirim üretmez; sahibi değişmeyen güncelleme de üretmez."""
+    def notify_owner(db, record_id, data, principal, current=None):
+        from .core import human
+        owner = data.get("owner")
+        if not owner or not human(principal) or owner == principal.username:
+            return
+        if current is not None and owner == current.get("owner"):
+            return
+        row = one(db, f"SELECT code, title, due_date FROM tdr_{res_name} WHERE id=?", (record_id,))
+        if not row:
+            return
+        from .. import notify
+        due = f" Son tarih: {row['due_date']}." if row["due_date"] else ""
+        notify.enqueue(db, event, f"{noun} size atandı: {row['code']} {row['title']}"[:300],
+                       f"{principal.display_name or principal.username} bu kaydın sahibi olarak sizi belirledi.{due}",
+                       users=[owner], link=f"#/r/{link_res}/{record_id}", object_type=link_res, object_id=record_id,
+                       dedupe=f"{event}:{record_id}:{owner}:{(current or {}).get('updated_at') or 'new'}")
+    return (lambda db, record_id, data, principal: notify_owner(db, record_id, data, principal),
+            lambda db, record_id, data, current, principal: notify_owner(db, record_id, data, principal, current))
+
+
+FINDINGS.after_insert, FINDINGS.after_update = _owner_notice("findings", "finding.assigned", "Bulgu", "findings")
+ACTIONS.after_insert, ACTIONS.after_update = _owner_notice("grc_actions", "action.assigned", "Düzeltici faaliyet",
+                                                           "grc_actions")
+
+
 # ------------------------------------------------------------------ kontrol bağlamı ve eşlemeler
 
 def _ids(value, label):
@@ -1618,3 +1648,14 @@ from . import control_tasks as _tasks  # noqa: E402  (kaynak tanımları bu mod�
 # Kontrolün görev ayarı yazılınca bu dönemin görevi hemen açılır; okuma istekleri görev üretmez (PLT-AN-41).
 CONTROLS.after_insert = lambda db, record_id, data, principal: _tasks._control_written(db, record_id, data, None, principal)
 CONTROLS.after_update = _tasks._control_written
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import bool_rule, int_rule, subset_rule
+    POLICY_RULES.update({"control_test.independence": bool_rule(),
+                         "finding.closure_requires_action": subset_rule(("low", "medium", "high", "critical"),
+                                                                        "Bulgu önemleri"),
+                         "grc.evidence_warning_days": int_rule(1, 365, "Uyarı süresi (gün)")})
+
+
+_register_policy_rules()

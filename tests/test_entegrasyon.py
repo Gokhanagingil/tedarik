@@ -188,9 +188,10 @@ class Entegrasyon(Base):
 
     def test_entra_tanimi_sinanir_ve_giris_modunda_kullanilir(self):
         from test_kimlik import EntraOpener
-        self.ok("POST", "/integrations/save", {"kind": "entra", "enabled": 1, "settings": {
+        saved = self.ok("POST", "/integrations/save", {"kind": "entra", "enabled": 1, "settings": {
             "tenant_id": TENANT, "client_id": CLIENT, "auth_context": "c7"},
             "secrets": {"client_secret": "synthetic-client-secret-only"}})
+        self.assertIn("yeniden başlatıldığında", saved["notice"])                  # K-062 (PLT-AN-33)
         self.app.integration_opener = EntraOpener()
         result = self.ok("POST", "/integrations/test", {"kind": "entra"})
         self.assertTrue(result["ok"], result)

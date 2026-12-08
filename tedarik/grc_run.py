@@ -22,7 +22,12 @@ def main():
             raise jobs.Skipped("Uyum (grc) modülü kapalı")
         results = grc.run_all(db, app, SYSTEM)
         failed = sum(1 for r in results if r["finding_id"])
-        return f"{len(results)} otomatik kontrol çalıştı; {failed} başarısız"
+        note = f"{len(results)} otomatik kontrol çalıştı; {failed} başarısız"
+        if app.enabled("insights"):           # günlük sağlık puanı (PLT-AN-43): kontroller çalıştıktan sonra
+            from .modules.insights import snapshot_health
+            score = snapshot_health(db, app, SYSTEM)
+            note += f"; sağlık puanı {score}" if score is not None else ""
+        return note
     try:
         return jobs.run(app, "grc.run", work)
     finally:

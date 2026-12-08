@@ -265,6 +265,20 @@ def public_record(res, record):
     return record
 
 
+def check_version(headers, current, res=None):
+    """İyimser eşzamanlılık (K-062, PLT-AN-16): form, açıldığı andaki `updated_at` değerini `If-Match` başlığıyla
+    gönderir; kayıt o arada değiştiyse sonraki kaydın öncekini sessizce ezmesi yerine 409 döner. Hiç güncellenmemiş
+    kayıtta (açılışta veya toplu yüklemede yazılmış, `updated_at` boş) istemci `none` gönderir; kayıt arada
+    güncellendiyse yine 409 döner. Başlık yoksa (API, eski istemci) veya kaynağın sürüm alanı yoksa denetim yapılmaz."""
+    expected = (headers.get("If-Match") or headers.get("if-match") or "").strip().strip('"')
+    if not expected or (res is not None and "updated_at" not in res.fields):
+        return
+    actual = current.get("updated_at")
+    if (str(actual) if actual else "none") != expected:
+        raise crud.Conflict("Kayıt siz düzenlerken başka biri tarafından değiştirildi; "
+                            "sayfayı yenileyip değişikliği yeniden yapın")
+
+
 def resource_routes(app, res):
     base = f"{API}/{res.name}"
 
@@ -299,6 +313,7 @@ def resource_routes(app, res):
         current = crud.get(c.db, res, c.params["id"])
         if res.can_read and not res.can_read(c.principal, current, c.db):
             raise crud.NotFound(f"{res.label}: kayıt bulunamadı")
+        check_version(c.headers, current, res)
         record = crud.update(c.db, res, c.params["id"], c.body, c.principal)
         audit.log(c.db, c.principal, "UPDATE", res.name, c.params["id"],
                   audit.update_changes(current, c.body, res.private))     # önceki değerlerle (PLT-AN-17)

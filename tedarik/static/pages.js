@@ -313,7 +313,7 @@ PAGES.health = async function healthPage(parts, params) {
   const d = await api('health-check'); const opened = params.get('open');
   const bySev = sev => d.checks.filter(c => c.count && c.severity === sev).length;
   const summary = h('div', {class: 'grid wide-left'},
-    h('div', {class: 'panel'}, h('div', {class: 'health-top'}, gauge(d.score, 'Sağlık puanı', {good: 80, mid: 55, sub: 'Ağırlıklı: kritik konular puanı daha çok düşürür'}),
+    h('div', {class: 'panel'}, h('div', {class: 'health-top'}, gauge(d.score, 'Sağlık puanı', {good: 80, mid: 55, sub: d.weights ? `Ağırlıklar: kritik ${d.weights.critical}, yüksek ${d.weights.high}, orta ${d.weights.medium}, düşük ${d.weights.low}` : 'Ağırlıklı: kritik konular puanı daha çok düşürür'}),
       statStrip([['Kritik', bySev('critical'), bySev('critical') ? 'bad' : ''], ['Yüksek', bySev('high'), bySev('high') ? 'warn' : ''], ['Orta', bySev('medium')],
         ['Temiz', d.checks.filter(c => !c.count).length, 'good']]))),
     h('div', {class: 'panel'}, h('h3', {text: 'Nasıl okunur?'}), h('p', {class: 'intro', text: 'Her satır bir ilişki kuralıdır (ör. "yüksek risk en az bir kontrol veya işleme faaliyetiyle karşılanmalı"). Sayı, kuralı ihlal eden kayıt sayısıdır. Satırı açıp kayıtlara tıklayarak düzeltin; düzelttikçe puan yükselir.'})));
@@ -331,7 +331,13 @@ PAGES.health = async function healthPage(parts, params) {
     head.addEventListener('click', () => { if (!c.count) return; items.classList.toggle('hidden'); head.setAttribute('aria-expanded', String(!items.classList.contains('hidden'))); });
     list.append(h('div', {class: `check sev-${c.severity}${c.count ? '' : ' ok'}`}, head, items));
   }
-  content(summary, list);
+  // PLT-AN-43: günlük puan geçmişi (zamanlanmış iş Yönetici görünümüyle hesaplar; ekrandaki puan rolünüze göre farklı olabilir)
+  const trend = d.history ? h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {text: 'Son 30 gün (kurum geneli)'})),
+    d.history.length === 1 ? h('p', {class: 'muted small', text: `İlk günlük puan ${fmt.date(d.history[0].snapshot_date)} tarihinde kaydedildi: ${d.history[0].score}. Eğilim çizgisi ikinci günden itibaren çizilir. Günlük puan her sabah iç otomatik kontrollerle birlikte tüm kayıtlar üzerinden hesaplanır; yukarıdaki puan yalnızca görebildiğiniz kayıtlara göredir.`})
+    : d.history.length ? [sparkline(d.history.map(x => ({period: x.snapshot_date, value: x.score, status: x.score >= 80 ? 'green' : x.score >= 55 ? 'amber' : 'red'})), {direction: 'higher_better', height: 110}),
+      h('p', {class: 'muted small', text: `Günlük puan her sabah iç otomatik kontrollerle birlikte tüm kayıtlar üzerinden hesaplanır (${d.history.length} gün). Yukarıdaki puan yalnızca görebildiğiniz kayıtlara göredir; ikisi farklı olabilir.`})]
+      : h('p', {class: 'muted small', text: 'Henüz günlük puan yok. İlk puan, sabah çalışan iç otomatik kontrol işiyle kaydedilir.'})) : null;
+  content(summary, trend, list);
   if (opened) list.querySelector('.items:not(.hidden)')?.scrollIntoView({block: 'center'});
 };
 

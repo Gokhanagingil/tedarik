@@ -295,6 +295,7 @@ function rulesDialog(L) {
   const retention = h('input', {type: 'number', id: 'rRet', min: '0', max: '100', value: String(R.archive_retention_years)});
   const levels = ['public', 'internal', 'confidential', 'restricted'].map(l => { const box = h('input', {type: 'checkbox', id: 'lv_' + l, value: l, checked: R.protected_levels.includes(l)}); return h('label', {class: 'toggle small', for: 'lv_' + l}, box, h('span', {text: META.option('documents', 'confidentiality', l)})); });
   const err = h('div', {class: 'notice bad hidden', role: 'alert'});
+  const reason = h('textarea', {id: 'rReason', placeholder: 'Neden değiştiriyorsunuz? (ör. yeni prosedür türü eklendi; kalite yönetim temsilcisinin talebi)'});
   const field = (label, control, id) => h('label', {class: 'field', for: id}, h('span', {text: label}), h('div', {class: 'control'}, control));
   Modal.open('Kodlama ve hiyerarşi kuralları', h('div', {},
     h('p', {class: 'intro', text: 'Değişiklik yeni kodlara ve yeni bağlara uygulanır; verilmiş kodlar ve mevcut bağlar değişmez. Kısaltma 1–6 büyük Latin harf veya rakamdır.'}), err,
@@ -302,17 +303,22 @@ function rulesDialog(L) {
       field('Süreçsiz doküman kısaltması', general, 'rGeneral'), field('Arşiv saklama süresi (yıl)', retention, 'rRet'),
       h('label', {class: 'toggle wide', for: 'rCheck'}, check, h('span', {text: 'Kontrol eden zorunlu (hazırlayan – kontrol eden – onaylayan)'})),
       h('div', {class: 'field wide'}, h('span', {text: 'Süreç bazlı erişim uygulanan gizlilik düzeyleri'}), h('div', {class: 'doc-parents'}, levels))),
-    h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Tür', 'Kısaltma', 'Bağlanabileceği üst türler'].map(t => h('th', {text: t})))), h('tbody', {}, rowsEl)))), [
+    h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Tür', 'Kısaltma', 'Bağlanabileceği üst türler'].map(t => h('th', {text: t})))), h('tbody', {}, rowsEl))),
+    h('label', {class: 'field', for: 'rReason'}, h('span', {}, 'Değişiklik gerekçesi', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reason),
+      h('span', {class: 'muted small', text: 'En az 10 karakter. Değişen her parametrenin denetim izine önceki değerle birlikte yazılır.'}))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Kaydet', async () => {
       const types = {}; for (const t of kinds) types[t] = {abbr: abbr[t].value.trim().toUpperCase(), parents: parents[t].map(l => l.querySelector('input')).filter(b => b.checked).map(b => b.value)};
       const values = {'documents.types': types, 'documents.code_format': {pattern: pattern.value.trim(), digits: Number(digits.value), no_process: general.value.trim().toUpperCase()},
         'documents.check_step': check.checked, 'documents.archive_retention_years': Number(retention.value),
         'documents.protected_levels': levels.map(l => l.querySelector('input')).filter(b => b.checked).map(b => b.value)};
+      let out;
       try {                                                  // tek işlem: biri hatalıysa hiçbiri kaydedilmez (K-057)
-        await api('documents-rules', {method: 'POST', body: {values}});
+        out = await api('documents-rules', {method: 'POST', body: {values, reason: reason.value.trim()}});
       } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); throw e; }
-      invalidate('policies'); Modal.close(); toast('Kurallar kaydedildi'); render();
+      invalidate('policies'); Modal.close(); render();
+      if (out.pending?.length) await alertDialog('İkinci onay bekleniyor', `${out.pending.join(', ')} parametresi çift onaylıdır (policy.dual_control): değişiklik başka bir Yönetici onaylayınca geçerli olur. Yönetim → Politika Parametreleri ekranından izleyin.`);
+      else toast(out.saved.length ? 'Kurallar kaydedildi' : 'Değişiklik yok');
     })], true);
 }
 

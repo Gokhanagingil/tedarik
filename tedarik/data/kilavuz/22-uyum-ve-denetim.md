@@ -228,6 +228,8 @@ Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve **Hedef kit
 | Bulgu kapanışı | Denetçi / Yönetici | Açık DÖF kalmayınca kapanış notuyla kapatır; yüksek ve kritik bulgu tamamlanmış DÖF yoksa DÖF'süz kapanış gerekçesi ister |
 | Risk kabulü | Yalnızca Yönetici | Bulgu "kabul edildi" |
 
+**Bildirimler (K-062).** Bulgu veya düzeltici faaliyet açılırken sahip yazıldığında ya da sahip değiştirildiğinde yeni sahibe "size atandı" bildirimi gider (olaylar: *Bulgu sahibi atandı / değişti*, *Düzeltici faaliyet sahibi atandı / değişti*). Kendinizi sahip yaptığınızda veya kaydı sistem (otomatik kontrol, aktarım işi) açtığında bildirim gitmez. Bulgu sahibi yönetim yanıtını verdiğinde bulguyu açan denetçiye *Bulguya yönetim yanıtı verildi* bildirimi gider.
+
 Yüksek ve kritik bulguda hedef tarih boş bırakılamaz. Kapalı bulgu **Yeniden aç** ile açılırken ayrı bir **yeniden açma gerekçesi** (en az 10 karakter) yazılır; önceki kapanış notu silinmez, bulgunun **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak kalır.
 
 Denetim tamamlanırken planda olup test edilmemiş kontrol varsa **test edilmeme gerekçesi** istenir (politika `audit.untested_requires_reason`); rapor bunu **Kapsam sınırlaması** olarak gösterir. Sonuçlanan denetimde yanıt bekleyen kanıt talepleri kendiliğinden iptal olur ve denetime kanıt bağı eklenip kaldırılamaz. Kabul edilen kanıtın sürümü ve SHA-256 özeti talepte dondurulur.
