@@ -41,7 +41,7 @@ SYSTEMS = Resource("ai_systems", "Yapay Zekâ Sistemleri", {
     "affected_persons": "TEXT", "risk_class": "TEXT NOT NULL DEFAULT 'unassessed'", "risk_basis": "TEXT",
     "classification_json": "TEXT", "classified_by": "TEXT", "classified_at": "TIMESTAMP",
     "classification_status": "TEXT", "classification_reviewer": "TEXT", "classification_reviewed_at": "TIMESTAMP",
-    "classification_note": "TEXT",
+    "classification_note": "TEXT", "reclassify_reason": "TEXT",
     "uses_personal_data": "INTEGER NOT NULL DEFAULT 0", "uses_special_data": "INTEGER NOT NULL DEFAULT 0",
     "automated_decision": "INTEGER NOT NULL DEFAULT 0", "human_oversight": "TEXT",
     "transparency_notice": "INTEGER NOT NULL DEFAULT 0", "log_retention_months": "INTEGER",
@@ -50,7 +50,7 @@ SYSTEMS = Resource("ai_systems", "Yapay Zekâ Sistemleri", {
     "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="YZS", write="write", search=("code", "name", "purpose"),
     readonly=("risk_class", "risk_basis", "classification_json", "classified_by", "classified_at", "classification_status",
-              "classification_reviewer", "classification_reviewed_at", "classification_note", "created_by"),
+              "classification_reviewer", "classification_reviewed_at", "classification_note", "reclassify_reason", "created_by"),
     enums={"role": ("provider", "deployer", "provider_deployer", "importer", "distributor"),
            "source_type": ("in_house", "vendor", "open_source"),
            "model_type": ("classical_ml", "deep_learning", "llm", "computer_vision", "speech", "recommendation", "rules", "other"),
@@ -262,6 +262,9 @@ def gaps(db, s, tables=None):
         return out
     if risk == "unassessed":
         gap("unassessed", "Risk sınıfı belirlenmemiş; sınıflandırma sihirbazını çalıştırın.", "high", "Tüzük md. 6")
+    if s.get("reclassify_reason") and risk != "unassessed":       # KVY-AN-41 (K-059)
+        gap("reclassify", f"Yeniden sınıflandırma gerekli: {s['reclassify_reason']}. Sihirbazı yeniden çalıştırın.", "high",
+            "Tüzük md. 6")
     if s.get("classification_status") == "pending":
         gap("classification_pending", "Sınıflandırma uyum onayı bekliyor (Ek III alanı veya md. 6(3) istisnasıyla yüksek "
             "risk dışı sonuç).", "high", "Tüzük md. 6(3), 6(4)")
@@ -289,11 +292,22 @@ def gaps(db, s, tables=None):
         names = ", ".join(_qualified(t["schema_name"], t["name"]) for t in tables if t["personal"])[:300]
         gap("personal_flag", f"Bağlı veri varlıklarında kişisel veri var ({names}); sistem kişisel veri işliyor olarak işaretli değil.",
             "medium")
-    if personal and not s["activity_id"]:
+    act = one(db, "SELECT code, status FROM tdr_processing_activities WHERE id=?", (s["activity_id"],)) if s["activity_id"] else None
+    if personal and not act:
         gap("activity", "Kişisel veri işliyor; işleme envanterinde (VERBİS) faaliyete bağlı değil.", "high", "KVKK md. 16, GDPR Art. 30")
-    if personal and (risk == "high" or s["automated_decision"] or s["uses_special_data"]) and not s["dpia_id"]:
-        gap("dpia", "Kişisel veri, yüksek risk veya otomatik kararda veri koruma etki değerlendirmesi (VKED) bağlı değil.", "medium",
-            "GDPR Art. 35")
+    elif personal and act["status"] != "active":                    # KVY-AN-40 (K-059): faaliyet etkin olmalı
+        gap("activity", f"Bağlı işleme faaliyeti ({act['code']}) etkin değil ({ACTIVITY_STATUS.get(act['status'], act['status'])}); "
+            "etkin faaliyete bağlayın.", "high", "KVKK md. 16, GDPR Art. 30")
+    dpia = one(db, "SELECT code, status, decision FROM tdr_dpias WHERE id=?", (s["dpia_id"],)) if s["dpia_id"] else None
+    if dpia and dpia["status"] == "approved" and dpia["decision"] == "do_not_proceed":
+        gap("dpia_do_not_proceed", f"Bağlı VKED ({dpia['code']}) 'İşleme yapılmamalı' kararı verdi; sistem bu veriyle kullanılamaz.",
+            "high", "GDPR Art. 35, 36")
+    elif personal and (risk == "high" or s["automated_decision"] or s["uses_special_data"]):
+        if not dpia:
+            gap("dpia", "Kişisel veri, yüksek risk veya otomatik kararda veri koruma etki değerlendirmesi (VKED) bağlı değil.",
+                "medium", "GDPR Art. 35")
+        elif dpia["status"] != "approved":                          # KVY-AN-40 (K-059): VKED onaylı olmalı
+            gap("dpia", f"Bağlı VKED ({dpia['code']}) onaylı değil; onay sonuçlanınca açık kapanır.", "medium", "GDPR Art. 35")
     if s["source_type"] == "vendor" and not s["supplier_id"]:
         gap("supplier", "Satın alınan sistemin tedarikçisi seçilmemiş (sözleşme, DPA ve tedarikçi riski izlenemez).", "low")
     if s["lifecycle"] in ("pilot", "production") and not tables:
@@ -306,12 +320,40 @@ def gaps(db, s, tables=None):
 
 # ------------------------------------------------------------------ kurallar
 
+ACTIVITY_STATUS = {"draft": "Taslak", "active": "Etkin", "retired": "Kullanımdan kalktı"}
+ACTIVE_STAGES = ("development", "pilot", "production")
+# Sınıflandırmayı etkileyen alanlar: değişince sınıf yeniden değerlendirilir (KVY-AN-41, K-059)
+CLASSIFYING = {"role": "rol", "purpose": "amaç", "affected_persons": "etkilenen kişiler", "automated_decision": "otomatik karar",
+               "uses_personal_data": "kişisel veri", "uses_special_data": "özel nitelikli veri", "gpai_based": "genel amaçlı model"}
+
+
+def _norm(value):
+    return str(value if value is not None else "").strip()
+
+
+def mark_reclassify(db, system, reasons):
+    """Sınıfı silmeden (yükümlülükler görünmeye devam eder) 'yeniden sınıflandırma gerekli' gerekçesini birleştirir."""
+    have = [r for r in (system.get("reclassify_reason") or "").split("; ") if r]
+    merged = have + [r for r in reasons if r not in have]
+    return "; ".join(merged)[:500]
+
+
 def _rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     if current is None:
         data["created_by"] = principal.username if principal else "system"
     if merged.get("uses_special_data") and not merged.get("uses_personal_data"):
         data["uses_personal_data"] = 1
+    stage = data.get("lifecycle")
+    if merged.get("risk_class") == "prohibited" and stage in ACTIVE_STAGES and stage != (current or {}).get("lifecycle"):
+        # KVY-AN-41 (K-059): yasaklı uygulama ileri aşamaya alınamaz; kayıt gerçeği yansıtır, mevcut aşama korunur
+        raise crud.Invalid("Yasaklı uygulama olarak sınıflanan sistem geliştirme, pilot veya kullanım aşamasına alınamaz "
+                           "(Tüzük md. 5). Sınıflandırma yanlışsa sihirbazı yeniden çalıştırın.")
+    if current is not None and current.get("risk_class") not in (None, "unassessed"):
+        changed = [f"{label} değişti" for key, label in CLASSIFYING.items()
+                   if key in data and _norm(data[key]) != _norm(current.get(key))]
+        if changed:
+            data["reclassify_reason"] = mark_reclassify(db, current, changed)
     if merged.get("log_retention_months") is not None and not 0 <= merged["log_retention_months"] <= 600:
         raise crud.Invalid("Kayıt saklama süresi 0–600 ay olmalı")
     if merged.get("dpia_id") and merged.get("activity_id"):
@@ -431,12 +473,21 @@ def classify_route(c):
     stored = {**result, "classified_by": c.principal.username, "classified_at": now}
     db.execute("""UPDATE tdr_ai_systems SET risk_class=?, risk_basis=?, classification_json=?, classified_by=?, classified_at=?,
         classification_status=?, classification_reviewer=NULL, classification_reviewed_at=NULL, classification_note=NULL,
-        updated_at=? WHERE id=?""", (result["risk_class"], "\n".join(result["basis"])[:4000], json.dumps(stored, ensure_ascii=False),
+        reclassify_reason=NULL, updated_at=? WHERE id=?""", (result["risk_class"], "\n".join(result["basis"])[:4000], json.dumps(stored, ensure_ascii=False),
                                      c.principal.username, now, status, now, s["id"]))
     _history(db, s["id"], "submitted" if pending else "classified", result["risk_class"], c.principal.username,
              answers=result["answers"])
     audit.log(db, c.principal, "CLASSIFY", "ai_systems", s["id"], {"from": s["risk_class"], "to": result["risk_class"],
                                                                      "answers": result["answers"], "status": status})
+    if result["risk_class"] == "prohibited" and s["lifecycle"] in ACTIVE_STAGES:
+        # KVY-AN-41 (K-059): kullanımda olan sistem kendiliğinden "kalktı" yapılmaz (kayıt gerçeği yansıtır); kritik açık
+        # sürer, sahiplere ve yöneticilere hemen bildirilir
+        from ..notify import enqueue
+        enqueue(db, "ai.prohibited", f"Yasaklı yapay zekâ uygulaması: {s['code']} {s['name']}",
+                "Sınıflandırma sonucu Tüzük md. 5 kapsamında yasaklı uygulama. Sistemi durdurun, sonra yaşam döngüsünü "
+                "'Kullanımdan kalktı' yapın; sınıflandırma yanlışsa sihirbazı yeniden çalıştırın.",
+                users=list(dict.fromkeys(u for u in (s["owner"], s["technical_owner"], *authz.role_holders(db, ("ADMIN",))) if u)),
+                link=f"#/aisystem/{s['id']}", object_type="ai_systems", object_id=s["id"])
     if pending:
         from ..notify import enqueue
         enqueue(db, "ai.classification_review", f"Yapay zekâ sınıflandırması onay bekliyor: {s['code']} {s['name']}",
@@ -517,6 +568,15 @@ def tables_route(c):
         wanted[tid] = (usage, str(it.get("note") or "").strip()[:500] or None)
     current = {r["table_id"]: r for r in rows(db, "SELECT * FROM tdr_ai_system_tables WHERE ai_system_id=?", (s["id"],))}
     now = utcnow()
+    added = [t for t in wanted if t not in current]
+    if added and s["risk_class"] != "unassessed":                     # KVY-AN-41 (K-059): veri değişince sınıf sorgulanır
+        personal = rows(db, f"""SELECT DISTINCT t.schema_name, t.name FROM tdr_data_tables t JOIN tdr_data_columns c ON c.table_id=t.id
+            WHERE t.id IN ({','.join('?' * len(added))}) AND c.status='active' AND c.personal_data IN ('personal','special')
+            ORDER BY t.name""", added)
+        if personal:
+            reason = "kişisel veri içeren veri varlığı bağlandı (" + ", ".join(
+                _qualified(t["schema_name"], t["name"]) for t in personal[:3]) + (" …" if len(personal) > 3 else "") + ")"
+            db.execute("UPDATE tdr_ai_systems SET reclassify_reason=? WHERE id=?", (mark_reclassify(db, s, [reason]), s["id"]))
     for tid in set(current) - set(wanted):
         db.execute("DELETE FROM tdr_ai_system_tables WHERE ai_system_id=? AND table_id=?", (s["id"], tid))
     for tid, (usage, note) in wanted.items():

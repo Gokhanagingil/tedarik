@@ -230,6 +230,11 @@ class Talepler(KvkkBase):
         self.assertEqual(self.call("POST", "/data_requests", body, app=analyst)[0], 400)          # işleme faaliyeti yok
         aid = self.ok("POST", "/processing_activities", {"name": "Şikâyet yönetimi", "purpose": "Şikâyetlerin çözümü",
                                                          "org_unit_id": self.unit, "legal_basis": "legal_obligation"})["id"]
+        # K-059: faaliyet etkin olmalı ve tabloyu kapsamalı
+        self.assertIn("etkin değil", self.call("POST", "/data_requests", {**body, "activity_id": aid}, app=analyst)[1]["error"])
+        self.ok("PATCH", f"/processing_activities/{aid}", {"status": "active"})
+        self.assertIn("kapsamıyor", self.call("POST", "/data_requests", {**body, "activity_id": aid}, app=analyst)[1]["error"])
+        self.ok("POST", f"/processing_activities/{aid}/links", {"tables": [self.musteri]})
         rid = self.ok("POST", "/data_requests", {**body, "activity_id": aid}, app=analyst)["id"]
         self.ok("POST", f"/data_requests/{rid}/columns", {"column_ids": [self.col["TCKN"]]}, app=analyst)
         self.assertEqual(self.call("POST", f"/data_requests/{rid}/approve", {}, app=analyst)[0], 403)

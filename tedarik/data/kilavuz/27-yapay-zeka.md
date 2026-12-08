@@ -38,7 +38,11 @@ Sistem ekranında **Sınıflandır**. Risk sınıfı elle girilmez; yedi adıml�
 6. **Şeffaflık (md. 50):** kişilerle etkileşim (sohbet botu), sentetik içerik, duygu tanıma, derin sahte içerik, kamuya yönelik metin.
 7. **Genel amaçlı model sağlayıcısı mısınız?**
 
-**Sınıflandır ve kaydet**: sonuç (yasaklı, yüksek risk, sınırlı risk, asgari risk), **dayanak maddeler** ve kurumun rolüne göre **yükümlülük listesi** kayda yazılır; kim, ne zaman sınıflandırdı görünür. Yanıtlar değiştiğinde yeniden sınıflandırın.
+**Sınıflandır ve kaydet**: sonuç (yasaklı, yüksek risk, sınırlı risk, asgari risk), **dayanak maddeler** ve kurumun rolüne göre **yükümlülük listesi** kayda yazılır; kim, ne zaman sınıflandırdı görünür.
+
+**Yeniden sınıflandırma gerekli.** Sınıflandırılmış sistemde sınıfı etkileyen bir alan değişirse sınıf silinmez, yükümlülükler görünmeye devam eder. Bu alanlar: rol, amaç, etkilenen kişiler, otomatik karar, kişisel veri, özel nitelikli veri, genel amaçlı model. Kişisel veri içeren bir veri varlığı bağlandığında da aynısı olur. Gerekçe kayda yazılır ve yüksek önemli **"Yeniden sınıflandırma gerekli"** açığı çıkar. Sihirbazı yeniden çalıştırdığınızda işaret temizlenir.
+
+**Yasaklı sınıf.** Yasaklı uygulama olarak sınıflanan sistem **Geliştirme, Pilot veya Kullanımda** aşamasına alınamaz. Sistem zaten bu aşamalardan birindeyse kendiliğinden "Kullanımdan kalktı" yapılmaz; kritik açık sürer ve sistem sahibine, teknik sorumluya ve yöneticilere hemen bildirim gider. Sistemi durdurup yaşam döngüsünü "Kullanımdan kalktı" yapın. Sınıflandırma yanlışsa sihirbazı yeniden çalıştırın.
 
 **Uyum onayı.** Ek III alanı veya md. 6(3) istisnası seçilip sonuç yüksek risk dışında çıkarsa sınıflandırma **uyum onayı bekler** (politika `ai.classification_approval`: `derogation` varsayılan, `all` her sınıflandırma, `none` onay yok). Yönetici ve Tedarikçi Yöneticilerine bildirim gider; iş İşlerim'de **Onayımı bekleyen yapay zekâ sınıflandırmaları** olarak görünür. Sınıflandıran kişi onaylayamaz. Onaylayan **Sınıflandırmayı onayla** veya gerekçeyle **İade et** der; iade edilen sistemin sınıfı **Belirlenmedi**ye döner ve yeniden sınıflandırılır. Onay bekleyen sınıflandırma açıklar listesinde görünür.
 
@@ -56,7 +60,7 @@ Sistem ekranında **Sınıflandır**. Risk sınıfı elle girilmez; yedi adıml�
 
 ## 4. Açıklar
 
-Sistem ekranındaki **Açıklar** listesi kural olarak hesaplanır ve dayanağını gösterir: sınıflandırılmamış, yasaklı ve kullanımda, sahipsiz, insan gözetimi yok (yüksek risk veya otomatik karar), FRIA yapılmamış, log saklama 6 aydan az, şeffaflık bildirimi yok, 12 aydır değerlendirme yok, kişisel veri işliyor ama işleme envanterinde değil, VKED bağlı değil, tedarikçi seçilmemiş, veri bağlanmamış, gözden geçirme tarihi geçmiş.
+Sistem ekranındaki **Açıklar** listesi kural olarak hesaplanır ve dayanağını gösterir: sınıflandırılmamış, yasaklı ve kullanımda, sahipsiz, insan gözetimi yok (yüksek risk veya otomatik karar), FRIA yapılmamış, log saklama 6 aydan az, şeffaflık bildirimi yok, 12 aydır değerlendirme yok, kişisel veri işliyor ama işleme envanterinde değil veya bağlı faaliyet **Etkin değil**, VKED bağlı değil veya **onaylı değil**, bağlı VKED **"İşleme yapılmamalı"** kararı verdi (yüksek önemli), yeniden sınıflandırma gerekli, tedarikçi seçilmemiş, veri bağlanmamış, gözden geçirme tarihi geçmiş.
 
 Yüksek önemli açıklar sistem sahibinin **İşlerim** listesine düşer; yasaklı, sınıflandırılmamış, insan gözetimsiz ve envanter dışı sistemler **GRC Sağlık Kontrolü**'nde görünür. KVKK md. 11(1)(g) ve GDPR Art. 22 boşluk analizi göstergesi otomatik karar veren sistemlerden hesaplanır.
 

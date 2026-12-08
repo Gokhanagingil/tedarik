@@ -804,3 +804,73 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Kritik veri öğesi kümesi tek kişinin kararıyla değişmez; değişiklik terim sürümlerinde izlenir.
 - Örneklemeyle elde edilen kalite sonucu ayırt edilir. Gösterge eğilimi günün hangi saatinde panel açıldığına bağlı değildir.
 - Yeni uç noktalar: `POST /data_criticality_levels/{id}/propose`, `POST /data_criticality_levels/{id}/decide`. Yeni alanlar: seviye önerisi (`pending_*`), kalite sonucunda `sampled` ve `population`. Yeni bağımlılık yok.
+
+## K-059 Kişisel veri ve yapay zekâ kuralları: işaret kümeden, faaliyet durum akışı, "İşleme yapılmamalı" kararı bağlar, imhada DÖF, veri talebinde etkin ve kapsayan faaliyet, başvuru metninde kişisel veri, değerlendirme geçmişi ve sürüm aktarımı, yasaklı ve yeniden sınıflandırma (analiz Ö14)
+**Bağlam.** Analizin Bölüm 10'undaki açık [Risk] maddeleri (KVY-AN-03, 06, 14, 16, 17, 21, 26, 28, 34, 35, 40, 41):
+- Kolonun kategori kümesinden özel nitelikli kategori çıkarılınca "Özel nitelikli" işareti kalıyordu. Özel nitelikli öneri gerekçesiz, toplu retle de kapanabiliyordu.
+- Etkin faaliyette hukuki sebep boşaltılabiliyor, kullanımdan kalkmış faaliyet yeniden "Etkin" yapılabiliyordu.
+- Periyodik imha aralığı ve saklama süresi doğrulanmıyordu (6 aydan uzun aralık, sıfır veya negatif süre). "Yapılamadı" kalemi olan imha kaydı takip kaydı açılmadan tamamlanıyordu.
+- Veri talebinde faaliyet ve bitiş tarihi kuralı yalnızca açılışta çalışıyordu. Seçilen faaliyetin etkin olması ve tabloyu kapsaması aranmıyordu.
+- İlgili kişi başvurusunun serbest metinlerine kimlik ve iletişim verisi yazılabiliyordu.
+- İhlal kapatılırken "Alınan önlemler" boş kutudaki yazıyla değişiyor, önceki metin yalnızca denetim izinde kalıyordu.
+- "İşleme yapılmamalı" kararlı onaylı VKED, faaliyet eksiğini kapatıyor ve faaliyet etkinleştirilebiliyordu.
+- Mevzuat değerlendirmesi eskimiyor, gösterge yüksek açık verse de "Uyumlu" sayılıyordu. Yeni değerlendirme öncekini eziyordu. Mevzuatın yeni sürümünde önceki değerlendirmeler ve bulgu sayıları kayboluyordu.
+- Yapay zekâ envanterinde faaliyet ve VKED açığı yalnızca bağın varlığına bakıyordu. Yasaklı sınıftaki sistem ileri aşamaya alınabiliyor; rol, amaç veya veri değişince sınıf sorgulanmıyordu.
+
+**Karar.**
+1. **Kişisel veri işareti kümeden (KVY-AN-03).**
+   - "Kategoriler" kaydedilince işaret kümeden yeniden hesaplanır: özel nitelikli kategori varsa "Özel nitelikli", başka kategori varsa "Kişisel", küme boşsa "Kişisel veri değil".
+   - Gizlilik sınıfı kendiliğinden düşmez; koruma düzeyini düşürmek veri sahibinin kararıdır. İşaret düştüğünde sınıf yeni tabanın üstünde kalıyorsa yanıt bunu bildirir (`class_kept`), ekran "sınıf X olarak kaldı" uyarısı gösterir.
+   - Özel nitelikli kategori önerisi en az 5 karakterlik gerekçeyle reddedilir; tekil ve toplu retten önce gerekçe sorulur. Diğer önerilerde gerekçe boşsa "Kişisel veri değil" yazılır.
+2. **Faaliyet durum akışı (KVY-AN-06).** Geçişler: açılışta Taslak, Etkin veya Kullanımdan kalktı (geçmiş faaliyetin aktarımı için); Taslak → Etkin veya Kalktı; Etkin → Kalktı. Kalkmış faaliyet yeniden açılmaz (yeni faaliyet açılır); Etkin faaliyet taslağa dönmez. Etkin faaliyette hukuki sebep boş olamaz (KVKK md. 5).
+3. **"İşleme yapılmamalı" kararı bağlar (KVY-AN-28, KVY-AN-40).**
+   - Faaliyetin kararı, en son onaylanan VKED'den okunur.
+   - Karar "İşleme yapılmamalı" ise faaliyet etkinleştirilemez. Faaliyet zaten etkinse yüksek önemli eksik çıkar (`dpia_do_not_proceed`). Faaliyet kendiliğinden kalkmaz; kayıt gerçeği yansıtır.
+   - Bu onayda faaliyet sahibine ve VKED'yi hazırlayana bildirim gider (`dpia.do_not_proceed`).
+   - Önlemlerle yeni bir VKED onaylanınca karar ondan okunur. KVKK md. 12 ve GDPR md. 35 göstergeleri bu açığı da sayar.
+   - Yapay zekâ envanterinde VKED açığı bağlı VKED onaylı değilse sürer. Faaliyet açığı bağlı faaliyet etkin değilse sürer. "İşleme yapılmamalı" kararlı VKED'ye bağlı sistemde yüksek önemli açık çıkar.
+4. **Periyodik imha (KVY-AN-14).**
+   - İmha aralığı politikası (`privacy.disposal_interval_months`) 1–6 ay doğrulanır (yönetmelik md. 11).
+   - Saklama süresi tamsayı ve pozitiftir; birime göre üst sınırı 36500 gün, 1200 ay veya 100 yıldır.
+   - "Yapılamadı" kalemi en az 10 karakterlik nedenle kaydedilir.
+   - İmha kaydı tamamlanırken her "Yapılamadı" kalem için yüksek önemli bir öz değerlendirme bulgusu ve ona bağlı düzeltici faaliyet (DÖF) açılır. DÖF bir bulguya bağlanır (mevcut kural); KVKK kuruluysa bulgu md. 7'ye (silme, yok etme, anonim hâle getirme) bağlanır ve boşluk analizinde görünür.
+   - DÖF kaleme bağlanır (`action_id`). Sorumlusu imha sorumlusu, yoksa tamamlayandır; önceliği yüksektir; süresi politika `privacy.disposal_failed_action_days` kadardır (varsayılan 30 gün, 1–180). Yanıt açılan bulgu ve DÖF'leri listeler.
+5. **Veri talebi kuralları her kaydetmede (KVY-AN-16, KVY-AN-17).**
+   - Kurallar açılışta, onay beklerken her değişiklikte birleşik kayıtla ve onay anında yeniden çalışır.
+   - Kurallar: kişisel veri içeren tabloya erişim veya çıkarımda faaliyet zorunlu; erişimde bitiş tarihi zorunlu ve geçmiş olamaz.
+   - Seçilen faaliyet etkin olmalı ve tabloyu kapsamalıdır (tablo faaliyete doğrudan veya kolonlarından biri üzerinden bağlı).
+6. **Başvuru metninde kişisel veri yok (KVY-AN-21).**
+   - Başvuru içeriği, kişi referansı ve yanıt özeti kaydedilirken T.C. kimlik numarası, IBAN, kart numarası, e-posta ve telefon biçimleri aranır. Adaylar Bölüm 10.1 doğrulayıcılarıyla onaylanır.
+   - Bulunursa kayıt reddedilir (400). İleti hangi tür verinin bulunduğunu söyler ama değeri tekrarlamaz.
+   - Analizdeki öneri uyarıydı; uyarı kaydı engellemediği için veri yine yazılırdı. Veri en aza indirme ilkesi (KVKK md. 4) gereği engelleme seçildi.
+   - Denetlenen türler politikayla düzenlenir (`privacy.subject_text_checks`; boş liste denetimi kapatır).
+7. **İhlal kapanışı (KVY-AN-26).** "Kapat" penceresi kayıtlı önlemlerle dolu açılır; kullanıcı metni kalıcı iyileştirmelerle günceller. Önceki metin boş kutuyla silinmez.
+8. **Değerlendirme geçmişi ve yeniden değerlendirme (KVY-AN-34).**
+   - Her değerlendirme ve sürüm aktarımı değişmez geçmişe yazılır (`regulation_assessment_history`): madde kodu, mevzuat sürümü, durum, not, sorumlu, hedef tarih, değerlendiren ve işlemi yapan.
+   - Geçmiş tüm sürümlerde aynı kodlu madde için gösterilir (`GET /datagov/regulation/clauses/{id}/history`).
+   - Maddede "yeniden değerlendirme gerekli" işareti üç durumda çıkar:
+     - değerlendirme "Uyumlu" iken platform göstergesi yüksek önemli açık veya başarısız kontrol gösterir; bu durumda madde Uyumsuz sayılır;
+     - son değerlendirme `regulation.reassess_months` aydan eskidir (varsayılan 12, 1–60);
+     - değerlendirme önceki sürümden aktarılmış ve madde metni değişmiştir.
+9. **Sürüm aktarımı (KVY-AN-35).**
+   - Mevzuatın yeni sürümü kurulunca, değerlendirmesi olmayan ve önceki sürümde aynı kodlu maddesi değerlendirilmiş maddeler "Önceki sürümden aktar" ile aktarılır (`POST /datagov/regulation/carry-over`).
+   - En yeni değerlendirme durum, not, sorumlu, hedef tarih, değerlendiren ve tarihiyle kopyalanır; kaynak madde `carried_from_id` ile saklanır. Aktarım geçmişe ve denetim izine yazılır.
+   - Açık bulgular tüm sürümlerde aynı kodlu maddeden sayılır (bulgu kaydı değişmez).
+10. **Yasaklı sınıf ve yeniden sınıflandırma (KVY-AN-41).**
+    - Yasaklı uygulama olarak sınıflanan sistem geliştirme, pilot veya kullanım aşamasına alınamaz.
+    - Zaten bu aşamalardaysa kendiliğinden "Kalktı" yapılmaz (kayıt gerçeği yansıtır); kritik açık sürer. Sahibine, teknik sahibine ve yöneticilere hemen bildirim gider (`ai.prohibited`).
+    - Sınıflandırılmış sistemde rol, amaç, etkilenen kişiler, otomatik karar, kişisel veri, özel nitelikli veri veya genel amaçlı model alanı değişirse ya da kişisel veri içeren veri varlığı bağlanırsa gerekçe yazılır (`reclassify_reason`) ve yüksek önemli "Yeniden sınıflandırma gerekli" açığı çıkar.
+    - Sınıf silinmez; yükümlülükler görünmeye devam eder. Sihirbaz yeniden çalıştırılınca işaret temizlenir.
+
+**Sonuç.**
+- Kişisel veri işareti kategori kümesiyle tutarlıdır. Özel nitelikli veri olasılığı gerekçesiz kapanmaz.
+- Faaliyet yaşam döngüsü geri dönmez. "İşleme yapılmamalı" kararı uygulamada karşılık bulur.
+- Yapılamayan imha takipsiz kalmaz.
+- Veri talebi her adımda amaç sınırlamasına (etkin ve tabloyu kapsayan faaliyet) bağlıdır.
+- Başvuru kaydı kişisel veri deposuna dönüşmez. Kapanışta önlem metni kaybolmaz.
+- Mevzuat uyumu eskimeyen ve göstergeyle çelişen beyana dayanmaz; değerlendirme geçmişi ve sürüm geçişi izlenir.
+- Yasaklı ve değişmiş yapay zekâ sistemleri görünür kalır.
+- Yeni uç noktalar: `POST /datagov/regulation/carry-over`, `GET /datagov/regulation/clauses/{id}/history`.
+- Yeni alanlar ve kaynaklar: değişmez `regulation_assessment_history`; değerlendirmede `carried_from_id`; imha kaleminde `action_id`; yapay zekâ sisteminde `reclassify_reason`.
+- Yeni politikalar: `privacy.disposal_failed_action_days`, `privacy.subject_text_checks`, `regulation.reassess_months`.
+- Yeni bildirimler: `dpia.do_not_proceed`, `ai.prohibited`. Yeni bağımlılık yok.

@@ -68,6 +68,37 @@ def is_ipv4(value):
 
 DETECTORS = {"tckn": is_tckn, "iban": is_iban, "card": is_card, "email": is_email, "phone": is_phone, "ipv4": is_ipv4}
 
+# Serbest metinde aday değerler: önce desenle aday bulunur, sonra yukarıdaki doğrulayıcı onaylar (K-059).
+CANDIDATES = {
+    "tckn": re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)"),
+    "iban": re.compile(r"\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]){10,30}\b"),
+    "card": re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)"),
+    "email": re.compile(r"[^@\s<>()\[\],;:\"']{1,64}@[^@\s<>()\[\],;:\"']+\.[A-Za-z]{2,}"),
+    "phone": re.compile(r"(?<![\d+])(?:\+90|0090|0)?[\s(.-]*[2-5]\d{2}[\s).-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}(?!\d)"),
+    "ipv4": re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])"),
+}
+
+
+def _prefixes(candidate):
+    """Aday ve boşlukla ayrılmış kısaltmaları (desen sonraki sözcüğün harflerini de yakalayabilir)."""
+    yield candidate
+    while " " in candidate:
+        candidate = candidate.rsplit(" ", 1)[0]
+        yield candidate
+
+
+def find_in_text(text, kinds=None):
+    """Metinde geçen kişisel veri türleri (değerleri değil). kinds: denetlenecek türler (varsayılan tümü)."""
+    if not text:
+        return []
+    text = str(text)[:20000]
+    found = []
+    for kind in kinds or DETECTORS:
+        pattern, check = CANDIDATES.get(kind), DETECTORS.get(kind)
+        if pattern and check and any(check(c) for m in pattern.finditer(text) for c in _prefixes(m.group(0))):
+            found.append(kind)
+    return found
+
 
 def scan(headers, records, limit=2000):
     """Kolon başına {dolu değer, doğrulayıcı → geçerli sayısı}. Değerin kendisi döndürülmez."""

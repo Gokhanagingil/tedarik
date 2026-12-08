@@ -142,8 +142,8 @@ DETAILS.privacy_breaches = async function breachDetail(id) {
     S.me.role === 'ADMIN' ? btn('Tespit zamanını düzelt', fixDetected, 'ghost') : null,
     b.notify_decision === 'notify' && !b.authority_notified_at ? btn('Kurula bildirildi', notified) : null,
     b.notify_decision !== 'pending' && !b.subjects_notified_at ? btn('İlgililere bildirildi', () => patch({subjects_notified_at: new Date().toISOString()}), 'ghost') : null,
-    b.notify_decision !== 'pending' ? btn('Kapat', () => transition('İhlal kaydını kapat: ' + b.code, 'Alınan önlemleri ve kalıcı iyileştirmeleri yazın.', 'Alınan önlemler', 'Kapat',
-      note => patch({status: 'closed', measures: note})), 'secondary') : null];
+    b.notify_decision !== 'pending' ? btn('Kapat', () => transition('İhlal kaydını kapat: ' + b.code, b.measures ? 'Kayıtlı önlemler kutuda; kalıcı iyileştirmeleri ekleyerek güncelleyin.' : 'Alınan önlemleri ve kalıcı iyileştirmeleri yazın.', 'Alınan önlemler', 'Kapat',
+      note => patch({status: 'closed', measures: note}), {value: b.measures}), 'secondary') : null];
   Drawer.open(b.code + ' · ' + b.title, body, buttons, 'Kişisel veri ihlali');
 };
 CREATE.privacy_breaches = defaults => recordForm('privacy_breaches', null, {only: ['title', 'company_id', 'owner', 'detected_at', 'occurred_at', 'description', 'data_categories', 'special_categories', 'subjects_count', 'subject_groups', 'consequences', 'measures', 'loss_event_id'],

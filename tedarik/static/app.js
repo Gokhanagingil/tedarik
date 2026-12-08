@@ -2032,8 +2032,8 @@ async function editEvidenceLinks(e, done) {
 }
 
 // bulgu ve DÖF
-function transition(title, note, field, okText, apply, {required = true} = {}) {
-  const text = h('textarea', {id: 'trNote'});
+function transition(title, note, field, okText, apply, {required = true, value = ''} = {}) {
+  const text = h('textarea', {id: 'trNote'}); text.value = value || '';   // var olan metin kutuda gelir, üzerine yazılmaz (KVY-AN-26)
   Modal.open(title, h('div', {}, h('p', {class: 'intro', text: note}), h('label', {class: 'field', for: 'trNote'}, h('span', {}, field, required ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, text))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn(okText, async () => { if (required && !text.value.trim()) { text.focus(); throw new Error(field + ' gerekli'); } await apply(text.value.trim()); Modal.close(); })]);

@@ -61,14 +61,27 @@ function regIndicator(i, open = false) {
     i.gaps > i.items.length + (i.hidden_items || 0) ? h('div', {class: 'muted small', text: `İlk ${i.items.length + (i.hidden_items || 0)} kayıt gösteriliyor.`}) : null);
 }
 
+/** Değerlendirme geçmişi (KVY-AN-34, K-059): değişmez kayıt, mevzuatın tüm sürümlerinde aynı kodlu madde. */
+function regHistory(a) {
+  const host = h('div', {class: 'muted small', text: 'Geçmiş yükleniyor…'});
+  api(`datagov/regulation/clauses/${a.id}/history`).then(items => fillEl(host, items.length > 1 || (items[0] && items[0].event === 'carry_over') ? h('ul', {class: 'mini'}, items.map(x => h('li', {},
+    h('div', {class: 'chips'}, regPill(x.status), h('span', {class: 'small', text: `${x.event === 'carry_over' ? 'Sürüm aktarımı' : 'Değerlendirme'} · ${x.standard_version || ''}`}),
+      h('span', {class: 'muted small', text: `${personName(x.actor)} · ${fmt.datetime(x.created_at)}`})),
+    x.note ? h('span', {class: 'cell-sub', text: x.note}) : null))) : h('span', {class: 'muted small', text: 'Önceki değerlendirme yok.'}))).catch(() => host.remove());
+  return section('Değerlendirme geçmişi', host);
+}
+
 function regArticle(d, a, reload) {
   const cur = a.assessment;
   const body = h('div', {class: 'reg-article'},
     h('div', {class: 'chips'}, regPill(a.status), a.applicable && cur && cur.status !== a.auto_status ? h('span', {class: 'chip', text: 'Platform göstergesi: ' + REG.status[a.auto_status][0]}) : null,
       a.open_findings ? h('a', {class: 'chip', href: '#/r/findings?clause_id=' + a.id, text: `${a.open_findings} açık bulgu`}) : null, a.chapter ? h('span', {class: 'muted small', text: a.chapter}) : null),
     !a.applicable ? h('div', {class: 'notice small'}, h('strong', {text: 'Kapsam dışı: '}), a.justification || 'Kurum yükümlülüğü doğurmayan madde.') : null,
+    a.reassess && a.reassess.length ? h('div', {class: 'notice warn small'}, h('strong', {text: 'Yeniden değerlendirme gerekli. '}),
+      h('ul', {class: 'mini plain'}, a.reassess.map(x => h('li', {text: x})))) : null,
     cur ? section('Değerlendirme', kv([['Durum', regPill(cur.status)], cur.note ? ['Açık / gerekçe', cur.note] : null, ['Sorumlu', personText(cur.owner)], cur.due_date ? ['Hedef tarih', fmt.date(cur.due_date)] : null,
-      ['Değerlendiren', `${cur.assessed_by} · ${fmt.datetime(cur.assessed_at)}`]])) : null,
+      ['Değerlendiren', `${cur.assessed_by} · ${fmt.datetime(cur.assessed_at)}`], cur.carried_from_id ? ['Kaynak', 'Önceki sürümden aktarıldı'] : null])) : null,
+    cur ? regHistory(a) : null,
     a.indicators.length ? section('Platform göstergeleri', h('div', {class: 'reg-inds'}, a.indicators.map(i => regIndicator(i, !!i.gaps)))) : null,
     section('Eşlenen kontroller', a.controls.length ? h('ul', {class: 'mini'}, a.controls.map(k => h('li', {class: 'link', onclick: () => openRecord('controls', k.id)},
       h('div', {class: 'chips'}, k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral'), h('strong', {text: `${k.code} ${k.name}`})),
@@ -107,6 +120,13 @@ PAGES.regulation = async function regulationPage(parts, params) {
     `Eşdeğer maddeleri (${d.crosswalk.available} ilişki) bağlarsanız bir kontrol iki mevzuatta birden güvence sağlar ve entegre denetimde tek test yapılır.`,
     d.can_library ? btn('Eşlemeyi kur', async () => { const r = await api('datagov/regulation/crosswalk', {method: 'POST', body: {}}); toast(`${r.added} madde ilişkisi eklendi`); reload(); }, 'secondary small') : null) :
     d.crosswalk ? h('div', {class: 'muted small'}, `KVKK–GDPR madde eşlemesi: ${d.crosswalk.links} ilişki (platform önerisi; resmî eşleme değildir).`) : null;
+  const co = d.carry_over;     // KVY-AN-35 (K-059): yeni sürüm kurulunca önceki değerlendirmeler aktarılır
+  const carry = co ? h('div', {class: 'notice small reg-cross'}, h('strong', {text: 'Önceki sürüm değerlendirmeleri. '}),
+    `Önceki sürümde (${co.from_versions.filter(Boolean).join(', ') || 'önceki'}) değerlendirilmiş ${co.available} madde bu sürümde henüz değerlendirilmedi. Aktarınca durum, not, sorumlu ve hedef tarih aynı kodlu maddeye taşınır; metni değişen maddeler "Yeniden değerlendirilmeli" olarak işaretlenir.`,
+    d.can_edit ? btn('Önceki sürümden aktar', async () => { const r = await api('datagov/regulation/carry-over', {method: 'POST', body: {code}}); toast(`${r.carried} değerlendirme aktarıldı`); reload(); }, 'secondary small') : null) : null;
+  const stale = d.reassess ? h('div', {class: 'notice warn small'}, h('strong', {text: `${d.reassess} madde yeniden değerlendirilmeli. `}),
+    `Değerlendirme ${d.reassess_months} aydan eski, platform göstergesiyle çelişiyor (Uyumlu girilmiş ama yüksek açık var) veya önceki sürümden aktarılmış ve madde metni değişmiş.`,
+    btn('Listele', () => { state.status = 'reassess'; draw(); }, 'ghost small')) : null;
   const top = h('div', {class: 'grid four'},
     h('div', {class: 'panel reg-gauge'}, gauge(d.score, 'Uyum göstergesi', {good: 85, mid: 60, sub: `${d.applicable} uygulanabilir madde`})),
     metric('Uyumsuz', fmt.num(counts.non_compliant || 0), 'madde', counts.non_compliant ? 'bad' : 'good', () => { state.status = 'non_compliant'; draw(); }),
@@ -119,9 +139,9 @@ PAGES.regulation = async function regulationPage(parts, params) {
   const naBox = h('input', {type: 'checkbox', id: 'regNa'}); naBox.addEventListener('change', () => { state.showNa = naBox.checked; draw(); });
   const chipsBox = h('div', {class: 'chips'}); const list = h('div');
   const draw = () => {
-    fillEl(chipsBox, [['', 'Tümü', d.applicable], ...REG.order.slice(0, 4).map(k => [k, REG.status[k][0], counts[k] || 0])].map(([k, label, n]) =>
+    fillEl(chipsBox, [['', 'Tümü', d.applicable], ...REG.order.slice(0, 4).map(k => [k, REG.status[k][0], counts[k] || 0]), ...(d.reassess ? [['reassess', 'Yeniden değerlendirilmeli', d.reassess]] : [])].map(([k, label, n]) =>
       h('button', {type: 'button', class: 'chip' + (state.status === k ? ' on' : ''), 'aria-pressed': String(state.status === k), onclick: () => { state.status = k; draw(); }}, `${label} (${n})`)));
-    const shown = d.articles.filter(a => (state.showNa || a.applicable || state.q) && (!state.status || a.status === state.status) &&
+    const shown = d.articles.filter(a => (state.showNa || a.applicable || state.q) && (!state.status || (state.status === 'reassess' ? a.reassess && a.reassess.length : a.status === state.status)) &&
       (!state.q || `${a.code} ${a.title} ${a.text || ''}`.toLocaleLowerCase(TR).includes(state.q)));
     const groups = []; let cur = null;
     for (const a of shown) { if (!cur || cur.title !== a.chapter) { cur = {title: a.chapter, items: []}; groups.push(cur); } cur.items.push(a); }
@@ -132,13 +152,14 @@ PAGES.regulation = async function regulationPage(parts, params) {
           a.indicators.filter(i => i.gaps).map(i => h('span', {class: 'chip', text: `${i.title.split(' ').slice(0, 4).join(' ')}…: ${i.gaps}`})),
           a.controls.length ? h('span', {class: 'chip', text: `${a.controls.length} kontrol`}) : null,
           a.open_findings ? h('span', {class: 'chip', text: `${a.open_findings} açık bulgu`}) : null,
+          a.reassess && a.reassess.length ? pill('Yeniden değerlendirilmeli', 'warn') : null,
           a.assessment ? h('span', {class: 'muted small', text: 'Değerlendirildi · ' + fmt.date(a.assessment.assessed_at)}) : null)));
       li.addEventListener('keydown', e => { if (e.key === 'Enter') regArticle(d, a, reload); });
       return li;
     })))) : empty('Eşleşen madde yok', 'Filtreyi veya aramayı değiştirin.'));
   };
   draw();
-  content(switcher, info, cross, top, indicators,
+  content(switcher, info, cross, carry, stale, top, indicators,
     h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {text: 'Maddeler'}), h('div', {class: 'toolbar pt-tools'}, search, h('label', {class: 'toggle', for: 'regNa'}, naBox, 'Kapsam dışı maddeleri göster'))),
       chipsBox, list));
 };

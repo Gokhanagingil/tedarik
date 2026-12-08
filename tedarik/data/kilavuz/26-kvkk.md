@@ -12,6 +12,8 @@ Bu bölüm 6698 sayılı KVKK ve (AB'de faaliyet varsa) GDPR yükümlülüklerin
 
 1. **[Kişisel Veri Keşfi](#/discovery)** → **Keşfi çalıştır**: kolon adı, açıklama ve sözlük terimlerinden öneri üretilir (ör. `TCKN` → Kimlik, `CEP_TELEFONU` → İletişim, `SAGLIK_RAPORU` → Sağlık Bilgileri).
 2. Öneriyi **Kabul et** veya **Reddet**. Kabul edilen kategori kolona işlenir ve kolonun gizlilik sınıfı en az **Gizli** (özel nitelikli veride **Çok gizli**) olur.
+   - **Özel nitelikli** kategori önerisi (sağlık, biyometrik, ceza mahkûmiyeti…) yalnızca **ret gerekçesiyle** (en az 5 karakter) reddedilir; ekran gerekçeyi sorar. Toplu retle birlikte seçilen özel nitelikli öneriler için de gerekçe istenir; gerekçe yazmadan toplu ret yapılırsa bu öneriler atlanır. Diğer önerilerde gerekçe isteğe bağlıdır (boşsa "Kişisel veri değil" yazılır).
+   - Kolon panelindeki **Düzenle** ile kategori kümesini değiştirdiğinizde **kişisel veri işareti kümeden hesaplanır**: özel nitelikli kategori varsa "Özel nitelikli", başka kategori varsa "Kişisel veri", küme boşsa "Yok". İşaret düştüğünde **gizlilik sınıfı kendiliğinden düşmez**; ekran "sınıf … olarak kaldı" der, gerekiyorsa sınıfı kolondan siz düşürürsünüz.
 3. **Örnek veriyle doğrulama** (tablo ekranında): örnek değerler bilgisayarınızda veya toplayıcıda kontrol edilir (T.C. kimlik, IBAN, kart, e-posta, telefon, IP); platforma **yalnızca sayılar** gider, değerler gitmez.
 
 Anahtar kelime sözlüğü Yönetim → Kişisel Veri Kategorileri'ndedir.
@@ -20,6 +22,11 @@ Anahtar kelime sözlüğü Yönetim → Kişisel Veri Kategorileri'ndedir.
 
 **İşleme Faaliyetleri → + Yeni**: amaç, hukuki sebep (KVKK md. 5; özel nitelikli veride md. 6), kategoriler, ilgili kişi grupları, alıcılar, yurt dışı aktarım (ülke ve mekanizma: yeterlilik, standart sözleşme, BCR…), saklama kuralı, teknik ve idari tedbirler, aydınlatma metni (doküman).
 
+**Faaliyetin durumu tek yönde ilerler:** Taslak → **Etkinleştir** → Etkin → **Kullanımdan kaldır** → Kullanımdan kalktı.
+- Etkinleştirmek için hukuki sebep seçilmiş olmalıdır; etkin faaliyette hukuki sebep boşaltılamaz.
+- Etkin faaliyet taslağa dönmez; değişikliği etkin faaliyette yapın.
+- Kullanımdan kaldırma **geri alınmaz** (ekran onay ister). Aynı işleme yeniden başlarsa yeni faaliyet açın. Geçmişte sona ermiş bir faaliyeti envantere aktarırken doğrudan "Kullanımdan kalktı" durumunda açabilirsiniz.
+
 Faaliyet ekranında:
 
 - **+ Tablo bağla / + Kolon bağla:** faaliyetin işlediği veri varlıkları.
@@ -27,17 +34,28 @@ Faaliyet ekranında:
 - **Açıklar listesi:** hukuki sebep yok, saklama süresi yok, aydınlatma metni yok, aktarım mekanizması yok, standart sözleşme Kurula 5 iş günü içinde bildirilmemiş, VKED gerekli ama onaylı değil… Bağlı kolonlarda envanterde olmayan kategori görünürse **Eksik kategorileri envantere ekle**.
 - **VKED başlat:** özel nitelikli veri, profilleme, büyük ölçek, yeni teknoloji veya güvencesiz yurt dışı aktarımda gerekir.
 - **VKED onayı (dört göz):** VKED hazırlanır, **Onaya gönder** ile onaya sunulur ve başka bir kişi **Onayla** veya **Reddet** der. Hazırlayan, **son düzenleyen** ve **onaya gönderen** onaylayamaz; üçü de VKED panelinde görünür. Onaylı VKED değiştirilemez.
+- **"İşleme yapılmamalı" kararı bağlar:** faaliyetin kararı en son onaylanan VKED'den okunur.
+  - Bu karar onaylandıysa faaliyet **etkinleştirilemez** ve açıklarda yüksek önemli "VKED 'İşleme yapılmamalı' kararı verdi" görünür.
+  - Faaliyet zaten etkinse kendiliğinden kalkmaz. Faaliyet sahibine ve VKED'yi hazırlayana bildirim gider. İşlemeyi durdurup faaliyeti kullanımdan kaldırın veya önlemlerle yeni bir VKED hazırlayıp onaylatın.
 
 **VERBİS envanteri (Excel)** ile envanteri dışa aktarın.
 
 ## 3. Saklama ve imha
 
 - **Saklama ve İmha Kuralları:** süre, başlangıç olayı (ör. "sözleşme sonu"), imha yöntemi (silme, yok etme, anonimleştirme), dayanak. Kuralları tablolara ve faaliyetlere bağlayın.
+  Süre pozitif bir tamsayıdır (en çok 100 yıl, 1200 ay veya 36500 gün).
 - **Periyodik İmha** (en çok 6 ayda bir): **+ Yeni** → **Kapsamı oluştur** (saklama kuralı olan tablolar kalem olur) → her kalemde sonuç ve kayıt sayısı → **Tamamla**. Tamamlanan kayıt değiştirilemez ve en az 3 yıl saklanır.
+  - Aralık Politika Parametreleri'ndeki `privacy.disposal_interval_months` değeridir; 1–6 ay arasında olmalıdır (yönetmelik üst sınırı 6 ay).
+  - **"Yapılamadı"** sonucu nedeniyle (en az 10 karakter) kaydedilir.
+  - **Tamamla** dediğinizde her "Yapılamadı" kalem için yüksek önemli bir **bulgu** ve ona bağlı **düzeltici faaliyet (DÖF)** açılır. Bulgu, KVKK metni kuruluysa md. 7'ye bağlanır. DÖF'ün sorumlusu imha kaydının sorumlusudur; hedef tarihi `privacy.disposal_failed_action_days` gün sonrasıdır (varsayılan 30). DÖF kodu kalemin Not sütununda bağlantı olarak görünür.
 
 ## 4. Veri talepleri
 
 **Veri Talepleri → + Yeni**: erişim, veri çıkarma, maskeleme, anonimleştirme veya takma adlandırma; tablo, istenen kolonlar, amaç ve (kişisel veride zorunlu) işleme faaliyeti.
+
+- Seçilen işleme faaliyeti **Etkin** olmalı ve tabloyu **kapsamalıdır**: tablo veya kolonlarından biri faaliyete bağlı olmalıdır. Kapsamıyorsa faaliyet ekranında **+ Tablo bağla** ile bağlayın ya da kapsayan faaliyeti seçin.
+- Erişim talebinde bitiş tarihi zorunludur ve geçmiş olamaz.
+- Bu kurallar talep açılırken, onay beklerken yapılan her değişiklikte ve **onay anında** yeniden denetlenir. Faaliyet bu arada kullanımdan kalkmışsa veya süre geçmişse onay verilmez.
 
 - Onayı **veri sahibi** verir: **Onayla** veya **Reddet**. **Talep eden onaylayamaz.**
 - Teknik sorumlu uyguladıktan sonra **Uygulandı** der ve yöntemi yazar.
@@ -46,6 +64,8 @@ Faaliyet ekranında:
 ## 5. İlgili kişi başvuruları (md. 11)
 
 1. **İlgili Kişi Başvuruları → + Yeni**: başvuru tarihi, kanal, tür (bilgi, erişim, düzeltme, silme, itiraz…), **ad yerine iç referans** (ör. CRM-48213), sorumlu.
+   - **Başvuru içeriği**, **kişi referansı** ve **yanıt özeti** alanlarına T.C. kimlik numarası, IBAN, kart numarası, e-posta veya telefon yazılamaz; kayıt "… alanında kişisel veri var" iletisiyle reddedilir (veri en aza indirme, KVKK md. 4). Kişiyi başvuru veya dosya numarasıyla belirtin.
+   - Denetlenen türler Politika Parametreleri'ndeki `privacy.subject_text_checks` ile düzenlenir; boş liste denetimi kapatır.
 2. Son tarih başvuru tarihinden itibaren **30 gün** olarak sistemce atanır. Kalan süre listede ve İşlerim'de görünür. Başvuru tarihi son günü belirlediği için sonradan **Düzenle** ile değiştirilirse **Tarih değişikliği gerekçesi** (en az 10 karakter) zorunludur; gerekçe kayıtta saklanır.
 3. Başvuruda incelenen veri varlıklarını bağlayın; platform kişinin verisinin hangi tablolarda olabileceğini önerir.
 4. Yanıtlarken **kimlik doğrulandı** işareti, yanıt tarihi ve yanıt özeti zorunludur.
@@ -60,7 +80,7 @@ Bu kayıtları yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçi görür.
    - **Tespit zamanı** 72 saatlik sürenin başlangıcıdır; **Düzenle** formunda yer almaz. Yanlış girildiyse yalnızca Yönetici **Tespit zamanını düzelt** ile, en az 20 karakterlik gerekçeyle düzeltir; gerekçe kartta görünür.
 3. **Kurula bildirildi** (tarih ve referans), gerekirse **İlgililere bildirildi**.
 4. Etkilenen veri varlıklarını bağlayın; kategoriler ve özel nitelik bilgisi önerilir.
-5. Karar ve önlemler girilmeden ihlal kapanmaz. Kapatılan ihlal kaydı **değiştirilemez**; sonradan gelen bilgi için yeni ihlal kaydı açın.
+5. Karar ve önlemler girilmeden ihlal kapanmaz. **Kapat** penceresi kayıtlı önlemlerle dolu açılır; metni kalıcı iyileştirmelerle güncelleyin (boş kutuyla önceki metin silinmez). Kapatılan ihlal kaydı **değiştirilemez**; sonradan gelen bilgi için yeni ihlal kaydı açın.
 
 ## 7. KVKK / GDPR boşluk analizi
 
@@ -68,6 +88,13 @@ Bu kayıtları yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçi görür.
 
 - **Platform göstergeleri** KVKK kayıtlarınızdan her açılışta hesaplanır: hukuki sebepsiz faaliyet, saklama süresiz kişisel veri, gecikmiş imha, mekanizmasız aktarım, aydınlatma metni, DPA'sız veri işleyen, düşük sınıflı kişisel veri, 72 saati aşan ihlal, süresi geçen başvuru, envanter dışı tablo, VKED, insan gözetimsiz otomatik karar. Göstergeye tıklayınca etkilenen kayıtlar bağlantılarıyla açılır. Okuma yetkiniz olmayan kayıtlar (ör. ihlal ve ilgili kişi başvurusu yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçiye açıktır) listelenmez, yalnızca sayısı gösterilir.
 - Madde durumu: eşlenen kontrollerin son testi ve göstergeler **platform göstergesini**; uyum sorumlusunun **Değerlendir** ile girdiği durum (uyumlu, kısmen, uyumsuz) **madde durumunu** belirler. Kısmen ve uyumsuzda açığı yazmak zorunludur.
+  - **İstisna:** "Uyumlu" girilmiş maddede platform göstergesi yüksek önemli açık veya başarısız kontrol gösteriyorsa madde **Uyumsuz** sayılır.
+- **Yeniden değerlendirilmeli** işareti üç durumda çıkar; sayfanın üstündeki uyarıdan **Listele** ile bu maddeleri süzün:
+  - "Uyumlu" beyan göstergeyle çelişiyor;
+  - son değerlendirme `regulation.reassess_months` aydan (varsayılan 12) eski;
+  - değerlendirme önceki sürümden aktarılmış ve madde metni değişmiş.
+- **Değerlendirme geçmişi:** her değerlendirme ve sürüm aktarımı değişmez geçmişe yazılır. Madde panelinde mevzuatın tüm sürümlerindeki aynı kodlu maddeyle birlikte görünür.
+- **Yeni sürüm:** mevzuatın yeni sürümü kurulunca, önceki sürümde değerlendirilmiş maddeler için **Önceki sürümden aktar** uyarısı çıkar. Aktarım durum, not, sorumlu ve hedef tarihi aynı kodlu maddeye taşır. Açık bulgular sürümden bağımsız, madde koduna göre sayılır.
 - Açık maddeden **Bulgu aç** (Denetçi/Yönetici): sorumlu ve hedef tarih verilirse DÖF de açılır.
 - KVKK ve GDPR birlikte kuruluysa **Eşlemeyi kur** ile eşdeğer maddeleri bağlayın; bir kontrol iki mevzuatta birden güvence sağlar.
 - Kapsam dışı maddeler (tanımlar, Kurul teşkilatı, cezalar vb.) gerekçesiyle ayrı tutulur; "Kapsam dışı maddeleri göster" ile görünür.

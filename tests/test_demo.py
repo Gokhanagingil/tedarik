@@ -349,6 +349,40 @@ class Demo(Base):
             self.assertGreater(sampled["population"], 20000)
             self.assertEqual(one(db, "SELECT COUNT(*) AS n FROM tdr_audit_log WHERE object_type='data_criticality_levels' "
                                      "AND method IN ('PROPOSE','REJECT_CHANGE','APPROVE_CHANGE')")["n"], 5)
+        # K-059: "İşleme yapılmamalı" VKED, yapılamayan imhada bulgu ve DÖF, çelişen ve eskimiş değerlendirme, yasaklı ve
+        # yeniden sınıflandırma bekleyen yapay zekâ sistemleri, gerekçeli özel nitelikli ret
+        acts = {a["name"]: a for a in self.ok("GET", "/processing_activities?limit=500")}
+        voice, field = acts["Çağrı merkezi ses analitiği ve duygu skoru"], acts["Saha ekiplerinde sürekli konum takibi"]
+        gaps = {g["key"] for g in self.ok("GET", f"/processing_activities/{voice['id']}/context")["gaps"]}
+        self.assertEqual(voice["status"], "active")
+        self.assertIn("dpia_do_not_proceed", gaps)
+        self.assertIn("etkinleştirilemez", self.call("PATCH", f"/processing_activities/{field['id']}", {"status": "active"})[1]["error"])
+        run = next(r for r in self.ok("GET", "/disposal_runs?limit=100") if r["title"].startswith("Ek imha"))
+        items = self.ok("GET", f"/disposal_runs/{run['id']}/context")["items"]
+        failed = [i for i in items if i["outcome"] == "failed"]
+        self.assertEqual((run["status"], len(failed), bool(failed[0]["action_id"]), failed[0]["action_code"][:4]),
+                         ("completed", 1, True, "DOF-"))
+        finding = self.ok("GET", f"/findings/{self.ok('GET', '/grc_actions/' + str(failed[0]['action_id']))['finding_id']}")
+        self.assertEqual((finding["source"], finding["severity"]), ("self_assessment", "high"))
+        kvkk = self.ok("GET", "/datagov/regulation?code=KVKK")
+        self.assertGreaterEqual(kvkk["reassess"], 2)
+        md13 = next(a for a in kvkk["articles"] if a["code"] == "md. 13")
+        self.assertTrue(any("aydan eski" in x for x in md13["reassess"]))
+        self.assertEqual(len(self.ok("GET", f"/datagov/regulation/clauses/{md13['id']}/history")), 2)
+        self.assertTrue(any(a["assessment"] and a["assessment"]["status"] == "compliant" and a["status"] == "non_compliant"
+                            for a in kvkk["articles"]))
+        ai = {s["name"]: s for s in self.ok("GET", "/ai_systems?limit=200")}
+        banned = ai["Toplantı kayıtlarında çalışan duygu analizi"]
+        self.assertEqual(banned["risk_class"], "prohibited")
+        self.assertEqual(self.call("PATCH", f"/ai_systems/{banned['id']}", {"lifecycle": "pilot"})[0], 400)
+        voice_ai = self.ok("GET", f"/ai_systems/{ai['Çağrı merkezi duygu skoru (ses analitiği)']['id']}/context")
+        self.assertIn("dpia_do_not_proceed", {g["key"] for g in voice_ai["gaps"]})
+        self.assertIn("amaç değişti", ai["Tedarikçi faturası okuma ve hesap sınıflandırma"]["reclassify_reason"])
+        with self.db() as db:
+            from tedarik.db import one
+            self.assertTrue(one(db, "SELECT id FROM tdr_pii_suggestions WHERE status='rejected' AND decision_note LIKE ?",
+                                ("%iş kodu tutuyor%",)))
+            self.assertTrue(one(db, "SELECT id FROM tdr_notifications WHERE event='dpia.do_not_proceed' AND username='zeynep.demir'"))
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock

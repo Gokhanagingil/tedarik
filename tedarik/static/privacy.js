@@ -152,10 +152,16 @@ PAGES.discovery = async function discoveryPage(parts, params) {
   const sel = new Set(); const bar = h('div', {class: 'bulk-bar hidden'});
   const drawBar = () => { bar.classList.toggle('hidden', !sel.size); bar.replaceChildren(h('strong', {text: `${sel.size} öneri seçildi`}),
     btn('Kabul et', () => bulk('accept'), 'small'), btn('Reddet', () => bulk('reject'), 'secondary small')); };
-  const bulk = async action => { const r = await api('datagov/discovery/bulk', {method: 'POST', body: {ids: [...sel], action}}); toast(`${r.done} öneri ${action === 'accept' ? 'kabul edildi' : 'reddedildi'}${r.errors.length ? `, ${r.errors.length} atlandı` : ''}`, !r.errors.length); render(); };
+  const send = async (action, note) => { const r = await api('datagov/discovery/bulk', {method: 'POST', body: {ids: [...sel], action, ...(note ? {note} : {})}}); toast(`${r.done} öneri ${action === 'accept' ? 'kabul edildi' : 'reddedildi'}${r.errors.length ? `, ${r.errors.length} atlandı` : ''}`, !r.errors.length); render(); };
+  const bulk = action => {
+    if (action === 'accept') return send(action);
+    const special = d.items.filter(it => sel.has(it.id) && it.special).length;   // KVY-AN-03 (K-059)
+    transition(`${sel.size} öneriyi reddet`, special ? `Seçimde ${special} özel nitelikli kategori önerisi var; bunlar gerekçeyle reddedilir (en az 5 karakter). Gerekçe seçilen tüm önerilere yazılır.` :
+      'Gerekçe isteğe bağlı; boş bırakılırsa "Kişisel veri değil" yazılır.', 'Ret gerekçesi', 'Reddet', note => send('reject', note), {required: !!special});
+  };
   const groups = new Map(); for (const it of d.items) { const k = `${it.source_name} / ${it.table_name}`; if (!groups.has(k)) groups.set(k, {table_id: it.table_id, items: []}); groups.get(k).items.push(it); }
   const decideBtns = it => it.status === 'pending' ? [btn('Kabul', async () => { await api(`pii_suggestions/${it.id}/accept`, {method: 'POST', body: {}}); toast('Kabul edildi'); render(); }, 'small'),
-    btn('Reddet', async () => { await api(`pii_suggestions/${it.id}/reject`, {method: 'POST', body: {}}); toast('Reddedildi'); render(); }, 'ghost small')] : [display('pii_suggestions', 'status', it.status)];
+    btn('Reddet', () => rejectSuggestion(it, render), 'ghost small')] : [display('pii_suggestions', 'status', it.status)];
   const listEl = groups.size ? [...groups.entries()].map(([name, g]) => panel(name, h('div', {class: 'tablewrap plain'}, h('table', {}, h('thead', {}, h('tr', {}, ['', 'Kolon', 'Kategori', 'Güven', 'Gerekçe', ''].map(x => h('th', {text: x})))),
     h('tbody', {}, g.items.map(it => h('tr', {},
       h('td', {class: 'sel-cell'}, it.status === 'pending' ? h('input', {type: 'checkbox', 'aria-label': 'Seç', onchange: e => { if (e.target.checked) sel.add(it.id); else sel.delete(it.id); drawBar(); }}) : null),
@@ -167,6 +173,20 @@ PAGES.discovery = async function discoveryPage(parts, params) {
     [empty(status === 'pending' ? 'Karar bekleyen öneri yok' : 'Öneri yok', manage ? 'Keşfi çalıştırın veya tablo ekranından örnek veriyle doğrulayın.' : '')];
   content(h('div', {class: 'panel'}, h('div', {class: 'toolbar wrap'}, srcSel, table ? btn('Tablo süzgecini kaldır', () => go({table: ''}), 'ghost small') : null), chips, bar), ...listEl);
 };
+
+/** Öneri reddi: özel nitelikli kategoride gerekçe zorunlu (KVY-AN-03, K-059); diğerlerinde doğrudan. */
+function rejectSuggestion(s, done) {
+  const post = note => api(`pii_suggestions/${s.id}/reject`, {method: 'POST', body: note ? {note} : {}}).then(() => { toast('Reddedildi'); done(); });
+  if (!s.special) return post();
+  transition('Özel nitelikli öneriyi reddet: ' + s.category_name, 'Özel nitelikli veri olasılığı gerekçeyle kapanır. Neden bu kolonun bu kategoride veri taşımadığını yazın (ör. "Kolon kan grubu değil, ürün grubu kodu tutuyor").',
+    'Ret gerekçesi', 'Reddet', note => { if (note.length < 5) throw new Error('Gerekçe en az 5 karakter olmalı'); return post(note); });
+}
+/** Kategori kaydı: işaret kümeden hesaplanır; düşen işarette sınıf kendiliğinden düşmez (K-059). */
+function categoriesSaved(r) {
+  const flag = META.option('data_columns', 'personal_data', r.personal_data);
+  if (r.class_kept) toast(`Kaydedildi · Kişisel veri: ${flag}. Gizlilik sınıfı "${META.option('data_columns', 'classification', r.class_kept)}" olarak kaldı; gerekiyorsa kolondan düşürün.`);
+  else toast(`Kaydedildi · Kişisel veri: ${flag}`);
+}
 
 // ------------------------------------------------------------------ işleme faaliyeti
 DETAILS.processing_activities = id => Router.go('activity/' + id);
@@ -183,7 +203,10 @@ PAGES.activity = async function activityPage(parts) {
     can && a.status === 'draft' ? btn('Etkinleştir', () => api('processing_activities/' + id, {method: 'PATCH', body: {status: 'active'}}).then(() => { toast('Etkinleştirildi'); reload(); })) : null,
     canWrite('dpias') ? btn('VKED başlat', () => recordForm('dpias', null, {defaults: {activity_id: id, title: 'VKED: ' + a.name}, only: ['title', 'necessity', 'risks', 'measures', 'residual_risk', 'decision'],
       onsaved: r => { Drawer.close(); openRecord('dpias', r.id); }}), a.dpia_required && !a.dpias.some(x => x.status === 'approved') ? '' : 'ghost') : null,
-    can && a.status === 'active' ? btn('Kullanımdan kaldır', () => api('processing_activities/' + id, {method: 'PATCH', body: {status: 'retired'}}).then(reload), 'ghost') : null],
+    can && a.status === 'active' ? btn('Kullanımdan kaldır', async () => {
+      if (!await confirmDialog('Faaliyeti kullanımdan kaldır', `${a.code} ${a.name} kullanımdan kalkar. Bu işlem geri alınmaz: kalkmış faaliyet yeniden etkinleştirilemez, yeni işleme için yeni faaliyet açılır.`, 'Kullanımdan kaldır', 'danger')) return;
+      await api('processing_activities/' + id, {method: 'PATCH', body: {status: 'retired'}}); toast('Kullanımdan kaldırıldı'); reload();
+    }, 'ghost') : null],
   [['KVKK Panosu', 'privacy'], ['İşleme Faaliyetleri', 'r/processing_activities']]);
   const gaps = a.gaps.length ? h('div', {class: 'panel'}, h('h3', {text: `Envanter eksikleri (${a.gaps.length})`}), h('ul', {class: 'mini'}, a.gaps.map(g => h('li', {}, h('div', {class: 'chips'}, sevPill(g.severity), h('span', {text: g.text})))))) :
     h('div', {class: 'notice success', text: 'Bu faaliyette envanter eksiği yok.'});
@@ -262,22 +285,29 @@ PAGES.disposal = async function disposalPage(parts) {
     r.can_edit ? btn('Kapsamı oluştur', async () => { await api(`disposal_runs/${id}/generate`, {method: 'POST', body: {}}); toast('Saklama kuralı bağlı tablolar eklendi'); reload(); }, 'secondary') : null,
     r.can_edit ? btn('Tamamla', () => {
       const sum = h('textarea', {id: 'dspSum', value: r.summary || ''});
+      const failed = r.items.filter(i => i.outcome === 'failed' && !i.action_id).length;
       Modal.open('Periyodik imhayı tamamla', h('div', {}, h('p', {class: 'intro', text: 'Tamamlanan kayıt değiştirilemez ve en az 3 yıl saklanır. Ne, hangi yöntemle, kim tarafından imha edildi?'}),
+        failed ? h('div', {class: 'notice warn', text: `${failed} kalem "Yapılamadı". Tamamlayınca her biri için yüksek öncelikli düzeltici faaliyet (DÖF) açılır ve kaleme bağlanır; sorumlusu bu imha kaydının sorumlusudur.`}) : null,
         h('label', {class: 'field', for: 'dspSum'}, h('span', {text: 'İmha özeti'}), h('div', {class: 'control'}, sum))),
-      [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Tamamla', async () => { await api(`disposal_runs/${id}/complete`, {method: 'POST', body: {summary: sum.value}}); Modal.close(); toast('İmha kaydı tamamlandı'); reload(); })]);
+      [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Tamamla', async () => {
+        const res = await api(`disposal_runs/${id}/complete`, {method: 'POST', body: {summary: sum.value}}); Modal.close();
+        const acts = res.created_actions || [];
+        toast(acts.length ? `İmha kaydı tamamlandı · ${acts.length} DÖF açıldı (${acts.map(a => a.code).join(', ')})` : 'İmha kaydı tamamlandı'); reload();
+      })]);
     }) : null,
     r.can_edit ? btn('Düzenle', () => recordForm('disposal_runs', r, {only: ['title', 'planned_date', 'owner', 'summary', 'evidence_id'], onsaved: reload}), 'ghost') : null],
   [['KVKK Panosu', 'privacy'], ['Periyodik İmha', 'r/disposal_runs']]);
-  const pending = r.items.filter(i => i.outcome === 'pending').length;
+  const pending = r.items.filter(i => i.outcome === 'pending').length; const failedN = r.items.filter(i => i.outcome === 'failed').length;
   const rowsEl = r.items.map(i => h('tr', {class: r.can_edit ? 'link' : '', onclick: () => r.can_edit && recordForm('disposal_items', i, {only: ['outcome', 'method', 'record_count', 'note'], title: `İmha: ${i.table_name}`, onsaved: reload})},
     h('td', {}, h('strong', {text: dgPath(i.schema_name, i.table_name)}), h('div', {class: 'cell-sub', text: i.source_name})),
     h('td', {class: 'small', text: i.rule_code ? `${i.rule_code} · ${i.period_value} ${META.option('retention_rules', 'period_unit', i.period_unit)} (${i.trigger_event})` : '—'}),
     h('td', {}, display('disposal_items', 'method', i.method)), h('td', {}, display('disposal_items', 'outcome', i.outcome)),
-    h('td', {class: 'num', text: i.record_count === null || i.record_count === undefined ? '—' : fmt.num(i.record_count)}), h('td', {class: 'small', text: i.note || ''})));
+    h('td', {class: 'num', text: i.record_count === null || i.record_count === undefined ? '—' : fmt.num(i.record_count)}),
+    h('td', {class: 'small'}, i.note || '', i.action_id ? h('div', {}, h('a', {href: '#/r/grc_actions/' + i.action_id, text: i.action_code ? `DÖF ${i.action_code}` : 'DÖF', onclick: e => e.stopPropagation()})) : null)));
   content(
     h('div', {class: 'grid wide-left'},
       h('div', {class: 'panel'}, statStrip([['Kalem', fmt.num(r.items.length)], ['Bekleyen', fmt.num(pending), pending ? 'warn' : ''],
-        ['İmha edilen kayıt', fmt.num(r.items.reduce((n, i) => n + (i.record_count || 0), 0))]]),
+        ['Yapılamadı', fmt.num(failedN), failedN ? 'bad' : ''], ['İmha edilen kayıt', fmt.num(r.items.reduce((n, i) => n + (i.record_count || 0), 0))]]),
         r.summary ? h('p', {class: 'small', text: r.summary}) : null, r.status === 'completed' ? h('div', {class: 'notice success', text: `Tamamlandı: ${r.performed_by} · ${fmt.datetime(r.completed_at)}. Kayıt değiştirilemez.`}) : null),
       h('div', {class: 'panel'}, h('h3', {text: 'Periyodik imha takvimi'}), kv([['Aralık', `en çok ${st.interval_months} ay`], ['Son tamamlanan', st.last ? `${st.last.code} · ${fmt.date(st.last.completed_at)}` : 'Yok'],
         ['Sonraki son tarih', st.next_due ? h('span', {class: st.overdue ? 'late' : '', text: fmt.date(st.next_due)}) : '—'], ['Kanıt', r.evidence ? h('a', {href: '#/r/evidence/' + r.evidence.id, text: `${r.evidence.code} ${r.evidence.title}`}) : '—']]))),
@@ -414,7 +444,7 @@ TABLE_EXTRAS.push((t, reload) => {
 COLUMN_EXTRAS.push((c, reload) => {
   const host = h('div');
   api(`data_columns/${c.id}/privacy`).then(p => {
-    const decide = (s, accept) => api(`pii_suggestions/${s.id}/${accept ? 'accept' : 'reject'}`, {method: 'POST', body: {}}).then(() => { toast(accept ? 'Kabul edildi' : 'Reddedildi'); reload(); });
+    const decide = (s, accept) => accept ? api(`pii_suggestions/${s.id}/accept`, {method: 'POST', body: {}}).then(() => { toast('Kabul edildi'); reload(); }) : rejectSuggestion(s, reload);
     host.replaceChildren(section('Kişisel veri kategorileri', h('div', {},
       p.categories.length ? h('div', {class: 'chips'}, p.categories.map(k => pill(k.name, k.special ? 'bad' : 'neutral'))) : h('div', {class: 'muted small', text: 'Kategori yok'}),
       p.suggestions.map(s => h('div', {class: 'notice small'}, h('strong', {text: `Öneri: ${s.category_name} (${pct(s.confidence)}) `}), s.evidence || '',
@@ -423,8 +453,8 @@ COLUMN_EXTRAS.push((c, reload) => {
     c.can_edit ? btn('Düzenle', async () => {
       const all = (await list('personal_data_categories', true)).filter(k => k.active);
       const chosen = await pickMany('Kolonun kişisel veri kategorileri: ' + c.name, all, p.categories.map(k => k.id), {label: k => k.name + (k.special ? ' (özel nitelikli)' : ''),
-        intro: 'Kategori seçilince kolon kişisel veri olarak işaretlenir ve sınıfı en az "Gizli" olur.'});
-      if (chosen) { await api(`data_columns/${c.id}/categories`, {method: 'POST', body: {category_ids: chosen}}); toast('Kaydedildi'); reload(); }
+        intro: 'Kişisel veri işareti seçilen kümeden hesaplanır: özel nitelikli kategori varsa "Özel nitelikli", başka kategori varsa "Kişisel", hiçbiri yoksa "Kişisel veri değil". Kişisel veride sınıf en az "Gizli" olur; işaret düşünce sınıf kendiliğinden düşmez.'});
+      if (chosen) { categoriesSaved(await api(`data_columns/${c.id}/categories`, {method: 'POST', body: {category_ids: chosen}})); reload(); }
     }, 'ghost small') : null));
   }).catch(() => {});
   return host;

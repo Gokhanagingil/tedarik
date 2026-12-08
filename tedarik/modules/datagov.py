@@ -2215,6 +2215,7 @@ def seed(db):
     privacy.seed(db)
     collection.seed(db)
     quality.seed(db)
+    regulation.seed(db)
     ai_inventory.seed(db)
 
 

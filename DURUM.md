@@ -962,6 +962,51 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     47986522929 (seed_demo + acceptance): `volume_datagov_controls` eklendi, parolalar değişmedi; sunucu kabulü 36/36
     (K-058: 4 seviyede terim, 1 bekleyen öneri; sahipsiz tablo pano = süzgeç = sağlık kontrolü = 2); en yavaş yanıtlar
     sağlık kontrolü 950 ms, SLA ölçümleri 904 ms, denetim bağlamı 828 ms. Analiz sayfası 14. sürüm.
+- **Ö14 — Bölüm 10 (KVKK ve yapay zekâ) risk açık noktaları (2026-12-08, K-059).** Bölüm 10'daki 12 açık [Risk] kalemi
+  (KVY-AN-03, 06, 14, 16, 17, 21, 26, 28, 34, 35, 40, 41) giderildi. Hiçbiri 11.3'e taşınmadı. Böylece Bölüm 01–10'daki
+  129 [Risk] kaleminin tamamı giderildi; açık kalanlar Eksik (219), Çelişki (69) ve Karar bekliyor (19) türündedir.
+  - *Keşif* (KVY-AN-03): elle kategori kümesi kişisel veri işaretini yeniden hesaplar (`class_kept` ile sınıf korunur ve
+    bildirilir); özel nitelikli öneri ≥5 karakter gerekçeyle reddedilir, toplu retle gerekçesiz özel öneri atlanır.
+  - *Faaliyet* (KVY-AN-06, 28): durum geçişleri (`None→draft/active/retired`, `draft→active/retired`, `active→retired`);
+    etkin faaliyette hukuki sebep boşalmaz; `dpia_verdict` (son onaylı VKED) "İşleme yapılmamalı" ise etkinleştirme 400,
+    etkin faaliyette `dpia_do_not_proceed` yüksek eksik ve `dpia.do_not_proceed` bildirimi (sahip + hazırlayan).
+    "Kullanımdan kaldır" onay penceresiyle.
+  - *İmha* (KVY-AN-14): saklama süresi 1–(36 500 gün / 1 200 ay / 100 yıl) tamsayı; `privacy.disposal_interval_months`
+    1–6 doğrulayıcı; "Yapılamadı" ≥10 karakter not; tamamlamada (GRC açıksa) kalem başına öz değerlendirme bulgusu
+    (KVKK md. 7) + DÖF, `disposal_items.action_id`; süre `privacy.disposal_failed_action_days` (30). Ekranda DÖF bağlantısı.
+  - *Veri talebi* (KVY-AN-16, 17): `check_request` açılışta, beklerken her PATCH'te ve onay anında; faaliyet Etkin ve
+    tabloyu kapsamalı (`activity_covers`: tablo veya kolon bağı).
+  - *Başvuru* (KVY-AN-21): içerik, kişi referansı ve yanıt özetinde `pii.find_in_text` (TCKN, IBAN, kart, e-posta,
+    telefon) → 400, değer iletide yok; `privacy.subject_text_checks` (boş liste kapatır).
+  - *İhlal* (KVY-AN-26): "Kapat" penceresi kayıtlı önlemleri kutuya getirir (`transition(..., {value})`).
+  - *Mevzuat* (KVY-AN-34, 35): değişmez `regulation_assessment_history`; "yeniden değerlendirme gerekli" (Uyumlu ↔
+    otomatik Uyumsuz çelişkisi → madde Uyumsuz sayılır; `regulation.reassess_months` 12; aktarılan maddenin metni
+    değişti); `POST /datagov/regulation/carry-over`, `GET .../clauses/{id}/history`; açık bulgu sayısı tüm sürümlerde
+    aynı kodlu maddeden. Ekranda sayaç, süzgeç, aktarım ve geçmiş.
+  - *Yapay zekâ* (KVY-AN-40, 41): faaliyet açığı Etkin faaliyet, VKED açığı Onaylı VKED arar; `dpia_do_not_proceed`
+    açığı; Yasaklı sınıfta geliştirme/pilot/kullanım aşamasına geçiş 400, sınıflandırma kullanımdaki sistemi Yasaklı
+    bulursa `ai.prohibited` bildirimi; sınıflandırmayı etkileyen alan veya kişisel veri tablosu bağlanınca
+    `reclassify_reason` (sunucu yazar) ve `reclassify` yüksek açığı; sihirbaz temizler.
+  - Kılavuzlar 26-kvkk, 27-yapay-zeka, 30-sss; `docs/VERI_MODELI.md`. Analiz Bölüm 10'da akışlar, adım ve durum
+    tabloları (10.1–10.9), iş kuralları (KVY-İK-09a, 11, 13, 13a, 13b, 25, 27, 30, 30a, 33, 34, 50, 55, 65, 65a, 71,
+    71a, 71b, 85a, 85b), eksik ve açık tabloları yeni davranışla yazıldı; "Giderildi" notları eklendi; Bölüm 11'de
+    giderilen 143.
+  - Demo: yeni `volume_privacy_controls` bölümü: "Çağrı merkezi ses analitiği" etkin faaliyetinde onaylı VKED
+    "İşleme yapılmamalı" (bildirim Zeynep Demir'e), "Saha ekiplerinde sürekli konum takibi" taslak faaliyeti aynı kararla
+    etkinleştirilemiyor; "Ek imha" kaydında yapılamayan `incident` kalemi için bulgu ve DÖF; KVKK'da Uyumlu girilip
+    göstergeyle çelişen madde ve 430 gün önce değerlendirilmiş md. 13 (2 geçmiş satırı); yasaklı "Toplantı kayıtlarında
+    çalışan duygu analizi" (fikir aşamasında), "Tedarikçi faturası okuma" sisteminde amaç ve kişisel veri değişti
+    (yeniden sınıflandırma); MARA.MATKL'da gerekçeyle reddedilmiş özel nitelikli öneri.
+  - Testler: `tests/test_bolum10_kvkk_yz.py` (14), `test_kvkk`, `test_mevzuat_yz`, `test_demo` beklentileri. Kabul
+    betiğine `privacy_rules` (veri yazmaz: politika doğrulayıcıları 400, TCKN'li başvuru 400, sıfır süre 400, VKED
+    kararlı faaliyetin etkinleştirilmesi 400, etkin faaliyette hukuki sebep boşaltma ve taslağa dönüş 400, kalkmış
+    faaliyetin açılması 400, taslak faaliyetle veri talebi 400, yasaklı/kalkmış sistemin pilota alınması 400, yeniden
+    sınıflandırma ve yeniden değerlendirme sayıları).
+  - Sonuç: SQLite 408 test (2 atlandı), PostgreSQL 408 test geçti; defusedxml olmadan ilgili alt küme 40 test; smoke 139
+    denetim; yerel kabul 37/37. Tarayıcıda gezildi (konsol hatası yok): etkin faaliyette "İşleme yapılmamalı" eksiği ve
+    "Kullanımdan kaldır" onay penceresi, taslak faaliyette etkinleştirme engeli iletisi, imha kaydında "Yapılamadı" sayacı ve
+    DÖF bağlantısı, boşluk analizinde "Yeniden değerlendirilmeli (2)" süzgeci ve md. 13 çekmecesinde gerekçe + geçmiş,
+    yapay zekâ sistemlerinde yeniden sınıflandırma / VKED / yasaklı açıkları, ihlal kapanış penceresinde kayıtlı önlemler.
 
 ## Bilinen eksikler
 
@@ -1031,7 +1076,10 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053) →
      ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055) → ~~Ö11 (Bölüm 07 riskleri)~~ (K-056) →
      ~~Ö12 (Bölüm 08 riskleri)~~ (K-057) → ~~Ö13 (Bölüm 09 riskleri)~~ (K-058).
-     Sırada: Ö14 Bölüm 10 (KVKK ve yapay zekâ) [Risk] maddeleri (12 kalem); 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     → ~~Ö14 (Bölüm 10 riskleri)~~ (K-059). Bölüm 01–10'da açık [Risk] kalmadı.
+     Sırada: Ö15 [Çelişki] maddeleri (69 kalem; kılavuz, karar metni veya ekranın kodla farklı söylediği yerler): önce
+     Bölüm 01–05, sonra 06–10. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
+     ve gerekirse karar yazılır. 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

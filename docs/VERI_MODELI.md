@@ -200,7 +200,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `processing_activities` (+ `processing_categories`, `processing_subjects`, `processing_columns`, `processing_tables`, `processing_processors`) | İşleme envanteri (VERBİS) | Hukuki sebepsiz etkinleşmez; eksikler kural olarak hesaplanır |
 | `dpias` | Veri koruma etki değerlendirmesi | Hazırlayan onaylayamaz; onaylı değişmez |
 | `retention_rules` | Saklama ve imha kuralları | Tablolara (`data_tables.retention_rule_id`) ve faaliyetlere bağlanır |
-| `disposal_runs`, `disposal_items` | Periyodik imha | En çok 6 ay; tamamlanan değişmez |
+| `disposal_runs`, `disposal_items` | Periyodik imha | En çok 6 ay (politika 1–6); tamamlanan değişmez; "Yapılamadı" kalem en az 10 karakter not ister, tamamlamada bulgu ve DÖF açılır, kalemde `action_id` (salt okunur, K-059) |
 | `data_requests`, `data_request_columns` | Veri talepleri | Talep eden onaylayamaz; kişisel veride işleme faaliyeti zorunlu |
 | `subject_requests`, `subject_request_tables` | İlgili kişi başvuruları | 30 gün; kimlik doğrulaması; kısıtlı okuma |
 | `breach_data_tables` | İhlalden etkilenen veri varlıkları | Kategoriler ve kişi grupları önerilir |
@@ -243,11 +243,12 @@ documents ── document_revisions (değişmez), document_files + document_blob
 
 | Tablo | Amaç | Notlar |
 |---|---|---|
-| `regulation_assessments` | KVKK/GDPR maddesinin uyum değerlendirmesi | Madde başına tek kayıt (`clause_id` benzersiz); durum uyumlu, kısmen, uyumsuz, değerlendirilmedi; kısmen/uyumsuzda açık zorunlu; değerlendiren ve zaman sunucuda; yalnızca `POST /datagov/regulation/assess` ile yazılır |
-| `ai_systems` | Yapay zekâ sistemleri (YZS-) | Rol, kaynak, tedarikçi, model, yaşam döngüsü, sahip, birim (birim kapsamı), kişisel veri, otomatik karar, insan gözetimi, bildirim, log süresi, işleme faaliyeti, VKED, FRIA; `risk_class`, `risk_basis`, `classification_json` yalnızca sihirbazla (`POST /ai_systems/{id}/classify`) yazılır |
+| `regulation_assessments` | KVKK/GDPR maddesinin uyum değerlendirmesi | Madde başına tek kayıt (`clause_id` benzersiz); durum uyumlu, kısmen, uyumsuz, değerlendirilmedi; kısmen/uyumsuzda açık zorunlu; değerlendiren ve zaman sunucuda; yalnızca `POST /datagov/regulation/assess` ile yazılır; sürüm aktarımında `carried_from_id` önceki sürümdeki maddeyi gösterir (K-059) |
+| `regulation_assessment_history` | Değerlendirme geçmişi (değiştirilemez) | Her değerlendirme ve sürüm aktarımı: madde kodu, mevzuat sürümü, işlem (`assess`, `carry_over`), durum, not, sorumlu, hedef tarih, değerlendiren, işlemi yapan (K-059) |
+| `ai_systems` | Yapay zekâ sistemleri (YZS-) | Rol, kaynak, tedarikçi, model, yaşam döngüsü, sahip, birim (birim kapsamı), kişisel veri, otomatik karar, insan gözetimi, bildirim, log süresi, işleme faaliyeti, VKED, FRIA; `risk_class`, `risk_basis`, `classification_json` yalnızca sihirbazla (`POST /ai_systems/{id}/classify`) yazılır; sınıfı etkileyen alan değişince `reclassify_reason` (salt okunur) yazılır, sihirbaz temizler; yasaklı sınıfta geliştirme/pilot/kullanım aşamasına geçilmez (K-059) |
 | `ai_system_tables` | Sistemin veri varlıkları | Kullanım: eğitim, ince ayar, girdi, çıktı, referans; `POST /ai_systems/{id}/tables` listeyle eşitler |
 
-Uç noktalar: `GET /datagov/regulation?code=KVKK|GDPR` (madde, gösterge, kontrol, değerlendirme, özet), `POST /datagov/regulation/finding`, `POST /datagov/regulation/crosswalk`, `GET /datagov/ai`, `GET /datagov/ai/export`, `GET /ai_systems/{id}/context`, `GET /data_tables/{id}/ai-systems`, `GET /roles/matrix[?format=csv]` (K-035). Mevzuat metinleri `tdr_standards`/`tdr_clauses` içindedir (kütüphane anahtarları `kvkk-6698`, `gdpr-2016-679`).
+Uç noktalar: `GET /datagov/regulation?code=KVKK|GDPR` (madde, gösterge, kontrol, değerlendirme, özet), `POST /datagov/regulation/finding`, `POST /datagov/regulation/crosswalk`, `POST /datagov/regulation/carry-over`, `GET /datagov/regulation/clauses/{id}/history`, `GET /datagov/ai`, `GET /datagov/ai/export`, `GET /ai_systems/{id}/context`, `GET /data_tables/{id}/ai-systems`, `GET /roles/matrix[?format=csv]` (K-035). Mevzuat metinleri `tdr_standards`/`tdr_clauses` içindedir (kütüphane anahtarları `kvkk-6698`, `gdpr-2016-679`).
 
 ## İş akışı ve kaynak bulma (kapalı modüller)
 

@@ -104,7 +104,10 @@ flowchart TD
   F --> G
   G --> H{"Veri yöneticisi: öneri doğru mu?"}
   H -->|Evet| I["Sistem: kategoriyi kolona işler, işareti ve sınıfı yükseltir"]
-  H -->|Hayır| J["Sistem: öneriyi kapatır, bir daha açmaz"]
+  H -->|Hayır| K{"Özel nitelikli kategori mi?"}
+  K -->|Evet| L["Veri yöneticisi: ret gerekçesini yazar (en az 5 karakter)"]
+  K -->|Hayır| J["Sistem: öneriyi kapatır, bir daha açmaz"]
+  L --> J
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
@@ -112,8 +115,8 @@ flowchart TD
 | 1 | Tedarikçi Yöneticisi / Yönetici | Kişisel Veri Keşfi veya KVKK Panosu'nda "Keşfi çalıştır" der | Kullanıcı oturumu ve `manage` ister; taranan kolon, yeni ve güncellenen öneri sayısını döner |
 | 2 | Veri yöneticisi | Tablo ekranında "Örnek veriyle doğrula" ile CSV seçer, "Sayıları gönder ve öneri üret" der | Tarayıcı ilk 2000 satırı TCKN, IBAN, kart, e-posta, telefon ve IP doğrulayıcılarıyla tarar; sunucu tablo yazma kapsamını denetler, eşik üstü orandan öneri üretir |
 | 3 | Veri yöneticisi | Önerileri inceler; "Yalnızca güçlü (≥ %70)" süzgecini kullanabilir | Güveni, yöntemi ve gerekçeyi gösterir |
-| 4 | Veri yöneticisi | "Kabul" / "Reddet" veya seçip toplu "Kabul et" / "Reddet" der | Her öneride kolon yazma kapsamını denetler; toplu işlemde hatalı kalemi atlar |
-| 5 | Veri yöneticisi | Gerekirse kolon panelinde kategori kümesini elle belirler | Kümeyi değiştirir; seçilen kategorilerdeki bekleyen önerileri kabul edilmiş sayar |
+| 4 | Veri yöneticisi | "Kabul" / "Reddet" veya seçip toplu "Kabul et" / "Reddet" der; özel nitelikli öneriyi reddederken açılan pencereye gerekçe yazar | Her öneride kolon yazma kapsamını denetler; özel nitelikli öneride en az 5 karakterlik gerekçe ister (KVY-İK-09a); toplu işlemde hatalı kalemi atlar |
+| 5 | Veri yöneticisi | Gerekirse kolon panelinde kategori kümesini elle belirler | Kümeyi değiştirir; kişisel veri işaretini kümeden yeniden hesaplar (KVY-İK-11); seçilen kategorilerdeki bekleyen önerileri kabul edilmiş sayar; işaret düştüğünde sınıfın korunduğunu bildirir |
 
 ### Durumlar ve geçişler
 ```mermaid
@@ -131,7 +134,7 @@ stateDiagram-v2
 |---|---|---|---|
 | Karar bekliyor | Öneri üretildi | Sistem | Kolonda bu kategori yoksa ve daha önce öneri açılmadıysa |
 | Kabul edildi | Kategori kolona işlendi | Kolon yazma kapsamı olan kullanıcı | Öneri bekliyor olmalı |
-| Reddedildi | Kolonda bu kategori yok sayıldı | Kolon yazma kapsamı olan kullanıcı | Öneri bekliyor olmalı; tekli retle not boşsa "Kişisel veri değil" yazılır |
+| Reddedildi | Kolonda bu kategori yok sayıldı | Kolon yazma kapsamı olan kullanıcı | Öneri bekliyor olmalı; özel nitelikli kategoride gerekçe zorunlu (en az 5 karakter); diğerlerinde not boşsa "Kişisel veri değil" yazılır |
 
 ### İş kuralları
 | No | Kural | Uygulama |
@@ -145,8 +148,9 @@ stateDiagram-v2
 | KVY-İK-07 | Doğrulayıcı → kategori: TCKN → Kimlik; IBAN ve kart → Finans; e-posta ve telefon → İletişim; IP → İşlem Güvenliği. Güven 0,6 + 0,4 × oran (en çok %99). Katalogda olmayan kolon adları yanıtta listelenir (en çok 50). | Sistem otomatik yapar |
 | KVY-İK-08 | Kabul kategoriyi kolona işler, kolonu "Kişisel veri" veya "Özel nitelikli kişisel veri" yapar, etkin sınıfı (kolon, yoksa tablo) tabanın altındaysa tabana çıkarır. | Politika parametresi (`privacy.min_class_personal` Gizli, `privacy.min_class_special` Çok gizli) |
 | KVY-İK-09 | Sonuçlanmış öneriye yeniden karar verilemez. | Sistem engeller |
+| KVY-İK-09a | Özel nitelikli kategori önerisi en az 5 karakterlik gerekçeyle reddedilir; tekil ve toplu retten önce ekran gerekçe sorar, toplu retle gerekçesiz gelen özel nitelikli öneri atlanır (K-059). | Sistem engeller |
 | KVY-İK-10 | Karar ve elle kategori seçimi kolonun yazma kapsamına bağlıdır: Birim Kullanıcısı yalnızca kendi biriminin veri alanındaki kolonda. | Sistem engeller |
-| KVY-İK-11 | Elle seçim kolonun kategori kümesini değiştirir; boş küme kişisel veri işaretini "Yok" yapar. | Sistem otomatik yapar |
+| KVY-İK-11 | Elle seçim kolonun kategori kümesini değiştirir ve kişisel veri işaretini kümeden yeniden hesaplar: özel nitelikli kategori varsa "Özel nitelikli", başka kategori varsa "Kişisel", küme boşsa "Yok" (hiç sınıflanmamış kolon boş kümeyle "değerlendirilmedi" kalır). Gizlilik sınıfı kendiliğinden düşmez; işaret düştüğünde sınıf yeni tabanın üstünde kalıyorsa yanıt bunu bildirir (`class_kept`) ve ekran "sınıf … olarak kaldı" uyarısı gösterir (K-059). | Sistem otomatik yapar |
 | KVY-İK-12 | Kategori sözlüğü (ad, özel nitelik, güçlü ve zayıf anahtar kelimeler) ve ilgili kişi grupları Tedarikçi Yöneticisi ve Yöneticinin listesidir; başlangıçta 22 kategori (10'u özel nitelikli) ve 12 grup yüklenir. | Yöneticinin tanımladığı veri |
 
 ### Kabuller
@@ -160,6 +164,7 @@ stateDiagram-v2
 
 ### İstisnalar ve hata durumları
 - "Öneri zaten sonuçlandırılmış"; toplu işlemde "Öneri seçin ve işlem belirtin" (en çok 1000 öneri; atlananlar sayılır, ilk 50 hata döner).
+- Gerekçesiz özel nitelikli ret: "Özel nitelikli kategori (…) önerisini reddederken gerekçe yazın" (toplu retle bu öneri atlanır).
 - Örnek gövdesi: "Kolon istatistikleri bekleniyor", "Kolon istatistiği geçersiz", "İstatistikler tamsayı olmalı". Ekranda 20 MB üstü dosya "Örnek dosya 20 MB'tan küçük olmalı; ilk 2000 satır yeterli" iletisiyle reddedilir; büyük tablo kaynağın yanında `python -m tedarik.pii` ile taranır.
 - Elle seçim: "Bulunamayan kategori seçildi". Birim dışı kolon: "Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz".
 
@@ -182,7 +187,7 @@ stateDiagram-v2
 ### Açık noktalar ve öneriler
 - `KVY-AN-01` **[Eksik]** Keşif yalnızca elle çalışır; içe aktarım veya toplayıcı gönderimi sonrası yeni kolonlar önerisiz kalır. Öneri: içe aktarım bitince ilgili kaynakta keşfi kendiliğinden çalıştırmak (yalnızca öneri ürettiği için güvenli).
 - `KVY-AN-02` **[Çelişki]** Kılavuz (26-kvkk "Kim ne yapar") keşif kararını Birim Kullanıcısına kapalı gösterir; kod kolonun veri alanı birimindeki Birim Kullanıcısına izin verir ve kişinin o kolonun veri yöneticisi olup olmadığına bakmaz. Öneri: kılavuzu düzeltmek; görev sınırı isteniyorsa kararı etkin veri yöneticisi veya sahiple sınırlamak.
-- `KVY-AN-03` **[Risk]** Elle kümeden özel nitelikli kategori çıkarılınca "Özel nitelikli" işareti ve yükseltilmiş sınıf düşmez; ret gerekçesi zorunlu değildir, özel nitelikli öneriler toplu retle gerekçesiz kapanabilir. Öneri: işareti kümeden yeniden hesaplamak; özel nitelikli öneri reddinde not zorunlu.
+- `KVY-AN-03` **[Risk]** Elle kümeden özel nitelikli kategori çıkarılınca "Özel nitelikli" işareti ve yükseltilmiş sınıf düşmez; ret gerekçesi zorunlu değildir, özel nitelikli öneriler toplu retle gerekçesiz kapanabilir. Öneri: işareti kümeden yeniden hesaplamak; özel nitelikli öneri reddinde not zorunlu. **Giderildi (2026-12-08):** Elle kategori seçimi kolonun kişisel veri işaretini kümeden yeniden hesaplar (özel nitelikli kategori varsa Özel nitelikli, başka kategori varsa Kişisel, küme boşsa Yok). Gizlilik sınıfı kendiliğinden düşmez (sınıf yalnızca yükseltilir, KVY-KB-03); işaret düşüp sınıf tabanın üstünde kaldığında yanıt `class_kept` ile bunu bildirir ve ekran uyarır. Özel nitelikli öneri en az 5 karakterlik gerekçeyle reddedilir; toplu retle gerekçesiz gelen özel nitelikli öneri atlanır, ekran gerekçeyi önceden sorar (KVY-İK-09a, KVY-İK-11, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (KategoriIsareti).
 - `KVY-AN-04` **[Eksik]** Örnek doğrulama altı biçimle sınırlıdır; özel nitelikli veri yalnızca meta veriyle bulunur. Öneri: IPv6, pasaport, plaka gibi biçimler eklemek ve bu sınırı ekranda belirtmek.
 
 ## 10.2 İşleme envanteri (VERBİS)
@@ -218,8 +223,11 @@ flowchart TD
   F --> G
   G --> H{"Hukuki sebep seçili mi?"}
   H -->|Hayır| X["Sistem: etkinleştirmeyi reddeder"]
-  H -->|Evet| I["Sistem: durumu Etkin yapar"]
+  H -->|Evet| V{"Son onaylı VKED 'İşleme yapılmamalı' mı?"}
+  V -->|Evet| X
+  V -->|Hayır| I["Sistem: durumu Etkin yapar"]
   I --> J["Okuyucu: VERBİS envanteri Excel olarak dışa aktarır"]
+  I --> R["Kullanıcı: Kullanımdan kaldır (onaylı, geri alınmaz)"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
@@ -228,7 +236,7 @@ flowchart TD
 | 2 | Kullanıcı | "+ Tablo bağla", "+ Kolon bağla", kategori ve kişi grubu düzenleme, "Veri işleyenleri düzenle" (rol, "DPA imzalı") | Listeyi verilenle eşitler; bulunamayan kaydı reddeder |
 | 3 | Kullanıcı | "Gözlenen kategoriler" sekmesinde "Eksik kategorileri envantere ekle" der | Bağlı kolonlarda görülüp envanterde olmayan kategorileri ekler |
 | 4 | Tedarikçi Yöneticisi | Gerekliyse "VKED başlat" (10.7) | Gereklilik varken düğmeyi öne çıkarır |
-| 5 | Kullanıcı | "Etkinleştir", sonra gerekirse "Kullanımdan kaldır" | Hukuki sebep ve aktarımda ülke ister |
+| 5 | Kullanıcı | "Etkinleştir", sonra gerekirse "Kullanımdan kaldır" (ekran geri alınmayacağını söyleyip onay ister) | Hukuki sebep ve aktarımda ülke ister; son onaylı VKED "İşleme yapılmamalı" ise etkinleştirmeyi reddeder; durum geçişini denetler (KVY-İK-13a) |
 | 6 | Okuma yetkili kullanıcı | KVKK Panosu'nda "VERBİS envanteri (Excel)" | Kullanımdan kalkmamış faaliyetleri 20 sütunla dışa aktarır |
 
 ### Durumlar ve geçişler
@@ -238,20 +246,25 @@ stateDiagram-v2
   state "Etkin" as active
   state "Kullanımdan kalktı" as retired
   [*] --> draft : Faaliyet açıldı
+  [*] --> active : Hukuki sebeple doğrudan
+  [*] --> retired : Geçmiş faaliyetin aktarımı
   draft --> active : Etkinleştir
+  draft --> retired : Kullanımdan kaldır
   active --> retired : Kullanımdan kaldır
 ```
 
 | Durum (ekrandaki ad) | Anlamı | Kim geçirir | Koşul / kural |
 |---|---|---|---|
 | Taslak | Envanter hazırlanıyor | Yazma yetkili kullanıcı | Varsayılan |
-| Etkin | Faaliyet yürürlükte; takvime girer | Yazma yetkili kullanıcı | Hukuki sebep zorunlu; yurt dışı aktarımda ülke zorunlu |
-| Kullanımdan kalktı | VERBİS dosyasına, panoya ve göstergelere girmez | Yazma yetkili kullanıcı | Düğme yalnızca Etkin faaliyette; sunucu geçiş sırasını denetlemez |
+| Etkin | Faaliyet yürürlükte; takvime girer | Yazma yetkili kullanıcı | Hukuki sebep zorunlu ve sonradan boşaltılamaz; yurt dışı aktarımda ülke zorunlu; son onaylı VKED "İşleme yapılmamalı" ise girilemez; taslağa dönmez |
+| Kullanımdan kalktı | VERBİS dosyasına, panoya ve göstergelere girmez | Yazma yetkili kullanıcı | Son durumdur: yeniden açılmaz, aynı işleme için yeni faaliyet açılır; açılışta doğrudan bu durumda kaydedilebilir (geçmiş faaliyetin aktarımı) |
 
 ### İş kuralları
 | No | Kural | Uygulama |
 |---|---|---|
-| KVY-İK-13 | Faaliyet hukuki sebep (KVKK md. 5) seçilmeden "Etkin" yapılamaz. | Sistem engeller |
+| KVY-İK-13 | Faaliyet hukuki sebep (KVKK md. 5) seçilmeden "Etkin" yapılamaz; etkin faaliyette hukuki sebep boşaltılamaz (K-059). | Sistem engeller |
+| KVY-İK-13a | Durum geçişleri: açılışta Taslak, Etkin veya Kullanımdan kalktı; Taslak → Etkin veya Kalktı; Etkin → Kalktı. Kalkmış faaliyet yeniden açılmaz, Etkin faaliyet taslağa dönmez (K-059). | Sistem engeller |
+| KVY-İK-13b | Faaliyetin VKED kararı en son onaylanan VKED'den okunur. Karar "İşleme yapılmamalı" ise faaliyet etkinleştirilemez; zaten etkinse yüksek önemli "VKED 'İşleme yapılmamalı' kararı verdi" eksiği çıkar ve VKED eksiği kapanmaz. Önlemlerle onaylanan yeni VKED kararı değiştirir (K-059). | Sistem engeller ve işaretler |
 | KVY-İK-14 | Yurt dışı aktarım işaretli ve "Etkin" faaliyette aktarılan ülkeler boş olamaz. | Sistem engeller |
 | KVY-İK-15 | Standart sözleşme imza tarihi, Kurula bildirim tarihi ve gözden geçirme tarihi YYYY-AA-GG olmalıdır. | Sistem engeller |
 | KVY-İK-16 | Envanter eksikleri her açılışta güncel veriden hesaplanır ve önem sırasıyla gösterilir (aşağıdaki tablo). | Sistem uyarır / işaretler |
@@ -279,6 +292,7 @@ Envanter eksikleri (KVY-İK-16):
 | `transfer_late` | Kurula bildirim son günden sonra | Orta |
 | `measures` | Teknik ve idari tedbirler yazılmamış | Düşük |
 | `dpia` | VKED gerekli, onaylı VKED yok | Orta |
+| `dpia_do_not_proceed` | Son onaylı VKED "İşleme yapılmamalı" dedi (K-059) | Yüksek |
 | `review` | Gözden geçirme tarihi geçmiş | Düşük |
 | `categories_mismatch` | Bağlı kolonlarda envanterde olmayan kategori | Orta |
 
@@ -293,7 +307,7 @@ Envanter eksikleri (KVY-İK-16):
 - `KVY-V-05` Sorumlu birim ve faaliyet sahibi gerçek sorumluluğu yansıtır. Geçersizse: Birim Kullanıcısı kapsamı yanlış birime düşer, gözden geçirme kimseye kalmaz.
 
 ### İstisnalar ve hata durumları
-- "Faaliyeti etkinleştirmeden önce hukuki sebebi seçin (KVKK md. 5)"; "Yurt dışı aktarımda alıcı ülkeleri yazın"; "Sözleşme tarihi geçerli bir tarih olmalı" (Kurula bildirim ve gözden geçirme tarihinde de).
+- "Faaliyeti etkinleştirmeden önce hukuki sebebi seçin (KVKK md. 5)"; "Etkin faaliyette hukuki sebep boş olamaz (KVKK md. 5)"; "Kullanımdan kalkmış faaliyet yeniden açılamaz; yeni faaliyet açın"; "Etkin faaliyet taslağa dönemez; değişikliği etkin faaliyette yapın"; "Onaylı VKED (kod) 'İşleme yapılmamalı' kararı verdi; faaliyet etkinleştirilemez…"; "Yurt dışı aktarımda alıcı ülkeleri yazın"; "Sözleşme tarihi geçerli bir tarih olmalı" (Kurula bildirim ve gözden geçirme tarihinde de).
 - Bağlama: "(kaynak adı): bulunamayan kayıt seçildi", "Veri işleyen listesi bekleniyor", "Rol veri işleyen, ortak veri sorumlusu veya alıcı olmalı", "Değişiklik yok".
 - Risk aktarımı: "Risk modülü kapalı", "Bu veri varlığı için açık risk var: (kod)".
 
@@ -317,7 +331,7 @@ Envanter eksikleri (KVY-İK-16):
 
 ### Açık noktalar ve öneriler
 - `KVY-AN-05` **[Çelişki]** Bildirim son günü faaliyet ekranında politikadan, eksik hesabında sabit 5 iş gününden hesaplanır; iş günü hesabı resmî tatili atlamaz. Öneri: eksik hesabında politikayı kullanmak; tatil takvimini veri olarak tutmak.
-- `KVY-AN-06` **[Risk]** Etkin faaliyette hukuki sebep sonradan boşaltılabilir; kullanımdan kalkmış faaliyet API ile yeniden "Etkin" yapılabilir. Öneri: durum geçişlerini iş akışı korumasına almak; etkin faaliyette hukuki sebebin silinmesini engellemek.
+- `KVY-AN-06` **[Risk]** Etkin faaliyette hukuki sebep sonradan boşaltılabilir; kullanımdan kalkmış faaliyet API ile yeniden "Etkin" yapılabilir. Öneri: durum geçişlerini iş akışı korumasına almak; etkin faaliyette hukuki sebebin silinmesini engellemek. **Giderildi (2026-12-08):** Faaliyet durumu iş akışıyla sınırlıdır: açılışta Taslak, Etkin veya Kullanımdan kalktı (geçmiş faaliyet aktarımı); Taslak → Etkin veya Kalktı; Etkin → Kalktı. Kalkmış faaliyet yeniden açılmaz, Etkin faaliyet taslağa dönmez ve hukuki sebebi boşaltılamaz. Ekrandaki "Kullanımdan kaldır" geri alınmayacağını söyleyip onay ister (KVY-İK-13, KVY-İK-13a, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (FaaliyetDurumu).
 - `KVY-AN-07` **[Eksik]** DPA yalnızca onay kutusudur; aydınlatma metni eksiği yalnızca bağın varlığına bakar, dokümanın yayımlanmış olması aranmaz. Öneri: veri işleyen satırını sözleşme kaydına (Bölüm 02) bağlamak; yayımlanmamış dokümanı eksik saymak.
 - `KVY-AN-08` **[Eksik]** Gözden geçirme tarihi için hatırlatma ve İşlerim satırı yoktur; VERBİS dışa aktarımı denetim izine yazılmaz (yapay zekâ dışa aktarımı yazılır). Öneri: faaliyet sahibine hatırlatma; dışa aktarıma `EXPORT` kaydı.
 - `KVY-AN-09` **[Çelişki]** Kılavuz (26-kvkk) KVKK Panosu "Süreli işler" bölümünde ihlallerin ve gözden geçirmelerin göründüğünü söyler; ekran yalnızca periyodik imha, onay bekleyen VKED, başvuru ve veri taleplerini gösterir. Öneri: kılavuzu düzeltmek veya ihlal ve gözden geçirme satırlarını eklemek.
@@ -354,17 +368,20 @@ flowchart TD
   G --> H{"Bekleyen kalem var mı?"}
   H -->|Evet| G
   H -->|Hayır| I["Tedarikçi Yöneticisi: imha özetini yazar, Tamamla"]
-  I --> J["Sistem: Tamamlandı yapar, kilitler, sonraki son tarihi hesaplar"]
+  I --> K{"Yapılamadı kalem var mı?"}
+  K -->|Evet| L["Sistem: kalem başına bulgu (KVKK md. 7) ve DÖF açar, kaleme bağlar"]
+  K -->|Hayır| J["Sistem: Tamamlandı yapar, kilitler, sonraki son tarihi hesaplar"]
+  L --> J
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Tedarikçi Yöneticisi | Saklama ve İmha Kuralları'nda ad, kategori, dayanak, süre ve birimi, süre başlangıcı (olay), imha yöntemi, sahip girer | SS- kodunu üretir |
+| 1 | Tedarikçi Yöneticisi | Saklama ve İmha Kuralları'nda ad, kategori, dayanak, süre ve birimi, süre başlangıcı (olay), imha yöntemi, sahip girer | Sürenin 1 ile üst sınır (100 yıl karşılığı) arasında tamsayı olduğunu denetler; SS- kodunu üretir |
 | 2 | Yazma yetkili kullanıcı | Kuralı tabloya (tablo "Düzenle") ve faaliyete bağlar | Birim kapsamını denetler |
 | 3 | Tedarikçi Yöneticisi | "+ Periyodik imha" ile başlık, planlanan tarih, sorumlu girer | IMH-YIL- kodunu üretir; durum Planlandı |
 | 4 | Tedarikçi Yöneticisi | "Kapsamı oluştur" (açık kayıtta tekrarlanabilir) | Kaldırılmamış, etkin kurala bağlı her tabloyu bir kez kalem yapar; yöntemi kuraldan kopyalar; durumu Yürütülüyor yapar |
-| 5 | Tedarikçi Yöneticisi | Kalemde sonuç, yöntem, kayıt sayısı, not girer | Sayının negatif olmadığını denetler; güncelleyeni yazar |
-| 6 | Tedarikçi Yöneticisi | İsteğe bağlı kanıt bağlar; "Tamamla" der, özeti yazar | Kalem varlığını, bekleyen kalem olmadığını, özet uzunluğunu denetler; gerçekleştireni ve zamanı yazar |
+| 5 | Tedarikçi Yöneticisi | Kalemde sonuç, yöntem, kayıt sayısı, not girer | Sayının negatif olmadığını denetler; "Yapılamadı" sonucunda nedeni (not, en az 10 karakter) ister; güncelleyeni yazar |
+| 6 | Tedarikçi Yöneticisi | İsteğe bağlı kanıt bağlar; "Tamamla" der, özeti yazar (onay penceresi yapılamayan kalemleri ve açılacak DÖF'leri önceden söyler) | Kalem varlığını, bekleyen kalem olmadığını, özet uzunluğunu denetler; GRC modülü açıksa "Yapılamadı" kalem başına bulgu ve DÖF açar (KVY-İK-30a); gerçekleştireni ve zamanı yazar; açılan DÖF kodlarını bildirir |
 
 ### Durumlar ve geçişler
 ```mermaid
@@ -386,17 +403,18 @@ stateDiagram-v2
 | Tamamlandı | İmha kayda geçti; değişmez | Yazma yetkili kullanıcı ("Tamamla") | En az bir kalem, bekleyen kalem yok, özet ≥ 10 karakter |
 | İptal | Tanımlı, ulaşılamaz | Hiçbir uç nokta geçirmez | Bkz. KVY-AN-11 |
 
-Kalem sonucu Bekliyor, İmha edildi, Süresi dolan kayıt yok veya Yapılamadı olur; kayıt tamamlanana kadar değişebilir.
+Kalem sonucu Bekliyor, İmha edildi, Süresi dolan kayıt yok veya Yapılamadı olur; kayıt tamamlanana kadar değişebilir. "Yapılamadı" kalemin Not sütununda tamamlamadan sonra açılan DÖF'ün bağlantısı görünür.
 
 ### İş kuralları
 | No | Kural | Uygulama |
 |---|---|---|
-| KVY-İK-25 | Saklama kuralında süre değeri, birimi (Gün, Ay, Yıl), süre başlangıcı ve imha yöntemi (Silme, Yok etme, Anonim hale getirme) zorunludur. | Sistem engeller |
+| KVY-İK-25 | Saklama kuralında süre değeri, birimi (Gün, Ay, Yıl), süre başlangıcı ve imha yöntemi (Silme, Yok etme, Anonim hale getirme) zorunludur. Süre tamsayıdır ve 1 ile birimin üst sınırı (36 500 gün, 1 200 ay, 100 yıl) arasındadır (K-059). | Sistem engeller |
 | KVY-İK-26 | Kapsam, kaldırılmamış ve etkin kurala bağlı tablolardır; tablo kayıtta bir kez kalem olur; faaliyetin kuralı kapsamı belirlemez. | Sistem otomatik yapar |
-| KVY-İK-27 | Kalem yalnızca Planlandı veya Yürütülüyor kayda eklenir; kayıt sayısı negatif olamaz. | Sistem engeller |
+| KVY-İK-27 | Kalem yalnızca Planlandı veya Yürütülüyor kayda eklenir; kayıt sayısı negatif olamaz; "Yapılamadı" sonucu en az 10 karakterlik neden notu ister (K-059). | Sistem engeller |
 | KVY-İK-28 | Kayıt; kalem yoksa, bekleyen kalem varsa veya özet 10 karakterden kısaysa tamamlanamaz. | Sistem engeller |
 | KVY-İK-29 | Tamamlanan veya iptal edilen kayıt ve kalemleri değiştirilemez. | Sistem engeller (kaydetme kancası) |
-| KVY-İK-30 | Sonraki son tarih = son tamamlanan imha + aralık (ay sonu taşması düzeltilir). | Politika parametresi (`privacy.disposal_interval_months`, 6) |
+| KVY-İK-30 | Sonraki son tarih = son tamamlanan imha + aralık (ay sonu taşması düzeltilir). Aralık 1–6 ay arasında tamsayıdır (imha yönetmeliği md. 11); politika ekranı aralık dışı değeri reddeder (K-059). | Politika parametresi (`privacy.disposal_interval_months`, 6) |
+| KVY-İK-30a | GRC modülü açıksa tamamlamada her "Yapılamadı" kalem için yüksek önemli öz değerlendirme bulgusu (KVKK kuruluysa md. 7'ye bağlı) ve ona bağlı yüksek öncelikli DÖF açılır; sorumlu imha kaydının sorumlusu (yoksa tamamlayan), süre politikadan; DÖF kaleme bağlanır ve kayıt kilitlenmeden önce yazılır (K-059). | Sistem otomatik yapar; politika parametresi (`privacy.disposal_failed_action_days`, 30; 1–180) |
 | KVY-İK-31 | Saklama kuralı bağlı tablo varsa: son tarih geçtiyse "gecikti", hiç tamamlanmış ve açık kayıt yoksa "planlanmadı"; ikisi de yüksek önemli sağlık kontrolüne düşer. | Sistem uyarır / işaretler |
 | KVY-İK-32 | Tamamlamada onay veya dört göz yoktur; sorumlu ile gerçekleştiren aynı kişi olabilir; kanıt isteğe bağlıdır. | Prosedürel |
 
@@ -410,6 +428,7 @@ Kalem sonucu Bekliyor, İmha edildi, Süresi dolan kayıt yok veya Yapılamadı 
 - `KVY-V-07` Bir tablodaki kayıtların saklama süresi tektir ve süre başlangıcı kaynakta izlenebilir. Geçersizse: farklı süreli kayıtlar tablo düzeyinde ayrılamaz; süresi dolan kayıt belirlenemez.
 
 ### İstisnalar ve hata durumları
+- "Saklama süresi 1–100 yıl arasında tamsayı olmalı" (gün ve ay için kendi sınırıyla); "Periyodik imha aralığı (ay) 1–6 arasında tamsayı olmalı (imha yönetmeliği md. 11: en çok 6 ay)"; "İmha yapılamadıysa nedenini not olarak yazın (en az 10 karakter)".
 - "Kalem yalnızca açık imha kaydına eklenir"; "İmha kaydı açık değil"; "Önce kapsamdaki tabloları ekleyin"; "Bekleyen kalem var: her tablo için sonucu girin"; "İmha özetini yazın (ne, hangi yöntemle, kim tarafından imha edildi)".
 - "Tamamlanan veya iptal edilen imha kaydı değiştirilemez (en az 3 yıl saklanır)"; "Tamamlanan imha kaydının kalemleri değiştirilemez"; "Kayıt sayısı negatif olamaz".
 - Kurala bağlı tablo yoksa "Kapsamı oluştur" kalem eklemeden kaydı Yürütülüyor yapar; kayıt kalemsiz tamamlanamaz.
@@ -419,22 +438,23 @@ Kalem sonucu Bekliyor, İmha edildi, Süresi dolan kayıt yok veya Yapılamadı 
 |---|---|---|---|
 | Saklama ve İmha Kuralları (`tdr_retention_rules`) | Süre ve yöntem | `category_id`, `legal_reference`, `period_value`, `period_unit`, `trigger_event`, `disposal_method`, `owner`, `active` | Değişir / SS- |
 | Periyodik İmha (`tdr_disposal_runs`) | İmha dönemi | `planned_date`, `owner`, `status`, `summary`, `evidence_id`, `performed_by`, `completed_at` | Tamamlanınca değişmez (kanca) / IMH-YIL- |
-| İmha kalemleri (`tdr_disposal_items`) | Tablo başına sonuç | `run_id` + `table_id` (tekil), `rule_id`, `method`, `outcome`, `record_count`, `updated_by` | Kayıt tamamlanınca değişmez / kod yok |
+| İmha kalemleri (`tdr_disposal_items`) | Tablo başına sonuç | `run_id` + `table_id` (tekil), `rule_id`, `method`, `outcome`, `record_count`, `note`, `action_id` (yapılamayan kalemin DÖF'ü), `updated_by` | Kayıt tamamlanınca değişmez / kod yok |
 
 ### Kontroller, izlenebilirlik ve raporlama
-- Denetim izi: `GENERATE`, `COMPLETE`, kalem güncellemeleri. Sağlık kontrolü "Periyodik imha gecikti veya planlanmadı" (yüksek).
+- Denetim izi: `GENERATE`, `COMPLETE` (açılan DÖF'lerle), kalem güncellemeleri; yapılamayan kalem için bulgu ve DÖF `CREATE` kayıtları. Sağlık kontrolü "Periyodik imha gecikti veya planlanmadı" (yüksek).
+- Yapılamayan imha bulguları KVKK md. 7 maddesinde boşluk analizine (10.8) ve DÖF takibine (Bölüm 05) girer.
 - GRC takvimi: planlanan tarih ve "Periyodik imha son tarihi"; İşlerim "Periyodik imha işlerim"; KVKK Panosu "Süreli işler"de imha durumu.
 - İmha ekranı: kalem, bekleyen ve imha edilen kayıt toplamı; "Periyodik imha takvimi" paneli. Boşluk analizinde "Periyodik imha" ve saklama göstergeleri (10.8).
 
 ### Diğer süreçlerle bağ ve entegrasyon
-- Bölüm 09 tabloya kural bağlama; Bölüm 06 kanıt. 10.2'de kural envanter eksiğini ve VERBİS saklama sütunlarını besler. 10.5 silme başvurusu ile imha kaydı arasında bağ yoktur.
+- Bölüm 09 tabloya kural bağlama; Bölüm 06 kanıt; Bölüm 05 bulgu ve DÖF (yapılamayan kalem). 10.2'de kural envanter eksiğini ve VERBİS saklama sütunlarını besler. 10.5 silme başvurusu ile imha kaydı arasında bağ yoktur.
 
 ### Açık noktalar ve öneriler
 - `KVY-AN-10` **[Eksik]** Tamamlamada dört göz yoktur ve kanıt zorunlu değildir; tek kişi kaydı açıp kapatabilir. Öneri: tamamlamayı sorumludan farklı bir veri koruma rolünün onayına bağlamak veya imha tutanağını zorunlu kılmak.
 - `KVY-AN-11` **[Eksik]** "İptal" durumu tanımlı ama ulaşılamaz; yanlış açılan kayıt açık kalır ve "planlanmadı" uyarısını bastırır. Öneri: gerekçeli iptal eylemi.
 - `KVY-AN-12` **[Risk]** Değişmezlik `immutable=True` tetikleyicisiyle değil, yalnızca kullanıcı adına çalışan kancayla sağlanır; sistem yolları ve doğrudan veritabanı erişimi kapsanmaz. Öneri: tamamlanan kayıtları veritabanı tetikleyicisiyle korumak. **Giderildi (2026-12-07):** `Resource.locked_when` ile tamamlanmış veya iptal edilmiş imha çalıştırması ve kalemleri veritabanı tetikleyicisiyle kilitlenir; kilit sistem yollarını ve doğrudan veritabanı erişimini de kapsar (K-048).
 - `KVY-AN-13` **[Çelişki]** "Saklama süresi var" üç yerde farklıdır: risk puanı bağlı faaliyetin kuralını da sayar; boşluk göstergesi ve imha kapsamı yalnızca tablonun kuralına bakar; imha durumu pasif kurallı tabloyu kapsamda sayar, kapsam oluşturma almaz. Öneri: tek "etkin saklama kuralı" tanımı.
-- `KVY-AN-14` **[Risk]** Aralık politikası ve süre değeri doğrulanmaz (6 aydan uzun aralık, sıfır veya negatif süre girilebilir); "Yapılamadı" kalemle kayıt takip kaydı açılmadan tamamlanır. Öneri: politika doğrulayıcısı, pozitif süre denetimi, başarısız kalemde gerekçe ve DÖF.
+- `KVY-AN-14` **[Risk]** Aralık politikası ve süre değeri doğrulanmaz (6 aydan uzun aralık, sıfır veya negatif süre girilebilir); "Yapılamadı" kalemle kayıt takip kaydı açılmadan tamamlanır. Öneri: politika doğrulayıcısı, pozitif süre denetimi, başarısız kalemde gerekçe ve DÖF. **Giderildi (2026-12-08):** Saklama süresi 1 ile birimin üst sınırı (36 500 gün, 1 200 ay, 100 yıl) arasında tamsayı olmalıdır; imha aralığı politikası 1–6 ay dışında reddedilir. "Yapılamadı" kalem en az 10 karakterlik neden ister; GRC modülü açıkken tamamlamada her yapılamayan kalem için KVKK md. 7'ye bağlı yüksek önemli öz değerlendirme bulgusu ve ona bağlı DÖF açılır, DÖF kaleme bağlanır ve imha ekranında görünür; süre `privacy.disposal_failed_action_days` politikasındadır (KVY-İK-25, 27, 30, 30a, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (Imha).
 
 ## 10.4 Veri talepleri
 
@@ -464,14 +484,16 @@ flowchart TD
   A["Talep eden: tablo, tür, amaç girer"] --> B{"Erişim veya çıkarma ve tabloda kişisel veri var mı?"}
   B -->|Evet| C{"İşleme faaliyeti seçildi mi?"}
   C -->|Hayır| X["Sistem: talebi reddeder"]
-  C -->|Evet| D{"Erişimde bitiş tarihi geçerli mi?"}
+  C -->|Evet| E{"Faaliyet etkin ve tabloyu kapsıyor mu?"}
+  E -->|Hayır| X
+  E -->|Evet| D{"Erişimde bitiş tarihi geçerli mi?"}
   B -->|Hayır| D
   D -->|Hayır| X
   D -->|Evet| F["Sistem: VT kodlu talebi Onay bekliyor açar"]
   F --> G["Talep eden: Kolonları seç"]
   G --> H{"Veri sahibi: onaylıyor mu?"}
   H -->|Hayır| I["Veri sahibi: Reddet, gerekçe"]
-  H -->|Evet| J["Veri sahibi: Onayla"]
+  H -->|Evet| J["Veri sahibi: Onayla (sistem kuralları yeniden denetler)"]
   I --> K["Sistem: talep edene bildirim gönderir"]
   J --> K
   J --> L["Teknik sorumlu: platform dışında uygular, Uygulandı der"]
@@ -479,9 +501,9 @@ flowchart TD
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Talep eden | Tür (Erişim, Veri çıkarma, Maskeleme, Anonimleştirme, Takma adlandırma), tablo, amaç, işleme faaliyeti, hedef ortam, erişim bitiş tarihi, birim girer | Talep edeni yazar; faaliyet ve bitiş tarihi kurallarını denetler; VT-YIL- kodunu üretir |
+| 1 | Talep eden | Tür (Erişim, Veri çıkarma, Maskeleme, Anonimleştirme, Takma adlandırma), tablo, amaç, işleme faaliyeti, hedef ortam, erişim bitiş tarihi, birim girer | Talep edeni yazar; faaliyet (zorunluluk, Etkin olma, tabloyu kapsama) ve bitiş tarihi kurallarını denetler; VT-YIL- kodunu üretir. Onay bekliyor iken her değişiklikte aynı kurallar birleşik kayıtta yeniden çalışır |
 | 2 | Talep eden | "Kolonları seç" (seçmezse tüm tablo istenmiş görünür) | Talep eden veya `manage`; yalnızca Onay bekliyor iken; kolon tabloya ait olmalı |
-| 3 | Veri sahibi / `manage` | "Onayla" (not isteğe bağlı) veya "Reddet" (gerekçe) | Talep edeni ve yetkisizi engeller; karar vereni ve zamanı yazar; bildirimi kuyruğa alır |
+| 3 | Veri sahibi / `manage` | "Onayla" (not isteğe bağlı) veya "Reddet" (gerekçe) | Talep edeni ve yetkisizi engeller; onayda 1. adımın kurallarını yeniden çalıştırır (faaliyet bu arada kullanımdan kalkmış veya tablo bağı kaldırılmışsa onay reddedilir); karar vereni ve zamanı yazar; bildirimi kuyruğa alır |
 | 4 | Teknik sorumlu / `manage` | Kaynakta uygular, "Uygulandı" der ve yöntemi yazar | Yalnızca Onaylandı durumunda; not ≥ 5 karakter |
 | 5 | Talep eden / `manage` | Gerekirse "İptal" | Onay bekliyor veya Onaylandı iken |
 
@@ -512,8 +534,8 @@ stateDiagram-v2
 ### İş kuralları
 | No | Kural | Uygulama |
 |---|---|---|
-| KVY-İK-33 | Etkin kolonlarından biri kişisel veya özel nitelikli işaretli tabloya Erişim ve Veri çıkarma talebinde işleme faaliyeti zorunludur. | Sistem engeller |
-| KVY-İK-34 | Erişim talebinde bitiş tarihi zorunludur ve açılışta geçmiş olamaz. | Sistem engeller |
+| KVY-İK-33 | Etkin kolonlarından biri kişisel veya özel nitelikli işaretli tabloya Erişim ve Veri çıkarma talebinde işleme faaliyeti zorunludur. Seçilen faaliyet (hangi türde olursa olsun) Etkin olmalı ve tabloyu kapsamalıdır: tablo faaliyete doğrudan veya kolonlarından biri üzerinden bağlıdır (K-059). | Sistem engeller |
+| KVY-İK-34 | Erişim talebinde bitiş tarihi zorunludur ve geçmiş olamaz. KVY-İK-33 ve 34 açılışta, Onay bekliyor iken her değişiklikte (birleşik kayıtla) ve onay anında aynı biçimde çalışır (K-059). | Sistem engeller |
 | KVY-İK-35 | Talep eden kendi talebine karar veremez (dört göz). | Sistem engeller |
 | KVY-İK-36 | Onay ve ret, tablonun etkin veri sahibinde (tablo → veri alanı zinciri → kaynak) veya `manage` seviyesindedir; uygulama, etkin teknik sorumluda (tablo → kaynak) veya `manage` seviyesindedir. | Sistem engeller |
 | KVY-İK-37 | Ret gerekçesi ve uygulama notu en az 5 karakterdir; onay notu isteğe bağlıdır. | Sistem engeller |
@@ -531,7 +553,7 @@ stateDiagram-v2
 - `KVY-V-09` Erişim bitiş tarihinde yetkiyi teknik sorumlu kaynakta geri alır. Geçersizse: platform uyarı üretmediğinden erişim açık kalır.
 
 ### İstisnalar ve hata durumları
-- Açılış: "Veri tablosu bulunamadı"; "Kişisel veri içeren tabloya erişim için işleme faaliyeti (amaç ve hukuki sebep) seçin"; "Erişim talebinde bitiş tarihi zorunlu"; "Erişim bitiş tarihi geçmiş olamaz".
+- Açılış, değişiklik ve onay: "Veri tablosu bulunamadı"; "Kişisel veri içeren tabloya erişim için işleme faaliyeti (amaç ve hukuki sebep) seçin"; "Erişim talebinde bitiş tarihi zorunlu"; "Erişim bitiş tarihi geçmiş olamaz"; "İşleme faaliyeti bulunamadı"; "Seçilen işleme faaliyeti (kod) etkin değil; etkin bir faaliyet seçin"; "Seçilen işleme faaliyeti (kod) (tablo) tablosunu kapsamıyor; tabloyu faaliyete bağlayın veya kapsayan faaliyeti seçin".
 - Değişiklik: "Sonuçlanan talep değiştirilemez"; "Kolonlar talep edilen tabloya ait olmalı"; "Kolonları talep eden belirler".
 - Karar: "Talep onay beklemiyor"; "Talep eden kendi talebini onaylayamaz"; "Talebi verinin sahibi (ad) veya veri yönetişimi yöneticisi onaylar"; "Ret gerekçesini yazın".
 - Uygulama ve iptal: "Yalnızca onaylı talep uygulanır"; "Talebi teknik sorumlu (ad) veya veri yönetişimi yöneticisi uygular"; "Talep iptal edilemez"; "Talebi yalnızca talep eden iptal eder".
@@ -551,8 +573,8 @@ stateDiagram-v2
 
 ### Açık noktalar ve öneriler
 - `KVY-AN-15` **[Risk]** Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. CLAUDE.md "her yeni uç nokta yetki denetimi yapar" kuralıyla çelişir. Öneri: ayrımı `docs/KARARLAR.md`'ye yazmak veya en az yazma seviyesi istemek. **Giderildi (2026-12-07):** Karar, uygulama, iptal ve kolon seçimi en az yazma seviyesi ister; kişi kuralı buna eklenir (K-046). İşlerim'de bu işler yalnızca yapabilecek kişiye listelenir.
-- `KVY-AN-16` **[Risk]** Faaliyet ve bitiş tarihi kuralları yalnızca açılışta çalışır; Onay bekliyor iken tür PATCH ile "Erişim"e çevrilip faaliyetsiz ve bitiş tarihsiz onaya gidebilir. Öneri: kuralları her kaydetmede birleşik kayıtta çalıştırmak.
-- `KVY-AN-17` **[Risk]** Seçilen faaliyetin Etkin olması ve tabloyu kapsaması aranmaz. Öneri: Etkin ve tabloya bağlı faaliyet şartı.
+- `KVY-AN-16` **[Risk]** Faaliyet ve bitiş tarihi kuralları yalnızca açılışta çalışır; Onay bekliyor iken tür PATCH ile "Erişim"e çevrilip faaliyetsiz ve bitiş tarihsiz onaya gidebilir. Öneri: kuralları her kaydetmede birleşik kayıtta çalıştırmak. **Giderildi (2026-12-08):** Faaliyet ve bitiş tarihi kuralları açılışta, Onay bekliyor iken her değişiklikte birleşik kayıtla ve onay anında aynı işlevle (`check_request`) çalışır; tür PATCH ile değiştirilse de faaliyetsiz veya bitiş tarihsiz talep onaya ulaşmaz (KVY-İK-34, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (VeriTalebi).
+- `KVY-AN-17` **[Risk]** Seçilen faaliyetin Etkin olması ve tabloyu kapsaması aranmaz. Öneri: Etkin ve tabloya bağlı faaliyet şartı. **Giderildi (2026-12-08):** Seçilen işleme faaliyeti Etkin olmalı ve tabloyu kapsamalıdır (tablo faaliyete doğrudan veya kolonlarından biri üzerinden bağlı); kural onay anında yeniden sınanır, faaliyet bu arada kalkmışsa onay reddedilir (KVY-İK-33, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (VeriTalebi).
 - `KVY-AN-18` **[Eksik]** Erişim bitişinde hatırlatma, kendiliğinden kapanış veya "erişim geri alındı" kaydı yoktur; Veri çıkarmada bitiş hiç istenmez; maskeleme ve anonimleştirme yönteminin yeterliliği değerlendirilmez. Öneri: bitişte teknik sorumluya geri alma görevi; yöntem için yapılandırılmış alan.
 
 ## 10.5 İlgili kişi başvuruları
@@ -578,8 +600,10 @@ stateDiagram-v2
 ### Süreç akışı
 ```mermaid
 flowchart TD
-  A["Veri koruma sorumlusu: başvuruyu kaydeder"] --> B{"Başvuru tarihi gelecekte mi?"}
-  B -->|Evet| X["Sistem: kaydı reddeder"]
+  A["Veri koruma sorumlusu: başvuruyu kaydeder"] --> P{"Metinde kimlik veya iletişim verisi var mı?"}
+  P -->|Evet| X["Sistem: kaydı reddeder"]
+  P -->|Hayır| B{"Başvuru tarihi gelecekte mi?"}
+  B -->|Evet| X
   B -->|Hayır| C["Sistem: son günü başvuru tarihi artı 30 gün yazar"]
   C --> D["Sorumlu: İncelemeye al"]
   D --> E["Sorumlu: Tabloları seç, sistem kişi grubuna göre tablo önerir"]
@@ -594,11 +618,11 @@ flowchart TD
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Veri koruma sorumlusu | "+ Yeni" ile başvuru tarihi, kanal, tür, kişi grubu, ad yerine iç referans, kimlik doğrulandı, içerik, sorumlu girer | Tarihi denetler; son günü hesaplar; oluşturanı yazar; IKB-YIL- kodunu üretir |
+| 1 | Veri koruma sorumlusu | "+ Yeni" ile başvuru tarihi, kanal, tür, kişi grubu, ad yerine iç referans, kimlik doğrulandı, içerik, sorumlu girer | İçerik ve kişi referansında kimlik ve iletişim verisini arar (KVY-İK-50); tarihi denetler; son günü hesaplar; oluşturanı yazar; IKB-YIL- kodunu üretir |
 | 2 | Sorumlu | "İncelemeye al" | Durumu İnceleniyor yapar |
 | 3 | Sorumlu | "Tabloları seç" | Kişi grubunu içeren kullanımdan kalkmamış faaliyetlerin tablolarını önerir; öneri yoksa katalog araması açılır; listeyi eşitler |
 | 4 | Sorumlu | Platform dışında inceler ve yanıtı gönderir | — |
-| 5 | Sorumlu | "Yanıtlandı" veya "Reddet" ile yanıt tarihi, özet ve kimlik işaretini girer | Kapanış ve kimlik kurallarını denetler |
+| 5 | Sorumlu | "Yanıtlandı" veya "Reddet" ile yanıt tarihi, özet ve kimlik işaretini girer | Kapanış ve kimlik kurallarını denetler; yanıt özetinde kimlik ve iletişim verisini arar |
 
 ### Durumlar ve geçişler
 ```mermaid
@@ -633,7 +657,7 @@ stateDiagram-v2
 | KVY-İK-47 | Kalan süre 5 gün ve altındaki açık başvuruda (gecikenler dâhil) sorumluya günde bir hatırlatma gider. | Sistem otomatik yapar |
 | KVY-İK-48 | Başvurular yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçiye görünür; yazma ilk ikisindedir. | Sistem engeller |
 | KVY-İK-49 | Tablo önerisi: seçilen kişi grubunu içeren kullanımdan kalkmamış faaliyetlerin tablo bağları ve kolon bağlarının kaldırılmamış tabloları. | Sistem otomatik yapar |
-| KVY-İK-50 | Ad soyad yerine iç referans yazılır (veri en aza indirme); sistem içeriği denetlemez. | Prosedürel (ekran uyarısı) |
+| KVY-İK-50 | Ad soyad yerine iç referans yazılır (veri en aza indirme, KVKK md. 4). Başvuru içeriği, kişi referansı ve yanıt özeti kaydedilirken 10.1 doğrulayıcılarıyla (kontrol basamaklı T.C. kimlik numarası, IBAN, Luhn geçerli kart numarası, e-posta, telefon) taranır; eşleşme varsa kayıt reddedilir, ileti değeri tekrarlamaz, yalnızca türünü söyler. Ad soyad biçimsel olarak tanınamadığından prosedürel kalır (K-059). | Sistem engeller; politika parametresi (`privacy.subject_text_checks`, beş tür; boş liste denetimi kapatır) |
 
 Başvuru türleri: Verisi işleniyor mu?, İşlenen verinin bilgisi / kopyası, İşleme amacı, Aktarılan üçüncü kişiler, Düzeltme, Silme / yok etme, Üçüncü kişilere bildirim, Otomatik sonuca itiraz, Zararın giderilmesi, Diğer.
 
@@ -645,8 +669,10 @@ Başvuru türleri: Verisi işleniyor mu?, İşlenen verinin bilgisi / kopyası, 
 - `KVY-V-10` Başvuru tarihi, başvurunun kuruma ulaştığı gün olarak girilir. Geçersizse: son gün kayar, gecikme görünmez.
 - `KVY-V-11` Sorumlu kullanıcı adıyla yazılır ve veri koruma rolündedir. Geçersizse: hatırlatma ulaşmaz, İşlerim satırı görünmez.
 - `KVY-V-12` Envanterde kişi grupları ve tablo bağları eksiksizdir. Geçersizse: tablo önerisi eksik kalır, kişinin verisi bazı sistemlerde aranmaz.
+- `KVY-V-12a` Başvuru metnine yazılan kimlik verisi büyük ölçüde biçimli numaralardır (T.C. kimlik, IBAN, kart, e-posta, telefon). Geçersizse: ad, adres gibi biçimsiz veri denetimden geçer; ekran uyarısı ve gözden geçirme tek önlem kalır.
 
 ### İstisnalar ve hata durumları
+- "(Alan) alanında kişisel veri var (tür). Kimlik ve iletişim bilgisini yazmayın; ilgili kişiyi başvuru veya dosya numarasıyla belirtin (veri en aza indirme, KVKK md. 4)."; politikada geçersiz tür: "Liste şunlardan oluşmalı: …".
 - "Başvuru tarihi gelecekte olamaz"; "Yanıt tarihi ve yanıt özeti olmadan başvuru kapatılamaz"; "Yanıt tarihi başvuru tarihinden önce olamaz".
 - "Kimlik doğrulanmadan bu başvuru yanıtlanamaz (kişisel veri yanlış kişiye verilmesin)"; yetkisiz okuma: "Bu kaydı görüntüleme yetkiniz yok".
 - Kişi grubu seçilmemişse tablo önerisi boş döner.
@@ -668,7 +694,7 @@ Başvuru türleri: Verisi işleniyor mu?, İşlenen verinin bilgisi / kopyası, 
 ### Açık noktalar ve öneriler
 - `KVY-AN-19` **[Çelişki]** Kılavuz (26-kvkk §5) yanıtta kimlik doğrulamayı her başvuruda zorunlu sayar; kod yalnızca erişim, silme ve düzeltmenin "Yanıtlandı" kapanışında arar. Öneri: kılavuzu düzeltmek veya kişiye özel bilgi veren tüm türlere genişletmek.
 - `KVY-AN-20` **[Risk]** Kapanmış başvuru API ile yeniden açılabilir; başvuru tarihi sonradan değiştirilip son gün kaydırılabilir (iz yalnızca denetim izinde). Öneri: kapanış sonrası kilit; tarih değişikliğine gerekçe. **Giderildi (2026-12-07):** Yanıtlanmış veya reddedilmiş başvuru değiştirilemez (API 409, veritabanı kilidi). Başvuru tarihi değişikliği en az 10 karakterlik gerekçe ister ve gerekçe kayıtta saklanır (K-048).
-- `KVY-AN-21` **[Risk]** "Başvuru içeriği" zorunlu serbest metindir; kişisel veri girilmesine karşı denetim yoktur. Öneri: içerikte TCKN, e-posta, telefon biçimlerini 10.1 doğrulayıcılarıyla yakalayıp uyarmak.
+- `KVY-AN-21` **[Risk]** "Başvuru içeriği" zorunlu serbest metindir; kişisel veri girilmesine karşı denetim yoktur. Öneri: içerikte TCKN, e-posta, telefon biçimlerini 10.1 doğrulayıcılarıyla yakalayıp uyarmak. **Giderildi (2026-12-08):** Başvuru içeriği, kişi referansı ve yanıt özeti kaydedilirken 10.1 doğrulayıcılarıyla (T.C. kimlik, IBAN, kart, e-posta, telefon) taranır; eşleşme varsa kayıt reddedilir ve ileti değeri tekrarlamaz. Uyarı yerine engel seçildi (veri en aza indirme); denetlenecek türler `privacy.subject_text_checks` politikasındadır, boş liste denetimi kapatır (KVY-İK-50, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (BasvuruMetni).
 - `KVY-AN-22` **[Eksik]** Silme veya düzeltme başvurusu, tablolarda yapılacak işleme (10.4 talep, 10.3 imha) bağlanmaz; işlemin yapıldığı kanıtlanamaz. Öneri: başvurudan tablo başına görev veya veri talebi açmak.
 - `KVY-AN-23` **[Karar bekliyor]** K-009 platformdaki kişisel verinin (ilgili kişi kayıtları) silinmesinin "ayrıca ele alınması" gerektiğini söyler; başvuru ve ihlal kayıtları için saklama süresi veya anonimleştirme yoktur. Öneri: platformun kendi kayıtları için saklama kuralı ve anonimleştirme kararı.
 
@@ -715,7 +741,7 @@ flowchart TD
 | 3 | Sorumlu | "Bildirim kararı": karar ve gerekçe | Gerekçe ister; karar vereni ve zamanı yazar |
 | 4 | Sorumlu | "Kurula bildirildi": zaman, referans, gecikme gerekçesi | Karar "Bildirilecek" değilse reddeder; süre aşıldıysa gerekçe ister; Açık kaydı Kurula bildirildi yapar |
 | 5 | Sorumlu | "İlgililere bildirildi" | Zamanı şimdi olarak yazar |
-| 6 | Sorumlu | "Kapat": alınan önlemler | Kapanış koşullarını denetler |
+| 6 | Sorumlu | "Kapat": alınan önlemler (kutu kayıtlı önlem metniyle dolu gelir; kullanıcı kalıcı iyileştirmeleri ekleyerek günceller) | Kapanış koşullarını denetler |
 
 ### Durumlar ve geçişler
 ```mermaid
@@ -744,7 +770,7 @@ Bildirim kararı Karar bekleniyor → Bildirilecek veya Bildirim gerekmiyor olur
 | KVY-İK-52 | Son bildirim zamanı = tespit zamanı + politika saati. | Politika parametresi (`privacy.notification_hours`, 72) |
 | KVY-İK-53 | Karar değişirken gerekçe dolu olmalıdır; karar veren ve zaman sunucuda yazılır; verilen karar "Karar bekleniyor"a dönmez. | Sistem engeller / otomatik yapar |
 | KVY-İK-54 | Kurula bildirim zamanı yalnızca "Bildirilecek" kararında girilir; son zamandan sonraki bildirimde gecikme gerekçesi zorunludur; bildirimle Açık kayıt Kurula bildirildi olur. | Sistem engeller / otomatik yapar |
-| KVY-İK-55 | Kapanış için karar, "Bildirilecek" kararında Kurula bildirim zamanı ve alınan önlemler zorunludur. | Sistem engeller |
+| KVY-İK-55 | Kapanış için karar, "Bildirilecek" kararında Kurula bildirim zamanı ve alınan önlemler zorunludur. Kapanış penceresi kayıtlı önlem metnini kutuya getirir; metin farkında olmadan silinmez (K-059). | Sistem engeller; ekran önceki metni korur |
 | KVY-İK-56 | Açılışta sorumluya ve tüm etkin Yöneticilere "Kişisel veri ihlali kaydedildi (72 saat)" bildirimi gider; eylem bekleyen ihlalde (karar bekleniyor veya bildirilecek olup bildirilmemiş) kalan süre 24 saatin altına inince ve süre aşılınca birer hatırlatma gider (e-posta ve Teams). | Sistem otomatik yapar |
 | KVY-İK-57 | Eylem bekleyen ihlaller, ihlal kaydını okuyabilen kullanıcının ekranında "KVKK İHLALİ" üst bandında kalan veya aşılan süreyle görünür; bant dakikada bir yenilenir. | Sistem uyarır / işaretler |
 | KVY-İK-58 | Gecikme: bildirildiyse bildirim zamanı, bildirilmediyse şimdi son zamandan sonra ve karar "Bildirim gerekmiyor" değil. | Sistem uyarır / işaretler |
@@ -783,7 +809,7 @@ Bildirim kararı Karar bekleniyor → Bildirilecek veya Bildirim gerekmiyor olur
 ### Açık noktalar ve öneriler
 - `KVY-AN-24` **[Çelişki]** Kılavuz (26-kvkk §6) ve K-027 bandın tüm kullanıcılara göründüğünü söyler; kod bandı yalnızca ihlal kaydını okuyabilen rollere ve yalnızca eylem bekleyen ihlallerde gösterir. Öneri: kılavuzu ve kararı düzeltmek ya da diğer rollere ayrıntısız uyarı göstermek.
 - `KVY-AN-25` **[Risk]** Tespit zamanı "Düzenle" ile değiştirilebilir, son zaman kayar; API ile "Bildirilecek" kararı yeni gerekçe istenmeden "Bildirim gerekmiyor"a çevrilebilir (eski gerekçe yeterli sayılır); kapalı kayıt yeniden açılabilir. Öneri: tespit zamanını kilitlemek; karar değişiminde yeni gerekçe; kapanış sonrası kilit. **Giderildi (2026-12-07):** Tespit zamanı Düzenle formundan çıkarıldı; yalnızca Yönetici **Tespit zamanını düzelt** ile en az 20 karakterlik gerekçeyle değiştirir. Verilmiş bildirim kararı ancak yeni gerekçeyle değişir (**Kararı değiştir**). Kapatılan ihlal kaydı veritabanında kilitlidir (K-048).
-- `KVY-AN-26` **[Risk]** "Kapat" penceresi "Alınan önlemler" alanını boş kutudaki yazıyla değiştirir; önceki metin yalnızca denetim izinde kalır. Öneri: kutuyu mevcut metinle doldurmak veya kapanış notunu ayrı tutmak.
+- `KVY-AN-26` **[Risk]** "Kapat" penceresi "Alınan önlemler" alanını boş kutudaki yazıyla değiştirir; önceki metin yalnızca denetim izinde kalır. Öneri: kutuyu mevcut metinle doldurmak veya kapanış notunu ayrı tutmak. **Giderildi (2026-12-08):** "Kapat" penceresi kayıtlı "Alınan önlemler" metnini kutuya getirir ve kullanıcıdan kalıcı iyileştirmeleri ekleyerek güncellemesini ister; önceki metin farkında olmadan silinmez (KVY-İK-55, K-059). Yalnızca ekran davranışıdır; kılavuz 26-kvkk §6'da anlatılır ve tarayıcı denetiminde doğrulandı.
 - `KVY-AN-27` **[Eksik]** İlgililere bildirimin gerekip gerekmediği kararı ve gerekçesi tutulmaz; sağlık kontrolünde süresi aşılan ihlal maddesi yoktur. Öneri: gerekçeli ilgili kişi bildirimi kararı; kritik sağlık kontrolü maddesi.
 
 ## 10.7 VKED (veri koruma etki değerlendirmesi)
@@ -817,7 +843,10 @@ flowchart TD
   F -->|Evet| G["Onaylayan: Onayla"]
   F -->|Hayır| H["Onaylayan: İade et, gerekçe"]
   H --> B
-  G --> I["Sistem: Onaylı yapar, faaliyet eksiğini kapatır"]
+  G --> I["Sistem: Onaylı yapar, kararı faaliyete yansıtır"]
+  I --> J{"Karar 'İşleme yapılmamalı' mı?"}
+  J -->|Hayır| K["Sistem: faaliyetin VKED eksiğini kapatır"]
+  J -->|Evet| L["Sistem: faaliyeti etkinleştirmeyi engeller; etkinse yüksek önemli eksik ve sahibe bildirim"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
@@ -825,7 +854,7 @@ flowchart TD
 | 1 | Veri koruma sorumlusu | Faaliyet ekranında "VKED başlat" | Faaliyeti ve "VKED: (faaliyet adı)" başlığını hazır getirir; hazırlayanı yazar; VKED- kodunu üretir |
 | 2 | Hazırlayan | Gereklilik ve orantılılık, riskler, önlemler, artık risk (Düşük–Kritik), karar (İşleme yapılabilir, Önlemlerle yapılabilir, İşleme yapılmamalı) | Taslak veya İade edildi iken düzenlemeye izin verir |
 | 3 | Veri koruma rolü | "Onaya gönder" | Beş alanı denetler; Onayda yapar; iade notunu temizler |
-| 4 | Hazırlayan dışındaki veri koruma rolü | "Onayla" veya "İade et" (gerekçe) | Hazırlayanı engeller; onaylayanı ve zamanı veya iade notunu yazar |
+| 4 | Hazırlayan dışındaki veri koruma rolü | "Onayla" veya "İade et" (gerekçe) | Hazırlayanı engeller; onaylayanı ve zamanı veya iade notunu yazar; "İşleme yapılmamalı" kararı etkin faaliyette onaylanırsa faaliyet sahibine ve hazırlayana bildirim gönderir (KVY-İK-65a) |
 
 ### Durumlar ve geçişler
 ```mermaid
@@ -855,13 +884,14 @@ stateDiagram-v2
 | KVY-İK-62 | Onayda veya Onaylı VKED değiştirilemez; değişiklik için yeni değerlendirme açılır. | Sistem engeller |
 | KVY-İK-63 | Onaya gönderme Taslak veya İade edildi durumunda ve beş alan doluyken yapılır. | Sistem engeller |
 | KVY-İK-64 | Onay ve iade yalnızca Onayda durumunda; hazırlayan (kullanıcı adı veya görünen adı) karar veremez; iade gerekçesi en az 5 karakterdir. | Sistem engeller |
-| KVY-İK-65 | Gerekli olup onaylı VKED'si olmayan faaliyette "dpia" eksiği (orta) çıkar; kararın içeriğine bakılmaz. | Sistem uyarır / işaretler |
+| KVY-İK-65 | Gerekli olup onaylı VKED'si olmayan faaliyette "dpia" eksiği (orta) çıkar. Faaliyetin kararı en son onaylanan VKED'den okunur; karar "İşleme yapılmamalı" ise "dpia" eksiği kapanmaz, yerine yüksek önemli "dpia_do_not_proceed" eksiği çıkar (K-059). | Sistem uyarır / işaretler |
+| KVY-İK-65a | Son onaylı VKED "İşleme yapılmamalı" dediyse faaliyet etkinleştirilemez (KVY-İK-13b). Faaliyet zaten etkinse kendiliğinden kalkmaz (kayıt gerçeği yansıtır); faaliyet sahibine ve hazırlayana "VKED 'İşleme yapılmamalı' dedi" bildirimi gider. Faaliyete bağlı yapay zekâ sistemlerinde de aynı eksik çıkar (10.9). Önlemlerle onaylanan yeni VKED kararı değiştirir (K-059). | Sistem engeller, işaretler ve bildirir |
 | KVY-İK-66 | Yapay zekâ sistemine bağlanan VKED, sistemin işleme faaliyetine ait olmalıdır. | Sistem engeller |
 | KVY-İK-67 | Onay bekleyen VKED, hazırlayan dışındaki veri koruma rollerinin İşlerim'ine ve KVKK Panosu'na düşer. | Sistem otomatik yapar |
 
 ### Kabuller
 - `KVY-KB-17` Hazırlayan onaylayamaz; onaylı VKED değişmez (K-029 (5)).
-- `KVY-KB-18` Gereklilik ölçütü kodda sabittir (KVY-İK-18); VKED kararı ("İşleme yapılmamalı" dâhil) faaliyetin etkinleştirilmesini engellemez.
+- `KVY-KB-18` Gereklilik ölçütü kodda sabittir (KVY-İK-18). VKED kararı bağlayıcıdır: "İşleme yapılmamalı" kararı faaliyetin etkinleştirilmesini engeller; etkin faaliyeti kendiliğinden kaldırmaz, sorumluya karar bırakılır (K-059).
 
 ### Varsayımlar
 - `KVY-V-16` Veri koruma rollerinde en az iki kişi vardır. Geçersizse: hazırlayan dışında onaylayan bulunmaz, VKED onaylanamaz.
@@ -877,13 +907,13 @@ stateDiagram-v2
 | Veri Koruma Etki Değerlendirmeleri (`tdr_dpias`) | Değerlendirme ve onay | `activity_id` (zorunlu), `necessity`, `risks`, `measures`, `residual_risk`, `decision`, `status`, `prepared_by`, `submitted_at`, `approver`, `approved_at`, `review_note` | Onayda ve Onaylıyken değişmez (kanca) / VKED- |
 
 ### Kontroller, izlenebilirlik ve raporlama
-- Denetim izi: açma, düzenleme, `SUBMIT`, `APPROVE`, `REJECT`. İşlerim "Onayımı bekleyen VKED"; KVKK Panosu onay bekleyen sayısı; faaliyet ekranı "VKED" sekmesi; boşluk analizinde GDPR md. 35 göstergesi (10.8).
+- Denetim izi: açma, düzenleme, `SUBMIT`, `APPROVE`, `REJECT`. Bildirim "VKED 'İşleme yapılmamalı' kararı etkin faaliyette onaylandı" (e-posta). İşlerim "Onayımı bekleyen VKED"; KVKK Panosu onay bekleyen sayısı; faaliyet ekranı "VKED" sekmesi; boşluk analizinde GDPR md. 35 göstergesi (10.8).
 
 ### Diğer süreçlerle bağ ve entegrasyon
 - 10.2 gereklilik ve eksik; 10.9 yapay zekâ sisteminin VKED bağı; 10.8 gösterge.
 
 ### Açık noktalar ve öneriler
-- `KVY-AN-28` **[Risk]** "İşleme yapılmamalı" kararlı onaylı VKED de faaliyet eksiğini kapatır; faaliyet "Etkin" yapılabilir. Öneri: bu kararda etkinleştirmeyi engellemek veya yüksek önemli eksik üretmek.
+- `KVY-AN-28` **[Risk]** "İşleme yapılmamalı" kararlı onaylı VKED de faaliyet eksiğini kapatır; faaliyet "Etkin" yapılabilir. Öneri: bu kararda etkinleştirmeyi engellemek veya yüksek önemli eksik üretmek. **Giderildi (2026-12-08):** Faaliyetin VKED kararı en son onaylanan VKED'den okunur. "İşleme yapılmamalı" kararı faaliyetin etkinleştirilmesini engeller; faaliyet zaten etkinse yüksek önemli `dpia_do_not_proceed` eksiği çıkar, VKED eksiği kapanmaz ve faaliyet sahibine ve hazırlayana bildirim gider; bağlı yapay zekâ sistemlerinde de aynı açık görünür (KVY-İK-13b, 65, 65a, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (FaaliyetDurumu, YapayZeka).
 - `KVY-AN-29` **[Risk]** Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. Öneri: son düzenleyeni ve göndereni de onaydan dışlamak. **Giderildi (2026-12-07):** VKED'de son düzenleyen (`last_edited_by`) ve onaya gönderen (`submitted_by`) de sunucuda tutulur. Hazırlayan, son düzenleyen ve gönderen onaylayamaz veya reddedemez; üçü VKED panelinde görünür (K-047).
 - `KVY-AN-30` **[Eksik]** Onaylı VKED'nin gözden geçirme tarihi yoktur; faaliyete yeni kategori, aktarım veya profilleme eklenince geçerliliği sorgulanmaz; yüksek artık riskte ek onay veya risk kaydı yoktur. Öneri: gözden geçirme tarihi, önemli değişiklikte "yeniden değerlendirme gerekli" işareti, yüksek artık riskte risk kaydı.
 - `KVY-AN-31` **[Çelişki]** Kılavuz (26-kvkk) VKED'yi "güvencesiz yurt dışı aktarımda" gerekli sayar; kod yeterlilik kararı dışındaki her mekanizmada (standart sözleşme ve bağlayıcı şirket kuralları dâhil) gerekli sayar. Öneri: ölçütü kararla netleştirip kılavuz ile kodu eşitlemek.
@@ -916,11 +946,17 @@ flowchart TD
   B -->|Hayır| C["Yönetici: Kütüphaneden kur"]
   C --> D
   B -->|Evet| D["Sistem: göstergeleri, kontrolleri, değerlendirmeleri birleştirir, skoru hesaplar"]
-  D --> E["Yönetici: iki mevzuat kuruluysa Eşlemeyi kur"]
+  D --> T{"Yeni sürüm kuruldu, önceki sürümde değerlendirme var mı?"}
+  T -->|Evet| U["Uyum sorumlusu: Önceki sürümden aktar"]
+  U --> E
+  T -->|Hayır| E["Yönetici: iki mevzuat kuruluysa Eşlemeyi kur"]
   E --> G["Uyum sorumlusu: Değerlendir, durum ve açık"]
   G --> H{"Durum Uyumlu dışında mı?"}
   H -->|Evet| J["Denetçi: Bulgu aç"]
-  H -->|Hayır| K["Sistem: madde durumunu günceller"]
+  H -->|Hayır| K["Sistem: madde durumunu günceller, geçmişe yazar"]
+  K --> R{"Gösterge yüksek açık veriyor, süre geçti veya metin değişti mi?"}
+  R -->|Evet| S["Sistem: Yeniden değerlendirilmeli işareti"]
+  S --> G
   J --> L{"Sorumlu ve hedef tarih var mı?"}
   L -->|Evet| M["Sistem: bulgu ve DÖF açar"]
   L -->|Hayır| N["Sistem: yalnızca bulgu açar"]
@@ -931,7 +967,9 @@ flowchart TD
 | 1 | Okuma yetkili kullanıcı | KVKK Panosu'ndan "KVKK / GDPR boşluk analizi"ni açar, KVKK veya GDPR seçer | Kurulu değilse kurulum bilgisini ve Yöneticiye "Kütüphaneden kur"u gösterir |
 | 2 | Sistem | — | Her uygulanabilir maddede göstergeleri, eşlenen etkin kontrollerin son testini, değerlendirmeyi ve açık bulgu sayısını birleştirir |
 | 3 | Yönetici | "Eşlemeyi kur" | 26 KVKK–GDPR ilişkisini ekler; var olana dokunmaz |
-| 4 | Uyum sorumlusu | Maddeyi açar, gösterge kalemlerini ve tam metni inceler, "Değerlendir" der | Kısmen veya uyumsuzda açığı zorunlu tutar; değerlendireni ve zamanı yazar |
+| 3a | Uyum sorumlusu / Yönetici | Yeni sürüm kurulduysa "Önceki sürümden aktar" | Bu sürümde değerlendirmesi olmayan maddelere önceki sürümlerdeki aynı kodlu maddenin en yeni değerlendirmesini (durum, not, sorumlu, hedef tarih, değerlendiren, tarih) aktarır; kaynak maddeyi kayda ve geçmişe yazar; tekrar çalıştırmak değerlendirilmiş maddeye dokunmaz |
+| 4 | Uyum sorumlusu | Maddeyi açar, gösterge kalemlerini, tam metni ve değerlendirme geçmişini inceler, "Değerlendir" der | Kısmen veya uyumsuzda açığı zorunlu tutar; değerlendireni ve zamanı yazar; değerlendirmeyi değişmez geçmişe ekler |
+| 4a | Sistem | — | Her açılışta değerlendirmenin geçerliliğini sınar (KVY-İK-71a); "Yeniden değerlendirilmeli" işaretli maddeleri sayaçta ve süzgeçte gösterir |
 | 5 | Denetçi / Yönetici | "Bulgu aç" | Açıklamayı denetler; öz değerlendirme kaynaklı bulgu, koşul sağlanırsa DÖF açar |
 
 ### Durumlar ve geçişler
@@ -964,7 +1002,9 @@ Değerlendirme varsa madde durumu odur; otomatik durum ("Platform göstergesi") 
 | KVY-İK-68 | Analiz yalnızca KVKK ve GDPR için çalışır; aynı koddaki en son kurulan sürüm kullanılır. | Sistem engeller |
 | KVY-İK-69 | Listelenen birim "madde" türündeki kayıtlardır; kapsam dışı maddeler "Kapsam dışı maddeleri göster" seçilmedikçe gizlenir. | Sistem otomatik yapar |
 | KVY-İK-70 | Otomatik durum: kapsam dışı → yüksek önemli göstergede açık varsa Uyumsuz → başka açık varsa Kısmen → kontrol varsa (biri başarısız Uyumsuz, hepsi geçti Uyumlu, aksi Kısmen) → kontrol yoksa tüm göstergelerde incelenen kayıt varsa Uyumlu → aksi Değerlendirilmedi. | Sistem otomatik yapar |
-| KVY-İK-71 | Değerlendirme Uyumlu, Kısmen uyumlu, Uyumsuz veya Değerlendirilmedi olur; Kısmen ve Uyumsuzda açık en az 5 karakterdir. Madde başına tek kayıt vardır, yenisi üzerine yazar. | Sistem engeller |
+| KVY-İK-71 | Değerlendirme Uyumlu, Kısmen uyumlu, Uyumsuz veya Değerlendirilmedi olur; Kısmen ve Uyumsuzda açık en az 5 karakterdir. Madde başına tek güncel kayıt vardır, yenisi üzerine yazar; her değerlendirme ve aktarım ayrıca değişmez geçmişe (madde kodu ve mevzuat sürümüyle) yazılır; geçmiş aynı kodlu maddenin tüm sürümlerini kapsar (K-059). | Sistem engeller; geçmiş veritabanı tetikleyicisiyle değişmez |
+| KVY-İK-71a | "Yeniden değerlendirme gerekli" işareti üç durumda çıkar: (1) değerlendirme Uyumlu, otomatik durum Uyumsuz (yüksek önemli göstergede açık veya başarısız kontrol) — bu durumda madde Uyumsuz sayılır ve skora öyle girer; (2) son değerlendirme politika süresinden eski; (3) değerlendirme önceki sürümden aktarıldı ve madde metni bu sürümde değişti (K-059). | Sistem uyarır / işaretler; politika parametresi (`regulation.reassess_months`, 12; 1–60) |
+| KVY-İK-71b | Önceki sürümden aktarma, mevzuatın yeni sürümü kurulduğunda ve önceki sürümde aynı kodlu değerlendirilmiş madde varken önerilir; aktarım değerlendirme yazma yetkisi ve kullanıcı oturumu ister; aynı anda tek aktarım çalışır (kilit). Açık bulgu sayısı mevzuatın tüm sürümlerinde aynı kodlu maddeden sayılır; bulgu kaydı taşınmaz (K-059). | Sistem engeller / otomatik yapar |
 | KVY-İK-72 | Uyum göstergesi = 100 × (Uyumlu + 0,5 × Kısmen) / (Uyumlu + Kısmen + Uyumsuz); değerlendirilen yoksa skor yoktur. Ekranda iyi ≥ 85, orta ≥ 60. | Sistem otomatik yapar |
 | KVY-İK-73 | Bulgu açıklaması en az 10 karakterdir; önem verilmezse uyumsuzda Yüksek, aksi Orta; kaynak öz değerlendirme; başlık "(mevzuat) (madde) (başlık): uyum açığı". Sorumlu ve hedef tarih (yoksa değerlendirmeden) varsa ve kullanıcı DÖF yazabiliyorsa DÖF açılır. Maddedeki açık bulgu sayısı Açık ve İşlemde bulgulardır. | Sistem engeller / otomatik yapar |
 | KVY-İK-74 | Eşleme iki mevzuat kuruluyken ve yalnızca Yönetici tarafından kurulur; 26 ilişki "kesişir" türünde, gerekçede "platform eşlemesi; resmî değildir" yazar. | Sistem engeller / otomatik yapar |
@@ -986,7 +1026,7 @@ Platform göstergeleri (KVY-İK-70):
 | Kişisel veri ihlali 72 saat bildirimi | Yüksek | md. 12 | `Art. 33`, `Art. 34` | Gerekçesiz geç bildirim; süresi dolmuş, bildirilmemiş açık ihlal |
 | İlgili kişi başvurularının süresi | Yüksek | md. 11, 13 | `Art. 12`, `Art. 15`–`Art. 21` | Süresi geçen açık veya geç yanıtlanan başvuru |
 | Envanter (VERBİS / işleme kayıtları) kapsamı | Orta | md. 16 | `Art. 30` | Faaliyete bağlı olmayan kişisel veri tablosu; kategori ve kişi grubu eksikleri |
-| Veri koruma etki değerlendirmesi | Orta | — | `Art. 35` | `dpia` |
+| Veri koruma etki değerlendirmesi | Orta | — | `Art. 35` | `dpia`, `dpia_do_not_proceed` |
 | Otomatik karar ve insan gözetimi (yapay zekâ) | Yüksek | md. 11 | `Art. 22` | Otomatik karar veren, gözetimsiz, kullanımdan kalkmamış sistem |
 
 ### Kabuller
@@ -1000,17 +1040,19 @@ Platform göstergeleri (KVY-İK-70):
 
 ### İstisnalar ve hata durumları
 - "Mevzuat KVKK veya GDPR olmalı"; "Mevzuat maddesi bulunamadı"; Yönetici olmayan kullanıcıya "Kurulumu Yönetici yapar (Uyum → Standart kütüphanesi)".
+- "Mevzuat kurulu değil" (aktarım); "Değerlendirme geçerlilik süresi 1–60 ay arasında tamsayı olmalı" (politika); geçmiş kaydı değiştirilemez ve API'den yazılamaz.
 - "Durum: uyumlu, kısmen, uyumsuz veya değerlendirilmedi"; "Kısmen veya uyumsuz değerlendirmede açığı not olarak yazın"; "Açığı açıklayın (en az 10 karakter)"; "Önce KVKK ve GDPR metinlerini kütüphaneden kurun".
 
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
-| Mevzuat Uyum Değerlendirmeleri (`tdr_regulation_assessments`) | Madde değerlendirmesi | `clause_id` (tekil), `status`, `note`, `owner`, `due_date`, `assessed_by`, `assessed_at` | Üzerine yazılır; okuma API'si ve değerlendirme uç noktası / kod yok |
+| Mevzuat Uyum Değerlendirmeleri (`tdr_regulation_assessments`) | Madde değerlendirmesi | `clause_id` (tekil), `status`, `note`, `owner`, `due_date`, `assessed_by`, `assessed_at`, `carried_from_id` (aktarıldığı önceki sürüm maddesi) | Üzerine yazılır; okuma API'si ve değerlendirme uç noktası / kod yok |
+| Mevzuat değerlendirme geçmişi (`tdr_regulation_assessment_history`) | Her değerlendirme ve aktarımın izi | `clause_id`, `standard_code`, `standard_version`, `clause_code`, `event` (Değerlendirme, Sürüm aktarımı), `status`, `note`, `owner`, `due_date`, `assessed_by`, `assessed_at`, `actor` | Değişmez (`immutable`) / kod yok; okuma API'si ve madde geçmişi uç noktası |
 | Madde, madde ilişkisi, bulgu, DÖF | Mevzuat metni, eşleme, açığın takibi | Bkz. Bölüm 05 ve 06 | BLG-YIL-, DOF-YIL- |
 
 ### Kontroller, izlenebilirlik ve raporlama
-- Denetim izi: `ASSESS`, `CROSSWALK`, bulgu ve DÖF `CREATE`.
-- Ekran: "Uyum göstergesi", Uyumsuz / Kısmen uyumlu / Değerlendirilmedi sayaçları, "Platform göstergeleri" paneli, bölüm bazında madde listesi, süzgeç ve arama; madde çekmecesinde değerlendirme, gösterge kalemleri (kayda bağlantılı), kontroller, tam metin, kaynak ve SHA-256.
+- Denetim izi: `ASSESS`, `CROSSWALK`, `CARRY_OVER`, bulgu ve DÖF `CREATE`; değerlendirme geçmişi ayrıca değişmez tabloda.
+- Ekran: "Uyum göstergesi", Uyumsuz / Kısmen uyumlu / Değerlendirilmedi / Yeniden değerlendirilmeli sayaçları, "Önceki sürümden aktar" ve eski değerlendirme uyarıları, "Platform göstergeleri" paneli, bölüm bazında madde listesi, süzgeç ve arama; madde çekmecesinde değerlendirme ve yeniden değerlendirme gerekçeleri, değerlendirme geçmişi, gösterge kalemleri (kayda bağlantılı), kontroller, tam metin, kaynak ve SHA-256.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 - Bölüm 05 madde metni, kapsam dışı işareti ve kontrol testleri; Bölüm 06 bulgu ve DÖF akışı; 10.2–10.7 ve 10.9 göstergelerin kaynağı.
@@ -1018,8 +1060,8 @@ Platform göstergeleri (KVY-İK-70):
 ### Açık noktalar ve öneriler
 - `KVY-AN-32` **[Risk]** Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. Öneri: kalemleri okuyucunun ilgili kaynaktaki yetkisine göre süzmek, yetkisize yalnızca sayı göstermek. **Giderildi (2026-12-07):** Kalemler okuyucunun ilgili kaynaktaki okuma yetkisine göre süzülür; yetkisiz kalem yalnızca sayıda kalır (`hidden_items`).
 - `KVY-AN-33` **[Çelişki]** İhlal göstergesi 72 saati sabit kullanır; ihlal kaydı süreyi `privacy.notification_hours` politikasından alır. Öneri: göstergede politikayı kullanmak.
-- `KVY-AN-34` **[Risk]** Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). Öneri: yüksek açıkta veya süre geçince "yeniden değerlendirme gerekli" işareti; değişmez değerlendirme geçmişi.
-- `KVY-AN-35` **[Risk]** Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. Öneri: aynı madde kodunda değerlendirmeyi aktaran geçiş adımı.
+- `KVY-AN-34` **[Risk]** Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). Öneri: yüksek açıkta veya süre geçince "yeniden değerlendirme gerekli" işareti; değişmez değerlendirme geçmişi. **Giderildi (2026-12-08):** Her değerlendirme değişmez `regulation_assessment_history` kaydına yazılır ve madde çekmecesinde listelenir. "Yeniden değerlendirme gerekli" işareti üç durumda çıkar: Uyumlu beyan ile Uyumsuz otomatik durum çelişirse (madde Uyumsuz sayılır), değerlendirme `regulation.reassess_months` süresinden eskiyse, önceki sürümden aktarılan maddenin metni değiştiyse (KVY-İK-71, 71a, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (MevzuatDegerlendirmesi).
+- `KVY-AN-35` **[Risk]** Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. Öneri: aynı madde kodunda değerlendirmeyi aktaran geçiş adımı. **Giderildi (2026-12-08):** Yeni sürüm kurulunca ekran "Önceki sürümden aktar" önerir; aktarım aynı kodlu maddenin en yeni değerlendirmesini (durum, not, sorumlu, hedef tarih, değerlendiren, tarih) kaynağıyla taşır ve geçmişe yazar; açık bulgu sayısı mevzuatın tüm sürümlerinde aynı kodlu maddeden sayılır (KVY-İK-71b, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (MevzuatDegerlendirmesi).
 - `KVY-AN-36` **[Eksik]** Mevzuat skoru kartı üreten işlev (`overview_cards`) tanımlı ama kullanılmıyor; KVKK Panosu'nda skor görünmez. Öneri: panoya eklemek veya işlevi kaldırmak.
 
 ## 10.9 Yapay zekâ sistemleri envanteri ve sihirbaz
@@ -1060,7 +1102,12 @@ flowchart TD
   R2 --> F1{"Adım 5: kullanıcı rolü ve kamu hizmeti, kredi veya sigorta alanı mı?"}
   F1 -->|Evet| F2["Sistem: FRIA gerekli"]
   R1 & R2 & R3 & R4 --> D["Sistem: sınıf, dayanak, yükümlülükleri yazar; açıkları hesaplar"]
-  D --> E["İş sahibi: açıkları giderir, yanıtlar değişince yeniden sınıflandırır"]
+  D --> E["İş sahibi: açıkları giderir"]
+  D --> P{"Sınıf Yasaklı ve sistem geliştirme, pilot veya kullanımda mı?"}
+  P -->|Evet| N["Sistem: iş sahibi, teknik sorumlu ve Yöneticilere bildirir"]
+  E --> Q{"Rol, amaç, etkilenen kişiler, veri veya otomatik karar değişti mi?"}
+  Q -->|Evet| W["Sistem: Yeniden sınıflandırma gerekli açığı"]
+  W --> C
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
@@ -1069,6 +1116,8 @@ flowchart TD
 | 2 | Kullanıcı | "Veri varlıkları": tablo ve kullanım (Eğitim verisi, İnce ayar verisi, Girdi, Çıktı, Referans) | Listeyi eşitler; tabloyu ve kullanımı denetler |
 | 3 | Kullanıcı | "Sınıflandır": yedi adım, "Sınıflandır ve kaydet" | Seçenekleri doğrular; sınıf, dayanak, yükümlülük ve FRIA gerekliliğini hesaplar; yanıtlarla kayda ve denetim izine yazar |
 | 4 | İş sahibi | "Açıklar" panelindeki eksikleri giderir | Açıkları yeniden hesaplar |
+| 5 | Kullanıcı | Sınıflandırmayı etkileyen alanı değiştirir veya kişisel veri içeren tablo bağlar | Sınıfı silmeden "Yeniden sınıflandırma gerekli" gerekçesini kayda yazar ve yüksek önemli açık üretir; sihirbaz yeniden çalışınca gerekçe temizlenir (KVY-İK-85b) |
+| 6 | Kullanıcı | Yaşam döngüsünü değiştirir | Yasaklı sınıftaki sistemi geliştirme, pilot veya kullanım aşamasına almayı reddeder (KVY-İK-85a) |
 
 ### Durumlar ve geçişler
 ```mermaid
@@ -1090,7 +1139,7 @@ stateDiagram-v2
 | Sınıflandırılmadı | Sihirbaz çalışmadı | Sistem | Elle girilemez; geri dönülmez |
 | Yasaklı uygulama / Yüksek risk / Sınırlı risk (şeffaflık) / Asgari risk | Tüzük sınıfı | Sihirbazı kaydeden yazma yetkili kullanıcı | Karar sırası yukarıda; sınıflar arasında her yöne yeniden sınıflandırmayla geçilir |
 
-Yaşam döngüsü (Fikir / değerlendirme, Geliştirme, Pilot, Kullanımda, Kullanımdan kalktı) serbestçe değişir; sunucu geçiş kuralı uygulamaz.
+Yaşam döngüsü (Fikir / değerlendirme, Geliştirme, Pilot, Kullanımda, Kullanımdan kalktı) serbestçe değişir; tek kural, Yasaklı uygulama sınıfındaki sistemin Geliştirme, Pilot veya Kullanımda aşamasına alınamamasıdır. Zaten bu aşamalardaki sistem sınıflandırma Yasaklı çıkınca kendiliğinden kalkmaz (kayıt gerçeği yansıtır); kritik açık sürer ve bildirim gider (K-059).
 
 ### İş kuralları
 | No | Kural | Uygulama |
@@ -1104,6 +1153,8 @@ Yaşam döngüsü (Fikir / değerlendirme, Geliştirme, Pilot, Kullanımda, Kull
 | KVY-İK-83 | Veri varlığı listesi en çok 200 kalemdir; tamsayı tablo kimliği, geçerli kullanım ve kaldırılmamış tablo gerekir; liste eşitlenir. | Sistem engeller |
 | KVY-İK-84 | Sistem, işareti açıksa veya bağlı tablolardan birinde kişisel veri kolonu varsa kişisel veri işliyor sayılır. | Sistem otomatik yapar |
 | KVY-İK-85 | Açıklar kullanımdan kalkmamış sistemde hesaplanır (aşağıdaki tablo). | Sistem uyarır / işaretler |
+| KVY-İK-85a | Yasaklı uygulama sınıfındaki sistem Geliştirme, Pilot veya Kullanımda aşamasına alınamaz; sınıflandırma bu aşamalardaki sistemi Yasaklı bulursa iş sahibine, teknik sorumluya ve Yöneticilere "Yasaklı yapay zekâ uygulaması" bildirimi gider (K-059). | Sistem engeller ve bildirir |
+| KVY-İK-85b | Sınıflandırılmış sistemde rol, amaç, etkilenen kişiler, otomatik karar, kişisel veri, özel nitelikli veri veya genel amaçlı model alanı değişirse ya da kişisel veri kolonu olan tablo bağlanırsa "Yeniden sınıflandırma gerekli" gerekçesi birikerek yazılır (en çok 500 karakter); sınıf ve yükümlülükler görünmeye devam eder; gerekçe yalnızca sihirbazla temizlenir ve formdan yazılamaz (K-059). | Sistem otomatik yapar |
 | KVY-İK-86 | Sağlık kontrolü: yasaklı ve kullanımdan kalkmamış (kritik), sınıflandırılmamış (orta), insan gözetimsiz yüksek risk veya otomatik karar (yüksek), kişisel veri işleyip envanterde olmayan (yüksek). | Sistem uyarır / işaretler |
 | KVY-İK-87 | İş sahibi veya teknik sorumlunun İşlerim'ine kritik / yüksek açığı olan veya gözden geçirmesi 30 gün içinde olan sistemler düşer. | Sistem otomatik yapar |
 | KVY-İK-88 | Birim Kullanıcısı yalnızca birimi kendi birimi olan sistemi yazar, sınıflandırır ve bağlar. | Sistem engeller |
@@ -1123,8 +1174,10 @@ Açıklar (KVY-İK-85):
 | `transparency` | Yüksek veya sınırlı risk, şeffaflık bildirimi yok | Orta | Tüzük md. 50, 26(11) |
 | `evaluation` | Yüksek risk, son 12 ayda değerlendirme yok | Orta | Tüzük md. 9, 15, 26(5) |
 | `personal_flag` | Bağlı tabloda kişisel veri var, işaret kapalı | Orta | — |
-| `activity` | Kişisel veri işliyor, faaliyet bağlı değil | Yüksek | KVKK md. 16, GDPR `Art. 30` |
-| `dpia` | Kişisel veri ve (yüksek risk, otomatik karar veya özel nitelikli), VKED bağlı değil | Orta | GDPR `Art. 35` |
+| `reclassify` | Sınıflandırmayı etkileyen alan veya veri değişti (KVY-İK-85b) | Yüksek | Tüzük md. 6 |
+| `activity` | Kişisel veri işliyor, faaliyet bağlı değil veya bağlı faaliyet Etkin değil (K-059) | Yüksek | KVKK md. 16, GDPR `Art. 30` |
+| `dpia` | Kişisel veri ve (yüksek risk, otomatik karar veya özel nitelikli), VKED bağlı değil veya bağlı VKED Onaylı değil (K-059) | Orta | GDPR `Art. 35` |
+| `dpia_do_not_proceed` | Bağlı VKED onaylı ve kararı "İşleme yapılmamalı" (K-059) | Yüksek | GDPR `Art. 35`, `Art. 36` |
 | `supplier` / `data` | Satın alınan sistemde tedarikçi yok / Pilot veya Kullanımda sistemde veri varlığı yok | Düşük | — / Tüzük md. 10 |
 | `review` | Gözden geçirme tarihi geçmiş | Düşük | — |
 
@@ -1139,18 +1192,19 @@ Açıklar (KVY-İK-85):
 - `KVY-V-22` Tüzük uygulama tarihleri değişmez. Geçersizse: takvim yanlış gösterir; düzeltme kod değişikliği ister.
 
 ### İstisnalar ve hata durumları
-- Formda sınıf gönderilirse "Bu alanlar sunucu tarafından yazılır: risk_class".
+- Formda sınıf veya yeniden sınıflandırma gerekçesi gönderilirse "Bu alanlar sunucu tarafından yazılır: …".
+- "Yasaklı uygulama olarak sınıflanan sistem geliştirme, pilot veya kullanım aşamasına alınamaz (Tüzük md. 5). Sınıflandırma yanlışsa sihirbazı yeniden çalıştırın."
 - Sihirbaz: "Yanıtlar nesne olmalı"; "(adım adı): tanımsız seçenek"; "md. 6(3) istisnası tanımsız".
 - "Kayıt saklama süresi 0–600 ay olmalı"; "Seçilen VKED başka bir işleme faaliyetine ait"; "items: en çok 200 veri varlığı listesi olmalı"; "Her kalemde table_id (tamsayı) ve geçerli kullanım gerekli"; "Veri varlığı bulunamadı: (kimlik)".
 
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
-| Yapay Zekâ Sistemleri (`tdr_ai_systems`) | Sistem, sınıf, yönetişim | `purpose`, `role`, `source_type`, `supplier_id`, `model_type`, `gpai_based`, `lifecycle`, `owner`, `technical_owner`, `org_unit_id`, `ci_id`, `risk_class`, `risk_basis`, `classification_json`, `classified_by`, `classified_at`, `uses_personal_data`, `uses_special_data`, `automated_decision`, `human_oversight`, `transparency_notice`, `log_retention_months`, `activity_id`, `dpia_id`, `fria_done_on`, `last_evaluated_on`, `review_date` | Değişir; sınıf alanları yalnızca sihirbazla / YZS- |
+| Yapay Zekâ Sistemleri (`tdr_ai_systems`) | Sistem, sınıf, yönetişim | `purpose`, `role`, `source_type`, `supplier_id`, `model_type`, `gpai_based`, `lifecycle`, `owner`, `technical_owner`, `org_unit_id`, `ci_id`, `risk_class`, `risk_basis`, `classification_json`, `classified_by`, `classified_at`, `reclassify_reason` (sunucu), `uses_personal_data`, `uses_special_data`, `automated_decision`, `human_oversight`, `transparency_notice`, `log_retention_months`, `activity_id`, `dpia_id`, `fria_done_on`, `last_evaluated_on`, `review_date` | Değişir; sınıf alanları yalnızca sihirbazla / YZS- |
 | Sistemin veri varlıkları (`tdr_ai_system_tables`) | Sistem ↔ tablo ve kullanım | `ai_system_id` + `table_id` (tekil), `usage`, `note` | API'si yok |
 
 ### Kontroller, izlenebilirlik ve raporlama
-- Denetim izi: açma, güncelleme, `CLASSIFY`, `LINK`, CSV `EXPORT`.
+- Denetim izi: açma, güncelleme, `CLASSIFY`, `LINK`, CSV `EXPORT`. Bildirim "Yasaklı yapay zekâ uygulaması" (KVY-İK-85a).
 - Envanter ekranı: göstergeler, sınıf dağılımı süzgeci, arama, "Yalnızca açığı olanlar", "Uygulama takvimi (Tüzük md. 113)", "CSV indir". Sistem ekranı: "Açıklar", "AB Yapay Zekâ Tüzüğü", "Veri varlıkları", "KVKK / GDPR ve gözetim".
 - Sağlık kontrolü dört madde; İşlerim "Yapay zekâ sistemlerim"; tablo ekranında "Yapay zekâ sistemleri bu tabloyu kullanıyor"; Firma 360 "Yapay zekâ" sekmesi.
 
@@ -1161,8 +1215,8 @@ Açıklar (KVY-İK-85):
 - `KVY-AN-37` **[Risk]** Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. Öneri: Ek III alanı veya istisna seçilip yüksek risk dışı çıkan sonuçta uyum sorumlusu onayı. **Giderildi (2026-12-07):** Ek III alanı veya md. 6(3) istisnası seçilip yüksek risk dışında çıkan sınıflandırma uyum onayı bekler. Kapsam `ai.classification_approval` politikasıyla belirlenir: derogation, all veya none. Onayı sınıflandıran dışındaki yönetim yetkili kullanıcı verir; iade edilen sınıf "Belirlenmedi"ye döner. Geçmiş değiştirilemez `ai_classifications` kaydında tutulur (K-047).
 - `KVY-AN-38` **[Çelişki]** Ek III alanı seçilip md. 6(3) istisnasıyla asgari çıkan sistemin dayanağına "yüksek riskli alan işaretlenmedi" anlamındaki asgari cümlesi de eklenir; iki dayanak satırı çelişir. Öneri: bu cümleyi yalnızca hiçbir seçim yokken eklemek.
 - `KVY-AN-39` **[Eksik]** İthalatçı ve dağıtıcıya Tüzük'ün bu rollere özgü yükümlülükleri listelenmez; sihirbaz bu rollerde FRIA gerekli diyebilir, ama FRIA açığı yalnızca kullanıcı ve sağlayıcı ve kullanıcı rolünde hesaplanır. Öneri: rol başına yükümlülük listesi ve tutarlı FRIA kuralı.
-- `KVY-AN-40` **[Risk]** VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. Öneri: Onaylı VKED ve Etkin faaliyet şartı.
-- `KVY-AN-41` **[Risk]** Yasaklı sınıftaki sistem "Kullanımda" kalabilir (yalnızca kritik açık ve sağlık kontrolü); rol, amaç veya veri değişince sınıf geçersizlenmez. Öneri: yasaklı sınıfta yaşam döngüsünü sınırlamak; önemli alan değişiminde yeniden sınıflandırma istemek.
+- `KVY-AN-40` **[Risk]** VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. Öneri: Onaylı VKED ve Etkin faaliyet şartı. **Giderildi (2026-12-08):** Faaliyet açığı bağlı faaliyetin Etkin olmasını, VKED açığı bağlı VKED'nin Onaylı olmasını arar; onaylı VKED "İşleme yapılmamalı" dediyse yüksek önemli `dpia_do_not_proceed` açığı çıkar (K-059). Test: `tests/test_bolum10_kvkk_yz.py` (YapayZeka).
+- `KVY-AN-41` **[Risk]** Yasaklı sınıftaki sistem "Kullanımda" kalabilir (yalnızca kritik açık ve sağlık kontrolü); rol, amaç veya veri değişince sınıf geçersizlenmez. Öneri: yasaklı sınıfta yaşam döngüsünü sınırlamak; önemli alan değişiminde yeniden sınıflandırma istemek. **Giderildi (2026-12-08):** Yasaklı sınıftaki sistem Geliştirme, Pilot veya Kullanımda aşamasına alınamaz; sınıflandırma bu aşamadaki sistemi Yasaklı bulursa iş sahibine, teknik sorumluya ve Yöneticilere bildirim gider. Rol, amaç, etkilenen kişiler, otomatik karar, kişisel veya özel nitelikli veri, genel amaçlı model değişince ya da kişisel veri içeren tablo bağlanınca sınıf silinmeden "Yeniden sınıflandırma gerekli" gerekçesi ve yüksek önemli açık çıkar; gerekçe yalnızca sihirbazla temizlenir (KVY-İK-85a, 85b, K-059). Test: `tests/test_bolum10_kvkk_yz.py` (YapayZeka).
 - `KVY-AN-42` **[Eksik]** Uygulama takvimi kodda sabittir ve açık önemine yansımaz; CLAUDE.md süreç kuralını `policies` tablosunda tutmayı ister. Öneri: takvimi politika parametresine taşımak.
 - `KVY-AN-43` **[Karar bekliyor]** ISO/IEC 42001 eşlemesi lisanslı metin gelince yapılacaktır (DURUM.md bekleyenler); envanter bugün yalnızca Tüzük'e göre değerlendirir.
 
@@ -1170,12 +1224,12 @@ Açıklar (KVY-İK-85):
 
 | Alt süreç | Kod (modül / kaynak) | Kararlar | Kılavuz |
 |---|---|---|---|
-| 10.1 Kişisel veri keşfi | `tedarik/modules/privacy.py` (`pii_suggestions`, `column_categories`, `personal_data_categories`; `discover`, `apply_sample_stats`, `apply_category`), `tedarik/pii.py`, `tedarik/static/privacy.js` | K-028, K-029, K-031 | 26-kvkk §1 |
-| 10.2 İşleme envanteri | `privacy.py` (`processing_activities` ve eşleme tabloları; `activity_gaps`, `dpia_required`, VERBİS dışa aktarımı, `table_risks`, `raise_risk`, `privacy_overview`), `privacy.js` | K-029 | 26-kvkk §2 |
-| 10.3 Saklama ve imha | `privacy.py` (`retention_rules`, `disposal_runs`, `disposal_items`; `disposal_state`, `disposal_generate`, `disposal_complete`), `privacy.js` | K-009, K-029 | 26-kvkk §3 |
-| 10.4 Veri talepleri | `privacy.py` (`data_requests`, `data_request_columns`; `request_action`, `request_columns`), `privacy.js` | K-029 | 26-kvkk §4 |
-| 10.5 İlgili kişi başvuruları | `privacy.py` (`subject_requests`, `subject_request_tables`; `subject_state`, `subject_suggest_tables`, `privacy_reminders`) | K-009, K-029 | 26-kvkk §5 |
-| 10.6 Kişisel veri ihlali | `tedarik/modules/incidents.py` (`privacy_breaches`, `breach_state`, `breach_reminders`), `privacy.py` (`breach_data_tables`, `breach_assets`), `tedarik/static/ops.js` | K-027, K-029 | 26-kvkk §6 |
-| 10.7 VKED | `privacy.py` (`dpias`, `dpia_action`, `dpia_required`), `privacy.js` | K-029 | 26-kvkk §2 |
-| 10.8 Boşluk analizi | `tedarik/modules/regulation.py` (`regulation_assessments`, `DEFINITIONS`, `auto_status`, `assess`, `raise_finding`, `CROSSWALK`), `tedarik/static/regulation.js` | K-023, K-033 | 26-kvkk §7 |
-| 10.9 Yapay zekâ envanteri | `tedarik/modules/ai_inventory.py` (`ai_systems`, `ai_system_tables`; `classify`, `gaps`, `health_checks`, `TIMELINE`), `tedarik/static/aisystems.js` | K-025, K-034 | 27-yapay-zeka |
+| 10.1 Kişisel veri keşfi | `tedarik/modules/privacy.py` (`pii_suggestions`, `column_categories`, `personal_data_categories`; `discover`, `apply_sample_stats`, `apply_category`), `tedarik/pii.py`, `tedarik/static/privacy.js` | K-028, K-029, K-031, K-059 | 26-kvkk §1 |
+| 10.2 İşleme envanteri | `privacy.py` (`processing_activities` ve eşleme tabloları; `activity_gaps`, `dpia_required`, VERBİS dışa aktarımı, `table_risks`, `raise_risk`, `privacy_overview`, `dpia_verdict`), `privacy.js` | K-029, K-059 | 26-kvkk §2 |
+| 10.3 Saklama ve imha | `privacy.py` (`retention_rules`, `disposal_runs`, `disposal_items`; `disposal_state`, `disposal_generate`, `disposal_complete`, `_failed_disposal_actions`), `privacy.js` | K-009, K-029, K-048, K-059 | 26-kvkk §3 |
+| 10.4 Veri talepleri | `privacy.py` (`data_requests`, `data_request_columns`; `request_action`, `request_columns`, `check_request`, `activity_covers`), `privacy.js` | K-029, K-046, K-059 | 26-kvkk §4 |
+| 10.5 İlgili kişi başvuruları | `privacy.py` (`subject_requests`, `subject_request_tables`; `subject_state`, `subject_suggest_tables`, `privacy_reminders`, `_subject_text`), `tedarik/pii.py` (`find_in_text`) | K-009, K-029, K-048, K-059 | 26-kvkk §5 |
+| 10.6 Kişisel veri ihlali | `tedarik/modules/incidents.py` (`privacy_breaches`, `breach_state`, `breach_reminders`), `privacy.py` (`breach_data_tables`, `breach_assets`), `tedarik/static/ops.js`, `tedarik/static/app.js` (`transition`) | K-027, K-029, K-048, K-059 | 26-kvkk §6 |
+| 10.7 VKED | `privacy.py` (`dpias`, `dpia_action`, `dpia_required`, `dpia_verdict`), `privacy.js` | K-029, K-047, K-059 | 26-kvkk §2 |
+| 10.8 Boşluk analizi | `tedarik/modules/regulation.py` (`regulation_assessments`, `DEFINITIONS`, `auto_status`, `assess`, `raise_finding`, `CROSSWALK`, `regulation_assessment_history`, `carry_over`, `history`), `tedarik/static/regulation.js` | K-023, K-033, K-059 | 26-kvkk §7 |
+| 10.9 Yapay zekâ envanteri | `tedarik/modules/ai_inventory.py` (`ai_systems`, `ai_system_tables`; `classify`, `gaps`, `health_checks`, `TIMELINE`, `mark_reclassify`), `tedarik/static/aisystems.js` | K-025, K-034, K-047, K-059 | 27-yapay-zeka |

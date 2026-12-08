@@ -237,3 +237,30 @@ Hayır. Veri en aza indirme ilkesi gereği iç referans (ör. müşteri numaras�
 
 **İhlal kaydında karar verdim, yanlışmış.**
 Bildirim kararı geri alınamaz. Gerekçe ve önlem alanlarına durumu yazın; gerekiyorsa Kurula ek bildirim yapın ve tarihini girin.
+
+**Başvuruyu kaydederken "alanında kişisel veri var" iletisi alıyorum.**
+Başvuru içeriği, kişi referansı veya yanıt özetinde T.C. kimlik numarası, IBAN, kart numarası, e-posta ya da telefon numarası var. Bu bilgileri silin; kişiyi başvuru veya müşteri numarasıyla belirtin. İletide değer tekrarlanmaz, yalnızca türü yazılır.
+
+**Özel nitelikli kategori önerisini reddedemiyorum.**
+Özel nitelikli veri olasılığı gerekçesiz kapanmaz. Neden bu kolonun o kategoride veri taşımadığını en az 5 karakterle yazın (ör. "Kolon rapor numarası tutuyor").
+
+**Kategoriyi kaldırdım ama kolon hâlâ "Çok gizli".**
+Kişisel veri işareti kategori kümesinden hesaplanır. Gizlilik sınıfı ise kendiliğinden düşmez, çünkü koruma düzeyini düşürmek veri sahibinin kararıdır. Gerekiyorsa kolonu **Düzenle** ile daha düşük bir sınıfa alın.
+
+**Faaliyeti yanlışlıkla kullanımdan kaldırdım; yeniden etkinleştiremiyorum.**
+Kullanımdan kaldırma geri alınmaz; envanter geçmişi bozulmasın diye kalkmış faaliyet yeniden açılmaz. Aynı bilgilerle yeni bir faaliyet açın ve veri varlıklarını ona bağlayın.
+
+**Faaliyeti etkinleştirince "İşleme yapılmamalı kararı verdi" iletisi alıyorum.**
+Faaliyetin en son onaylanan VKED'si işlemeye karşı karar vermiş. Önlemleri ekleyip yeni bir VKED hazırlayın ve onaylatın; karar yeni VKED'den okunur.
+
+**Veri talebinde "faaliyet tabloyu kapsamıyor" diyor.**
+Talep yalnızca seçilen işleme amacının kapsadığı veriye açılır. Faaliyet ekranında **+ Tablo bağla** (veya **+ Kolon bağla**) ile tabloyu faaliyete bağlayın ya da tabloyu kapsayan başka bir etkin faaliyet seçin.
+
+**İmhada "Yapılamadı" seçince not zorunlu oldu ve tamamlayınca DÖF açıldı.**
+Yapılamayan imha nedeniyle kaydedilir ve takipsiz kalmaz. Her "Yapılamadı" kalem için bir bulgu ve DÖF açılır; DÖF kodu kalemin yanında görünür. Engel kalkınca imhayı yapın ve tutanağı bir sonraki periyodik imha kaydına ekleyin.
+
+**Boşluk analizinde "Uyumlu" girdiğim madde "Uyumsuz" görünüyor.**
+Platform göstergesi o maddede yüksek önemli açık ya da başarısız kontrol buluyor. Beyan göstergeyle çeliştiği için madde Uyumsuz sayılır ve "Yeniden değerlendirilmeli" işareti çıkar. Göstergedeki açığı giderin veya değerlendirmeyi güncelleyin.
+
+**Yapay zekâ sistemini "Pilot" aşamasına alamıyorum.**
+Sistem yasaklı uygulama olarak sınıflanmış (Tüzük md. 5). Sınıflandırma yanlışsa sihirbazı yeniden çalıştırın; doğruysa sistem kullanılamaz.

@@ -2858,6 +2858,179 @@ class VolumeSections:
                             collector_id=col["id"] if col else None, sampled=True, sample_size=20000,
                             population=population)
 
+    def volume_privacy_controls(self):
+        """Kişisel veri ve yapay zekâ kuralları (K-059, Bölüm 10 risk maddeleri). Uygulamanın kendi işlevleriyle:
+        - "İşleme yapılmamalı" VKED: etkin "Çağrı merkezi ses analitiği ve duygu skoru" faaliyetinde onaylanır (sahibe ve
+          hazırlayana bildirim, yüksek önemli eksik); taslak "Saha ekiplerinde sürekli konum takibi" faaliyeti bu kararla
+          etkinleştirilemez.
+        - Ek periyodik imha: çağrı merkezi kayıtlarının imhası yedekten geri yükleme testi nedeniyle yapılamaz; tamamlamada
+          bulgu (KVKK md. 7) ve DÖF açılır, DÖF kalemde görünür.
+        - Boşluk analizi: göstergesi yüksek açık veren madde "Uyumlu" girilir (madde Uyumsuz sayılır, yeniden
+          değerlendirme işareti); md. 13 değerlendirmesi 14 ay önce yapılmıştır (eskimiş, geçmişte iki kayıt).
+        - Yapay zekâ: ses analitiği sistemi "İşleme yapılmamalı" VKED'ye bağlı; toplantı kayıtlarında çalışan duygu
+          analizi fikri yasaklı sınıflanır (ileri aşamaya alınamaz); fatura okuma sisteminin amacı masraf fişlerini
+          kapsayacak biçimde genişler (yeniden sınıflandırma gerekli).
+        - Keşif: bekleyen özel nitelikli bir öneri gerekçeyle reddedilir."""
+        from types import SimpleNamespace
+        from . import audit as audit_log, crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import ai_inventory as A, privacy as P, regulation as R
+        db = self.db
+        if not one(db, "SELECT id FROM tdr_personal_data_categories LIMIT 1"):
+            return
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+
+        def ctx(principal, record_id=None, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+
+        def ref(sql, *args):
+            row = one(db, sql, args)
+            return row["id"] if row else None
+        unit = lambda name: ref("SELECT id FROM tdr_org_units WHERE name=?", name)          # noqa: E731
+        cat = lambda name: ref("SELECT id FROM tdr_personal_data_categories WHERE name=?", name)   # noqa: E731
+
+        def dpia(activity_id, title, necessity, risks, measures):
+            did = ref("SELECT id FROM tdr_dpias WHERE title=?", title)
+            if did:
+                return did
+            did = self.add("dpias", {"activity_id": activity_id, "title": title, "necessity": necessity, "risks": risks,
+                                     "measures": measures, "residual_risk": "high", "decision": "do_not_proceed"})
+            db.execute("UPDATE tdr_dpias SET prepared_by='zeynep.demir', last_edited_by='zeynep.demir' WHERE id=?", (did,))
+            P.dpia_action("submit")(ctx(manager, did))
+            P.dpia_action("approve")(ctx(admin, did))
+            return did
+
+        # 1) "İşleme yapılmamalı" kararı (KVY-AN-28)
+        voice = ref("SELECT id FROM tdr_processing_activities WHERE name=?", "Çağrı merkezi ses analitiği ve duygu skoru")
+        if not voice:
+            voice = self.add("processing_activities", {
+                "name": "Çağrı merkezi ses analitiği ve duygu skoru", "org_unit_id": unit("Müşteri Hizmetleri"),
+                "purpose": "Görüşme sesinden müşteri memnuniyeti ve duygu skoru üretip temsilci performansını ölçmek",
+                "owner": "zeynep.demir", "legal_basis": "explicit_consent", "special_legal_basis": "explicit_consent",
+                "security_measures": "Ses kayıtları şifreli; analiz sonuçlarına yalnızca kalite ekibi erişir",
+                "profiling": 1, "new_technology": 1, "large_scale": 1, "status": "active",
+                "description": "Pilot olarak başlatıldı; VKED sonucu bekleniyordu. " + TAG}, created_days_ago=35)
+            for name in ("Görsel ve İşitsel Kayıtlar", "Biyometrik Veri", "İletişim"):
+                if cat(name):
+                    db.execute("INSERT INTO tdr_processing_categories (activity_id, category_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                               (voice, cat(name)))
+        voice_dpia = dpia(voice, "VKED: ses analitiği ile duygu skoru",
+                          "Hizmet kalitesi anket ve örneklem dinlemeyle ölçülebiliyor; sesten duygu çıkarımı amaç için ölçülü değil.",
+                          "Ses verisinden duygu çıkarımı biyometrik nitelikte; müşteri hattında verilen rızanın özgür iradeye "
+                          "dayandığı şüpheli; yanlış skor temsilci değerlendirmesinde ayrımcı sonuç doğurabilir.",
+                          "Değerlendirilen önlemler (yalnızca metin dökümü, anonim skor) artık riski kabul edilebilir düzeye indirmiyor.")
+        field = ref("SELECT id FROM tdr_processing_activities WHERE name=?", "Saha ekiplerinde sürekli konum takibi")
+        if not field:
+            field = self.add("processing_activities", {
+                "name": "Saha ekiplerinde sürekli konum takibi", "org_unit_id": unit("Operasyon"),
+                "purpose": "Saha teknisyenlerinin mesai içinde ve dışında araç ve telefon konumunu sürekli izlemek",
+                "owner": "kerem.aksoy", "legal_basis": "legitimate_interest",
+                "legal_basis_note": "Denge testi VKED'de yapıldı; mesai dışı izleme menfaat dengesini aşıyor.",
+                "status": "draft", "description": "Öneri aşamasında. " + TAG}, created_days_ago=20)
+            if cat("Lokasyon"):
+                db.execute("INSERT INTO tdr_processing_categories (activity_id, category_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (field, cat("Lokasyon")))
+        dpia(field, "VKED: saha ekiplerinde sürekli konum takibi",
+             "Görev ataması için yalnızca mesai içinde ve iş emri açıkken konum yeterli; sürekli izleme gerekli değil.",
+             "Mesai dışı konumdan özel yaşama ilişkin çıkarım; çalışan üzerinde orantısız gözetim.",
+             "Sürekli izleme yerine iş emri süresince konum paylaşımı önerildi; bu hâliyle işleme yapılmamalı.")
+
+        # 2) yapılamayan imha kalemi: bulgu ve DÖF (KVY-AN-14)
+        title = "Ek imha: çağrı merkezi ve kampanya kayıtları"
+        if self.app.enabled("grc") and not ref("SELECT id FROM tdr_disposal_runs WHERE title=?", title):
+            run = self.add("disposal_runs", {"title": title, "planned_date": day(-12), "owner": "mehmet.kaya"},
+                           created_days_ago=20)
+            items = P.disposal_generate(ctx(admin, run))["items"]
+            ops = Principal("mehmet.kaya", "UNIT_USER", "session", "Mehmet Kaya")
+            failed = next((i for i in items if "incident" in i["table_name"].lower() or "cagri" in i["table_name"].lower()),
+                          items[0] if items else None)
+            for n, i in enumerate(items):
+                if i is failed:
+                    values = {"outcome": "failed", "note": "Yedekten geri yükleme testi sürdüğü için tablo yazmaya kilitli; "
+                                                           "imha bir sonraki bakım penceresine kaldı."}
+                elif n % 4 == 0:
+                    values = {"outcome": "not_needed", "record_count": 0, "note": "Süresi dolan kayıt yok"}
+                else:
+                    values = {"outcome": "done", "record_count": 40 + (i["table_id"] * 53) % 1800}
+                audit_log.log(db, ops, "UPDATE", "disposal_items", i["id"], audit_log.update_changes(i, values))
+                crud.update(db, P.DISPOSAL_ITEMS, i["id"], values, ops)
+            if items:
+                P.disposal_complete(ctx(admin, run, {"summary": "Saklama süresi dolan çağrı merkezi ve kampanya kayıtları "
+                                                                "silindi; kilitli tablonun imhası DÖF ile izleniyor (sentetik)."}))
+
+        # 3) boşluk analizi: göstergeyle çelişen "Uyumlu" beyan ve eskimiş değerlendirme (KVY-AN-34)
+        std = R._standard(db, "KVKK")
+        if std and not one(db, "SELECT id FROM tdr_regulation_assessment_history LIMIT 1"):
+            result = R.analysis(db, "KVKK")
+            target = next((a for a in result["articles"] if a["applicable"] and a["auto_status"] == "non_compliant"
+                           and not a["assessment"]), None)
+            if target:
+                R.assess(ctx(admin, None, {"clause_id": target["id"], "status": "compliant", "owner": "zeynep.demir",
+                                           "note": "Birim beyanı: 2025 VERBİS güncellemesinde gözden geçirildi, uyumlu."}))
+            md13 = one(db, """SELECT a.* FROM tdr_regulation_assessments a JOIN tdr_clauses c ON c.id=a.clause_id
+                WHERE c.standard_id=? AND c.code='md. 13'""", (std["id"],))
+            if md13:
+                old, older = stamp(430), stamp(800)
+                db.execute("UPDATE tdr_regulation_assessments SET assessed_at=?, assessed_by='zeynep.demir' WHERE id=?",
+                           (old, md13["id"]))
+                for when, status, note in ((older, "partial", "Başvuru yalnızca web formundan alınıyor; KEP ve yazılı "
+                                                              "başvuru kanalı tanımlı değil."),
+                                           (old, "compliant", None)):
+                    db.execute("""INSERT INTO tdr_regulation_assessment_history (clause_id, standard_code, standard_version,
+                        clause_code, event, status, note, owner, due_date, assessed_by, assessed_at, actor, created_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""", (md13["clause_id"], "KVKK", std["version"], "md. 13", "assess",
+                                                                status, note, "zeynep.demir", None, "zeynep.demir", when,
+                                                                "zeynep.demir", when))
+
+        # 4) yapay zekâ envanteri (KVY-AN-40, KVY-AN-41)
+        def system(name, values, answers):
+            sid = ref("SELECT id FROM tdr_ai_systems WHERE name=?", name)
+            if sid:
+                return None
+            sid = self.add("ai_systems", {"name": name, **values, "description": TAG}, created_days_ago=15)
+            A.classify_route(ctx(admin, sid, {"answers": answers}))
+            return sid
+        system("Çağrı merkezi duygu skoru (ses analitiği)", {
+            "purpose": "Görüşme sesinden müşteri duygu skorunu çıkarıp kalite puanına eklemek", "role": "deployer",
+            "source_type": "vendor", "supplier_id": ref("SELECT id FROM tdr_suppliers WHERE name=?", "Süphan Yazılım A.Ş."),
+            "model_type": "speech", "deployment": "saas", "lifecycle": "pilot", "owner": "zeynep.demir",
+            "technical_owner": "can.ozturk", "org_unit_id": unit("Müşteri Hizmetleri"), "uses_personal_data": 1,
+            "uses_special_data": 1, "human_oversight": "Skorlar kalite uzmanınca örneklemle doğrulanır", "transparency_notice": 1,
+            "log_retention_months": 12, "activity_id": voice, "dpia_id": voice_dpia},
+            {"annex_iii": ["biometrics"], "transparency": ["emotion"]})
+        system("Toplantı kayıtlarında çalışan duygu analizi", {
+            "purpose": "Ekip toplantılarının ses ve görüntü kaydından çalışanların motivasyon ve stres düzeyini ölçmek",
+            "role": "deployer", "source_type": "vendor", "model_type": "deep_learning", "deployment": "saas", "lifecycle": "idea",
+            "owner": "nazli.er" if one(db, "SELECT username FROM users WHERE username='nazli.er'") else "selin.aydin",
+            "org_unit_id": unit("İnsan Kaynakları"), "uses_personal_data": 1, "uses_special_data": 1},
+            {"prohibited": ["emotion_workplace"]})
+        invoice = one(db, "SELECT * FROM tdr_ai_systems WHERE name=?", ("Tedarikçi faturası okuma ve hesap sınıflandırma",))
+        if invoice and invoice["risk_class"] != "unassessed" and not invoice["reclassify_reason"]:
+            change = {"purpose": "Gelen e-fatura ve PDF faturalarla birlikte çalışan masraf fişlerini okuyup muhasebe hesabı, "
+                                 "masraf yeri ve masraf sahibini önermek", "uses_personal_data": 1}
+            audit_log.log(db, manager, "UPDATE", "ai_systems", invoice["id"], audit_log.update_changes(invoice, change))
+            crud.update(db, A.SYSTEMS, invoice["id"], change, manager)
+
+        # 5) özel nitelikli öneri gerekçeyle reddedilir (KVY-AN-03): malzeme kartında "tıbbi sarf" mal grubu açıklaması
+        #    sağlık verisi önerisi üretir; veri sorumlusu gerekçeyle reddeder
+        matkl = one(db, """SELECT c.*, t.source_id FROM tdr_data_columns c JOIN tdr_data_tables t ON t.id=c.table_id
+            JOIN tdr_data_sources s ON s.id=t.source_id WHERE s.name=? AND t.name='MARA' AND c.name='MATKL'""",
+                    ("SAP S/4HANA Üretim",))
+        if matkl and not one(db, "SELECT id FROM tdr_pii_suggestions WHERE column_id=?", (matkl["id"],)):
+            change = {"business_name": "Mal grubu", "technical_description": "Mal grubu; tıbbi sarf malzemeleri ayrı grupta izlenir"}
+            audit_log.log(db, manager, "UPDATE", "data_columns", matkl["id"], audit_log.update_changes(matkl, change))
+            crud.update(db, P.COLUMNS, matkl["id"], change, manager)
+            P.discover(db, matkl["source_id"])
+        pending = one(db, """SELECT s.id, c.name AS column_name, k.name AS category FROM tdr_pii_suggestions s
+            JOIN tdr_personal_data_categories k ON k.id=s.category_id JOIN tdr_data_columns c ON c.id=s.column_id
+            WHERE s.status='pending' AND k.special=1 ORDER BY s.confidence, s.id LIMIT 1""")
+        if pending:
+            P.suggestion_reject(ctx(admin, pending["id"], {
+                "note": f"{pending['column_name']} kolonu kişiye ait {pending['category'].lower()} taşımıyor: 'tıbbi sarf' bir "
+                        "ürün grubudur, kolon iş kodu tutuyor (sentetik)."}))
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -2881,4 +3054,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
                    ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
                    ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"),
-                   ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"))
+                   ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"),
+                   ("volume_privacy_controls", "datagov"))

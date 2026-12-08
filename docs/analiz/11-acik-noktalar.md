@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 128 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 140 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -15,8 +15,8 @@
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 8 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 14 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 10 |
-| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **131** |
+| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 19 |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **143** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -611,10 +611,10 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | --- | --- | --- | --- |
 | [KVY-AN-01](10-kisisel-veri-ve-yz.md) | Eksik | Keşif yalnızca elle çalışır; içe aktarım veya toplayıcı gönderimi sonrası yeni kolonlar önerisiz kalır. | Açık |
 | [KVY-AN-02](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk "Kim ne yapar") keşif kararını Birim Kullanıcısına kapalı gösterir; kod kolonun veri alanı birimindeki Birim Kullanıcısına izin verir ve kişinin o kolonun veri yöneticisi olup olmadığına bakmaz. | Açık |
-| [KVY-AN-03](10-kisisel-veri-ve-yz.md) | Risk | Elle kümeden özel nitelikli kategori çıkarılınca "Özel nitelikli" işareti ve yükseltilmiş sınıf düşmez; ret gerekçesi zorunlu değildir, özel nitelikli öneriler toplu retle gerekçesiz kapanabilir. | Açık |
+| [KVY-AN-03](10-kisisel-veri-ve-yz.md) | Risk | Elle kümeden özel nitelikli kategori çıkarılınca "Özel nitelikli" işareti ve yükseltilmiş sınıf düşmez; ret gerekçesi zorunlu değildir, özel nitelikli öneriler toplu retle gerekçesiz kapanabilir. | Giderildi |
 | [KVY-AN-04](10-kisisel-veri-ve-yz.md) | Eksik | Örnek doğrulama altı biçimle sınırlıdır; özel nitelikli veri yalnızca meta veriyle bulunur. | Açık |
 | [KVY-AN-05](10-kisisel-veri-ve-yz.md) | Çelişki | Bildirim son günü faaliyet ekranında politikadan, eksik hesabında sabit 5 iş gününden hesaplanır; iş günü hesabı resmî tatili atlamaz. | Açık |
-| [KVY-AN-06](10-kisisel-veri-ve-yz.md) | Risk | Etkin faaliyette hukuki sebep sonradan boşaltılabilir; kullanımdan kalkmış faaliyet API ile yeniden "Etkin" yapılabilir. | Açık |
+| [KVY-AN-06](10-kisisel-veri-ve-yz.md) | Risk | Etkin faaliyette hukuki sebep sonradan boşaltılabilir; kullanımdan kalkmış faaliyet API ile yeniden "Etkin" yapılabilir. | Giderildi |
 | [KVY-AN-07](10-kisisel-veri-ve-yz.md) | Eksik | DPA yalnızca onay kutusudur; aydınlatma metni eksiği yalnızca bağın varlığına bakar, dokümanın yayımlanmış olması aranmaz. | Açık |
 | [KVY-AN-08](10-kisisel-veri-ve-yz.md) | Eksik | Gözden geçirme tarihi için hatırlatma ve İşlerim satırı yoktur; VERBİS dışa aktarımı denetim izine yazılmaz (yapay zekâ dışa aktarımı yazılır). | Açık |
 | [KVY-AN-09](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) KVKK Panosu "Süreli işler" bölümünde ihlallerin ve gözden geçirmelerin göründüğünü söyler; ekran yalnızca periyodik imha, onay bekleyen VKED, başvuru ve veri taleplerini gösterir. | Açık |
@@ -622,33 +622,33 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KVY-AN-11](10-kisisel-veri-ve-yz.md) | Eksik | "İptal" durumu tanımlı ama ulaşılamaz; yanlış açılan kayıt açık kalır ve "planlanmadı" uyarısını bastırır. | Açık |
 | [KVY-AN-12](10-kisisel-veri-ve-yz.md) | Risk | Değişmezlik `immutable=True` tetikleyicisiyle değil, yalnızca kullanıcı adına çalışan kancayla sağlanır; sistem yolları ve doğrudan veritabanı erişimi kapsanmaz. | Giderildi |
 | [KVY-AN-13](10-kisisel-veri-ve-yz.md) | Çelişki | "Saklama süresi var" üç yerde farklıdır: risk puanı bağlı faaliyetin kuralını da sayar; boşluk göstergesi ve imha kapsamı yalnızca tablonun kuralına bakar; imha durumu pasif kurallı tabloyu kapsamda sayar, kapsam oluşturma almaz. | Açık |
-| [KVY-AN-14](10-kisisel-veri-ve-yz.md) | Risk | Aralık politikası ve süre değeri doğrulanmaz (6 aydan uzun aralık, sıfır veya negatif süre girilebilir); "Yapılamadı" kalemle kayıt takip kaydı açılmadan tamamlanır. | Açık |
+| [KVY-AN-14](10-kisisel-veri-ve-yz.md) | Risk | Aralık politikası ve süre değeri doğrulanmaz (6 aydan uzun aralık, sıfır veya negatif süre girilebilir); "Yapılamadı" kalemle kayıt takip kaydı açılmadan tamamlanır. | Giderildi |
 | [KVY-AN-15](10-kisisel-veri-ve-yz.md) | Risk | Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. | Giderildi |
-| [KVY-AN-16](10-kisisel-veri-ve-yz.md) | Risk | Faaliyet ve bitiş tarihi kuralları yalnızca açılışta çalışır; Onay bekliyor iken tür PATCH ile "Erişim"e çevrilip faaliyetsiz ve bitiş tarihsiz onaya gidebilir. | Açık |
-| [KVY-AN-17](10-kisisel-veri-ve-yz.md) | Risk | Seçilen faaliyetin Etkin olması ve tabloyu kapsaması aranmaz. | Açık |
+| [KVY-AN-16](10-kisisel-veri-ve-yz.md) | Risk | Faaliyet ve bitiş tarihi kuralları yalnızca açılışta çalışır; Onay bekliyor iken tür PATCH ile "Erişim"e çevrilip faaliyetsiz ve bitiş tarihsiz onaya gidebilir. | Giderildi |
+| [KVY-AN-17](10-kisisel-veri-ve-yz.md) | Risk | Seçilen faaliyetin Etkin olması ve tabloyu kapsaması aranmaz. | Giderildi |
 | [KVY-AN-18](10-kisisel-veri-ve-yz.md) | Eksik | Erişim bitişinde hatırlatma, kendiliğinden kapanış veya "erişim geri alındı" kaydı yoktur; Veri çıkarmada bitiş hiç istenmez; maskeleme ve anonimleştirme yönteminin yeterliliği değerlendirilmez. | Açık |
 | [KVY-AN-19](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk §5) yanıtta kimlik doğrulamayı her başvuruda zorunlu sayar; kod yalnızca erişim, silme ve düzeltmenin "Yanıtlandı" kapanışında arar. | Açık |
 | [KVY-AN-20](10-kisisel-veri-ve-yz.md) | Risk | Kapanmış başvuru API ile yeniden açılabilir; başvuru tarihi sonradan değiştirilip son gün kaydırılabilir (iz yalnızca denetim izinde). | Giderildi |
-| [KVY-AN-21](10-kisisel-veri-ve-yz.md) | Risk | "Başvuru içeriği" zorunlu serbest metindir; kişisel veri girilmesine karşı denetim yoktur. | Açık |
+| [KVY-AN-21](10-kisisel-veri-ve-yz.md) | Risk | "Başvuru içeriği" zorunlu serbest metindir; kişisel veri girilmesine karşı denetim yoktur. | Giderildi |
 | [KVY-AN-22](10-kisisel-veri-ve-yz.md) | Eksik | Silme veya düzeltme başvurusu, tablolarda yapılacak işleme (10.4 talep, 10.3 imha) bağlanmaz; işlemin yapıldığı kanıtlanamaz. | Açık |
 | [KVY-AN-23](10-kisisel-veri-ve-yz.md) | Karar bekliyor | K-009 platformdaki kişisel verinin (ilgili kişi kayıtları) silinmesinin "ayrıca ele alınması" gerektiğini söyler; başvuru ve ihlal kayıtları için saklama süresi veya anonimleştirme yoktur. | Açık |
 | [KVY-AN-24](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk §6) ve K-027 bandın tüm kullanıcılara göründüğünü söyler; kod bandı yalnızca ihlal kaydını okuyabilen rollere ve yalnızca eylem bekleyen ihlallerde gösterir. | Açık |
 | [KVY-AN-25](10-kisisel-veri-ve-yz.md) | Risk | Tespit zamanı "Düzenle" ile değiştirilebilir, son zaman kayar; API ile "Bildirilecek" kararı yeni gerekçe istenmeden "Bildirim gerekmiyor"a çevrilebilir (eski gerekçe yeterli sayılır); kapalı kayıt yeniden açılabilir. | Giderildi |
-| [KVY-AN-26](10-kisisel-veri-ve-yz.md) | Risk | "Kapat" penceresi "Alınan önlemler" alanını boş kutudaki yazıyla değiştirir; önceki metin yalnızca denetim izinde kalır. | Açık |
+| [KVY-AN-26](10-kisisel-veri-ve-yz.md) | Risk | "Kapat" penceresi "Alınan önlemler" alanını boş kutudaki yazıyla değiştirir; önceki metin yalnızca denetim izinde kalır. | Giderildi |
 | [KVY-AN-27](10-kisisel-veri-ve-yz.md) | Eksik | İlgililere bildirimin gerekip gerekmediği kararı ve gerekçesi tutulmaz; sağlık kontrolünde süresi aşılan ihlal maddesi yoktur. | Açık |
-| [KVY-AN-28](10-kisisel-veri-ve-yz.md) | Risk | "İşleme yapılmamalı" kararlı onaylı VKED de faaliyet eksiğini kapatır; faaliyet "Etkin" yapılabilir. | Açık |
+| [KVY-AN-28](10-kisisel-veri-ve-yz.md) | Risk | "İşleme yapılmamalı" kararlı onaylı VKED de faaliyet eksiğini kapatır; faaliyet "Etkin" yapılabilir. | Giderildi |
 | [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Giderildi |
 | [KVY-AN-30](10-kisisel-veri-ve-yz.md) | Eksik | Onaylı VKED'nin gözden geçirme tarihi yoktur; faaliyete yeni kategori, aktarım veya profilleme eklenince geçerliliği sorgulanmaz; yüksek artık riskte ek onay veya risk kaydı yoktur. | Açık |
 | [KVY-AN-31](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) VKED'yi "güvencesiz yurt dışı aktarımda" gerekli sayar; kod yeterlilik kararı dışındaki her mekanizmada (standart sözleşme ve bağlayıcı şirket kuralları dâhil) gerekli sayar. | Açık |
 | [KVY-AN-32](10-kisisel-veri-ve-yz.md) | Risk | Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. | Giderildi |
 | [KVY-AN-33](10-kisisel-veri-ve-yz.md) | Çelişki | İhlal göstergesi 72 saati sabit kullanır; ihlal kaydı süreyi `privacy.notification_hours` politikasından alır. | Açık |
-| [KVY-AN-34](10-kisisel-veri-ve-yz.md) | Risk | Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). | Açık |
-| [KVY-AN-35](10-kisisel-veri-ve-yz.md) | Risk | Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. | Açık |
+| [KVY-AN-34](10-kisisel-veri-ve-yz.md) | Risk | Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). | Giderildi |
+| [KVY-AN-35](10-kisisel-veri-ve-yz.md) | Risk | Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. | Giderildi |
 | [KVY-AN-36](10-kisisel-veri-ve-yz.md) | Eksik | Mevzuat skoru kartı üreten işlev (`overview_cards`) tanımlı ama kullanılmıyor; KVKK Panosu'nda skor görünmez. | Açık |
 | [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Giderildi |
 | [KVY-AN-38](10-kisisel-veri-ve-yz.md) | Çelişki | Ek III alanı seçilip md. 6(3) istisnasıyla asgari çıkan sistemin dayanağına "yüksek riskli alan işaretlenmedi" anlamındaki asgari cümlesi de eklenir; iki dayanak satırı çelişir. | Açık |
 | [KVY-AN-39](10-kisisel-veri-ve-yz.md) | Eksik | İthalatçı ve dağıtıcıya Tüzük'ün bu rollere özgü yükümlülükleri listelenmez; sihirbaz bu rollerde FRIA gerekli diyebilir, ama FRIA açığı yalnızca kullanıcı ve sağlayıcı ve kullanıcı rolünde hesaplanır. | Açık |
-| [KVY-AN-40](10-kisisel-veri-ve-yz.md) | Risk | VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. | Açık |
-| [KVY-AN-41](10-kisisel-veri-ve-yz.md) | Risk | Yasaklı sınıftaki sistem "Kullanımda" kalabilir (yalnızca kritik açık ve sağlık kontrolü); rol, amaç veya veri değişince sınıf geçersizlenmez. | Açık |
+| [KVY-AN-40](10-kisisel-veri-ve-yz.md) | Risk | VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. | Giderildi |
+| [KVY-AN-41](10-kisisel-veri-ve-yz.md) | Risk | Yasaklı sınıftaki sistem "Kullanımda" kalabilir (yalnızca kritik açık ve sağlık kontrolü); rol, amaç veya veri değişince sınıf geçersizlenmez. | Giderildi |
 | [KVY-AN-42](10-kisisel-veri-ve-yz.md) | Eksik | Uygulama takvimi kodda sabittir ve açık önemine yansımaz; CLAUDE.md süreç kuralını `policies` tablosunda tutmayı ister. | Açık |
 | [KVY-AN-43](10-kisisel-veri-ve-yz.md) | Karar bekliyor | ISO/IEC 42001 eşlemesi lisanslı metin gelince yapılacaktır (DURUM.md bekleyenler); envanter bugün yalnızca Tüzük'e göre değerlendirir. | Açık |

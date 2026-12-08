@@ -557,6 +557,57 @@ def main():
                 f"ve birim kullanıcısı önerisi reddedildi; sahipsiz tablo pano = süzgeç = sağlık kontrolü = {unowned}")
     check("Katalog yalnızca içe aktarımla, kritiklik seviyesi dört gözle, etkin sahip tek tanım (K-058)", datagov_rules)
 
+    def privacy_rules():
+        """Veri yazmayan denetimler (K-059): politika sınırları; başvuru metninde kimlik numarası; saklama süresi;
+        faaliyet durum akışı ve "İşleme yapılmamalı" kararı; etkin olmayan faaliyetle veri talebi; yasaklı yapay zekâ
+        sistemi ileri aşamaya alınamaz; boşluk analizinde yeniden değerlendirme işareti ve değerlendirme geçmişi."""
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        for code, bad in (("privacy.disposal_interval_months", 7), ("privacy.disposal_failed_action_days", 0),
+                          ("privacy.subject_text_checks", ["kabul"]), ("regulation.reassess_months", 0)):
+            expect_status(admin, "PATCH", f"policies/{policies[code]['id']}", 400, {"value_json": json.dumps(bad)})
+        expect_status(admin, "POST", "subject_requests", 400, {
+            "received_on": time.strftime("%Y-%m-%d"), "request_type": "access", "owner": "selin.aydin",
+            "description": "Kabul testi: kimlik numaram 10000000146 (sentetik, yazılmaz)"})
+        expect_status(admin, "POST", "retention_rules", 400, {"name": "Kabul (yazılmaz)", "period_value": 0, "period_unit": "year",
+                                                               "trigger_event": "Kabul", "disposal_method": "deletion"})
+        acts = admin.ok("GET", "processing_activities?limit=500")
+        by_status = {s: [a for a in acts if a["status"] == s] for s in ("draft", "active", "retired")}
+        blocked = [a for a in by_status["draft"] if a["name"] == "Saha ekiplerinde sürekli konum takibi"]
+        for a in blocked:
+            status, reply, _ = admin.request("PATCH", f"processing_activities/{a['id']}", {"status": "active"})
+            assert status == 400 and "etkinleştirilemez" in reply.get("error", ""), status
+        if by_status["active"]:
+            expect_status(admin, "PATCH", f"processing_activities/{by_status['active'][0]['id']}", 400, {"legal_basis": None})
+            expect_status(admin, "PATCH", f"processing_activities/{by_status['active'][0]['id']}", 400, {"status": "draft"})
+        if by_status["retired"]:
+            expect_status(admin, "PATCH", f"processing_activities/{by_status['retired'][0]['id']}", 400, {"status": "active"})
+        personal = admin.ok("GET", "datagov/tables?filter=personal&limit=1")["items"]
+        if personal and by_status["draft"]:
+            expect_status(admin, "POST", "data_requests", 400, {
+                "kind": "extract", "table_id": personal[0]["id"], "purpose": "Kabul testi (yazılmaz)",
+                "activity_id": by_status["draft"][0]["id"]})
+        banned = [s for s in admin.ok("GET", "ai_systems?limit=500") if s["risk_class"] == "prohibited"
+                  and s["lifecycle"] in ("idea", "retired")]
+        for s in banned[:1]:
+            expect_status(admin, "PATCH", f"ai_systems/{s['id']}", 400, {"lifecycle": "pilot"})
+        reclassify = [s for s in admin.ok("GET", "ai_systems?limit=500") if s.get("reclassify_reason")]
+        kvkk = admin.ok("GET", "datagov/regulation?code=KVKK")
+        reassess = kvkk.get("reassess", 0) if kvkk.get("installed") else 0
+        history = 0
+        if kvkk.get("installed"):
+            assessed = [a for a in kvkk["articles"] if a["assessment"]]
+            if assessed:
+                history = len(admin.ok("GET", f"datagov/regulation/clauses/{assessed[0]['id']}/history"))
+            for a in kvkk["articles"]:
+                if a["assessment"] and a["assessment"]["status"] == "compliant" and a["auto_status"] == "non_compliant":
+                    assert a["status"] == "non_compliant" and a["reassess"], a["code"]
+        return (f"politika sınırları ve başvuru metnindeki kimlik numarası reddedildi; faaliyet akışı korundu "
+                f"({len(blocked)} faaliyet 'İşleme yapılmamalı' kararıyla etkinleştirilemedi); {len(banned)} yasaklı, "
+                f"{len(reclassify)} yeniden sınıflandırma bekleyen yapay zekâ sistemi; KVKK'da {reassess} madde yeniden "
+                f"değerlendirilmeli, ilk değerlendirilen maddenin geçmişinde {history} kayıt")
+    check("KVKK ve yapay zekâ kuralları: faaliyet akışı, VKED kararı, imha ve başvuru sınırları, yeniden değerlendirme (K-059)",
+          privacy_rules)
+
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")
         result = auditor.ok("POST", f"controls/{control['id']}/run", {})

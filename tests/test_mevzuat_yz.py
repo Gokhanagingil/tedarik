@@ -204,13 +204,22 @@ class YapayZekaEnvanteri(KvkkBase):
         self.assertEqual(self.ok("GET", f"/data_tables/{self.musteri}/ai-systems")[0]["usage"], "training")
         ctx = self.ok("POST", f"/ai_systems/{sid}/tables", {"items": [{"table_id": self.musteri, "usage": "training"}]})
         self.assertEqual(len(ctx["tables"]), 1)
+        # sınıflandırılmış sisteme kişisel veri bağlanınca sınıf yeniden sorgulanır (K-059)
+        self.assertIn("kişisel veri içeren veri varlığı bağlandı", ctx["system"]["reclassify_reason"])
+        self.assertIn("reclassify", {g["key"] for g in ctx["gaps"]})
         # açıkları kapat
-        aid = self.ok("POST", "/processing_activities", {"name": "Kredi değerlendirme", "purpose": "Kredi başvurusu", "legal_basis": "contract"})["id"]
+        aid = self.ok("POST", "/processing_activities", {"name": "Kredi değerlendirme", "purpose": "Kredi başvurusu", "legal_basis": "contract",
+                                                         "status": "active"})["id"]
         self.ok("PATCH", f"/ai_systems/{sid}", {"owner": "kredi.muduru", "uses_personal_data": 1, "activity_id": aid,
                                                 "human_oversight": "Ret önerileri kredi uzmanınca incelenir; müşteri itiraz edebilir",
                                                 "log_retention_months": 12, "transparency_notice": 1, "fria_done_on": day(-10),
                                                 "last_evaluated_on": day(-30)})
-        keys = {g["key"] for g in self.ok("GET", f"/ai_systems/{sid}/context")["gaps"]}
+        ctx = self.ok("GET", f"/ai_systems/{sid}/context")
+        self.assertIn("kişisel veri değişti", ctx["system"]["reclassify_reason"])
+        self.ok("POST", f"/ai_systems/{sid}/classify", {"answers": {"annex_iii": ["credit"], "profiling": True}})
+        ctx = self.ok("GET", f"/ai_systems/{sid}/context")
+        self.assertIsNone(ctx["system"]["reclassify_reason"])
+        keys = {g["key"] for g in ctx["gaps"]}
         self.assertEqual(keys, {"dpia", "supplier"})
         self.assertEqual(self.call("PATCH", f"/ai_systems/{sid}", {"log_retention_months": 9999})[0], 400)
         # soy kütüğü etki analizi ve KVKK md. 11 göstergesi

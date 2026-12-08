@@ -29,7 +29,7 @@ from ..http import API, Raw
 from ..labels import CHOICES
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
-from .core import policy
+from .core import POLICY_RULES, policy
 from .datagov import COLUMNS, EFF_OWNER, EFFECTIVE, M, SOURCES, TABLES, TERMS, _effective, _ids, _me, _qualified, _same, _writable
 
 PRIVACY_ROLES = {"ADMIN", "SUPPLIER_MANAGER"}
@@ -44,7 +44,11 @@ DEFAULT_POLICIES = {
     "privacy.min_class_personal": ("confidential", "Kişisel veri kolonunun en düşük gizlilik sınıfı (kabul edilen öneri sınıfı yükseltir)."),
     "privacy.min_class_special": ("restricted", "Özel nitelikli kişisel veri kolonunun en düşük gizlilik sınıfı."),
     "privacy.sample_threshold": (0.6, "Örnek doğrulamada öneri için geçerli değer oranı (0–1)."),
-    "privacy.disposal_interval_months": (6, "Periyodik imha aralığı (ay). Yönetmelik üst sınırı 6 aydır."),
+    "privacy.disposal_interval_months": (6, "Periyodik imha aralığı (ay). Yönetmelik üst sınırı 6 aydır (1–6)."),
+    "privacy.disposal_failed_action_days": (30, "Yapılamayan imha kalemi için açılan düzeltici faaliyetin süresi (gün, 1–180)."),
+    "privacy.subject_text_checks": (["tckn", "iban", "card", "email", "phone"],
+                                    "İlgili kişi başvurusunun içerik, kişi referansı ve yanıt özetinde engellenen kişisel veri "
+                                    "türleri (tckn, iban, card, email, phone, ipv4). Boş liste denetimi kapatır."),
     "privacy.subject_request_days": (30, "İlgili kişi başvurusunun yanıt süresi (gün). KVKK md. 13: en geç 30 gün."),
     "privacy.transfer_notice_business_days": (5, "Standart sözleşmenin Kurula bildirim süresi (iş günü)."),
     "privacy.risk_volume_buckets": ([1000, 100000, 1000000, 10000000], "Satır sayısına göre hacim puanı sınırları (1–5)."),
@@ -120,9 +124,9 @@ DISPOSALS = Resource("disposal_runs", "Periyodik İmha", {
 DISPOSAL_ITEMS = Resource("disposal_items", "Periyodik imha kalemleri", {
     "run_id": fk("disposal_runs"), "table_id": fk("data_tables"), "rule_id": fk("retention_rules", False),
     "method": "TEXT", "outcome": "TEXT NOT NULL DEFAULT 'pending'", "record_count": "INTEGER", "note": "TEXT",
-    "updated_by": "TEXT", "updated_at": "TIMESTAMP"},
+    "action_id": fk("grc_actions", False), "updated_by": "TEXT", "updated_at": "TIMESTAMP"},
     module=M, api=("list", "get", "update"), unique=(("run_id", "table_id"),), write="manage", search=("note",),
-    readonly=("run_id", "table_id", "updated_by"),
+    readonly=("run_id", "table_id", "updated_by", "action_id"),
     locked_when="(SELECT status FROM tdr_disposal_runs WHERE id = OLD.run_id) IN ('completed', 'cancelled')",
     enums={"method": ("deletion", "destruction", "anonymization"), "outcome": ("pending", "done", "not_needed", "failed")})
 
@@ -400,9 +404,15 @@ def _decide(c, suggestion, accept, note=None):
         raise crud.Conflict("Öneri zaten sonuçlandırılmış")
     now = utcnow()
     changes = {}
+    category = crud.get(c.db, CATEGORIES, suggestion["category_id"])
     if accept:
-        category = crud.get(c.db, CATEGORIES, suggestion["category_id"])
         changes = apply_category(c.db, column, category, c.principal, source="suggestion")
+    else:
+        note = (note or "").strip()
+        if category["special"] and len(note) < 5:
+            # KVY-AN-03 (K-059): özel nitelikli veri olasılığı gerekçesiz kapanmaz
+            raise crud.Invalid(f"Özel nitelikli kategori ({category['name']}) önerisini reddederken gerekçe yazın")
+        note = note or "Kişisel veri değil"
     c.db.execute("UPDATE tdr_pii_suggestions SET status=?, decided_by=?, decided_at=?, decision_note=?, updated_at=? WHERE id=?",
                  ("accepted" if accept else "rejected", c.principal.username, now, (note or "")[:500] or None, now, suggestion["id"]))
     audit.log(c.db, c.principal, "ACCEPT" if accept else "REJECT", "pii_suggestions", suggestion["id"],
@@ -417,7 +427,7 @@ def suggestion_accept(c):
 
 def suggestion_reject(c):
     s = crud.get(c.db, SUGGESTIONS, c.params["id"])
-    _decide(c, s, False, c.body.get("note") or "Kişisel veri değil")
+    _decide(c, s, False, c.body.get("note"))
     return {"ok": True}
 
 
@@ -527,13 +537,25 @@ def column_categories(c):
     c.db.execute("DELETE FROM tdr_column_categories WHERE column_id=?", (column["id"],))
     for cid in ids:
         apply_category(c.db, crud.get(c.db, COLUMNS, column["id"]), cats[cid], c.principal)
-    if not ids and column["personal_data"] in ("personal", "special"):
-        c.db.execute("UPDATE tdr_data_columns SET personal_data='none', updated_at=? WHERE id=?", (utcnow(), column["id"]))
+    # KVY-AN-03 (K-059): işaret kümeden yeniden hesaplanır; özel nitelikli kategori çıkınca işaret düşer
+    flag = "special" if any(cats[i]["special"] for i in ids) else ("personal" if ids else "none")
+    after = crud.get(c.db, COLUMNS, column["id"])
+    if after["personal_data"] != flag and (ids or after["personal_data"] in ("personal", "special")):
+        c.db.execute("UPDATE tdr_data_columns SET personal_data=?, updated_at=? WHERE id=?", (flag, utcnow(), column["id"]))
+    else:
+        flag = after["personal_data"]
+    # Gizlilik sınıfı kendiliğinden düşmez (koruma düzeyini düşürmek veri sahibinin kararıdır); işaret düştüğünde yeni
+    # tabanın üstünde kalan sınıf ekrana bilgi olarak döner.
+    rank = {"none": 0, "personal": 1, "special": 2}
+    floor = _min_class(c.db, flag == "special") if flag in ("personal", "special") else None
+    kept = after["classification"] if rank.get(flag, 0) < rank.get(column["personal_data"], 0) and after["classification"] \
+        and CLASS_ORDER.get(after["classification"], -1) > CLASS_ORDER.get(floor, -1) else None
     c.db.execute("UPDATE tdr_pii_suggestions SET status='accepted', decided_by=?, decided_at=?, updated_at=? WHERE column_id=? "
                  f"AND status='pending' AND category_id IN ({','.join('?' * len(ids)) or 'NULL'})",
                  (c.principal.username, utcnow(), utcnow(), column["id"], *ids))
-    audit.log(c.db, c.principal, "CATEGORIES", "data_columns", column["id"], {"category_ids": ids})
-    return {"category_ids": ids}
+    audit.log(c.db, c.principal, "CATEGORIES", "data_columns", column["id"],
+              {"category_ids": ids, "personal_data": {"from": column["personal_data"], "to": flag}})
+    return {"category_ids": ids, "personal_data": flag, "class_kept": kept}
 
 
 # ------------------------------------------------------------------ işleme envanteri
@@ -547,8 +569,27 @@ def _activity_rules(db, data, current, principal):
         value = merged.get(key)
         if value and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(value)[:10]):
             raise crud.Invalid(f"{label} geçerli bir tarih olmalı")
-    if data.get("status") == "active" and not merged.get("legal_basis"):
-        raise crud.Invalid("Faaliyeti etkinleştirmeden önce hukuki sebebi seçin (KVKK md. 5)")
+    before, after = (current or {}).get("status"), merged.get("status") or "draft"
+    if before != after:                         # KVY-AN-06 (K-059): durum geçişleri iş akışıyla sınırlı
+        # açılışta geçmiş (kalkmış) faaliyet de kaydedilebilir (aktarım); kalkmış faaliyet yeniden açılmaz
+        allowed = {None: ("draft", "active", "retired"), "draft": ("active", "retired"), "active": ("retired",), "retired": ()}
+        if after not in allowed.get(before, ()):
+            raise crud.Invalid("Kullanımdan kalkmış faaliyet yeniden açılamaz; yeni faaliyet açın" if before == "retired" else
+                               "Etkin faaliyet taslağa dönemez; değişikliği etkin faaliyette yapın")
+    if after == "active" and not merged.get("legal_basis"):
+        raise crud.Invalid("Etkin faaliyette hukuki sebep boş olamaz (KVKK md. 5)" if before == "active" else
+                           "Faaliyeti etkinleştirmeden önce hukuki sebebi seçin (KVKK md. 5)")
+    if current is not None and after == "active" and before != "active":
+        d = dpia_verdict(db, current["id"])
+        if d and d["decision"] == "do_not_proceed":           # KVY-AN-28 (K-059)
+            raise crud.Invalid(f"Onaylı VKED ({d['code']}) 'İşleme yapılmamalı' kararı verdi; faaliyet etkinleştirilemez. "
+                               "Önlemlerle yeni bir VKED onaylanmadan işleme başlamaz")
+
+
+def dpia_verdict(db, activity_id):
+    """Faaliyetin en son onaylanan VKED'si (karar bu kayıttan okunur; yeni onay eskisinin yerini alır)."""
+    return one(db, """SELECT id, code, decision, approved_at FROM tdr_dpias WHERE activity_id=? AND status='approved'
+        ORDER BY approved_at DESC, id DESC LIMIT 1""", (activity_id,))
 
 
 ACTIVITIES.before_save = _activity_rules
@@ -616,7 +657,11 @@ def activity_gaps(db, a, cats=None, subjects=None):
                     gap("transfer_late", f"Standart sözleşme Kurula geç bildirilmiş (son gün {limit}).", "medium")
     if not a["security_measures"]:
         gap("measures", "Teknik ve idari tedbirler yazılmamış (KVKK md. 12).", "low")
-    if dpia_required(a, list(cats) + observed) and not one(db, "SELECT id FROM tdr_dpias WHERE activity_id=? AND status='approved'", (a["id"],)):
+    verdict = dpia_verdict(db, a["id"])
+    if verdict and verdict["decision"] == "do_not_proceed":       # KVY-AN-28 (K-059): bu karar eksiği kapatmaz
+        gap("dpia_do_not_proceed", f"Onaylı VKED ({verdict['code']}) 'İşleme yapılmamalı' kararı verdi"
+            + ("; faaliyet etkin, işlemeyi durdurun veya önlemlerle yeni VKED onaylatın." if a["status"] == "active" else "."), "high")
+    elif dpia_required(a, list(cats) + observed) and not verdict:
         gap("dpia", "Bu faaliyet için onaylı veri koruma etki değerlendirmesi (VKED) yok.", "medium")
     if a["review_date"] and _day(a["review_date"]) < _today():
         gap("review", "Gözden geçirme tarihi geçmiş.", "low")
@@ -813,6 +858,13 @@ def dpia_action(action):
             if action == "approve":
                 c.db.execute("UPDATE tdr_dpias SET status='approved', approver=?, approved_at=?, updated_at=? WHERE id=?",
                              (c.principal.username, now, now, d["id"]))
+                a = one(c.db, "SELECT id, code, name, owner, status FROM tdr_processing_activities WHERE id=?", (d["activity_id"],))
+                if d["decision"] == "do_not_proceed" and a and a["status"] == "active":
+                    # KVY-AN-28 (K-059): kayıt gerçeği yansıtır (faaliyet kendiliğinden kalkmaz); sahibe ve hazırlayana bildirilir
+                    _notify(c.db, "dpia.do_not_proceed", f"VKED 'İşleme yapılmamalı' dedi: {a['code']} {a['name']}",
+                            f"{d['code']} onaylandı. Faaliyet etkin; işlemeyi durdurun ve faaliyeti kullanımdan kaldırın veya "
+                            "önlemlerle yeni bir VKED onaylatın.", users=[u for u in (a["owner"], d["prepared_by"]) if u],
+                            link=f"#/activity/{a['id']}", object_type="processing_activities", object_id=a["id"])
             else:
                 note = (c.body.get("note") or "").strip()
                 if len(note) < 5:
@@ -838,6 +890,43 @@ def _disposal_item_rules(db, data, current, principal):
         data["updated_by"] = principal.username
     if data.get("record_count") is not None and data["record_count"] < 0:
         raise crud.Invalid("Kayıt sayısı negatif olamaz")
+    merged = {**(current or {}), **data}
+    if merged.get("outcome") == "failed" and len(str(merged.get("note") or "").strip()) < 10:
+        # KVY-AN-14 (K-059): yapılamayan imha nedeniyle kaydedilir; tamamlamada DÖF açılır
+        raise crud.Invalid("İmha yapılamadıysa nedenini not olarak yazın (en az 10 karakter)")
+
+
+PERIOD_LIMITS = {"day": 36500, "month": 1200, "year": 100}       # en çok 100 yıl
+
+
+def _retention_rules(db, data, current, principal):
+    merged = {**(current or {}), **data}
+    value, unit = merged.get("period_value"), merged.get("period_unit") or "year"
+    if "period_value" in data or "period_unit" in data or current is None:
+        if type(value) is not int or not 1 <= value <= PERIOD_LIMITS.get(unit, 100):   # KVY-AN-14 (K-059)
+            raise crud.Invalid(f"Saklama süresi 1–{PERIOD_LIMITS.get(unit, 100)} "
+                               f"{ {'day': 'gün', 'month': 'ay', 'year': 'yıl'}.get(unit, 'yıl') } arasında tamsayı olmalı")
+
+
+def _int_rule(low, high, label, hint=""):
+    def check(value):
+        if type(value) is not int or not low <= value <= high:
+            raise crud.Invalid(f"{label} {low}–{high} arasında tamsayı olmalı{hint}")
+    return check
+
+
+def _subject_checks_rule(value):
+    from ..pii import DETECTORS
+    if not isinstance(value, list) or any(v not in DETECTORS for v in value) or len(set(value)) != len(value):
+        raise crud.Invalid("Liste şunlardan oluşmalı: " + ", ".join(DETECTORS))
+
+
+RETENTION.before_save = _retention_rules
+POLICY_RULES.update({
+    "privacy.disposal_interval_months": _int_rule(1, 6, "Periyodik imha aralığı (ay)", " (imha yönetmeliği md. 11: en çok 6 ay)"),
+    "privacy.disposal_failed_action_days": _int_rule(1, 180, "Yapılamayan imha DÖF süresi (gün)"),
+    "privacy.subject_text_checks": _subject_checks_rule,
+})
 
 
 DISPOSALS.before_save = _disposal_rules
@@ -898,10 +987,46 @@ def disposal_complete(c):
     if len(summary) < 10:
         raise crud.Invalid("İmha özetini yazın (ne, hangi yöntemle, kim tarafından imha edildi)")
     now = utcnow()
+    actions = _failed_disposal_actions(c, run) if c.app.enabled("grc") else []
     c.db.execute("""UPDATE tdr_disposal_runs SET status='completed', summary=?, performed_by=?, completed_at=?, updated_at=?
         WHERE id=?""", (summary, c.principal.username, now, now, run["id"]))
-    audit.log(c.db, c.principal, "COMPLETE", "disposal_runs", run["id"], {"items": len(items)})
-    return disposal_context(c)
+    audit.log(c.db, c.principal, "COMPLETE", "disposal_runs", run["id"], {"items": len(items), "actions": actions})
+    out = disposal_context(c)
+    out["created_actions"] = actions
+    return out
+
+
+def _failed_disposal_actions(c, run):
+    """KVY-AN-14 (K-059): "Yapılamadı" kalem başına öz değerlendirme bulgusu ve ona bağlı düzeltici faaliyet (DÖF) açar,
+    DÖF'ü kaleme bağlar (DÖF bir bulguya bağlanır). Bulgu, KVKK kuruluysa md. 7'ye (silme, yok etme, anonim hâle
+    getirme) bağlanır ve boşluk analizinde görünür. Kayıt kilitlenmeden (tamamlanmadan) önce çalışır. Sorumlu imha
+    kaydının sorumlusu, yoksa tamamlayan; süre politikadan."""
+    from .grc import ACTIONS, FINDINGS
+    days = int(policy(c.db, "privacy.disposal_failed_action_days", 30))
+    due = (date.fromisoformat(_today()) + timedelta(days=days)).isoformat()
+    owner = run["owner"] or c.principal.username
+    clause = one(c.db, """SELECT cl.id FROM tdr_clauses cl JOIN tdr_standards s ON s.id=cl.standard_id
+        WHERE s.code='KVKK' AND cl.code='md. 7' ORDER BY s.id DESC LIMIT 1""")
+    out = []
+    for i in rows(c.db, """SELECT i.id, i.note, i.method, t.schema_name, t.name, r.code AS rule_code FROM tdr_disposal_items i
+            JOIN tdr_data_tables t ON t.id=i.table_id LEFT JOIN tdr_retention_rules r ON r.id=i.rule_id
+            WHERE i.run_id=? AND i.outcome='failed' AND i.action_id IS NULL ORDER BY t.name""", (run["id"],)):
+        name = _qualified(i["schema_name"], i["name"])
+        title = f"İmha yapılamadı: {name} ({run['code']})"[:300]
+        text = (f"{run['code']} periyodik imhasında {name} tablosunun imhası yapılamadı"
+                f"{' (kural ' + i['rule_code'] + ')' if i['rule_code'] else ''}. Neden: {i['note']}")
+        fid = crud.insert(c.db, FINDINGS, {"title": title, "source": "self_assessment", "severity": "high", "owner": owner,
+                                           "due_date": due, "description": text,
+                                           "clause_id": clause["id"] if clause else None}, c.principal)
+        audit.log(c.db, c.principal, "CREATE", "findings", fid, {"disposal_run": run["code"], "table": name})
+        aid = crud.insert(c.db, ACTIONS, {
+            "title": title, "finding_id": fid, "owner": owner, "due_date": due, "priority": "high",
+            "description": text + "\nEngeli giderip imhayı yapın ve tutanağı bir sonraki periyodik imha kaydına ekleyin."}, c.principal)
+        c.db.execute("UPDATE tdr_disposal_items SET action_id=? WHERE id=?", (aid, i["id"]))
+        audit.log(c.db, c.principal, "CREATE", "grc_actions", aid, {"disposal_run": run["code"], "table": name, "finding_id": fid})
+        out.append({"id": aid, "code": crud.get(c.db, ACTIONS, aid)["code"], "finding_id": fid,
+                    "finding_code": crud.get(c.db, FINDINGS, fid)["code"], "table": name})
+    return out
 
 
 def disposal_context(c):
@@ -911,6 +1036,11 @@ def disposal_context(c):
         r.name AS rule_name, r.period_value, r.period_unit, r.trigger_event FROM tdr_disposal_items i
         JOIN tdr_data_tables t ON t.id=i.table_id JOIN tdr_data_sources s ON s.id=t.source_id
         LEFT JOIN tdr_retention_rules r ON r.id=i.rule_id WHERE i.run_id=? ORDER BY s.name, t.name""", (run["id"],))
+    linked = [i["action_id"] for i in run["items"] if i.get("action_id")]
+    if linked and c.app.enabled("grc"):                          # K-059: "Yapılamadı" kalemin DÖF kodu
+        codes = {a["id"]: a["code"] for a in rows(c.db, f"SELECT id, code FROM tdr_grc_actions WHERE id IN ({','.join('?' * len(linked))})", linked)}
+        for i in run["items"]:
+            i["action_code"] = codes.get(i.get("action_id"))
     run["evidence"] = one(c.db, "SELECT id, code, title FROM tdr_evidence WHERE id=?", (run["evidence_id"],)) if run["evidence_id"] else None
     run["state"] = disposal_state(c.db)
     run["can_edit"] = authz.can_write(c.principal, DISPOSALS) and run["status"] in ("planned", "in_progress")
@@ -920,24 +1050,45 @@ def disposal_context(c):
 # ------------------------------------------------------------------ veri talepleri
 
 def _request_rules(db, data, current, principal):
-    if current is None:
-        if principal is not None:
-            data["requested_by"] = principal.username
-            if not data.get("org_unit_id") and principal.role == "UNIT_USER" and len(principal.units) == 1:
-                data["org_unit_id"] = next(iter(principal.units))
-        table = one(db, "SELECT id FROM tdr_data_tables WHERE id=?", (data.get("table_id"),))
-        if not table:
-            raise crud.Invalid("Veri tablosu bulunamadı")
-        personal = one(db, "SELECT COUNT(*) AS n FROM tdr_data_columns WHERE table_id=? AND status='active' AND "
-                           "personal_data IN ('personal','special')", (data["table_id"],))["n"]
-        if personal and data.get("kind") in ("access", "extract") and not data.get("activity_id"):
-            raise crud.Invalid("Kişisel veri içeren tabloya erişim için işleme faaliyeti (amaç ve hukuki sebep) seçin")
-        if data.get("kind") == "access" and not data.get("access_until"):
-            raise crud.Invalid("Erişim talebinde bitiş tarihi zorunlu")
-        if data.get("access_until") and _day(data["access_until"]) < _today():
-            raise crud.Invalid("Erişim bitiş tarihi geçmiş olamaz")
-    elif principal is not None and current["status"] != "requested":
+    if current is None and principal is not None:
+        data["requested_by"] = principal.username
+        if not data.get("org_unit_id") and principal.role == "UNIT_USER" and len(principal.units) == 1:
+            data["org_unit_id"] = next(iter(principal.units))
+    if current is not None and principal is not None and current["status"] != "requested":
         raise crud.Invalid("Sonuçlanan talep değiştirilemez")
+    if current is None or current["status"] == "requested":
+        check_request(db, {**(current or {}), **data})     # KVY-AN-16 (K-059): her kaydetmede birleşik kayıtla
+
+
+def check_request(db, r):
+    """Veri talebinin kuralları; açılışta, beklerken her değişiklikte ve onay anında aynı biçimde çalışır."""
+    table = one(db, "SELECT id, schema_name, name FROM tdr_data_tables WHERE id=?", (r.get("table_id"),))
+    if not table:
+        raise crud.Invalid("Veri tablosu bulunamadı")
+    personal = one(db, "SELECT COUNT(*) AS n FROM tdr_data_columns WHERE table_id=? AND status='active' AND "
+                       "personal_data IN ('personal','special')", (table["id"],))["n"]
+    if personal and r.get("kind") in ("access", "extract") and not r.get("activity_id"):
+        raise crud.Invalid("Kişisel veri içeren tabloya erişim için işleme faaliyeti (amaç ve hukuki sebep) seçin")
+    if r.get("kind") == "access" and not r.get("access_until"):
+        raise crud.Invalid("Erişim talebinde bitiş tarihi zorunlu")
+    if r.get("access_until") and _day(r["access_until"]) < _today():
+        raise crud.Invalid("Erişim bitiş tarihi geçmiş olamaz")
+    if r.get("activity_id"):                                  # KVY-AN-17 (K-059)
+        a = one(db, "SELECT id, code, status FROM tdr_processing_activities WHERE id=?", (r["activity_id"],))
+        if not a:
+            raise crud.Invalid("İşleme faaliyeti bulunamadı")
+        if a["status"] != "active":
+            raise crud.Invalid(f"Seçilen işleme faaliyeti ({a['code']}) etkin değil; etkin bir faaliyet seçin")
+        if not activity_covers(db, a["id"], table["id"]):
+            raise crud.Invalid(f"Seçilen işleme faaliyeti ({a['code']}) {_qualified(table['schema_name'], table['name'])} "
+                               "tablosunu kapsamıyor; tabloyu faaliyete bağlayın veya kapsayan faaliyeti seçin")
+
+
+def activity_covers(db, activity_id, table_id):
+    """Faaliyet tabloyu kapsar: tablo faaliyete doğrudan veya kolonlarından biri üzerinden bağlıdır."""
+    return bool(one(db, """SELECT 1 AS x FROM tdr_processing_tables WHERE activity_id=? AND table_id=?
+        UNION SELECT 1 AS x FROM tdr_processing_columns m JOIN tdr_data_columns c ON c.id=m.column_id
+        WHERE m.activity_id=? AND c.table_id=?""", (activity_id, table_id, activity_id, table_id)))
 
 
 REQUESTS.before_save = _request_rules
@@ -966,6 +1117,8 @@ def request_action(action):
                 raise crud.Forbidden(f"Talebi verinin sahibi ({eff['owner'] or 'atanmamış'}) veya veri yönetişimi yöneticisi onaylar")
             if action == "reject" and len(note) < 5:
                 raise crud.Invalid("Ret gerekçesini yazın")
+            if action == "approve":
+                check_request(c.db, r)          # KVY-AN-16 (K-059): faaliyet bu arada kalkmış veya süre geçmiş olabilir
             c.db.execute("UPDATE tdr_data_requests SET status=?, approver=?, decided_at=?, decision_note=?, updated_at=? WHERE id=?",
                          ("approved" if action == "approve" else "rejected", c.principal.username, now, note or None, now, r["id"]))
             if r["requested_by"]:
@@ -1034,10 +1187,32 @@ def request_columns(c):
 
 # ------------------------------------------------------------------ ilgili kişi başvuruları
 
+SUBJECT_TEXT_FIELDS = (("description", "Başvuru içeriği"), ("subject_reference", "Kişi referansı"),
+                       ("response_summary", "Yanıt özeti"))
+PII_LABELS = {"tckn": "T.C. kimlik numarası", "iban": "IBAN", "card": "kart numarası", "email": "e-posta adresi",
+              "phone": "telefon numarası", "ipv4": "IP adresi"}
+
+
+def _subject_text(db, data):
+    """KVY-AN-21 (K-059): başvuru metinlerinde kimlik ve iletişim verisi tutulmaz (veri en aza indirme, KVKK md. 4).
+    Yalnızca yazılan alanlar taranır; değer iletide tekrarlanmaz."""
+    from ..pii import find_in_text
+    kinds = policy(db, "privacy.subject_text_checks", ["tckn", "iban", "card", "email", "phone"]) or []
+    if not kinds:                                        # boş liste denetimi kapatır
+        return
+    for key, label in SUBJECT_TEXT_FIELDS:
+        found = find_in_text(data.get(key), kinds) if key in data else []
+        if found:
+            raise crud.Invalid(f"{label} alanında kişisel veri var ({', '.join(PII_LABELS[k] for k in found)}). Kimlik ve "
+                               "iletişim bilgisini yazmayın; ilgili kişiyi başvuru veya dosya numarasıyla belirtin "
+                               "(veri en aza indirme, KVKK md. 4).")
+
+
 def _subject_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     if current is None and principal is not None:
         data["created_by"] = principal.username
+    _subject_text(db, data)
     if current is not None and current["status"] in ("answered", "rejected"):
         # KVY-AN-20: kapanmış başvuru yeniden açılmaz; yeni talep yeni başvuru olarak kaydedilir
         raise crud.Conflict("Yanıtlanmış veya reddedilmiş başvuru değiştirilemez; yeni talep için yeni başvuru açın")

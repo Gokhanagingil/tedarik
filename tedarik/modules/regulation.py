@@ -12,6 +12,7 @@
      ikisi yan yana gösterilir.
 - Açık maddeden tek tıkla bulgu açılır (madde bağlı, öz değerlendirme kaynaklı); DÖF GRC akışıyla yürür.
 """
+import json
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -19,6 +20,7 @@ from .. import audit, auth as authz, crud, people
 from ..db import one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
+from .core import POLICY_RULES, policy
 from .datagov import M
 
 STANDARDS = {"KVKK": "kvkk-6698", "GDPR": "gdpr-2016-679"}
@@ -52,9 +54,30 @@ CROSSWALK = (
 
 ASSESSMENTS = Resource("regulation_assessments", "Mevzuat Uyum Değerlendirmeleri", {
     "clause_id": fk("clauses"), "status": "TEXT NOT NULL", "note": "TEXT", "owner": "TEXT", "due_date": "DATE",
-    "assessed_by": "TEXT", "assessed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "assessed_by": "TEXT", "assessed_at": "TIMESTAMP", "carried_from_id": fk("clauses", False),
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, api=("list", "get"), unique=(("clause_id",),), search=("note",), write_roles={"ADMIN", "SUPPLIER_MANAGER"},
     enums={"status": ("compliant", "partial", "non_compliant", "not_assessed")})
+# KVY-AN-34 (K-059): her değerlendirme ve sürüm aktarımı değişmez geçmişe yazılır (madde kodu ve mevzuat sürümüyle)
+HISTORY = Resource("regulation_assessment_history", "Mevzuat değerlendirme geçmişi", {
+    "clause_id": fk("clauses"), "standard_code": "TEXT NOT NULL", "standard_version": "TEXT", "clause_code": "TEXT NOT NULL",
+    "event": "TEXT NOT NULL", "status": "TEXT NOT NULL", "note": "TEXT", "owner": "TEXT", "due_date": "DATE",
+    "assessed_by": "TEXT", "assessed_at": "TIMESTAMP", "actor": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, api=("list", "get"), immutable=True, search=("clause_code", "note"), write_roles={"ADMIN", "SUPPLIER_MANAGER"},
+    enums={"event": ("assess", "carry_over"), "status": ("compliant", "partial", "non_compliant", "not_assessed")})
+
+DEFAULT_POLICIES = {
+    "regulation.reassess_months": (12, "Mevzuat maddesi değerlendirmesinin geçerlilik süresi (ay, 1–60); süre geçince "
+                                       "'yeniden değerlendirme gerekli' işareti çıkar."),
+}
+
+
+def _months_rule(value):
+    if type(value) is not int or not 1 <= value <= 60:
+        raise crud.Invalid("Değerlendirme geçerlilik süresi 1–60 ay arasında tamsayı olmalı")
+
+
+POLICY_RULES["regulation.reassess_months"] = _months_rule
 
 
 # ------------------------------------------------------------------ göstergeler
@@ -194,7 +217,7 @@ def ind_inventory(ctx):
 
 
 def ind_dpia(ctx):
-    return ctx.dpia_required, ctx.by_gap("dpia")
+    return ctx.dpia_required, ctx.by_gap("dpia_do_not_proceed", "dpia")        # K-059: "İşleme yapılmamalı" da açıktır
 
 
 def ind_automated(ctx):
@@ -275,8 +298,14 @@ def analysis(db, code):
             controls.setdefault(r["clause_id"], []).append(r)
     assessments = {a["clause_id"]: a for a in rows(db, "SELECT * FROM tdr_regulation_assessments WHERE clause_id IN "
                                                        "(SELECT id FROM tdr_clauses WHERE standard_id=?)", (std["id"],))}
-    findings = Counter(r["clause_id"] for r in rows(db, """SELECT clause_id FROM tdr_findings WHERE status IN ('open','in_progress')
-        AND clause_id IN (SELECT id FROM tdr_clauses WHERE standard_id=?)""", (std["id"],)))
+    # KVY-AN-35 (K-059): açık bulgu, mevzuatın tüm sürümlerinde aynı kodlu maddeden sayılır (bulgu kaydı değişmez)
+    findings = Counter(r["code"] for r in rows(db, """SELECT cl.code FROM tdr_findings f JOIN tdr_clauses cl ON cl.id=f.clause_id
+        JOIN tdr_standards s ON s.id=cl.standard_id WHERE f.status IN ('open','in_progress') AND s.code=?""", (code,)))
+    origins = {r["id"]: r for r in rows(db, """SELECT cl.id, cl.description, s.version FROM tdr_clauses cl
+        JOIN tdr_standards s ON s.id=cl.standard_id WHERE cl.id IN (SELECT carried_from_id FROM tdr_regulation_assessments
+        WHERE carried_from_id IS NOT NULL AND clause_id IN (SELECT id FROM tdr_clauses WHERE standard_id=?))""", (std["id"],))}
+    months = int(policy(db, "regulation.reassess_months", 12))
+    stale_before = (datetime.now(timezone.utc) - timedelta(days=round(months * 30.44))).date().isoformat()
     ctx, cache = Context(db), {}
     chapters = {c["id"]: c for c in clauses if c["clause_type"] == "category"}
     out = []
@@ -287,11 +316,14 @@ def analysis(db, code):
         ctrls = controls.get(c["id"], [])
         auto = auto_status(c["applicable"], inds, ctrls)
         a = assessments.get(c["id"])
+        status = "not_applicable" if not c["applicable"] else (a["status"] if a else auto)
+        reassess = _reassess(a, auto, origins, c, stale_before, months) if a and c["applicable"] else []
+        if a and c["applicable"] and a["status"] == "compliant" and auto == "non_compliant":
+            status = auto                    # KVY-AN-34 (K-059): yüksek açık veya başarısız kontrol "Uyumlu" sayılmaz
         out.append({"id": c["id"], "code": c["code"], "title": c["title"], "text": c["description"], "applicable": c["applicable"],
                     "justification": c["justification"], "chapter": (chapters.get(c["parent_id"]) or {}).get("title"),
-                    "indicators": inds, "controls": ctrls, "auto_status": auto, "assessment": a,
-                    "status": "not_applicable" if not c["applicable"] else (a["status"] if a else auto),
-                    "open_findings": findings.get(c["id"], 0)})
+                    "indicators": inds, "controls": ctrls, "auto_status": auto, "assessment": a, "status": status,
+                    "reassess": reassess, "open_findings": findings.get(c["code"], 0)})
     applicable = [x for x in out if x["applicable"]]
     counts = Counter(x["status"] for x in applicable)
     evaluated = sum(counts[s] for s in ("compliant", "partial", "non_compliant"))
@@ -299,7 +331,82 @@ def analysis(db, code):
     return {"standard": {k: std[k] for k in ("id", "code", "name", "version", "language", "source_url", "source_sha256",
                                              "published", "active")},
             "articles": out, "counts": dict(counts), "applicable": len(applicable), "score": score,
-            "indicators": list(cache.values())}
+            "reassess": sum(1 for x in applicable if x["reassess"]), "reassess_months": months,
+            "carry_over": carry_over_candidates(db, std, count_only=True), "indicators": list(cache.values())}
+
+
+def _reassess(a, auto, origins, clause, stale_before, months):
+    """Değerlendirmenin neden yeniden yapılması gerektiği (boşsa geçerli)."""
+    out = []
+    if a["status"] == "compliant" and auto == "non_compliant":
+        out.append("Değerlendirme 'Uyumlu', ancak platform göstergesi yüksek önemli açık veya başarısız kontrol gösteriyor; "
+                   "madde Uyumsuz sayılır.")
+    if a["assessed_at"] and str(a["assessed_at"])[:10] < stale_before:
+        out.append(f"Son değerlendirme {months} aydan eski ({str(a['assessed_at'])[:10]}).")
+    origin = origins.get(a.get("carried_from_id"))
+    if origin and (origin["description"] or "") != (clause["description"] or ""):
+        out.append(f"Önceki sürümden ({origin['version'] or 'önceki'}) aktarıldı; madde metni bu sürümde değişti.")
+    return out
+
+
+def carry_over_candidates(db, std, count_only=False):
+    """Bu sürümde değerlendirmesi olmayan, önceki sürümlerde aynı kodlu maddesi değerlendirilmiş maddeler (en yeni
+    değerlendirme). KVY-AN-35 (K-059)."""
+    found = rows(db, """SELECT cur.id AS cur_id, cur.code, a.clause_id AS old_clause_id, a.status, a.note, a.owner, a.due_date,
+        a.assessed_by, a.assessed_at, os.version AS from_version FROM tdr_clauses cur
+        JOIN tdr_standards os ON os.code=? AND os.id<>?
+        JOIN tdr_clauses old ON old.standard_id=os.id AND old.code=cur.code
+        JOIN tdr_regulation_assessments a ON a.clause_id=old.id
+        WHERE cur.standard_id=? AND cur.clause_type='article' AND NOT EXISTS (
+            SELECT 1 FROM tdr_regulation_assessments x WHERE x.clause_id=cur.id)
+        ORDER BY cur.id, a.assessed_at DESC, os.id DESC""", (std["code"], std["id"], std["id"]))
+    latest = {}
+    for r in found:
+        latest.setdefault(r["code"], r)
+    if count_only:
+        versions = sorted({r["from_version"] or "" for r in latest.values()})
+        return {"available": len(latest), "from_versions": versions} if latest else None
+    return list(latest.values())
+
+
+def carry_over(c):
+    """Önceki sürüm değerlendirmelerini aynı madde koduna aktarır; durum, not, sorumlu, hedef tarih, değerlendiren ve
+    tarih korunur. Metni değişen maddede 'yeniden değerlendirme gerekli' işareti çıkar (KVY-AN-35, K-059)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, ASSESSMENTS, "write")
+    code = c.body.get("code") or "KVKK"
+    if code not in STANDARDS:
+        raise crud.Invalid("Mevzuat KVKK veya GDPR olmalı")
+    std = _standard(c.db, code)
+    if std is None:
+        raise crud.Conflict("Mevzuat kurulu değil")
+    c.db.lock("regulation-carry-over")
+    now, done = utcnow(), []
+    for r in carry_over_candidates(c.db, std):
+        values = {"status": r["status"], "note": r["note"], "owner": r["owner"], "due_date": r["due_date"],
+                  "assessed_by": r["assessed_by"], "assessed_at": r["assessed_at"]}
+        c.db.execute(f"INSERT INTO tdr_regulation_assessments (clause_id, {', '.join(values)}, carried_from_id, created_at) "
+                     f"VALUES (?, {', '.join('?' * len(values))}, ?, ?)", (r["cur_id"], *values.values(), r["old_clause_id"], now))
+        _history(c.db, r["cur_id"], code, std["version"], r["code"], "carry_over", values, c.principal.username)
+        done.append(r["code"])
+    audit.log(c.db, c.principal, "CARRY_OVER", "standards", std["id"], {"code": code, "version": std["version"],
+                                                                        "carried": len(done), "clauses": done[:200]})
+    return {"carried": len(done)}
+
+
+def _history(db, clause_id, standard_code, version, clause_code, event, values, actor):
+    db.execute("""INSERT INTO tdr_regulation_assessment_history (clause_id, standard_code, standard_version, clause_code, event,
+        status, note, owner, due_date, assessed_by, assessed_at, actor, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               (clause_id, standard_code, version, clause_code, event, values["status"], values["note"], values["owner"],
+                values["due_date"], values["assessed_by"], values["assessed_at"], actor, utcnow()))
+
+
+def history(c):
+    authz.check(c.principal, HISTORY, "read")
+    cl = _clause(c.db, int(c.params["id"]))
+    return rows(c.db, """SELECT h.* FROM tdr_regulation_assessment_history h JOIN tdr_clauses x ON x.id=h.clause_id
+        JOIN tdr_standards s ON s.id=x.standard_id WHERE s.code=? AND h.clause_code=? ORDER BY h.created_at DESC, h.id DESC
+        LIMIT 200""", (cl["standard_code"], cl["code"]))
 
 
 def _human(principal):
@@ -419,6 +526,8 @@ def assess(c):
     else:
         c.db.execute(f"INSERT INTO tdr_regulation_assessments (clause_id, {', '.join(values)}, created_at) VALUES "
                      f"(?, {', '.join('?' * len(values))}, ?)", (cl["id"], *values.values(), now))
+    version = one(c.db, "SELECT version FROM tdr_standards WHERE id=?", (cl["standard_id"],))["version"]
+    _history(c.db, cl["id"], cl["standard_code"], version, cl["code"], "assess", values, c.principal.username)
     audit.log(c.db, c.principal, "ASSESS", "clauses", cl["id"], {"standard": cl["standard_code"], "code": cl["code"], **values})
     return {"ok": True}
 
@@ -460,8 +569,16 @@ def overview_cards(db):
     return out
 
 
+def seed(db):
+    for code, (value, description) in DEFAULT_POLICIES.items():
+        db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                   (code, json.dumps(value), description))
+
+
 def register(app):
     app.route("GET", API + "/datagov/regulation", gap_analysis)
     app.route("POST", API + "/datagov/regulation/assess", assess)
     app.route("POST", API + "/datagov/regulation/finding", raise_finding)
     app.route("POST", API + "/datagov/regulation/crosswalk", install_crosswalk)
+    app.route("POST", API + "/datagov/regulation/carry-over", carry_over)
+    app.route("GET", API + "/datagov/regulation/clauses/{id}/history", history)
