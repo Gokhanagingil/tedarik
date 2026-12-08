@@ -884,6 +884,11 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     Kullanıcısına el kitabı 403, pano göstergeleri) ve MCP'nin etkin kriz listesine 403 denetimi.
   - Ekran denetiminde düzeltilen: BİA ve plan çekmecelerinde Sahip, Hazırlayan ve Onaylayan kullanıcı adı yerine görünen
     adla gösteriliyor; kriz el kitabının içindekiler listesi iki sütunda dengesiz bölünüyordu, tek sütun oldu.
+  - Yerelde SQLite ve PostgreSQL tam tur 375 test, paketsiz SQLite ilgili 28 test, tarayıcı duman testi (139 denetim) ve
+    yerel kabul 34/34; CI dört iş yeşil (c4aafc1). Sunucu (dağıtım 47964058664, c4aafc1): `volume_bcm_controls` yüklendi,
+    var olan parolalar değişmedi; kabul 34/34 (K-056 denetimi: onaylı 3, kalkmış 1 plan; kapanmış 6 krizde 7 plan
+    tatbikata bağlı; gözden geçirmesi geciken BİA 1; el kitabı 2026-12-08). En yavaş yanıtlar tedarikçi listesi 1.254 ms,
+    SLA ölçümleri 1.236 ms. Analiz sayfası yeniden yayımlandı (sürüm 12).
 
 ## Bilinen eksikler
 
