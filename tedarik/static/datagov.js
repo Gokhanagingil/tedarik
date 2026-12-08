@@ -547,22 +547,31 @@ function importWizard(s) {
   showQuery();
   const file = h('input', {type: 'file', id: 'impFile', accept: '.csv,.txt,.tsv,.xlsx,.json'});
   const schema = h('input', {type: 'text', id: 'impSchema', placeholder: 'Dosyada şema yoksa (ör. SAPABAP1, model adı)'});
-  const scopes = [['tables', 'Yalnızca dosyadaki tablolar', 'Dosyada olmayan tablolara dokunulmaz. Tek tek varlık veya tablo yüklerken seçin.'],
+  const scopes = [['tables', 'Yalnızca dosyadaki tablolar', 'Dosyada olmayan tablolara dokunulmaz; dosyadaki tabloların eksik kolonları kaldırılır. Tek tek varlık veya tablo yüklerken seçin.'],
     ['schemas', 'Dosyadaki şemaların tamamı', 'Bu şemalarda olup dosyada bulunmayan tablolar "kaynakta kaldırıldı" olur.'],
     ['full', 'Kaynağın tamamı', 'Dosyada bulunmayan tüm tablolar "kaynakta kaldırıldı" olur. Kaynağın tam dökümünü yüklerken seçin.']];
   const scopeBox = h('div', {class: 'choices'}, scopes.map(([v, label, hint], i) => h('label', {}, h('input', {type: 'radio', name: 'impScope', value: v, checked: i === 0}), h('span', {}, h('strong', {text: label}), h('span', {class: 'cell-sub', text: hint})))));
   const result = h('div');
-  const body = async dry => {
+  const body = async (dry, confirm) => {
     if (!file.files[0]) throw new Error('Dosya seçin');
     const f = file.files[0]; if (f.size > 150 * 1024 * 1024) throw new Error('Dosya 150 MB sınırını aşıyor; kaynağı şemalara bölün');
-    return {filename: f.name, ...(await gzipBase64(f)), dry_run: dry, default_schema: schema.value.trim(), scope: (document.querySelector('input[name=impScope]:checked') || {}).value || 'tables'};
+    return {filename: f.name, ...(await gzipBase64(f)), dry_run: dry, confirm_removal: !!confirm, default_schema: schema.value.trim(), scope: (document.querySelector('input[name=impScope]:checked') || {}).value || 'tables'};
   };
   const preview = async () => {
     const r = await api(`data_sources/${s.id}/import`, {method: 'POST', body: await body(true)});
-    result.replaceChildren(importPreview(r), h('div', {class: 'toolbar'}, btn('İçe aktar', async () => {
-      const done = await api(`data_sources/${s.id}/import`, {method: 'POST', body: await body(false)});
+    // K-058: toplu kaldırma eşiği aşılırsa içe aktarım açık onay ister
+    const guard = r.removal_guard;
+    const confirm = h('input', {type: 'checkbox', id: 'impConfirm'});
+    const go = btn('İçe aktar', async () => {
+      if (guard && !confirm.checked) { toast('Kaldırmayı onaylamadan içe aktarılamaz', false); return; }
+      const done = await api(`data_sources/${s.id}/import`, {method: 'POST', body: await body(false, guard && confirm.checked)});
       Modal.close(); toast(`İçe aktarıldı: ${countText(done.counts)}`); invalidate('data_sources'); render();
-    })));
+    });
+    result.replaceChildren(importPreview(r),
+      guard ? h('div', {class: 'notice warn'}, h('strong', {text: 'Toplu kaldırma uyarısı'}), h('p', {class: 'small', text: guard.message}),
+        h('p', {class: 'small', text: 'Dosya eksik yetkili bir hesapla alınmışsa nesneler yanlışlıkla "Kaynakta kaldırıldı" olur. Yükleme kaynağın tam dökümüyse onaylayın; değilse kapsamı "Yalnızca dosyadaki tablolar" yapın veya dökümü yeniden alın.'}),
+        h('label', {class: 'toggle', for: 'impConfirm'}, confirm, h('span', {text: 'Dökümün tam olduğunu doğruladım; kaldırmayı onaylıyorum'}))) : null,
+      h('div', {class: 'toolbar'}, go));
   };
   Modal.open('İçe aktar: ' + s.name, h('div', {class: 'wizard'},
     h('div', {class: 'wiz-step'}, h('span', {class: 'dg-num', text: '1'}), h('div', {}, h('strong', {text: 'Kaynakta sorguyu çalıştırın'}),

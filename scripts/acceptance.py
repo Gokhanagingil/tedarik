@@ -521,6 +521,42 @@ def main():
     check("Süreç döngüsü, kodlama kuralları tek işlemde, revizyon yetkisi, CMDB tam senkron ve kaldırma (K-057)",
           doc_cmdb_rules)
 
+    def datagov_rules():
+        """Veri yazmayan denetimler (K-058): tablo ve kolon genel uçtan oluşturulamaz; kullanımda terimi olan seviyede
+        CDE/kalite zorunluluğu/sıklık doğrudan değişmez, öneri gerekçe ister, karar yetkisi yönetimdedir; etkin sahip
+        tek tanımdır (pano kapsaması = süzgeç = sağlık kontrolü)."""
+        for name in ("data_tables", "data_columns"):
+            status = admin.request("POST", name, {"name": "kabul_yazilmaz"})[0]
+            assert status in (404, 405), (name, status)
+        levels = admin.ok("GET", "datagov/definitions")["levels"]
+        used = [lv for lv in levels if lv["terms"]]
+        pending = [lv for lv in levels if lv["pending"]]
+        free = [lv for lv in used if not lv["pending"]]
+        if free:
+            lv = free[0]
+            expect_status(admin, "PATCH", f"data_criticality_levels/{lv['id']}", 400, {"cde": 0 if lv["cde"] else 1})
+            expect_status(admin, "POST", f"data_criticality_levels/{lv['id']}/propose", 400, {"cde": 0 if lv["cde"] else 1})
+            expect_status(admin, "POST", f"data_criticality_levels/{lv['id']}/decide", 409, {"decision": "reject"})
+        if pending:
+            lv = pending[0]
+            expect_status(admin, "PATCH", f"data_criticality_levels/{lv['id']}", 409,
+                          {"review_months": (lv["review_months"] or 12) + 1})
+            expect_status(admin, "POST", f"data_criticality_levels/{lv['id']}/decide", 400, {"decision": "kabul"})
+        if used:
+            expect_status(unit_user, "POST", f"data_criticality_levels/{used[0]['id']}/propose", 403,
+                          {"review_months": 6, "note": "Kabul testi (yazılmaz)"})
+        mine = admin.ok("GET", "my-work").get("levels_to_approve", [])
+        cov = admin.ok("GET", "datagov/overview")["coverage"]
+        unowned = admin.ok("GET", "datagov/tables?filter=unowned&limit=1")["total"]
+        assert cov["tables"] - cov["owned"] == unowned, (cov["tables"], cov["owned"], unowned)
+        health = {c["key"]: c for c in admin.ok("GET", "health-check")["checks"]}
+        no_owner = health.get("data_tables_no_owner", {}).get("count", 0)
+        assert no_owner == min(unowned, 200), (no_owner, unowned)
+        return (f"tablo/kolon elle oluşturma kapalı; {len(used)} seviyede terim var, {len(pending)} seviyede bekleyen "
+                f"öneri ({len(mine)} tanesi bu hesabın onayında); yönetilen alan doğrudan değişmedi, gerekçesiz öneri "
+                f"ve birim kullanıcısı önerisi reddedildi; sahipsiz tablo pano = süzgeç = sağlık kontrolü = {unowned}")
+    check("Katalog yalnızca içe aktarımla, kritiklik seviyesi dört gözle, etkin sahip tek tanım (K-058)", datagov_rules)
+
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")
         result = auditor.ok("POST", f"controls/{control['id']}/run", {})

@@ -16,7 +16,7 @@ Katalogdaki her tablo, görünüm veya rapor bir **veri kümesidir** (dataset). 
 | Veri yöneticisi (R, yapar) | İş biriminde veriyi en iyi bilen uzman | İş adı ve açıklamayı yazar, sözlük terimine bağlar; terim tanımı önerir; kalite kurallarını tanımlar ve ihlalleri izler; kişisel veri ve kritik veri öğesi işaretlerini güncel tutar. |
 | Teknik sorumlu (R, işletir) | Sistemi işleten BT ekibi veya veritabanı yöneticisi | Sistemi, yedeği ve teknik erişimi işletir; sahibin kararlarını uygular; toplayıcıyı kurar; şema değişikliklerini katalog taramasına yansıtır. |
 
-Veri kümesinde boş bırakılan rol önce veri alanından (kendi alanı, sonra üst alanı), o da yoksa kaynaktan **devralınır**. Teknik sorumlu yalnızca kaynaktan devralınır. Devralınan kişinin yanında "(veri alanından)" veya "(kaynaktan)" yazar.
+Veri kümesinde boş bırakılan rol önce veri alanından (kendi alanı, sonra en yakından başlayarak üst alanları; en çok 10 düzey), o da yoksa kaynaktan **devralınır**. Teknik sorumlu yalnızca kaynaktan devralınır. Devralınan kişinin yanında "(veri alanından)" veya "(kaynaktan)" yazar. Tablo ekranı, katalog süzgeçleri ("Sahipsiz"), panodaki göstergeler, Sahiplik Matrisi ve sağlık kontrolü aynı kuralı kullanır; ekranda sahibi görünen tablo hiçbir yerde "sahipsiz" sayılmaz.
 
 **[Sahiplik Matrisi](#/stewardship)** kişi bazında kimin neyden sorumlu olduğunu ve sahipsiz veri kümelerini gösterir; buradan toplu atama yapılır. Sayfanın üstündeki **Veri kümesi nedir, kim neden sorumludur?** bölümü bu tabloyu ekranda gösterir. Veri kümesi ekranındaki Sorumluluk panelinden de bu açıklamaya gidilir.
 
@@ -26,6 +26,10 @@ Veri kümesinde boş bırakılan rol önce veri alanından (kendi alanı, sonra 
 2. **Veri Kaynakları → + Veri kaynağı**: SAP HANA, ServiceNow, Dynamics 365, Power BI, PostgreSQL, SQL Server, dosya paylaşımı… Kaynağı veri alanına ve CMDB öğesine bağlayın.
 3. Kaynak ekranında **İçe aktar**: platforma göre hazır sorguyu kopyalayıp kaynakta çalıştırın (yalnızca meta veri okur), çıktıyı (CSV, Excel veya JSON) yükleyin, ön izlemeyi kontrol edip uygulayın. Tanınan biçimler: SAP HANA kataloğu ve ABAP sözlüğü, ServiceNow sys_dictionary, Dynamics 365 EntityDefinitions, Power BI, information_schema (PostgreSQL, SQL Server, MySQL, Snowflake, BigQuery, Redshift), Oracle.
 4. Yeniden yüklemede iş tanımları korunur; eklenen, kaldırılan ve tipi değişen nesneler değiştirilemez değişiklik geçmişine yazılır ve sahiplere bildirilir.
+5. **Kapsam** dosyada olmayan nesnelerin ne olacağını belirler: "Yalnızca dosyadaki tablolar" yalnızca dosyadaki tabloların eksik kolonlarını kaldırır; "Dosyadaki şemaların tamamı" o şemalarda, "Kaynağın tamamı" bütün kaynakta dosyada olmayan tabloları da "Kaynakta kaldırıldı" yapar.
+6. **Toplu kaldırma uyarısı:** dosya kaynağın etkin tablolarının %30'undan fazlasını (en az 2 tablo) veya gönderilen tabloların etkin kolonlarının %30'undan fazlasını (en az 3 kolon) kaldırılmış gösteriyorsa ön izleme uyarır. Bu çoğunlukla eksik yetkili bir hesapla alınmış dökümdür. Döküm gerçekten tamsa **Dökümün tam olduğunu doğruladım; kaldırmayı onaylıyorum** kutusunu işaretleyip içe aktarın; onay iz kaydına yazılır. Eşik toplayıcıyla ortaktır (`datagov.collector_max_removal_pct` politikası; 100 denetimi kapatır).
+
+Tablo ve kolonlar **yalnızca içe aktarımla veya toplayıcıyla** oluşur; elle eklenmez. Böylece katalogdaki her nesne kaynakta görülmüştür ve değişiklik geçmişinde ilk görüldüğü yükleme bellidir. İş adı, açıklama, sınıf ve sorumlular ekranda düzenlenir.
 
 Elle yükleme yerine **toplayıcı** ile otomatik toplama da yapılabilir (aşağıda).
 
@@ -60,7 +64,9 @@ Terimi kolonlara ve tablolara bağlayın: "bu terim nerede kullanılıyor" sorus
 | Düşük | Bilgi amaçlı, yeniden üretilebilir veri. | Üç yılda bir gözden geçirme. |
 
 - Her seviye ve gizlilik sınıfı bir **politika veya prosedür dokümanına** bağlanabilir; böylece tanımın dayanağı ekranda görünür ve doküman revize edildiğinde tanımla birlikte izlenir.
-- Terim formunda **Kritiklik** alanı seviyeyi seçer. "Kritik veri öğesi" işareti seviyeden gelir; seviyenin CDE ayarı değişirse o seviyedeki bütün terimler güncellenir.
+- Terim formunda **Kritiklik** alanı seviyeyi seçer. "Kritik veri öğesi" işareti seviyeden gelir.
+- Seviyede kullanımda (kullanım dışı olmayan) terim varsa **CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı dört gözle değişir.** Seviye kartında **Değişiklik öner** ile yeni değerleri ve gerekçeyi yazıp onaya gönderin; kart etkilenecek terim sayısını gösterir. Öneriyi öneren dışındaki bir yönetim yetkilisi (Tedarikçi Yöneticisi veya Yönetici) **Onayla** veya **Reddet** ile sonuçlandırır; öneren **Geri çek** diyebilir. Bekleyen öneri onaylayıcıların İşlerim listesine düşer; sonuçlanana kadar eski değerler geçerlidir. Onayda yeni değerler yürürlüğe girer; CDE işareti değiştiyse o seviyedeki terimlerin işareti güncellenir ve onaylı terimlerde gerekçeyi taşıyan yeni sürüm oluşur.
+- Ad, tanım, ölçüt, gereklilik, dayanak doküman ve sıra her zaman **Düzenle** ile değişir. Terimi olmayan seviyenin bütün alanları da doğrudan düzenlenir.
 - Terim onaylandığında bir sonraki gözden geçirme tarihi seviyenin gözden geçirme süresine göre önerilir.
 - Kullanılan bir seviye pasifleştirilemez; önce terimleri başka seviyeye taşıyın.
 - Kolon panelinde kolona bağlı terimlerin en yüksek kritikliği görünür.
@@ -86,7 +92,7 @@ Koşuldaki kolon kaynaktan kaldırılırsa küme "kopuk" olarak sağlık kontrol
 3. **Toplayıcıyı indir (.pyz)**: Python 3.9+ olan bir makinede çalışır, ek paket gerekmez. Ekranda örnek ayar dosyası ve zamanlanmış görev komutları (Linux cron, Windows Görev Zamanlayıcı) hazırdır.
 4. Önce `dene` komutuyla bağlantıyı sınayın, sonra zamanlanmış göreve ekleyin.
 
-Geciken veya hata veren toplayıcı teknik sorumluya bildirilir ve İşlerim'e düşer. Bir gönderim kaynaktaki tabloların büyük kısmını kaldırılmış gösteriyorsa (eşik %30) platform gönderimi reddeder; değişiklik gerçekse eşiği geçici olarak yükseltin. Anahtar sızdıysa **Anahtarı yenile**. Teknik ayrıntı `docs/TOPLAYICI.md` belgesindedir.
+Geciken veya hata veren toplayıcı teknik sorumluya bildirilir ve İşlerim'e düşer. Bir gönderim kaynağın etkin tablolarının %30'undan fazlasını (en az 2 tablo; küçük kaynaklarda da) ya da gönderilen tabloların etkin kolonlarının %30'undan fazlasını (en az 3 kolon; "Yalnızca gönderilen tablolar" kapsamında da) kaldırılmış gösteriyorsa platform gönderimi reddeder; değişiklik gerçekse eşiği toplayıcı kaydından geçici olarak yükseltin. Anahtar sızdıysa **Anahtarı yenile**. Teknik ayrıntı `docs/TOPLAYICI.md` belgesindedir.
 
 ## 5. Soy kütüğü ve etki analizi
 
@@ -105,14 +111,15 @@ Geciken veya hata veren toplayıcı teknik sorumluya bildirilir ve İşlerim'e d
 
 1. **+ Kural** (veya tablo ekranındaki önerilerden tek tıkla): zorunlu, benzersiz, sayısal aralık, desen, izin verilen değerler, referans bütünlüğü, tazelik, satır sayısı, biçim (T.C. kimlik, VKN, IBAN, e-posta, telefon, kart, IPv4); eşik (en düşük geçme %), önem, sahip.
 2. Toplayıcı varsa kural her çalışmada kurum ağında çalışır. Yoksa kural ekranındaki SQL'i kaynakta çalıştırıp **Sonuç gir**.
-3. Eşiğin altında kalan kural **bulgu ve DÖF açar**; tekrarda bulgunun sayacı artar. Kural bir GRC kontrolüne bağlıysa kontrol test sonucu yazar.
-4. Skor kartı: tamlık, geçerlilik, benzersizlik, tutarlılık, güncellik; kaynak ve veri alanı bazında. **Hacim anomalisi** (satır sayısında sıra dışı değişim) **Değerlendir** ile gerekçelendirilir.
+3. Toplayıcı biçim kurallarını (ve SQL Server'da desen kuralını) değerleri okuyarak kurum ağında denetler. Okuma sınırına (varsayılan 200.000 değer; kuralın `max_rows` parametresiyle değişir) ulaşılırsa sonuç **örneklemedir**: sonuç iletisi "örnekleme: okunan / toplam değer okundu (%)" yazar, kural geçmişinde **Örnekleme** etiketi görünür. Toplam okunamazsa "toplam bilinmiyor" yazar.
+4. Eşiğin altında kalan kural **bulgu ve DÖF açar**; tekrarda bulgunun sayacı artar. Kural bir GRC kontrolüne bağlıysa kontrol test sonucu yazar.
+5. Skor kartı: tamlık, geçerlilik, benzersizlik, tutarlılık, güncellik; kaynak ve veri alanı bazında. **Hacim anomalisi** (satır sayısında sıra dışı değişim) **Değerlendir** ile gerekçelendirilir.
 
 **Kural ve terim:** kuralın **Sözlük terimi** alanı kuralın hangi iş tanımını koruduğunu gösterir. Kolonun tek bir terimi varsa yeni kural o terime kendiliğinden bağlanır. Terim ekranındaki **Veri kalitesi** paneli terimin bağlı kolonlarından hangilerinin kuralla korunduğunu gösterir; **Kural öner** ile korunmayan kolonlara terime uygun kural (VKN, T.C. kimlik, e-posta biçimi veya zorunluluk) tek seferde eklenir. Kritiklik seviyesi kalite kuralı istiyorsa panel bunu belirtir.
 
 ## Göstergeler (KPI)
 
-Veri yönetişimi panelindeki **Göstergeler** tablosu programın olgunluğunu ölçer. Her gösterge hedefle karşılaştırılır (yeşil: hedefte, sarı: hedefe 10 puandan yakın, kırmızı: uzak) ve son 180 günlük eğilimi çizilir. Değerler her gün kaydedilir; geçmiş değerler değiştirilemez.
+Veri yönetişimi panelindeki **Göstergeler** tablosu programın olgunluğunu ölçer. Her gösterge hedefle karşılaştırılır (yeşil: hedefte, sarı: hedefe 10 puandan yakın, kırmızı: uzak) ve son 180 günlük eğilimi çizilir. Güncel değer her açılışta canlı hesaplanır. Eğilim, her sabah 07:41'de (TSİ) günlük zamanlanmış görevin aldığı ölçümlerdir; panelin açılması kayıt yazmaz, böylece her gün aynı saatin değeri karşılaştırılır. Geçmiş değerler değiştirilemez.
 
 | Gösterge | Nasıl hesaplanır |
 |---|---|

@@ -200,6 +200,7 @@ const WORK_GROUPS = [
   ['workpapers_to_review', 'Gözden geçirmemi bekleyen çalışma kâğıtları', 'workpapers', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.preparer || '—'))})], null],
   ['exceptions_to_approve', 'Onayımı bekleyen politika istisnaları', 'policy_exceptions', r => [display('policy_exceptions', 'risk_level', r.risk_level)], 'due_date'],
   ['glossary_to_approve', 'Onayımı bekleyen sözlük terimleri', 'glossary_terms', r => [pill(r.kind === 'change' ? 'Değişiklik önerisi' : 'Yeni terim', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + personName((r.proposer || '—'))})], null],
+  ['levels_to_approve', 'Onayımı bekleyen kritiklik seviyesi değişiklikleri', 'data_criticality_levels', r => [pill('Dört göz', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + personName((r.proposer || '—'))})], null],
   ['glossary_returned', 'İade edilen sözlük terimlerim', 'glossary_terms', r => [h('span', {class: 'chip', text: (r.review_note || '').slice(0, 80)})], null],
   ['glossary_review', 'Gözden geçirme zamanı gelen terimlerim', 'glossary_terms', () => [], 'review_date'],
   ['subject_requests', 'İlgili kişi başvurularım (30 gün)', 'subject_requests', r => [display('subject_requests', 'request_type', r.title)], 'due_date'],
@@ -222,7 +223,7 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
     ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
@@ -231,7 +232,7 @@ PAGES['my-work'] = async function myWork() {
       h('strong', {text: [r.code, r.title || r.name].filter(Boolean).join(' · ')}), h('div', {class: 'chips'}, chips(r)));
     const go = () => (res === 'survey_campaigns' ? Router.go('my-surveys') : res === 'attestations' && typeof acknowledgeDialog === 'function' ? acknowledgeDialog(r)
       : res === 'rcsa_items' && typeof rcsaRespond === 'function' ? rcsaRespond(r, render) : res === 'bc_incident_tasks' ? Router.go('crisis/' + r.incident_id)
-      : res === 'pii_suggestions' ? Router.go('discovery') : openRecord(res, r.id));
+      : res === 'pii_suggestions' ? Router.go('discovery') : res === 'data_criticality_levels' ? Router.go('glossary/levels') : openRecord(res, r.id));
     li.addEventListener('click', go); li.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     return li;
   })), null, String(w[key].length)))));

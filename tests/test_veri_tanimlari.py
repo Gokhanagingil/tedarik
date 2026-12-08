@@ -87,8 +87,12 @@ class Seviyeler(TanimBase):
         self.assertEqual({f["field"] for f in ctx["pending"]["fields"]}, {"criticality_id", "is_critical"})
         ctx = self.ok("POST", f"/glossary_terms/{tid}/approve", {})
         self.assertEqual((ctx["criticality"]["name"], ctx["is_critical"], ctx["version"]), ("Orta", 0, 2))
-        # seviyenin CDE işareti değişince terimler izler; terimi olan seviye kullanımdan kaldırılamaz
-        self.ok("PATCH", f"/data_criticality_levels/{orta['id']}", {"cde": 1})
+        # seviyenin CDE işareti değişince terimler izler; terimi olan seviyede değişiklik dört gözle (K-058);
+        # terimi olan seviye kullanımdan kaldırılamaz
+        self.assertEqual(self.call("PATCH", f"/data_criticality_levels/{orta['id']}", {"cde": 1})[0], 400)
+        self.ok("POST", f"/data_criticality_levels/{orta['id']}/propose", {"cde": 1, "note": "Düzenleyici raporlamaya girdi"},
+                app=self.author)
+        self.ok("POST", f"/data_criticality_levels/{orta['id']}/decide", {"decision": "approve"})
         self.assertEqual(self.ok("GET", f"/glossary_terms/{tid}")["is_critical"], 1)
         self.assertEqual(self.call("PATCH", f"/data_criticality_levels/{orta['id']}", {"active": 0})[0], 400)
         dusuk = self.levels["Düşük"]
@@ -323,11 +327,14 @@ class Gostergeler(TanimBase):
         self.ok("PATCH", f"/data_tables/{self.t['KNA1']}", {"business_name": "Müşteri ana verisi", "classification": "confidential"})
         self.assertEqual(self.kpi("cataloged_tables")["numerator"], 1)
         self.assertEqual(self.ok("GET", f"/datagov/tables?source_id={self.sid}&filter=uncataloged")["total"], 2)
-        # günlük anlık görüntü: günde bir kez, değiştirilemez; eğilim ve 30 günlük fark
+        # günlük anlık görüntü: yalnızca günlük görev yazar (K-058), günde bir kez, değiştirilemez; eğilim ve 30 günlük fark
         with self.db() as db:
-            rows = db.execute("SELECT kpi, value FROM tdr_datagov_kpi_snapshots WHERE day=?", (date.today().isoformat(),)).fetchall()
+            today_rows = "SELECT kpi, value FROM tdr_datagov_kpi_snapshots WHERE day=?"
+            self.assertEqual(db.execute(today_rows, (date.today().isoformat(),)).fetchall(), [])   # panel yazmaz
+            self.assertEqual(data_policy.kpi_snapshot(db, self.app), 0)
+            rows = db.execute(today_rows, (date.today().isoformat(),)).fetchall()
             self.assertEqual(len(rows), len(data_policy.KPIS))
-            self.assertEqual(next(r["value"] for r in rows if r["kpi"] == "linked_tables"), 0.0)   # günün ilk ölçümü
+            self.assertEqual(next(r["value"] for r in rows if r["kpi"] == "linked_tables"), 66.7)  # görevin ölçümü (2/3)
             past = (date.today() - timedelta(days=40)).isoformat()
             db.execute("INSERT INTO tdr_datagov_kpi_snapshots (day, kpi, numerator, denominator, value, created_at) "
                        "VALUES (?,?,?,?,?,?)", (past, "catalog_coverage", 0, 2, 0.0, past + "T00:00:00+00:00"))

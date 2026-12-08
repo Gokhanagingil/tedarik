@@ -101,8 +101,11 @@ Kişisel Veri Keşfi ekranında "Örnek değer" yöntemli öneri olur. Görünü
 
 - Anahtar tek bir kaynağa bağlıdır; yalnızca o kaynağa katalog gönderebilir, platformdaki başka hiçbir kaydı okuyamaz.
 - Anahtar yenilenince eskisi hemen geçersiz olur; iptal edilen toplayıcı yeniden etkinleştirilemez.
-- Gönderim, kaynağın etkin tablolarının eşikten fazlasını (varsayılan %30) "kaldırıldı" yapacaksa reddedilir. Değişiklik
-  gerçekse eşiği toplayıcı kaydından geçici olarak yükseltin.
+- Toplu kaldırma denetimi (K-058): gönderim, kapsam şema veya tam ise kaynağın etkin tablolarının eşikten fazlasını (en
+  az 2 tablo), her kapsamda gönderilen tabloların etkin kolonlarının eşikten fazlasını (en az 3 kolon) "kaldırıldı"
+  yapacaksa reddedilir (HTTP 409, olay "rejected"). Eşik toplayıcı kaydında, boşsa `datagov.collector_max_removal_pct`
+  politikasındadır (varsayılan %30; 100 denetimi kapatır). Elle içe aktarım aynı denetimi kullanır: ön izlemede uyarı,
+  içe aktarımda açık onay (`confirm_removal`). Değişiklik gerçekse eşiği toplayıcı kaydından geçici olarak yükseltin.
 - Kaynak hesabı yalnızca katalog okuma yetkisiyle açılmalıdır; PostgreSQL bağlayıcısı oturumu ayrıca salt okunur yapar.
 
 ## Kendi bağlayıcınızı yazmak
@@ -171,7 +174,10 @@ kaynağın ekranından dosya olarak da yüklenebilir.
 Platformda tanımlı kalite kuralları her `gonder` çalışmasında (veya `kalite` komutuyla) kurum ağında çalışır. Toplayıcı
 sorguyu platformdan almaz; kural tanımından (tür, tablo, kolon, parametre) kendisi kurar ve platforma yalnızca kontrol
 edilen ve hatalı satır sayısını veya tek bir ölçümü (en yeni kayıt zamanı, satır sayısı) gönderir. Biçim (T.C. kimlik, IBAN,
-e-posta …) ve düzenli ifadesi olmayan lehçelerde desen denetimi değerleri yerelde sayar. Özel SQL kuralı yalnızca ayar
+e-posta …) ve düzenli ifadesi olmayan lehçelerde desen denetimi değerleri yerelde sayar. Bu kurallar en çok kuralın
+`max_rows` parametresi kadar (varsayılan 200.000) değer okur; sınıra ulaşılırsa toplayıcı sonuca `sampled: true`,
+`sample_size` ve ayrı bir `COUNT(kolon)` sorgusuyla `population` ekler. Platform sonucu "örnekleme" olarak işaretler ve
+iletiye okunan / toplam oranını yazar (K-058); toplam okunamazsa "toplam bilinmiyor" yazar. Özel SQL kuralı yalnızca ayar
 dosyasında `"allow_custom_sql": true` varsa çalışır. Profil açıksa (toplayıcı kaydında "profil satırı") tablo başına sınırlı
 örnekte boş, farklı değer ve uzunluk sayılır; değer listesi gönderilmez.
 

@@ -250,7 +250,7 @@ const Modal = {
     append(clear($('modalFooter')), buttons.filter(Boolean));
     $('modal').classList.toggle('wide', wide); $('modalBack').classList.remove('hidden');
     Modal.previous = document.activeElement;
-    setTimeout(() => ($('modalBody').querySelector('input,select,textarea,button') || $('modalClose')).focus(), 30);
+    setTimeout(() => { if (!$('modal').contains(document.activeElement)) ($('modalBody').querySelector('input,select,textarea,button') || $('modalClose')).focus(); }, 30);
   },
   close() { $('modalBack').classList.add('hidden'); clear($('modalBody')); if (Modal.previous) Modal.previous.focus(); },
   isOpen: () => !$('modalBack').classList.contains('hidden'),
@@ -465,7 +465,7 @@ async function recordForm(res, record = null, {defaults = {}, only, skip, title,
   form.addEventListener('submit', e => { e.preventDefault(); save(); });
   Drawer.open(title || (record ? 'Düzenle: ' + titleOf(record) : 'Yeni: ' + def.label), form,
     [btn('Vazgeç', () => (oncancel ? oncancel() : record ? openRecord(res, record.id) : Drawer.close()), 'secondary'), btn(record ? 'Kaydet' : 'Oluştur', save)], def.label);
-  setTimeout(() => form.querySelector('input:not([type=checkbox]),select,textarea')?.focus(), 50);
+  setTimeout(() => { if (!form.contains(document.activeElement)) form.querySelector('input:not([type=checkbox]),select,textarea')?.focus(); }, 50);   // kullanıcı başka alana geçtiyse odağı geri çekme
 }
 
 // ------------------------------------------------------------------ yönlendirici ve gezinme

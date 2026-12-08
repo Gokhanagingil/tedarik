@@ -67,7 +67,11 @@ flowchart TD
   C --> D["Yönetim yetkili kullanıcı: dosyayı yükler, kapsamı seçer, Ön izle"]
   D --> E{"Biçim ve sayılar doğru mu?"}
   E -- Hayır --> C
-  E -- Evet --> F["Yönetim yetkili kullanıcı: İçe aktar"]
+  E -- Evet --> E2{"Toplu kaldırma uyarısı var mı?"}
+  E2 -- "Var, döküm eksik" --> C
+  E2 -- "Var, döküm tam" --> E3["Yönetim yetkili kullanıcı: kaldırmayı onaylar"]
+  E2 -- Yok --> F["Yönetim yetkili kullanıcı: İçe aktar"]
+  E3 --> F
   F --> G["Sistem: tablo ve kolonları ekler, günceller, kaldırıldı işaretler"]
   G --> H{"İlk yükleme mi?"}
   H -- Hayır --> I["Sistem: şema değişikliklerini yazar ve bildirir"]
@@ -81,8 +85,8 @@ flowchart TD
 | 1 | Yönetim yetkili kullanıcı | Veri Alanları'nda alan açar: ad, üst veri alanı, sorumlu birim, veri sahibi, veri yöneticisi | VA- kodu üretir; ad tekildir; alan kendi altına bağlanamaz |
 | 2 | Yönetim yetkili kullanıcı | "+ Veri kaynağı": ad, platform, ortam, veri alanı, CMDB öğesi (CI), tedarikçi, sunucu / örnek adı, sistem sahibi, veri yöneticisi, teknik sorumlu, şema değişikliği bildirimi | VK- kodu üretir; ad tekildir; konum alanında parola veya belirteç kalıbını reddeder |
 | 3 | Kurum (kaynak tarafı) | Kaynak ekranındaki "Nasıl içe aktarılır" sekmesinden platforma uygun hazır sorguyu alır ve kendi aracıyla çalıştırır | Platform sorguyu yalnızca gösterir; çalıştırmaz |
-| 4 | Yönetim yetkili kullanıcı | "İçe aktar" sihirbazında dosyayı, varsayılan şemayı ve kapsamı seçer; "Ön izle" | Biçimi içerikten tanır; eklenecek, değişecek ve kaldırılacak nesneleri hesaplar; hiçbir şey yazmaz |
-| 5 | Yönetim yetkili kullanıcı | "İçe aktar" | Yapıyı uygular; içe aktarım kaydı ve değişiklik kayıtları yazar; kaynağın son içe aktarım zamanını günceller; denetim izine `IMPORT` yazar |
+| 4 | Yönetim yetkili kullanıcı | "İçe aktar" sihirbazında dosyayı, varsayılan şemayı ve kapsamı seçer; "Ön izle" | Biçimi içerikten tanır; eklenecek, değişecek ve kaldırılacak nesneleri hesaplar; hiçbir şey yazmaz. Toplu kaldırma eşiği aşılıyorsa (VY-İK-06a) "Toplu kaldırma uyarısı" ve onay kutusu gösterir (K-058) |
+| 5 | Yönetim yetkili kullanıcı | "İçe aktar"; uyarı varsa önce "Dökümün tam olduğunu doğruladım; kaldırmayı onaylıyorum" kutusunu işaretler | Uyarı varken onay yoksa içe aktarmaz (409). Yapıyı uygular; içe aktarım kaydı ve değişiklik kayıtları yazar; kaynağın son içe aktarım zamanını günceller; denetim izine `IMPORT` yazar, onaylı kaldırmada eşik ve oranlarla birlikte `removal_confirmed` (K-058) |
 | 6 | Sistem | — | İlk yükleme değilse değişiklikleri sorumlulara bildirir; izlenen tabloların satır sayısını hacim ölçümüne yazar (9.8) |
 | 7 | Yazma yetkili kullanıcı | Tablo ekranında "Düzenle": iş adı, açıklama, veri alanı, sorumlular, gizlilik sınıfı, saklama ve imha kuralı, onaylı veri seti, durum; kolon için iş adı, açıklama, sınıf, kişisel veri, kritik veri öğesi | Birim kapsamını ve tablo kurallarını denetler |
 | 8 | Yazma yetkili kullanıcı | "Kaynak açıklamalarını benimse" | Yalnızca iş açıklaması boş kolon ve tabloya kaynaktaki açıklamayı yazar; `ADOPT_DESCRIPTIONS` izi |
@@ -121,6 +125,8 @@ Kolonun durumu (Kullanımda, Kaynakta kaldırıldı) yalnızca içe aktarımla d
 | VY-İK-04 | Dosya biçimi içerikten tanınır: hazır sorgu çıktısı, genel CSV/TSV/XLSX, ServiceNow sözlük çıktısı, Dynamics 365 varlık tanımları, SAP DDIC, Power BI kolon listesi ve platformun kendi JSON biçimi. Tablo ve kolon başlıkları bulunamazsa dosya reddedilir. | Sistem engeller |
 | VY-İK-05 | Dosya UTF-8 olmalıdır (Windows Türkçe kod sayfası yedek olarak denenir); sıkıştırılmamış boyut 120 MB, tablo sayısı 50.000, kolon sayısı 300.000 ile sınırlıdır. | Sistem engeller |
 | VY-İK-06 | Kapsam "Yalnızca dosyadaki tablolar" ise yalnızca dosyadaki tabloların eksik kolonları kaldırılır; "Dosyadaki şemaların tamamı" ise o şemalardaki eksik tablolar da; "Kaynağın tamamı" ise kaynaktaki tüm eksik tablolar "Kaynakta kaldırıldı" olur. | Sistem otomatik yapar |
+| VY-İK-06a | Toplu kaldırma denetimi (elle içe aktarım ve toplayıcıda ortak, K-058): kapsam şema veya tam ise kaldırılacak tablo sayısı en az 2 ve kaynağın etkin tablolarına oranı eşiği aşıyorsa; her kapsamda gönderilen tabloların kaldırılacak kolon sayısı en az 3 ve bu tabloların etkin kolonlarına oranı eşiği aşıyorsa uyarı verilir. Elle içe aktarımda ön izleme uyarır, içe aktarım açık onay ister (`confirm_removal`); onay iz kaydına yazılır. Toplayıcı gönderimi reddeder (9.6). | Politika parametresi (`datagov.collector_max_removal_pct`, %30; 100 kapatır) |
+| VY-İK-06b | Tablo ve kolon yalnızca yapı içe aktarımı veya toplayıcı gönderimiyle oluşur; genel kayıt uç noktasında oluşturma yoktur, arayüzde "+ Yeni" görünmez. Ekranda yalnızca iş alanları düzenlenir (K-058). | Sistem engeller |
 | VY-İK-07 | Kaynakta tipi değişen kolonun önceki tipi saklanır ve "Tip değişti" kaydı yazılır; kaldırılan nesne yeniden görülürse "geri geldi" kaydı yazılır. | Sistem otomatik yapar |
 | VY-İK-08 | İçe aktarım iş alanlarını (iş adı, açıklama, sınıf, sorumlular, terim bağları) hiçbir zaman ezmez; yalnızca teknik alanları (kaynaktaki açıklama, nesne türü, veri tipi, satır sayısı) günceller. | Sistem otomatik yapar |
 | VY-İK-09 | Kaynakta hiç tablosu olmayan ilk yüklemede şema değişikliği kaydı ve bildirimi üretilmez. | Sistem otomatik yapar |
@@ -139,7 +145,7 @@ Kolonun durumu (Kullanımda, Kaynakta kaldırıldı) yalnızca içe aktarımla d
 - `VY-KB-04` Teknik alanlar kaynağa, iş alanları kuruma aittir; içe aktarım iş alanına dokunmaz.
 
 ### Varsayımlar
-- `VY-V-01` Kurum hazır sorguyu katalog okuma yetkisi tam olan hesapla çalıştırır. Geçersizse: eksik görünen tablolar "Kaynakta kaldırıldı" olur ve yanlış şema değişikliği bildirimi gider (toplayıcıda bu durum için eşik vardır, elle içe aktarımda yoktur).
+- `VY-V-01` Kurum hazır sorguyu katalog okuma yetkisi tam olan hesapla çalıştırır. Geçersizse: eksik görünen tablolar "Kaynakta kaldırıldı" olur ve yanlış şema değişikliği bildirimi gider. K-058 ile toplu kaldırma denetimi (VY-İK-06a) elle içe aktarımda da çalışır: eşiği aşan dosya ön izlemede uyarı verir ve açık onay olmadan uygulanmaz. Eşiğin altında kalan küçük eksiklik (ör. 10 tablodan 2'si) uyarısız uygulanır; yeniden doğru dökümle içe aktarılınca tablolar "geri geldi" olur.
 - `VY-V-02` Şema ve tablo adı kaynakta kalıcıdır; yeniden adlandırma seyrektir. Geçersizse: yeniden adlandırılan tablo "kaldırıldı" ve "eklendi" olarak görünür, iş alanları ve terim bağları yeni kayda taşınmaz.
 - `VY-V-03` Bir kaynak tek bir fiziksel sistemi (veya örneği) temsil eder. Geçersizse: farklı sistemlerin aynı şema adları tek kaynakta çakışır.
 
@@ -147,6 +153,8 @@ Kolonun durumu (Kullanımda, Kaynakta kaldırıldı) yalnızca içe aktarımla d
 - "Dosya UTF-8 olmalı (Excel'de 'CSV UTF-8' olarak kaydedin)", "Dosya 120 MB sınırını aşıyor; kaynağı şemalara bölün", "Dosyada tablo bulunamadı": dosya düzeltilip yeniden yüklenir. "Konum alanına parola veya belirteç yazmayın; yalnızca sunucu veya örnek adı": kayıt reddedilir.
 - "'Kaldırıldı' durumunu içe aktarım belirler; kullanılmayan tablo için 'Kullanım dışı' seçin" ve "Tablonun kaynağı değiştirilemez". "Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz": Birim Kullanıcısı, veri alanının (veya kaynağın veri alanının) sorumlu birimi kendi birimi değilse; veri alanı yoksa hiçbir Birim Kullanıcısı yazamaz.
 - Yanlış kapsamla yapılan içe aktarım geri alınamaz; doğru kapsamla yeniden içe aktarılınca tablolar "geri geldi" olur.
+- "Bu yükleme kaynağın N etkin tablosundan M tanesi (%P) [ve gönderilen tabloların … kolonundan …] kaldırılmış gösteriyor; toplu kaldırma eşiği %L. Dosyanın kaynağın tam dökümü olduğunu … doğruladıysanız kaldırmayı onaylayarak yeniden içe aktarın." (409): onaysız içe aktarım; döküm tam yetkili hesapla yeniden alınır ya da onay kutusu işaretlenir (K-058).
+- Genel uçtan tablo veya kolon oluşturma isteği karşılık bulmaz (yol yok); nesne içe aktarımla gelir (K-058).
 
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
@@ -159,7 +167,7 @@ Kolonun durumu (Kullanımda, Kaynakta kaldırıldı) yalnızca içe aktarımla d
 | Şema Değişiklikleri (`tdr_catalog_changes`) | Nesne düzeyinde değişiklik geçmişi | içe aktarım, tablo, kolon, değişiklik, nesne, ayrıntı | Değişmez |
 
 ### Kontroller, izlenebilirlik ve raporlama
-- Kaynak, alan, tablo ve kolon yazmaları `CREATE` / `UPDATE`, içe aktarımlar `IMPORT` ve `IMPORT_DESCRIPTIONS`, benimseme `ADOPT_DESCRIPTIONS` olarak denetim izine yazılır. İçe aktarım ve şema değişikliği kayıtları değiştirilemez; kaynak ekranında geçmiş olarak listelenir.
+- Kaynak ve alan yazmaları `CREATE` / `UPDATE`, tablo ve kolon iş alanı yazmaları `UPDATE`, içe aktarımlar `IMPORT` (onaylı toplu kaldırmada `removal_confirmed`: eşik, tablo ve kolon oranları) ve `IMPORT_DESCRIPTIONS`, benimseme `ADOPT_DESCRIPTIONS` olarak denetim izine yazılır. İçe aktarım ve şema değişikliği kayıtları değiştirilemez; kaynak ekranında geçmiş olarak listelenir.
 - Panelde "katalogda olmayan sistem" uyarısı ve "Katalogdaki sistemler (CMDB)" göstergesi kapsamı ölçer (9.9).
 
 ### Diğer süreçlerle bağ ve entegrasyon
@@ -167,8 +175,8 @@ Kolonun durumu (Kullanımda, Kaynakta kaldırıldı) yalnızca içe aktarımla d
 - Tablonun saklama ve imha kuralı, kolonun kişisel veri işareti ve kişisel veri keşfi: bkz. Bölüm 10. İçe aktarım sonrası hacim ölçümü veri kalitesine (9.8), aşağı akış bilgisi bildirime (9.7) bağlanır.
 
 ### Açık noktalar ve öneriler
-- `VY-AN-01` **[Risk]** Veri Tabloları ve Veri Kolonları genel kayıt uç noktasıyla yazma yetkili kullanıcı tarafından doğrudan oluşturulabilir; böyle bir kayıt içe aktarım ve şema değişikliği kaydı üretmez, kaynakta olmayan nesne katalogda görünebilir. Öneri: tablo ve kolon oluşturmayı yalnızca içe aktarıma açmak (uç noktalardan "create" kaldırmak).
-- `VY-AN-02` **[Risk]** Elle içe aktarımda "Kaynağın tamamı" kapsamı için toplu kaldırma eşiği yoktur (toplayıcıda vardır, 9.6); eksik yetkili bir hesapla alınmış dosya tabloların çoğunu "Kaynakta kaldırıldı" yapar. Öneri: aynı eşiği ön izlemede uyarı, içe aktarımda onay olarak uygulamak.
+- `VY-AN-01` **[Risk]** Veri Tabloları ve Veri Kolonları genel kayıt uç noktasıyla yazma yetkili kullanıcı tarafından doğrudan oluşturulabilir; böyle bir kayıt içe aktarım ve şema değişikliği kaydı üretmez, kaynakta olmayan nesne katalogda görünebilir. Öneri: tablo ve kolon oluşturmayı yalnızca içe aktarıma açmak (uç noktalardan "create" kaldırmak). **Giderildi (2026-12-08):** Veri Tabloları ve Veri Kolonları genel uçta yalnızca listeleme, okuma ve güncelleme sunar; oluşturma yoktur, arayüzde "+ Yeni" görünmez. Tablo ve kolon yalnızca yapı içe aktarımı veya toplayıcı gönderimiyle oluşur; böylece her nesnenin içe aktarım ve şema değişikliği kaydı vardır (VY-İK-06b, K-058). Test: `tests/test_bolum09_veri_yonetisimi.py` (YalnizIceAktarim).
+- `VY-AN-02` **[Risk]** Elle içe aktarımda "Kaynağın tamamı" kapsamı için toplu kaldırma eşiği yoktur (toplayıcıda vardır, 9.6); eksik yetkili bir hesapla alınmış dosya tabloların çoğunu "Kaynakta kaldırıldı" yapar. Öneri: aynı eşiği ön izlemede uyarı, içe aktarımda onay olarak uygulamak. **Giderildi (2026-12-08):** Elle içe aktarım toplayıcıyla aynı toplu kaldırma denetimini kullanır (VY-İK-06a): ön izleme "Toplu kaldırma uyarısı" ve onay kutusu gösterir; onaysız içe aktarım 409 ile reddedilir; açık onayla (`confirm_removal`) yapılan içe aktarım `IMPORT` izine eşik ve oranlarla `removal_confirmed` yazar. Eşik `datagov.collector_max_removal_pct` politikasıdır (K-058). Test: `tests/test_bolum09_veri_yonetisimi.py` (ElleIceAktarimEsigi).
 - `VY-AN-03` **[Eksik]** Tablo veya kolon yeniden adlandırması tanınmaz (VY-V-02). Öneri: ön izlemede aynı kolon kümesine sahip kaldırılan/eklenen tablo çiftlerini "yeniden adlandırma olabilir" diye işaretleyip iş alanlarını taşıma seçeneği sunmak.
 - `VY-AN-04` **[Çelişki]** Kılavuz Excel dışa aktarımının "tablo veya kaynak ekranından" alındığını söyler; kodda düğme yalnızca kaynak ekranındadır. Öneri: kılavuzu düzeltmek.
 - `VY-AN-05` **[Eksik]** Kullanıcı "Kaynakta kaldırıldı" tabloyu "Kullanımda" durumuna geri alabilir (yalnızca kaldırıldı seçimi engellenir). Öneri: bu durumdan çıkışı da yalnızca içe aktarıma bırakmak.
@@ -216,19 +224,19 @@ flowchart TD
 | 2 | Yönetim yetkili kullanıcı | Kaynağa sistem sahibi, veri yöneticisi, teknik sorumlu yazar | Aynı |
 | 3 | Yazma yetkili kullanıcı | Veri Kataloğu'nda tabloları seçer; "Sahip ata", "Veri yöneticisi ata", "Teknik sorumlu ata", "Sınıf", "Veri alanı" | Seçim başına en çok 1000 kayıt; her kayıt ayrı kayıt noktasında kurallardan ve birim kapsamından geçer; başarısızlar listelenir |
 | 4 | Yönetim yetkili kullanıcı | İsterse sorumluları iş açıklamaları dosyasıyla yükler (9.1) | Satır bazında doğrulama |
-| 5 | Sistem | — | Etkin sorumluyu hesaplar ve kaynağını (tablo, veri alanı, kaynak) gösterir |
+| 5 | Sistem | — | Etkin sorumluyu hesaplar ve kaynağını (tablo, veri alanı, kaynak) gösterir. Tablo ekranı, katalog süzgeçleri, panodaki sayılar ve göstergeler, Sahiplik Matrisi, kalite kuralının varsayılan sahibi, KVKK listeleri ve sağlık kontrolü aynı tanımı kullanır (VY-İK-17, K-058) |
 | 6 | Herkes (okuma) | Sahiplik Matrisi'nde kişi başına sorumlulukları, sahipsiz ve veri yöneticisi olmayan tablo sayılarını görür | Ekran salt okunurdur; atama buradan yapılmaz |
 
 ### İş kuralları
 | No | Kural | Uygulama |
 |---|---|---|
-| VY-İK-17 | Etkin veri sahibi ve veri yöneticisi sırasıyla tablodan, tablonun (yoksa kaynağın) veri alanından, üst veri alanlarından, en son kaynaktan devralınır. Teknik sorumlu yalnızca tablodan, yoksa kaynaktan gelir. | Sistem otomatik yapar |
+| VY-İK-17 | Etkin veri sahibi ve veri yöneticisi sırasıyla tablodan, tablonun (yoksa kaynağın) veri alanından, en yakından başlayarak üst veri alanlarından (alan dahil en çok 10 düzey), en son kaynaktan devralınır; boş metin "atanmamış" sayılır. Teknik sorumlu yalnızca tablodan, yoksa kaynaktan gelir. Tanım tektir: ekranlar Python'da zinciri gezerek, listeler ve göstergeler aynı derinlikte özyinelemeli sorguyla (`WITH RECURSIVE`) hesaplar; iki yol aynı sonucu verir (K-058). | Sistem otomatik yapar |
 | VY-İK-18 | Sorumlu alanları serbest metindir; kişi eşleşmesi kullanıcı adı veya görünen adla yapılır. | Sistem otomatik yapar (eşleşmeyen ad sessizce kimseye ulaşmaz) |
 | VY-İK-19 | Toplu güncelleme tablolarda veri sahibi, veri yöneticisi, teknik sorumlu, sınıf, veri alanı, onaylı veri seti ve durumu; kolonlarda sınıf, kişisel veri ve kritik veri öğesi alanlarını kapsar; en çok 1000 kayıt. | Sistem engeller (sınır ve kapsam) |
 | VY-İK-20 | Birim Kullanıcısı yalnızca veri alanının (yoksa kaynağın veri alanının) sorumlu birimi veya üst alanlarının sorumlu birimi kendi birimi olan tabloya atama yapar. | Sistem engeller |
 | VY-İK-21 | Veri alanı ve kaynağı yalnızca yönetim yetkili kullanıcı değiştirir; dolayısıyla devralınan sorumluyu Birim Kullanıcısı değiştiremez. | Sistem engeller |
 | VY-İK-22 | Sahiplik Matrisi'ndeki rol açıklaması (veri sahibi hesap verir, veri yöneticisi uygular, teknik sorumlu işletir) bilgilendirme amaçlıdır; görevlerin yerine getirilmesini sistem denetlemez. | Prosedürel |
-| VY-İK-23 | "Sahibi olmayan veri tabloları" sağlık kontrolü etkin sahibi olmayan ve kaldırılmamış tabloları listeler (önem: orta). | Sistem uyarır / işaretler |
+| VY-İK-23 | "Sahibi olmayan veri tabloları" sağlık kontrolü etkin sahibi (VY-İK-17) olmayan ve kaldırılmamış tabloları listeler (önem: orta). "Sahipsiz" süzgeci, panodaki sahipsiz tablo listesi, Sahiplik Matrisi sayısı ve "Sahibi belli veri kümeleri" göstergesi aynı kümeyi sayar (K-058). | Sistem uyarır / işaretler |
 
 ### Kabuller
 - `VY-KB-05` Veri sahibi, veri yöneticisi ve teknik sorumlu sistem rolü değil, kayıt düzeyinde görevdir; erişim yetkisi sistem rolünden gelir (K-028, K-043).
@@ -236,7 +244,7 @@ flowchart TD
 
 ### Varsayımlar
 - `VY-V-04` Sorumlu alanları platform kullanıcısının kullanıcı adını tutar; değer kaydedilirken kullanıcıya çevrilir, eşleşmeyen ad reddedilir (K-050). Geçersizse (ör. `people.require_user` kapatılmış, eski kayıt): onay hakkı (9.3), İşlerim kalemleri ve bildirimler o kişiye ulaşmaz; değer sağlık kontrolünde "kullanıcıya bağlı olmayan değer" olarak görünür.
-- `VY-V-05` Veri alanı hiyerarşisi kurumun organizasyonuyla uyumludur. Geçersizse: devralınan sahip yanlış kişi olur ve Birim Kullanıcısı kapsamı yanlış birime açılır.
+- `VY-V-05` Veri alanı hiyerarşisi kurumun organizasyonuyla uyumludur ve 10 düzeyden derin değildir. Geçersizse: devralınan sahip yanlış kişi olur ve Birim Kullanıcısı kapsamı yanlış birime açılır; 10 düzeyden yukarıdaki alanın sahibi devralınmaz (tablo "sahipsiz" sayılır, bütün ekranlarda aynı şekilde).
 
 ### İstisnalar ve hata durumları
 - Toplu işlemde kapsam dışı veya kurala takılan kayıtlar atlanır ve gerekçesiyle listelenir; diğerleri kaydedilir. Görünen adı değişen kullanıcı, eski adla yazılmış kayıtlarda sorumlu sayılmaz; kayıtların elle güncellenmesi gerekir.
@@ -258,7 +266,7 @@ flowchart TD
 ### Açık noktalar ve öneriler
 - `VY-AN-07` **[Risk]** Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. Öneri: alanı kullanıcı seçimiyle doldurmak veya kaydederken eşleşmeyen adı uyarmak; pasif kullanıcıyı sağlık kontrolüne almak. **Giderildi (2026-12-07):** Sahip, veri yöneticisi ve teknik sorumlu alanları kaydedilirken kullanıcıya çevrilir; eşleşmeyen veya belirsiz ad reddedilir, öneri listesi yalnızca etkin kullanıcıları gösterir (K-050). Sağlık kontrolüne iki madde eklendi: kullanıcıya bağlı olmayan değer ile devre dışı veya erişimi bitmiş kullanıcıya atanmış açık kayıt. Ayrılan personel sorumlu olarak sessizce kalmaz.
 - `VY-AN-08` **[Çelişki]** Kılavuz Sahiplik Matrisi'nden "toplu atama yapılır" der; kodda matris salt okunurdur, toplu atama Veri Kataloğu'nun toplu işlem çubuğundadır. Öneri: kılavuzu düzeltmek veya matrise atama eklemek.
-- `VY-AN-09` **[Risk]** Etkin sorumlu iki farklı yolla hesaplanır: tablo ekranı ve sağlık kontrolleri dışındaki ayrıntı ekranları 10 düzeye kadar üst veri alanı gezer; liste, süzgeç, gösterge ve sağlık kontrolü sorguları yalnızca alan ve bir üst alanı okur. Üç ve daha derin hiyerarşide ekran "sahibi var" derken gösterge ve sağlık kontrolü "sahipsiz" sayar. Öneri: iki hesabı tek tanıma indirmek.
+- `VY-AN-09` **[Risk]** Etkin sorumlu iki farklı yolla hesaplanır: tablo ekranı ve sağlık kontrolleri dışındaki ayrıntı ekranları 10 düzeye kadar üst veri alanı gezer; liste, süzgeç, gösterge ve sağlık kontrolü sorguları yalnızca alan ve bir üst alanı okur. Üç ve daha derin hiyerarşide ekran "sahibi var" derken gösterge ve sağlık kontrolü "sahipsiz" sayar. Öneri: iki hesabı tek tanıma indirmek. **Giderildi (2026-12-08):** Etkin sahip ve veri yöneticisi tek tanımdır: liste, süzgeç, pano sayıları, göstergeler, Sahiplik Matrisi, kalite kuralının varsayılan sahibi, KVKK listeleri ve sağlık kontrolü ekranla aynı derinlikte (10 düzey) özyinelemeli sorgu kullanır; boş metin atanmamış sayılır (VY-İK-17, K-058). Üç düzeyli hiyerarşide ekran, süzgeç, gösterge ve sağlık kontrolü aynı sonucu verir. Test: `tests/test_bolum09_veri_yonetisimi.py` (EtkinSorumlu).
 - `VY-AN-10` **[Eksik]** Sahipliğin dönemsel teyidi (yeniden onay) yoktur. Öneri: veri sahibinden yıllık sahiplik teyidi isteyen bir görev ve takvim olayı eklemek (DAMA-DMBOK2 bl. 3).
 - `VY-AN-11` **[Eksik]** Rol açıklamasındaki görevler (erişim kararı, kalite eşiği belirleme) sistemde bir onay veya görev olarak karşılık bulmaz. Öneri: hangi görevin hangi ekranda karşılandığını rol açıklamasına bağlamak; karşılığı olmayanları prosedür dokümanına taşımak.
 
@@ -414,13 +422,20 @@ stateDiagram-v2
 | Yönetici, Tedarikçi Yöneticisi | Seviyeleri ve sınıf tanımlarını düzenler, yeni seviye ekler, seviyeyi kullanımdan kaldırır | `manage`; yalnızca kullanıcı oturumuyla düzenleme düğmeleri görünür |
 | Birim Kullanıcısı | Terime seviye seçer (terim yaşam döngüsü içinde) | İş Sözlüğü yazma |
 | Denetçi, Görüntüleyici | "Kritiklik ve Gizlilik Tanımları" ekranını okur | Okuma |
-| Terim sahibi (kayıt görevi) | Seviye değişikliğini öneri olarak onaylar (9.3) | Ek yetki yok |
+| Terim sahibi (kayıt görevi) | Terimin seviye değişikliğini öneri olarak onaylar (9.3) | Ek yetki yok |
+| İkinci yönetim yetkili kullanıcı (onaylayıcı) | Kullanımdaki seviyenin CDE, kalite zorunluluğu veya gözden geçirme sıklığı önerisini onaylar ya da reddeder (K-058) | `manage`, kullanıcı oturumu; öneren olamaz |
 
 ### Süreç akışı
 ```mermaid
 flowchart TD
   A["Sistem: ilk kurulumda dört seviye ve dört sınıf tanımı yükler"] --> B["Yönetim yetkili kullanıcı: tanımları kurum politikasına göre düzenler"]
-  B --> C{"Yeni seviye gerekli mi?"}
+  B --> P{"CDE, kalite zorunluluğu veya sıklık değişiyor ve seviyede terim var mı?"}
+  P -- Evet --> P1["Yönetim yetkili kullanıcı: Değişiklik öner (gerekçe)"]
+  P1 --> P2{"Başka yönetim yetkili kullanıcı: karar"}
+  P2 -- Onay --> P3["Sistem: değerleri uygular; CDE değiştiyse onaylı terimlerde sürüm"]
+  P2 -- "Red / geri çekme" --> B
+  P -- Hayır --> C{"Yeni seviye gerekli mi?"}
+  P3 --> C
   C -- Evet --> D["Yönetim yetkili kullanıcı: + Kritiklik seviyesi"]
   C -- Hayır --> E["Yazma yetkili kullanıcı: terime seviye seçer"]
   D --> E
@@ -435,7 +450,10 @@ flowchart TD
 | 1 | Sistem | — | Seviye tablosu boşsa Kritik, Yüksek, Orta, Düşük seviyelerini; sınıf tablosu boşsa Genel, İç, Gizli, Çok gizli tanımlarını yükler; önceden "kritik" işaretli terimleri CDE olan en üst seviyeye alır |
 | 2 | Yönetim yetkili kullanıcı | İş Sözlüğü'nde "Kritiklik ve gizlilik tanımları" ekranını açar; seviyede "Düzenle" | Sıra 1–20, gözden geçirme sıklığı 1–120 ay; seviye adı tekil |
 | 3 | Yönetim yetkili kullanıcı | "+ Kritiklik seviyesi" ile seviye ekler | Aynı doğrulamalar |
-| 4 | Yönetim yetkili kullanıcı | Seviyenin CDE işaretini değiştirir | O seviyedeki tüm terimlerin kritik veri öğesi işaretini aynı anda günceller |
+| 4 | Yönetim yetkili kullanıcı | Kullanımda (kullanım dışı olmayan) terimi olmayan seviyede CDE, kalite zorunluluğu veya sıklığı "Düzenle" ile değiştirir | Doğrudan uygular; CDE değiştiyse seviyedeki (kullanım dışı) terimlerin işaretini günceller. Seviyede kullanımda terim varsa bu üç alan "Düzenle" formunda görünmez; API'den gelirse reddeder (400, VY-İK-41a) |
+| 4a | Yönetim yetkili kullanıcı (öneren) | Seviye kartında "Değişiklik öner": yeni CDE / kalite zorunluluğu / sıklık ve gerekçe | Gerekçe zorunlu, en az bir değer değişmeli; seviyede kullanımda terim yoksa "Düzenle ile doğrudan yapın" (409); bekleyen öneri varsa 409. Öneriyi seviyeye yazar (`pending_*`), eski değerler yürürlükte kalır; `PROPOSE` izi (değişiklikler, terim ve onaylı terim sayısı, gerekçe) |
+| 4b | Sistem | — | Kart öneriyi "eski → yeni" ve etkilenecek terim sayısıyla gösterir; öneren dışındaki yönetim yetkili kullanıcıların İşlerim listesine "Onayımı bekleyen kritiklik seviyesi değişiklikleri" kalemi düşer |
+| 4c | Başka yönetim yetkili kullanıcı | "Onayla" veya "Reddet" (isteğe bağlı not); öneren "Geri çek" | Öneren onaylayamaz (403). Onayda değerleri uygular, öneriyi temizler; CDE değiştiyse seviyedeki bütün terimlerin işaretini günceller ve işareti değişen onaylı terimlerde gerekçeyi taşıyan yeni sürüm (sürüm +1, öneren ve onaylayan kayıtlı) üretir. Ret ve geri çekmede değerler değişmez. İz: `APPROVE_CHANGE`, `REJECT_CHANGE`, `WITHDRAW_CHANGE` |
 | 5 | Yönetim yetkili kullanıcı | Seviyeyi kullanımdan kaldırır | Seviyede kullanım dışı olmayan terim varsa reddeder |
 | 6 | Yönetim yetkili kullanıcı | Gizlilik sınıfında tanım, örnekler, işleme kuralları, dayanak dokümanı düzenler | Sınıf kodu değiştirilemez; yeni sınıf eklenemez |
 | 7 | Yazma yetkili kullanıcı | Terim taslağında kritiklik seviyesi seçer; onaylı terimde öneriyle değiştirir | Pasif seviye seçilemez; CDE işareti seviyeden gelir |
@@ -455,7 +473,9 @@ Her seviyenin "Gereklilikler" metni (ör. Kritik için onaylı tanım, terim sah
 |---|---|---|
 | VY-İK-39 | Kritiklik seviyeleri, sırası (1 en kritik), CDE ve kalite zorunluluğu işaretleri ve gözden geçirme sıklığı kurum tarafından düzenlenir; sistem yalnızca ilk kurulumda öneri yükler. | Yöneticinin tanımladığı veri |
 | VY-İK-40 | Seviyesi seçilmiş terimde kritik veri öğesi işareti seviyenin CDE işaretinden gelir; elle verilen değer yok sayılır. Seviye boşaltılınca işaret kalkar. Kolonun kendi "Kritik veri öğesi" alanı ayrıca elle (tek tek veya toplu) işaretlenir. | Sistem otomatik yapar |
-| VY-İK-41 | Seviyenin CDE işareti değişince o seviyedeki terimlerin işareti hemen güncellenir (terim sürümü üretilmez). | Sistem otomatik yapar |
+| VY-İK-41 | Seviyenin CDE işareti değişince o seviyedeki terimlerin işareti güncellenir. Seviyede kullanımda terim varsa değişiklik yalnızca onaylanan öneriyle olur ve işareti değişen onaylı terimlerde yeni sürüm üretilir; terimi olmayan seviyede doğrudan uygulanır (K-058). | Sistem otomatik yapar |
+| VY-İK-41a | Kullanımda (kullanım dışı olmayan) terimi olan seviyede CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı dört gözle değişir: yönetim yetkili bir kullanıcı gerekçeyle önerir, öneren dışındaki yönetim yetkili bir kullanıcı onaylar veya reddeder; öneren geri çekebilir. Seviyede aynı anda tek öneri bekler. Ad, tanım, kriterler, gereklilikler, dayanak doküman ve sıra doğrudan düzenlenir (K-058). | Sistem engeller |
+| VY-İK-41b | Onaylanan sıklık değişikliği mevcut terimlerin gözden geçirme tarihini değiştirmez; tarih boşsa onayda yeni sıklıkla doldurulur (VY-İK-44). Kalite zorunluluğu değişikliği sağlık kontrolüne ve göstergeye bir sonraki ölçümde yansır. | Sistem otomatik yapar |
 | VY-İK-42 | Kullanım dışı olmayan terimi bulunan seviye kullanımdan kaldırılamaz; pasif seviye terime seçilemez. | Sistem engeller |
 | VY-İK-43 | Sıra 1–20, gözden geçirme sıklığı 1–120 ay aralığındadır. | Sistem engeller |
 | VY-İK-44 | Onaylanan terimin gözden geçirme tarihi boşsa seviyenin sıklığıyla doldurulur (VY-İK-34). | Sistem otomatik yapar |
@@ -477,15 +497,16 @@ Her seviyenin "Gereklilikler" metni (ör. Kritik için onaylı tanım, terim sah
 ### İstisnalar ve hata durumları
 - "Sıra 1 ile 20 arasında olmalı (1 en kritik)". "Bu seviyede {n} terim var; önce terimleri başka seviyeye taşıyın".
 - "Kritiklik seviyesi bulunamadı veya kullanımda değil". Seviye değişikliği onaylı terimde tanım değişikliğidir; öneri ve onay gerekir (9.3).
+- K-058: "Bu seviyede {n} terim var: CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı dört gözle değişir. 'Değişiklik öner' ile onaya gönderin" (400); "Bu seviyede onay bekleyen bir değişiklik var; önce onu sonuçlandırın" (409); "Değişikliğin gerekçesini yazın" (400); "Değişiklik yok: … en az birini değiştirin" (400); "Bu seviyede kullanımda terim yok; değişikliği 'Düzenle' ile doğrudan yapın" (409); "Kendi önerinizi onaylayamazsınız; seviye değişikliğini başka bir yönetici onaylar" (403); "Bu seviyede onay bekleyen değişiklik yok" (409).
 
 ### Veri
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
-| Kritiklik Seviyeleri (`tdr_data_criticality_levels`) | Kurumun kritiklik politikası | seviye (tekil), sıra, tanım, kriterler, gereklilikler, CDE, kalite kuralı zorunlu, gözden geçirme sıklığı, dayanak politika / prosedür, kullanımda | Değişebilir / kod yok |
+| Kritiklik Seviyeleri (`tdr_data_criticality_levels`) | Kurumun kritiklik politikası | seviye (tekil), sıra, tanım, kriterler, gereklilikler, CDE, kalite kuralı zorunlu, gözden geçirme sıklığı, dayanak politika / prosedür, kullanımda; bekleyen öneri (`pending_json`, `pending_by`, `pending_note`, `pending_at`; salt okunur, K-058) | Değişebilir / kod yok |
 | Gizlilik Sınıfı Tanımları (`tdr_data_classification_levels`) | Sınıfın anlamı ve işleme kuralı | gizlilik sınıfı (salt okunur, tekil), tanım, örnekler, işleme kuralları, dayanak politika / prosedür | Değişebilir (yalnızca güncelleme) / kod yok |
 
 ### Kontroller, izlenebilirlik ve raporlama
-- Seviye ve sınıf düzenlemeleri `CREATE` / `UPDATE` olarak denetim izine yazılır. Sağlık kontrolleri: "Kalite kuralı olmayan kritik terimler" (orta), "Sahibi veya veri yöneticisi eksik kritik veri öğeleri" (orta).
+- Seviye ve sınıf düzenlemeleri `CREATE` / `UPDATE`, seviye önerisi ve kararı `PROPOSE`, `APPROVE_CHANGE`, `REJECT_CHANGE`, `WITHDRAW_CHANGE` (eski → yeni değerler, öneren, not, üretilen terim sürümü sayısı) olarak denetim izine yazılır (K-058); onayla değişen terimin sürüm kaydı gerekçeyi taşır. Sağlık kontrolleri: "Kalite kuralı olmayan kritik terimler" (orta), "Sahibi veya veri yöneticisi eksik kritik veri öğeleri" (orta).
 - Gösterge: "Kalite kuralı olan kritik terimler" (hedef %100, 9.9). Sözlükte kritiklik şeridi seviye başına terim sayısını gösterir.
 
 ### Diğer süreçlerle bağ ve entegrasyon
@@ -493,7 +514,7 @@ Her seviyenin "Gereklilikler" metni (ör. Kritik için onaylı tanım, terim sah
 
 ### Açık noktalar ve öneriler
 - `VY-AN-18` **[Çelişki]** K-041 "seviye yazma Yöneticide" der; kodda yazma seviyesi `manage` olduğu için Tedarikçi Yöneticisi de seviye ve sınıf tanımı değiştirir. Öneri: kaynağı yalnızca Yönetici'ye açmak veya kararı güncellemek.
-- `VY-AN-19` **[Risk]** Seviyenin CDE işareti veya gözden geçirme sıklığı değiştirildiğinde etkilenen terimlerde sürüm üretilmez ve onay aranmaz; tek kullanıcı bir hamlede tüm kritik veri öğesi kümesini değiştirebilir. Öneri: seviye değişikliğini dört göze bağlamak ve etkilenen terim sayısını onay ekranında göstermek.
+- `VY-AN-19` **[Risk]** Seviyenin CDE işareti veya gözden geçirme sıklığı değiştirildiğinde etkilenen terimlerde sürüm üretilmez ve onay aranmaz; tek kullanıcı bir hamlede tüm kritik veri öğesi kümesini değiştirebilir. Öneri: seviye değişikliğini dört göze bağlamak ve etkilenen terim sayısını onay ekranında göstermek. **Giderildi (2026-12-08):** Kullanımda terimi olan seviyede CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı dört gözle değişir (VY-İK-41a): "Değişiklik öner" gerekçe ister; kart eski → yeni değerleri ve etkilenecek terim sayısını gösterir; öneri öneren dışındaki yönetim yetkililerinin İşlerim listesine düşer; öneren onaylayamaz (403), geri çekebilir. Onayda CDE değiştiyse işareti değişen onaylı terimlerde gerekçeyi taşıyan yeni sürüm oluşur (K-058). Test: `tests/test_bolum09_veri_yonetisimi.py` (SeviyeDortGoz).
 - `VY-AN-20` **[Eksik]** Seviye kriterleri serbest metindir; terime seviye seçerken kriter soruları (düzenleyici rapor, finansal tablo, çok sistemli kullanım, müşteri etkisi) yanıtlatılmaz. Öneri: kriterleri soru listesi olarak tanımlayıp yanıtlardan seviye önermek (seçim yine düzenlenebilir kalır).
 - `VY-AN-21` **[Eksik]** Gereklilik metnindeki "soy kütüğü belgelenir" ve "kolonlar sözlüğe bağlanır" beklentileri ölçülmez. Öneri: CDE terimi için bağlı kolonu olmayan ve bağlı kolonunda yukarı akış bağlantısı olmayan durumları sağlık kontrolüne eklemek (BCBS 239 ilke 2).
 
@@ -632,7 +653,7 @@ flowchart TD
   C --> D["Toplayıcı: kaynağı salt okunur okur ve gönderir"]
   D --> E{"Kaynak kullanımda ve gönderimde tablo var mı?"}
   E -- Hayır --> F["Sistem: reddeder, hata olayı ve bildirim"]
-  E -- Evet --> G{"Kaldırılacak tablo oranı eşiği aşıyor mu?"}
+  E -- Evet --> G{"Kaldırılacak tablo veya kolon oranı eşiği aşıyor mu?"}
   G -- Evet --> H["Sistem: gönderimi reddeder, reddedildi olayı ve bildirim"]
   G -- Hayır --> I["Sistem: yapıyı uygular, değişiklikleri bildirir"]
   I --> J["Toplayıcı: kalite kurallarını ve profili çalıştırıp sonuç gönderir"]
@@ -648,7 +669,7 @@ flowchart TD
 | 3 | Teknik sorumlu | Anahtarı ayrı, yalnızca sahibince okunur dosyaya veya ortam değişkenine koyar; kaynak parolasını ortam değişkeninde tutar | Prosedürel; toplayıcı platform adresinin https olmasını şart koşar (yerel adres hariç) |
 | 4 | Toplayıcı | Kimliğini doğrular; ayarını ve kalite planını alır | Anahtarın özetini karşılaştırır; iptal edilmiş anahtarı reddeder |
 | 5 | Toplayıcı | Kataloğu okur (PostgreSQL oturumu salt okunur ve zaman aşımlı; SQLite salt okunur kipte) ve gönderir; isterse ön izleme | Ön izlemede yazmaz; aksi halde 9.1'deki içe aktarımı uygular; `COLLECT` izi; olay kaydı |
-| 6 | Sistem | — | Kaldırma eşiğini, kaynak durumunu ve boş gönderimi denetler; reddederse olay ve bildirim üretir |
+| 6 | Sistem | — | Toplu kaldırma denetimini (VY-İK-64: tablo ve kolon oranı, küçük kaynakta da), kaynak durumunu ve boş gönderimi denetler; reddederse "rejected" olayı ve bildirim üretir (K-058) |
 | 7 | Toplayıcı | Ön izleme dışındaki her gönderimden sonra kural veya profil varsa kaliteyi çalıştırır ve sonucu gönderir (9.8) | Sonuçları işler |
 | 8 | Toplayıcı | Yerel hatayı durum olarak bildirir | Hata olayı ve bildirim |
 | 9 | Yönetim yetkili kullanıcı | "Anahtarı yenile" veya "İptal et" | Eski anahtar hemen geçersiz; iptal edilmiş toplayıcı değiştirilemez; `ROTATE_KEY`, `REVOKE` izi |
@@ -679,7 +700,7 @@ stateDiagram-v2
 | VY-İK-61 | Toplayıcı anahtarı yalnızca kendi kaynağının katalog, durum, kalite ve (OpenLineage alıcısıysa) olay uç noktalarını kullanır; diğer tüm uç noktalarda reddedilir. | Sistem engeller |
 | VY-İK-62 | Kullanımdan kalkmış kaynağa toplayıcı eklenmez ve gönderim kabul edilmez. | Sistem engeller |
 | VY-İK-63 | Tablo içermeyen gönderim reddedilir ve hata olarak kaydedilir. | Sistem engeller |
-| VY-İK-64 | Toplu kaldırma eşiği: gönderim kaynağın etkin tablolarının eşikten fazlasını kaldıracaksa reddedilir. Eşik toplayıcıda tanımlıysa o, değilse politika. Kapsam "Yalnızca gönderilen tablolar" ise, eşik 100 ise veya kaynakta 10'dan az etkin tablo varsa denetim yapılmaz. | Politika parametresi (`datagov.collector_max_removal_pct`, 30) |
+| VY-İK-64 | Toplu kaldırma eşiği (VY-İK-06a ile ortak denetim, K-058): kapsam şema veya tam ise kaldırılacak tablo en az 2 ve kaynağın etkin tablolarına oranı eşikten fazlaysa; her kapsamda (Yalnızca gönderilen tablolar dahil) gönderilen tabloların kaldırılacak kolonu en az 3 ve bu tabloların etkin kolonlarına oranı eşikten fazlaysa gönderim reddedilir (409). Kaynağın tablo sayısı alt sınırı yoktur. Eşik toplayıcıda tanımlıysa o, değilse politika; 100 denetimi kapatır. | Politika parametresi (`datagov.collector_max_removal_pct`, 30) |
 | VY-İK-65 | Gecikme süresi çalışma sıklığı ile katsayının çarpımıdır (en az sıklık + 1 saat). | Politika parametresi (`datagov.collector_overdue_factor`, 1,5) |
 | VY-İK-66 | Hata veya ret bildirimi (`collector.failed`) kaynağın teknik sorumlusuna, veri yöneticisine ve toplayıcıyı oluşturana gider; toplayıcı, tür ve gün başına bir kez. | Sistem otomatik yapar |
 | VY-İK-67 | Gecikme bildirimi (`collector.overdue`) günlük hatırlatmada bir kez gönderilir; yeni gönderim gelene kadar tekrarlanmaz. | Sistem otomatik yapar |
@@ -694,7 +715,7 @@ stateDiagram-v2
 
 ### Varsayımlar
 - `VY-V-12` Kurum toplayıcıyı zamanlar ve sunucusunun saatini doğru tutar. Geçersizse: gecikme uyarıları yanlış zamanda üretilir veya hiç üretilmez ("Elle" seçilirse).
-- `VY-V-13` Toplayıcının kaynak hesabı tüm kapsamdaki şemaları görebilir. Geçersizse: tablolar kaldırılmış sayılır; eşik yalnızca kapsam şema veya tam ise ve kaynakta en az 10 tablo varsa korur.
+- `VY-V-13` Toplayıcının kaynak hesabı tüm kapsamdaki şemaları ve kolonları görebilir. Geçersizse: tablolar veya kolonlar kaldırılmış sayılır; K-058 ile eşik her kaynak büyüklüğünde ve "Yalnızca gönderilen tablolar" kapsamında kolon oranıyla korur. Eşiğin altında kalan küçük eksiklik (ör. bir tablonun 2 kolonu) uyarısız uygulanır; sonraki tam gönderimde nesne "geri geldi" olur.
 - `VY-V-14` Anahtar dosyası kurum sunucusunda yalnızca toplayıcı hesabınca okunur. Geçersizse: anahtarı ele geçiren kişi kaynağın kataloğunu değiştirebilir (tabloları kaldırılmış gösterebilir, sahte kalite sonucu gönderebilir).
 
 ### İstisnalar ve hata durumları
@@ -719,7 +740,7 @@ stateDiagram-v2
 ### Açık noktalar ve öneriler
 - `VY-AN-27` **[Çelişki]** Kılavuz anahtarın "toplayıcının ayar dosyasına" yazılmasını söyler; ekran ve toplayıcı belgesi anahtarı ayrı, yalnızca sahibince okunur dosyada veya ortam değişkeninde ister (ayar dosyası yalnızca anahtar dosyasının yolunu tutar). Öneri: kılavuzu düzeltmek.
 - `VY-AN-28` **[Eksik]** Toplayıcı anahtarının geçerlilik süresi ve dönemsel yenileme zorunluluğu yoktur. Öneri: anahtar yaşı için politika (ör. `datagov.collector_key_max_days`) ve sağlık kontrolü eklemek.
-- `VY-AN-29` **[Risk]** Kaldırma eşiği küçük kaynaklarda (10 tablodan az) ve "Yalnızca gönderilen tablolar" kapsamında çalışmaz; bu kapsamda gönderilen tabloların eksik kolonları eşiksiz kaldırılır. Öneri: kolon düzeyinde de oran denetimi eklemek.
+- `VY-AN-29` **[Risk]** Kaldırma eşiği küçük kaynaklarda (10 tablodan az) ve "Yalnızca gönderilen tablolar" kapsamında çalışmaz; bu kapsamda gönderilen tabloların eksik kolonları eşiksiz kaldırılır. Öneri: kolon düzeyinde de oran denetimi eklemek. **Giderildi (2026-12-08):** Toplu kaldırma denetiminde 10 tablo alt sınırı kaldırıldı (en az 2 tablo yeter) ve kolon oranı eklendi: her kapsamda, "Yalnızca gönderilen tablolar" dahil, gönderilen tabloların etkin kolonlarının eşikten fazlası (en az 3 kolon) kaldırılacaksa gönderim reddedilir (VY-İK-64, K-058). Test: `tests/test_bolum09_veri_yonetisimi.py` (ToplayiciEsigi, ElleIceAktarimEsigi).
 - `VY-AN-30` **[Eksik]** Toplayıcının bağlayıcı türü oluşturulduktan sonra düzenlenebilir; OpenLineage alıcısına çevrilen bir katalog toplayıcısının geçmişi karışır. Öneri: bağlayıcıyı salt okunur yapmak.
 - `VY-AN-31` **[Eksik]** Gelen gönderimin kaynağı (istemci sunucusu) yalnızca kaydedilir; beklenen sunucuyla karşılaştırılmaz. Öneri: ilk gönderimdeki sunucuyu sabitleyip farklı sunucudan gelen gönderimi işaretlemek.
 - `VY-AN-32` **[Eksik]** Toplayıcı çalıştırmaları, kalite sonuçları, kolon profilleri, hacim ölçümleri ve OpenLineage olayları değiştirilemez kayıttır; bunlar için saklama süresi veya arşivleme tanımlı değildir, saatlik toplayıcıda tablolar sürekli büyür. Öneri: kayıt türü başına saklama süresi politikası ve özet tutarak arşivleme.
@@ -916,7 +937,8 @@ Hacim anomalisinin durumu Açık veya Değerlendirildi'dir; değerlendirme geri 
 | VY-İK-82 | Kural türleri: Zorunlu (boş olamaz), Benzersiz, Sayısal aralık, Desen (düzenli ifade), İzin verilen değerler, Referans bütünlüğü, Tazelik, Satır sayısı, Biçim doğrulama, Özel SQL. Boyutlar: Tamlık, Geçerlilik, Benzersizlik, Tutarlılık, Zamanlılık. | Sistem otomatik yapar (boyut önerisi) |
 | VY-İK-83 | Özel SQL kuralını yalnızca yönetim yetkili kullanıcı tanımlar; sorgu SELECT veya WITH ile başlamalıdır; toplayıcı yalnızca kurumun yerel ayarında izin varsa çalıştırır. | Sistem engeller |
 | VY-İK-84 | Referans kolon aynı veri kaynağında olmalıdır; tazelik en çok yaş (saat), satır sayısı alt veya üst sınır ister; kullanım dışı terim kurala bağlanamaz. | Sistem engeller |
-| VY-İK-85 | Sorgu kaynağın lehçesinde (PostgreSQL, SQL Server, Oracle, MySQL, SAP HANA, Snowflake, BigQuery, ANSI) ad ve değer kaçışlarıyla üretilir; biçim doğrulaması ve SQL Server'da desen toplayıcıda Python ile, en çok yerel ayardaki satır sayısı kadar (varsayılan 200.000) değer okunarak yapılır. | Sistem otomatik yapar |
+| VY-İK-85 | Sorgu kaynağın lehçesinde (PostgreSQL, SQL Server, Oracle, MySQL, SAP HANA, Snowflake, BigQuery, ANSI) ad ve değer kaçışlarıyla üretilir; biçim doğrulaması ve SQL Server'da desen toplayıcıda Python ile, en çok kuralın `max_rows` parametresi kadar (varsayılan 200.000) değer okunarak yapılır. | Sistem otomatik yapar |
+| VY-İK-85a | Okuma sınırına ulaşılan sonuç örneklemedir: toplayıcı `sampled`, okunan değer sayısı ve ayrı bir `COUNT(kolon)` sorgusuyla toplam değer sayısını gönderir; platform sonucu "Örnekleme" olarak işaretler (`sampled`, `population`) ve iletiye "örnekleme: okunan / toplam değer okundu (%oran)" yazar; toplam okunamazsa "toplam bilinmiyor" yazar. Geçersiz örnekleme bilgisi sonucu "Çalışmadı" yapar. Eşik karşılaştırması okunan değerler üzerindendir (K-058). | Sistem otomatik yapar |
 | VY-İK-86 | Toplayıcı yalnızca sayıları gönderir; hassas kolonlarda (kişisel veri veya Gizli / Çok gizli) profil en küçük ve en büyük değer göndermez. | Sistem otomatik yapar |
 | VY-İK-87 | Eşik (en düşük geçme %) 0–100'dür, varsayılan 100; önem varsayılan Orta. | Sistem engeller / varsayılan |
 | VY-İK-88 | Kontrole bağlı kuralın sonucu kontrol sonucu olarak kaydedilir; bulgu ve DÖF kontrol sürecinin kurallarıyla açılır. | Sistem otomatik yapar |
@@ -948,7 +970,7 @@ Hacim anomalisinin durumu Açık veya Değerlendirildi'dir; değerlendirme geri 
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
 | Veri Kalitesi Kuralları (`tdr_dq_rules`) | Kural tanımı ve son sonuç | tablo, kolon, kural türü, kalite boyutu, kural parametreleri, referans kolon, eşik, önem, kural sahibi, bağlı GRC kontrolü, bulgu ve DÖF aç, sözlük terimi, durum, son çalışma, son sonuç, geçme oranı | Değişebilir / VKK- |
-| Kalite Kuralı Sonuçları (`tdr_dq_results`) | Her çalıştırma | sonuç, kontrol edilen, hatalı satır, ölçüm, geçme oranı, kaynağı (Toplayıcı / Elle girildi), kontrol sonucu | Değişmez |
+| Kalite Kuralı Sonuçları (`tdr_dq_results`) | Her çalıştırma | sonuç, kontrol edilen, hatalı satır, ölçüm, geçme oranı, kaynağı (Toplayıcı / Elle girildi), kontrol sonucu, örnekleme ve toplam değer (K-058) | Değişmez |
 | Kolon Profilleri (`tdr_dq_profiles`) | Boş, farklı değer, uzunluk sayıları | kolon, sayılar | Değişmez |
 | Tablo Hacim Ölçümleri (`tdr_dq_table_stats`) | Satır sayısı geçmişi | tablo, satır sayısı, ölçüm kaynağı | Değişmez |
 | Veri Anomalileri (`tdr_dq_anomalies`) | Hacim sapması | tablo, anomali türü, beklenen, sapma (%), durum, değerlendiren, değerlendirme notu | Değişebilir (yalnızca değerlendirme) |
@@ -963,7 +985,7 @@ Hacim anomalisinin durumu Açık veya Değerlendirildi'dir; değerlendirme geri 
 ### Açık noktalar ve öneriler
 - `VY-AN-38` **[Çelişki]** Kılavuz terim ekranında "Kural öner" düğmesinden söz eder; ekrandaki düğme "Kolonlarına kural uygula"dır. Öneri: kılavuzu düzeltmek.
 - `VY-AN-39` **[Karar bekliyor]** Bulgu termin süreleri (15/30/60/90 gün) kodda sabittir; proje kuralı süreç kuralının politikalar tablosunda tutulmasını ister. Öneri: `datagov.dq_finding_due_days` politikasına taşımak.
-- `VY-AN-40` **[Risk]** Biçim doğrulaması ve SQL Server'da desen kuralı toplayıcıda en çok yerel satır sınırı kadar değeri okur; büyük tabloda sonuç örnekleme olur ama "kontrol edilen" sayısı bunu ayırt etmez. Öneri: sonuçta örnekleme işareti ve oranı göstermek.
+- `VY-AN-40` **[Risk]** Biçim doğrulaması ve SQL Server'da desen kuralı toplayıcıda en çok yerel satır sınırı kadar değeri okur; büyük tabloda sonuç örnekleme olur ama "kontrol edilen" sayısı bunu ayırt etmez. Öneri: sonuçta örnekleme işareti ve oranı göstermek. **Giderildi (2026-12-08):** Okuma sınırına ulaşan sonuç örnekleme olarak işaretlenir (VY-İK-85a): toplayıcı okunan değer sayısını ve ayrı `COUNT` sorgusuyla toplamı gönderir; sonuç kaydı `sampled` ve `population` alanlarını taşır, ileti "örnekleme: okunan / toplam değer okundu (%oran)" yazar, kural geçmişinde "Örnekleme" etiketi görünür; toplam okunamazsa "toplam bilinmiyor" yazar (K-058). Test: `tests/test_bolum09_veri_yonetisimi.py` (Ornekleme).
 - `VY-AN-41` **[Eksik]** Kalite sonucu başarıya döndüğünde açık bulgu için "düzeldi" sinyali yoktur. Öneri: ardışık geçen sonuç sayısını bulguya not olarak işlemek; kapanış kararı yine DÖF sürecinde kalsın.
 - `VY-AN-42` **[Eksik]** Elle girilen sonuç için kanıt eki veya ikinci kişi teyidi yoktur. Öneri: elle sonuçta kanıt zorunluluğu (bkz. Bölüm 06 kanıt) ve kontrole bağlı kuralda dört göz.
 - `VY-AN-43` **[Eksik]** Kural durumu (Etkin, Kullanım dışı) genel düzenlemeyle ve gerekçesiz değişir; kritik terime bağlı kuralın kapatılması onay istemez. Öneri: CDE terimine bağlı kuralın kullanım dışı bırakılmasını terim sahibinin onayına bağlamak.
@@ -975,7 +997,7 @@ Hacim anomalisinin durumu Açık veya Değerlendirildi'dir; değerlendirme geri 
 
 **Dayanak.** BCBS 239 ilke 1 Yönetişim, ilke 8 Kapsamlılık, ilke 10 Sıklık; DAMA-DMBOK2 bl. 3 Veri yönetişimi (ölçütler), bl. 15 Veri yönetimi olgunluk değerlendirmesi; K-041.
 
-**Tetikleyiciler.** Panelin açılması (anlık görüntü yazılır); günlük hatırlatma görevi (anlık görüntü, gecikme ve gözden geçirme kontrolleri); kullanıcının İşlerim veya sağlık kontrolü ekranını açması.
+**Tetikleyiciler.** Panelin açılması (değerler canlı ölçülür, kayıt yazılmaz); günlük hatırlatma görevi, her sabah 07:41 TSİ (anlık görüntü, gecikme ve gözden geçirme kontrolleri); kullanıcının İşlerim veya sağlık kontrolü ekranını açması.
 
 **Girdiler / çıktılar.** Girdi: 9.1–9.8'in kayıtları, CMDB öğeleri, politika parametreleri. Çıktı: gösterge değerleri, durum (iyi, uyarı, kötü, nötr), 30 günlük değişim, eğilim, sağlık kontrolü listeleri, İşlerim kalemleri, takvim olayları.
 
@@ -990,8 +1012,8 @@ Hacim anomalisinin durumu Açık veya Değerlendirildi'dir; değerlendirme geri 
 ### Süreç akışı
 ```mermaid
 flowchart TD
-  A["Sistem: günlük hatırlatma ile göstergeleri ölçer ve anlık görüntü yazar"] --> B["Kullanıcı: Veri Yönetişimi Paneli'ni açar"]
-  B --> C["Sistem: günün ilk ölçümü yoksa yazar, değerleri hedefle karşılaştırır"]
+  A["Sistem: günlük görev (07:41 TSİ) göstergeleri ölçer ve anlık görüntü yazar"] --> B["Kullanıcı: Veri Yönetişimi Paneli'ni açar"]
+  B --> C["Sistem: güncel değeri canlı ölçer, hedefle karşılaştırır; eğilimi anlık görüntülerden çizer"]
   C --> D{"Gösterge hedefin altında mı?"}
   D -- Evet --> E["Kullanıcı: ilgili süzgece veya sağlık kontrolüne gider"]
   D -- Hayır --> F["Kullanıcı: eğilimi izler"]
@@ -1001,7 +1023,7 @@ flowchart TD
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Sistem | Günlük hatırlatma | Göstergeleri hesaplar; gün ve gösterge başına ilk ölçümü değiştirilemez kayıt olarak yazar |
+| 1 | Sistem | Günlük hatırlatma (07:41 TSİ) | Göstergeleri hesaplar; gün ve gösterge başına tek değiştirilemez kayıt yazar. Anlık görüntüyü yalnızca bu görev yazar (K-058) |
 | 2 | Kullanıcı | Paneli açar | Toplamlar, kapsam, dikkat gerektirenler (onay bekleyen terimler, sahipsiz tablolar, Genel veya İç sınıfta kalan kişisel veri kolonları, gözden geçirme tarihi geçmiş terimler, katalogda olmayan sistemler), son şema değişiklikleri ve içe aktarımlar, toplayıcı özeti; "Yönetişim göstergeleri" |
 | 3 | Kullanıcı | "Tüm göstergeler, hedefler ve son 6 ayın eğilimi" tablosunu açar | 180 günlük geçmiş, 30 günlük değişim |
 | 4 | Kullanıcı | Sağlık kontrolü ve İşlerim ekranlarını kullanır | Yalnızca kaynağı okuyabilen kullanıcıya ilgili kontrolü gösterir |
@@ -1026,7 +1048,7 @@ Payda sıfırsa gösterge değeri boş kalır. Panelde bunlara ek olarak "Veri y
 | VY-İK-97 | Gösterge hedefleri 0–100 aralığında politika olarak tutulur. | Politika parametresi (`datagov.kpi_targets`, yukarıdaki tablo) |
 | VY-İK-98 | Katalog kapsamına giren CMDB sınıfları politikadır; izin verilen değerler: iş uygulaması, uygulama, sunucu, veritabanı, ağ, bulut, diğer. | Politika parametresi (`datagov.catalog_ci_classes`, iş uygulaması, uygulama, veritabanı) |
 | VY-İK-99 | Durum: değer ≥ hedef iyi; hedef − 10 ≤ değer < hedef uyarı; altı kötü; değer veya hedef yoksa nötr. | Sistem otomatik yapar |
-| VY-İK-100 | Anlık görüntü gün ve gösterge başına tektir; günün ilk ölçümü saklanır, gün içindeki sonraki ölçümler kaydı değiştirmez. | Sistem otomatik yapar |
+| VY-İK-100 | Anlık görüntü gün ve gösterge başına tektir ve yalnızca günlük zamanlanmış görev (07:41 TSİ) yazar; panelin açılması kayıt yazmaz. Böylece geçmiş her gün aynı saatin ölçümüdür; gün içindeki düzeltmeler ertesi sabahın kaydına yansır. Görev aynı gün yeniden çalışırsa kayıt değişmez (K-058). | Sistem otomatik yapar |
 | VY-İK-101 | Veri yönetişimi sağlık kontrolleri: Sahibi olmayan veri tabloları (orta), 14 günden uzun süredir onay bekleyen sözlük terimleri (düşük), Kalite kuralı olmayan kritik terimler (orta), Sahibi veya veri yöneticisi eksik kritik veri öğeleri (orta), Kaynakta kaldırılan kolona veya tabloya dayanan kayıt düzeyi terim bağları (düşük), Gecikmiş veya hata veren toplayıcılar (orta), Kaynakta kaldırılmış nesneye bağlı soy kütüğü bağlantıları (orta), Başarısız yüksek ve kritik önemli veri kalitesi kuralları (yüksek), Uzun süredir çalışmayan veri kalitesi kuralları (düşük). Kişisel veri sınıfı kontrolü: bkz. Bölüm 10. | Sistem uyarır / işaretler |
 | VY-İK-102 | İşlerim kalemleri: onayınızı bekleyen terimler, iade edilen terimleriniz, 30 gün içinde gözden geçirilecek terimleriniz, gecikmiş veya hatalı toplayıcılar (kaynağın teknik sorumlusu, veri yöneticisi, oluşturan), son sonucu Başarısız veya Çalışmadı olan etkin kurallar (kural sahibi). | Sistem otomatik yapar |
 | VY-İK-103 | GRC takvimi: onaylı terimlerin gözden geçirme tarihleri. | Sistem otomatik yapar |
@@ -1057,7 +1079,7 @@ Payda sıfırsa gösterge değeri boş kalır. Panelde bunlara ek olarak "Veri y
 - "Katalogdaki sistemler (CMDB)" CMDB öğelerinden (bkz. Bölüm 08) hesaplanır. Sağlık kontrolleri platformun sağlık kontrolü ekranında diğer bölümlerinkilerle birlikte listelenir (bkz. Bölüm 01).
 
 ### Açık noktalar ve öneriler
-- `VY-AN-44` **[Risk]** Günün ilk ölçümü saklandığı için gün içinde yapılan düzeltmeler o günün kaydına yansımaz; panel sabah erken açılırsa gün sonu durumu hiç kaydedilmez. Öneri: anlık görüntüyü yalnızca günlük görevle, sabit saatte yazmak veya günün son değerini güncellemek.
+- `VY-AN-44` **[Risk]** Günün ilk ölçümü saklandığı için gün içinde yapılan düzeltmeler o günün kaydına yansımaz; panel sabah erken açılırsa gün sonu durumu hiç kaydedilmez. Öneri: anlık görüntüyü yalnızca günlük görevle, sabit saatte yazmak veya günün son değerini güncellemek. **Giderildi (2026-12-08):** Anlık görüntüyü yalnızca günlük zamanlanmış görev (07:41 TSİ) yazar; panelin açılması kayıt yazmaz, güncel değer canlı hesaplanır. Geçmiş her gün aynı saatin ölçümüdür (VY-İK-100, K-058). Test: `tests/test_bolum09_veri_yonetisimi.py` (GostergeAnlikGoruntu), `tests/test_veri_tanimlari.py`.
 - `VY-AN-45` **[Eksik]** "Veri yöneticisi atanmış" göstergesi panelde gösterilir ama hedefi ve geçmişi yoktur. Öneri: sekiz göstergeye eklemek.
 - `VY-AN-46` **[Eksik]** Göstergeler veri alanı veya birim kırılımında hedeflenemez; sorumlu birimin kendi hedefini izleme yolu yoktur. Öneri: gösterge geçmişine veri alanı boyutu eklemek.
 - `VY-AN-47` **[Eksik]** Gösterge hedef altına düştüğünde bildirim veya İşlerim kalemi üretilmez. Öneri: "kötü" duruma geçişte yönetişim sorumlusuna bildirim (BCBS 239 ilke 1 yönetim raporlaması).

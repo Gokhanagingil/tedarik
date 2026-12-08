@@ -603,6 +603,7 @@ FIELDS.update({
     "last_pass_rate": "Son geçme oranı (%)", "finding_id": "Bulgu", "rule_id": "Kural", "checked": "Kontrol edilen satır",
     "failed": "Hatalı satır", "measured": "Ölçüm", "pass_rate": "Geçme oranı (%)", "dq_results.result": "Sonuç",
     "dq_results.message": "Açıklama", "dq_results.source": "Kaynağı", "execution_id": "Kontrol sonucu", "run_at": "Çalışma zamanı",
+    "sampled": "Örnekleme", "dq_results.sampled": "Örnekleme", "dq_results.population": "Toplam değer (örneklemede)",
     "sample_size": "Örnek büyüklüğü", "null_count": "Boş değer", "distinct_count": "Farklı değer", "min_length": "En kısa uzunluk",
     "max_length": "En uzun uzunluk", "min_value": "En küçük değer", "max_value": "En büyük değer", "profiled_at": "Profil zamanı",
     "dq_table_stats.source": "Ölçüm kaynağı", "measured_at": "Ölçüm zamanı", "dq_anomalies.kind": "Anomali türü",

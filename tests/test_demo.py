@@ -322,6 +322,33 @@ class Demo(Base):
             self.assertTrue(one(db, "SELECT id FROM tdr_notifications WHERE event='document.review' AND username='okan.yildiz' "
                                     "AND subject LIKE ?", ("%yeni revizyon başlatıldı%",)))
             self.assertTrue(one(db, "SELECT id FROM tdr_cmdb_sync_runs WHERE mode='push' AND stale_marked=1"))
+        # K-058: seviye değişikliği dört gözle (red, onay, bekleyen), derin veri alanından sahip, onaylı toplu kaldırma,
+        # örneklemeli kalite sonucu
+        levels = {x["name"]: x for x in self.ok("GET", "/datagov/definitions")["levels"]}
+        self.assertEqual((levels["Orta"]["dq_required"], levels["Orta"]["review_months"]), (1, 18))
+        self.assertNotEqual(levels["Düşük"]["review_months"], 60)
+        pending = levels["Yüksek"]["pending"]
+        self.assertEqual(([c["field"] for c in pending["changes"]], pending["by"], pending["can_decide"]),
+                         (["cde"], "ayse.yilmaz", True))
+        self.assertEqual(levels["Yüksek"]["cde"], 0)
+        self.assertIn(levels["Yüksek"]["id"], [x["id"] for x in self.ok("GET", "/my-work")["levels_to_approve"]])
+        bank = next(s for s in self.ok("GET", "/data_sources?limit=500") if s["name"] == "Banka Mutabakat Uygulaması")
+        tables = self.ok("GET", f"/datagov/tables?source_id={bank['id']}")["items"]
+        self.assertEqual(sorted(t["name"] for t in tables), ["acik_kalem", "defter_kaydi", "ekstre_satir"])
+        self.assertEqual(len(self.ok("GET", f"/datagov/tables?source_id={bank['id']}&filter=removed")["items"]), 3)
+        self.assertEqual(self.ok("GET", f"/datagov/tables?source_id={bank['id']}&filter=unowned")["items"], [])
+        eff = self.ok("GET", f"/data_tables/{tables[0]['id']}/context")["effective"]
+        self.assertEqual((eff["owner_from"], eff["domain"]["name"]), ("domain", "Banka Mutabakatı"))
+        with self.db() as db:
+            from tedarik.db import one
+            entry = one(db, "SELECT changes_json FROM tdr_audit_log WHERE method='IMPORT' AND object_type='data_sources' "
+                            "AND object_id=? ORDER BY id DESC", (str(bank["id"]),))
+            self.assertEqual(json.loads(entry["changes_json"])["removal_confirmed"]["tables"]["removed"], 3)
+            sampled = one(db, "SELECT message, population FROM tdr_dq_results WHERE sampled=1")
+            self.assertIn("örnekleme: 20.000 /", sampled["message"])
+            self.assertGreater(sampled["population"], 20000)
+            self.assertEqual(one(db, "SELECT COUNT(*) AS n FROM tdr_audit_log WHERE object_type='data_criticality_levels' "
+                                     "AND method IN ('PROPOSE','REJECT_CHANGE','APPROVE_CHANGE')")["n"], 5)
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock

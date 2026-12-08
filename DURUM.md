@@ -920,6 +920,41 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     olan parolalar değişmedi; kabul 35/35 (K-057 denetimi: süreç döngüsü reddedildi, geçersiz kodlama kuralında değer
     değişmedi, başkasının dokümanında revizyon 403, tam senkron aralığı 7 gün, eski CI 1). En yavaş yanıtlar sağlık
     kontrolü 852 ms, SLA ölçümleri 830 ms. Analiz sayfası yeniden yayımlandı (sürüm 13).
+- **Ö13 — Bölüm 09 (veri yönetişimi) risk açık noktaları (2026-12-08, K-058).** Bölüm 09'daki 7 açık [Risk] kalemi
+  (VY-AN-01, 02, 09, 19, 29, 40, 44) giderildi; bölümde açık [Risk] kalmadı. Hiçbiri 11.3'e (kurum kararı) taşınmadı.
+  - *Katalog* (VY-AN-01, 02, 29): `data_tables` ve `data_columns` genel uçta `create` yok (yalnızca içe aktarım ve
+    toplayıcı oluşturur). `datagov.removal_check` elle içe aktarım ve toplayıcıda ortak: kapsam şema/tam ise tablo oranı
+    (≥2 tablo), her kapsamda gönderilen tabloların kolon oranı (≥3 kolon); 10 tablo alt sınırı kalktı. Elle içe aktarımda
+    ön izleme `removal_guard` döner, uygulama `confirm_removal: true` ister (yoksa 409), `IMPORT` izine `removal_confirmed`.
+    Toplayıcı 409 + "rejected" olayı (eşik toplayıcı kaydı > politika `datagov.collector_max_removal_pct`).
+  - *Etkin sorumlu* (VY-AN-09): `EFF_DOMAINS` özyinelemeli CTE (10 düzey, boş metin atanmamış) + `EFFECTIVE`, `EFF_OWNER`,
+    `EFF_STEWARD`, `EFF_COLS`; süzgeçler, pano, matris, sağlık kontrolü, kalite kuralı varsayılan sahibi ve KVKK sorgusu
+    aynı tanımı kullanır; Python `_effective` aynı derinlikte.
+  - *Kritiklik seviyesi* (VY-AN-19): kullanımda terimi olan seviyede `cde`, `dq_required`, `review_months` doğrudan
+    değişmez (400). `POST /data_criticality_levels/{id}/propose` (gerekçe zorunlu, insan, `manage`) ve `/decide`
+    (approve/reject; öneren onaylayamaz 403, geri çekebilir). Onayda CDE değiştiyse işareti değişen onaylı terimlerde yeni
+    sürüm. İşlerim `levels_to_approve`; seviye kartında "Değişiklik öner", "eski → yeni", etkilenen terim sayısı, Onayla /
+    Reddet / Geri çek. Seviyeye `pending_json`, `pending_by`, `pending_note`, `pending_at`.
+  - *Kalite* (VY-AN-40): `dq_results.sampled`, `population`; toplayıcı Python modunda okuma sınırına ulaşınca
+    `sampled`, `sample_size` ve `dq_sql.population_sql` ile toplamı gönderir; ileti "örnekleme: X / Y değer okundu (%Z)";
+    kural geçmişinde "Örnekleme" etiketi (oran Türkçe ondalıkla: "%43,0").
+  - *Göstergeler* (VY-AN-44): panel anlık görüntü yazmaz; yalnızca günlük görev (`kpi_snapshot`, 07:41 TSİ).
+  - Kılavuzlar 25 ve 30; `docs/TOPLAYICI.md`, `docs/VERI_MODELI.md` güncellendi. İçe aktarım sihirbazında kapsam
+    açıklaması (eksik kolonlar) netleşti. Analiz Bölüm 09'da akışlar ve adım tabloları (9.1, 9.4, 9.6, 9.9), iş kuralları
+    (VY-İK-06a, 06b, 17, 23, 41, 41a, 41b, 64, 85a, 100), varsayımlar (VY-V-01, 05, 13) yeni davranışla yazıldı, "Giderildi"
+    notları eklendi; Bölüm 11'de giderilen 131.
+  - Demo: yeni `volume_datagov_controls` bölümü: "Düşük" seviye sıklık önerisi reddedildi, "Orta" seviyede kalite
+    zorunluluğu + 18 ay onaylandı, "Yüksek" seviyeyi CDE sayma önerisi (BCBS 239) Selin Aydın'ın onayını bekliyor;
+    Finans → Mutabakat ve Kapanış → Banka Mutabakatı hiyerarşisi ve "Banka Mutabakat Uygulaması" (sahibi üç düzey yukarıdan);
+    modül göçü sonrası tam kapsamlı içe aktarım 6 tablonun 3'ünü onayla kaldırdı; KNA1.STCD1 VKN kuralında örneklemeli sonuç.
+  - Testler: `tests/test_bolum09_veri_yonetisimi.py` (9), `test_veri_tanimlari` (CDE önerisi, anlık görüntü görevi),
+    `test_demo` beklentileri. Kabul betiğine `datagov_rules` (veri yazmaz: tablo/kolon POST yok, kullanımdaki seviyede
+    yönetilen alan 400, gerekçesiz öneri 400, bekleyen öneride PATCH 409, Birim Kullanıcısı önerisi 403, sahipsiz tablo
+    pano = süzgeç = sağlık kontrolü).
+  - Arayüz düzeltmesi: kayıt formu ve açılır pencere ilk alana odağı 50/30 ms sonra veriyordu; kullanıcı (veya smoke)
+    bu arada başka alana geçtiyse odak geri çekiliyor ve yazılan metin yanlış alana gidiyordu. Odak yalnızca form içinde
+    etkin öğe yoksa verilir (`app.js`).
+  - SONUC_O13
 
 ## Bilinen eksikler
 
@@ -988,8 +1023,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
      ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053) →
      ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055) → ~~Ö11 (Bölüm 07 riskleri)~~ (K-056) →
-     ~~Ö12 (Bölüm 08 riskleri)~~ (K-057).
-     Sırada: Ö13 Bölüm 09 (veri yönetişimi) [Risk] maddeleri, sonra Bölüm 10; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     ~~Ö12 (Bölüm 08 riskleri)~~ (K-057) → ~~Ö13 (Bölüm 09 riskleri)~~ (K-058).
+     Sırada: Ö14 Bölüm 10 (KVKK ve yapay zekâ) [Risk] maddeleri (12 kalem); 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

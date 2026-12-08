@@ -175,15 +175,15 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | --- | --- | --- |
 | `data_domains` | Veri alanı (Müşteri, Satış, Finans...), sorumlu birim, veri sahibi ve veri yöneticisi | Alt alan üstten devralır; Birim Kullanıcısı kapsamı buradan gelir |
 | `data_sources` | Sistem (SAP HANA, ServiceNow, Dynamics 365, Power BI, veritabanı, dosya); CI, tedarikçi, teknik sorumlu | Konum alanına sır yazılamaz |
-| `data_tables` | Tablo, görünüm, CRM varlığı, anlamsal model, dosya | (kaynak, şema, ad) tekil; "kaynakta kaldırıldı" yalnızca içe aktarımla; kaynak değiştirilemez |
-| `data_columns` | Kolon: teknik meta veri, iş adı ve açıklama, sınıf, kişisel veri, kritik veri öğesi | (tablo, ad) tekil; tip değişince önceki tip saklanır; silinmez |
+| `data_tables` | Tablo, görünüm, CRM varlığı, anlamsal model, dosya | (kaynak, şema, ad) tekil; yalnızca içe aktarım veya toplayıcı oluşturur (K-058); "kaynakta kaldırıldı" yalnızca içe aktarımla; kaynak değiştirilemez |
+| `data_columns` | Kolon: teknik meta veri, iş adı ve açıklama, sınıf, kişisel veri, kritik veri öğesi | (tablo, ad) tekil; yalnızca içe aktarım veya toplayıcı oluşturur (K-058); tip değişince önceki tip saklanır; silinmez |
 | `glossary_terms` | İş sözlüğü | Dört göz; onaylı terim değişiklik önerisiyle değişir; kullanım dışı bırakılır, silinmez |
 | `glossary_term_versions` | Terim sürümleri | Değiştirilemez; her onay bir sürüm |
 | `term_columns`, `term_tables`, `term_relations` | Terim ↔ kolon, terim ↔ tablo, ilişkili terimler | Kullanım dışı terim yeni kolona bağlanamaz |
 | `term_record_sets` | Kayıt (satır) düzeyinde terim bağı (K-041): terim + tablo + en çok üç koşul (`conditions_json`), okunur `summary` | TKB-; tablo değişmez; platform kaydı okumaz, yalnızca tanımı ve SQL'i üretir; kopuk küme sağlık kontrolünde |
-| `data_criticality_levels` | Kritiklik seviyeleri (K-041): ad, sıra, tanım, ölçüt, gereklilikler, `cde`, `dq_required`, `review_months`, `document_id` | Kurulumda dört seviye önerilir; kullanılan seviye pasifleşmez; CDE değişince terimler güncellenir |
+| `data_criticality_levels` | Kritiklik seviyeleri (K-041): ad, sıra, tanım, ölçüt, gereklilikler, `cde`, `dq_required`, `review_months`, `document_id`; bekleyen öneri `pending_json`, `pending_by`, `pending_note`, `pending_at` (K-058) | Kurulumda dört seviye önerilir; kullanılan seviye pasifleşmez; kullanımda terimi olan seviyede `cde`, `dq_required`, `review_months` yalnızca öneri ve başka yöneticinin onayıyla değişir; onaylanan CDE değişikliği onaylı terimlerde sürüm üretir |
 | `data_classification_levels` | Gizlilik sınıfı tanımları (K-041): tanım, örnekler, koruma kuralları, `document_id` | Dört sabit sınıf; yalnızca metin düzenlenir |
-| `datagov_kpi_snapshots` | Gösterge geçmişi (K-041): gün, gösterge, pay, payda, değer | Değiştirilemez; (gün, gösterge) tekil |
+| `datagov_kpi_snapshots` | Gösterge geçmişi (K-041): gün, gösterge, pay, payda, değer | Değiştirilemez; (gün, gösterge) tekil; yalnızca günlük zamanlanmış görev yazar (K-058) |
 | `glossary_terms.criticality_id` | Terimin kritiklik seviyesi | `is_critical` seviyeden türetilir |
 | `catalog_imports` | İçe aktarım geçmişi (yapı ve iş açıklamaları) | Değiştirilemez |
 | `catalog_changes` | Şema değişiklikleri (eklenen, kaldırılan, geri gelen, tipi değişen) | Değiştirilemez; ilk yüklemede yazılmaz |
@@ -232,7 +232,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | Tablo | Amaç | Kural |
 | --- | --- | --- |
 | `dq_rules` | Kalite kuralı: tablo[.kolon], tür, parametreler (JSON), boyut, eşik, önem, sahip, isteğe bağlı GRC kontrolü ve sözlük terimi (`term_id`, K-041) | Kod sunucuda (VKK-); tanım `dq_sql` ile doğrulanır; referans aynı kaynakta; özel SQL yalnızca yönetici; kapsam tablonun biriminden |
-| `dq_results` | Kural sonuçları: kontrol edilen, hatalı, ölçüm, geçme oranı, kaynak (toplayıcı/elle) | Değiştirilemez; değerlendirme platformda |
+| `dq_results` | Kural sonuçları: kontrol edilen, hatalı, ölçüm, geçme oranı, kaynak (toplayıcı/elle), `sampled` ve `population` (K-058) | Değiştirilemez; değerlendirme platformda; örneklemede ileti okunan / toplam oranını taşır |
 | `dq_profiles` | Kolon profili: örnek büyüklüğü, boş, farklı değer, uzunluk, (hassas olmayan) en küçük/en büyük | Değiştirilemez; değer listesi yok |
 | `dq_table_stats` | Tablo satır sayısı ölçümleri (katalog, satır sayısı kuralı) | Değiştirilemez; hacim anomalisi tabanı |
 | `dq_anomalies` | Hacim anomalisi | Değerlendirme notuyla kapanır |

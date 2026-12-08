@@ -760,7 +760,14 @@ def run_quality(cfg, client, conn, info=None, out=print):
                     limit = int((rule.get("params") or {}).get("max_rows") or 200000)
                     headers, records = conn.query(sql, limit)
                     checked, failed = _dq.python_check(rule, (r[0] for r in records), _pii)
-                    item.update(checked=checked, failed=failed)
+                    item.update(checked=checked, failed=failed, sampled=len(records) >= limit)
+                    if item["sampled"]:      # okuma sınırına ulaşıldı: sonuç örneklemedir; toplam ayrıca sayılır (K-058)
+                        item["sample_size"] = len(records)
+                        try:
+                            _, total = conn.query(_dq.population_sql(rule, dialect), 1)
+                            item["population"] = int(total[0][0]) if total and total[0] and total[0][0] is not None else None
+                        except Exception:   # noqa: BLE001 - toplam okunamazsa oran "bilinmiyor" gösterilir
+                            item["population"] = None
                 else:
                     headers, records = conn.query(sql, 1)
                     row = dict(zip([str(h).lower() for h in headers], records[0] if records else []))

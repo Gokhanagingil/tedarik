@@ -2748,6 +2748,116 @@ class VolumeSections:
                            ("Veri merkezi göçü için geçici açıldı. " + TAG, "demo-gecis-sunucu-%"))
                 C.push_route(ctx(MACHINE, body={"items": [items[1]], "removed": ["demo-gecis-sunucu-01"]}))
 
+    def volume_datagov_controls(self):
+        """Veri yönetişimi kuralları (K-058, Bölüm 09 risk maddeleri). Uygulamanın kendi işlevleriyle:
+        - Kritiklik seviyesi (dört göz): "Düşük" seviyenin gözden geçirme sıklığını 60 aya çıkarma önerisi reddedilir;
+          "Orta" seviyede kalite kuralı zorunlu ve sıklık 18 ay önerisi onaylanır; "Yüksek" seviyeyi CDE sayma önerisi
+          (BCBS 239) Selin Aydın'ın onayını bekler (İşlerim; etkilenecek terim sayısı seviye kartında).
+        - Derin veri alanı: Finans → Mutabakat ve Kapanış → Banka Mutabakatı; en alttaki alana bağlı yeni kaynağın
+          tablolarının sahibi üç düzey yukarıdan gelir; liste, gösterge ve sağlık kontrolü "sahipli" sayar.
+        - Toplu kaldırma onayı: aynı kaynakta modül göçünden sonra tam kapsamlı içe aktarım 6 tablonun 3'ünü kaldırır;
+          ön izleme uyarır, içe aktarım açık onayla yapılır ve iz kaydına onay yazılır.
+        - Örnekleme: toplayıcının okuma sınırı 20.000 değere indirilen VKN biçim kuralının son sonucu örneklemedir
+          (okunan / toplam değer)."""
+        import base64
+        from types import SimpleNamespace
+        from . import audit as audit_log, crud
+        from .demo_platform import TAG
+        from .modules import data_policy as P, datagov as D, quality as Q
+        db = self.db
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+
+        def ctx(principal, record_id=None, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+
+        # 1) kritiklik seviyesi değişiklikleri dört gözle (VY-AN-19)
+        levels = {x["name"]: x for x in rows(db, "SELECT * FROM tdr_data_criticality_levels WHERE active=1")}
+
+        def in_use(level):
+            return level and one(db, "SELECT COUNT(*) AS n FROM tdr_glossary_terms WHERE criticality_id=? AND "
+                                     "status<>'retired'", (level["id"],))["n"]
+        if not one(db, "SELECT id FROM tdr_audit_log WHERE object_type='data_criticality_levels' AND method='PROPOSE'"):
+            low, mid, high = levels.get("Düşük"), levels.get("Orta"), levels.get("Yüksek")
+            if in_use(low) and low["review_months"] != 60:
+                P.level_propose(ctx(manager, low["id"], {
+                    "review_months": 60, "note": "Düşük kritiklikteki pazarlama terimleri nadiren değişiyor; gözden "
+                                                 "geçirme yükünü azaltmak için beş yılda bir yeterli."}))
+                P.level_decide(ctx(admin, low["id"], {
+                    "decision": "reject", "note": "Veri yönetişimi politikası en uzun 36 ay öngörüyor; kampanya "
+                                                  "tanımları her yıl değişebiliyor."}))
+            if in_use(mid) and not mid["dq_required"]:
+                P.level_propose(ctx(manager, mid["id"], {
+                    "dq_required": 1, "review_months": 18,
+                    "note": "Olay, öncelik ve değişiklik verisi aylık SLA raporuna giriyor; kalite kuralı zorunlu olsun ve "
+                            "18 ayda bir gözden geçirilsin."}))
+                P.level_decide(ctx(admin, mid["id"], {"decision": "approve",
+                                                      "note": "SLA raporu yönetim kuruluna sunuluyor; uygun."}))
+            if in_use(high) and not high["cde"]:
+                P.level_propose(ctx(manager, high["id"], {
+                    "cde": 1, "note": "BCBS 239 uyum projesi: müşteri iletişim ve sipariş verisi düzenleyici raporlamaya "
+                                      "giriyor; 'Yüksek' seviyedeki terimler kritik veri öğesi (CDE) sayılsın."}))
+
+        # 2) derin veri alanı hiyerarşisi ve 3) onaylı toplu kaldırma (VY-AN-09, VY-AN-02)
+        finance = one(db, "SELECT id FROM tdr_data_domains WHERE name=?", ("Finans",))
+        name = "Banka Mutabakat Uygulaması"
+        if finance and not one(db, "SELECT id FROM tdr_data_sources WHERE name=?", (name,)):
+            closing = one(db, "SELECT id FROM tdr_data_domains WHERE name=?", ("Mutabakat ve Kapanış",))
+            closing_id = closing["id"] if closing else self.add("data_domains", {
+                "name": "Mutabakat ve Kapanış", "parent_id": finance["id"],
+                "description": "Ay sonu kapanış ve hesap mutabakatı verisi; sahiplik Finans alanından devralınır. " + TAG})
+            bank = one(db, "SELECT id FROM tdr_data_domains WHERE name=?", ("Banka Mutabakatı",))
+            bank_id = bank["id"] if bank else self.add("data_domains", {
+                "name": "Banka Mutabakatı", "parent_id": closing_id,
+                "description": "Banka ekstreleri ile defter kayıtlarının eşleştirilmesi. " + TAG})
+            sid = self.add("data_sources", {
+                "name": name, "platform": "sql_server", "domain_id": bank_id, "custodian": "mehmet.kaya",
+                "description": "Banka ekstre eşleştirme uygulaması; tablo sahibi veri alanı hiyerarşisinden gelir. " + TAG})
+
+            def upload(tables, **body):
+                doc = {"format": "tedarik.catalog.v1", "tables": [
+                    {"schema": "mutabakat", "name": t, "columns": [{"name": c, "data_type": typ} for c, typ in cols]}
+                    for t, cols in tables]}
+                raw = base64.b64encode(json.dumps(doc).encode()).decode()
+                return D.import_structure(ctx(admin, sid, {"filename": "mutabakat_katalog.json", "content_base64": raw,
+                                                           **body}))
+            key = [("hesap_no", "VARCHAR"), ("banka_kodu", "VARCHAR")]
+            tables = [("ekstre_satir", key + [("islem_tarihi", "DATE"), ("tutar", "DECIMAL"), ("aciklama", "VARCHAR")]),
+                      ("defter_kaydi", key + [("belge_no", "VARCHAR"), ("tutar", "DECIMAL"), ("kayit_tarihi", "DATE")]),
+                      ("eslesme", [("eslesme_id", "BIGINT"), ("ekstre_id", "BIGINT"), ("belge_no", "VARCHAR")]),
+                      ("eslesme_kurali", [("kural_id", "INT"), ("ad", "VARCHAR"), ("oncelik", "INT")]),
+                      ("acik_kalem", key + [("tutar", "DECIMAL"), ("yas_gun", "INT")]),
+                      ("kur_farki", [("tarih", "DATE"), ("doviz", "VARCHAR"), ("fark", "DECIMAL")])]
+            upload(tables)
+            # eşleştirme modülü ERP'ye taşındı: kaynakta yalnızca ekstre ve defter tabloları kaldı
+            after = [t for t in tables if t[0] in ("ekstre_satir", "defter_kaydi", "acik_kalem")]
+            preview = upload(after, scope="full", dry_run=True)
+            if preview.get("removal_guard"):
+                upload(after, scope="full", confirm_removal=True)
+
+        # 4) örneklemeli kalite sonucu (VY-AN-40)
+        rule = one(db, """SELECT r.* FROM tdr_dq_rules r JOIN tdr_data_tables t ON t.id=r.table_id JOIN tdr_data_sources s
+            ON s.id=t.source_id JOIN tdr_data_columns c ON c.id=r.column_id WHERE s.name=? AND t.name=? AND c.name=?
+            AND r.rule_type='format'""", ("SAP S/4HANA Üretim", "KNA1", "STCD1"))
+        if rule and not one(db, "SELECT id FROM tdr_dq_results WHERE rule_id=? AND sampled=1", (rule["id"],)):
+            col = one(db, """SELECT c.id FROM tdr_data_collectors c JOIN tdr_data_tables t ON t.source_id=c.source_id
+                WHERE t.id=? AND c.connector<>'openlineage' ORDER BY c.id LIMIT 1""", (rule["table_id"],))
+            params = {**json.loads(rule["params_json"] or "{}"), "max_rows": 20000}
+            current = crud.get(db, Q.RULES, rule["id"])
+            crud.update(db, Q.RULES, rule["id"], {"params_json": json.dumps(params)}, admin)
+            audit_log.log(db, admin, "UPDATE", "dq_rules", rule["id"], {
+                **audit_log.update_changes(current, {"params_json": json.dumps(params)}),
+                "not": "Gece penceresi kısaldı; toplayıcı bu kuralda en çok 20.000 değer okuyacak (sonuç örnekleme olur)"})
+            total = int((one(db, "SELECT row_count FROM tdr_data_tables WHERE id=?", (rule["table_id"],)) or {}).get(
+                "row_count") or 48000)
+            population = max(20001, int(total * 0.97))
+            checked = 19870
+            Q.record_result(db, crud.get(db, Q.RULES, rule["id"]), checked=checked, failed=int(checked * 0.018),
+                            source="collector" if col else "manual", principal=admin,
+                            collector_id=col["id"] if col else None, sampled=True, sample_size=20000,
+                            population=population)
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -2771,4 +2881,4 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
                    ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
                    ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"),
-                   ("volume_doc_cmdb_controls", "core"))
+                   ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"))

@@ -200,8 +200,20 @@ Kullanıcı kaydınızda e-posta adresi olmalı ve kurum e-posta bağlantısın�
 **"Veri kümesi" ile "tablo" aynı şey mi?**
 Evet. Katalogdaki her tablo, görünüm veya rapor bir veri kümesidir; sahiplik ve sözlük bağı bu düzeyde atanır. Rollerin açıklaması [Sahiplik Matrisi](#/stewardship) ekranının üstündedir.
 
-**Toplayıcı "kaldırma eşiği aşıldı" hatası veriyor.**
-Gönderim kaynaktaki tabloların büyük kısmını kaldırılmış gösteriyor; çoğunlukla toplayıcı hesabının yetkisi veya kapsam ayarı değişmiştir. Değişiklik gerçekse toplayıcı kaydında eşiği geçici olarak yükseltin.
+**Toplayıcı "toplu kaldırma eşiği" hatası veriyor.**
+Gönderim kaynağın tablolarının veya gönderilen tabloların kolonlarının büyük kısmını kaldırılmış gösteriyor; çoğunlukla toplayıcı hesabının yetkisi veya kapsam ayarı değişmiştir. Değişiklik gerçekse toplayıcı kaydında eşiği geçici olarak yükseltin.
+
+**Elle içe aktarımda "Toplu kaldırma uyarısı" çıkıyor.**
+Dosya kaynaktaki nesnelerin çoğunu kaldırılmış gösteriyor. Dökümü tam yetkili bir hesapla yeniden alın; döküm gerçekten tamsa ön izlemedeki onay kutusunu işaretleyip içe aktarın.
+
+**Katalogda "+ Yeni" ile tablo veya kolon ekleyemiyorum.**
+Tablo ve kolonlar yalnızca içe aktarımla veya toplayıcıyla oluşur (K-058). Kaynağın kataloğunu içe aktarın; iş adı ve açıklamayı sonra ekranda girin.
+
+**Kritiklik seviyesinde CDE kutusu "Düzenle" formunda yok.**
+Seviyede kullanımda terim varsa CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı **Değişiklik öner** ile onaya gider; başka bir yönetici onaylar.
+
+**Kalite sonucunda "örnekleme" yazıyor.**
+Toplayıcı okuma sınırına ulaştı; sonuç okunan değerler üzerindendir. Oran iletide yazar. Tamamını denetlemek için kuralın `max_rows` parametresini artırın veya kuralı SQL ile ölçülen bir türe çevirin.
 
 **Toplayıcı anahtarını kaybettim.**
 Anahtar bir kez gösterilir ve platformda saklanmaz. Toplayıcı ekranında **Anahtarı yenile** ile yenisini alın; eskisi geçersiz olur.

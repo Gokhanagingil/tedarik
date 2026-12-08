@@ -35,6 +35,7 @@ from ..db import fold, one, rows, utcnow
 from ..http import API, MAX_UPLOAD_BODY, Raw
 from ..labels import CHOICES
 from ..schema import Resource, fk
+from .core import policy
 
 M = "datagov"
 REQUIRES = ("cmdb", "grc", "risks", "documents")
@@ -74,7 +75,8 @@ TABLES = Resource("data_tables", "Veri Tabloları", {
     "classification": "TEXT", "certified": "INTEGER NOT NULL DEFAULT 0", "status": "TEXT NOT NULL DEFAULT 'active'",
     "row_count": "INTEGER", "retention_rule_id": fk("retention_rules", False), "first_seen_at": "TIMESTAMP",
     "last_seen_at": "TIMESTAMP", "removed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
-    module=M, write="write", unique=(("source_id", "schema_name", "name"),), search=("name", "business_name"),
+    module=M, write="write", api=("list", "get", "update"),          # oluşturma yalnızca içe aktarımla (K-058)
+    unique=(("source_id", "schema_name", "name"),), search=("name", "business_name"),
     readonly=("technical_description", "first_seen_at", "last_seen_at", "removed_at"),
     enums={"object_type": OBJECT_TYPES, "classification": CLASSES, "status": ("active", "deprecated", "removed")})
 
@@ -85,7 +87,8 @@ COLUMNS = Resource("data_columns", "Veri Kolonları", {
     "personal_data": "TEXT", "is_critical": "INTEGER NOT NULL DEFAULT 0", "status": "TEXT NOT NULL DEFAULT 'active'",
     "previous_type": "TEXT", "first_seen_at": "TIMESTAMP", "removed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL",
     "updated_at": "TIMESTAMP"},
-    module=M, write="write", unique=(("table_id", "name"),), search=("name", "business_name"),
+    module=M, write="write", api=("list", "get", "update"),          # oluşturma yalnızca içe aktarımla (K-058)
+    unique=(("table_id", "name"),), search=("name", "business_name"),
     readonly=("technical_description", "status", "previous_type", "first_seen_at", "removed_at"),
     enums={"classification": CLASSES, "personal_data": PERSONAL, "status": ("active", "removed")})
 
@@ -138,10 +141,24 @@ DOC = "(COALESCE(c.business_name,'')<>'' OR COALESCE(c.description,'')<>'' OR m.
 DOC_X = ("(COALESCE(c.business_name,'')<>'' OR COALESCE(c.description,'')<>'' OR EXISTS (SELECT 1 FROM tdr_term_columns mm "
          "WHERE mm.column_id=c.id))")
 LINKED = "LEFT JOIN (SELECT DISTINCT column_id FROM tdr_term_columns) m ON m.column_id=c.id"
-EFFECTIVE = """LEFT JOIN tdr_data_domains d ON d.id=COALESCE(t.domain_id, s.domain_id)
-    LEFT JOIN tdr_data_domains pd ON pd.id=d.parent_id"""
-EFF_COLS = """COALESCE(t.owner, d.owner, pd.owner, s.owner) AS eff_owner,
-    COALESCE(t.steward, d.steward, pd.steward, s.steward) AS eff_steward, COALESCE(t.custodian, s.custodian) AS eff_custodian"""
+# Etkin sorumlu tek tanımdır (K-058, VY-AN-09): tablo → veri alanı zinciri (en çok DOMAIN_DEPTH düzey) → kaynak; boş metin
+# değer sayılmaz. Liste, süzgeç, gösterge ve sağlık kontrolü bu özyinelemeli sorguyu, tablo ekranı `_effective` ile aynı
+# sırayı kullanır. Döngülü (bozuk) hiyerarşide zincir derinlik sınırında durur.
+DOMAIN_DEPTH = 10
+EFF_DOMAINS = f"""(WITH RECURSIVE dc (start_id, next_id, depth, owner, steward) AS (
+        SELECT id, parent_id, 1, NULLIF(owner, ''), NULLIF(steward, '') FROM tdr_data_domains
+        UNION ALL
+        SELECT dc.start_id, p.parent_id, dc.depth + 1, COALESCE(dc.owner, NULLIF(p.owner, '')),
+               COALESCE(dc.steward, NULLIF(p.steward, ''))
+        FROM dc JOIN tdr_data_domains p ON p.id=dc.next_id
+        WHERE dc.depth < {DOMAIN_DEPTH} AND (dc.owner IS NULL OR dc.steward IS NULL))
+    SELECT start_id AS id, MAX(owner) AS owner, MAX(steward) AS steward FROM dc GROUP BY start_id)"""
+EFFECTIVE = f"""LEFT JOIN tdr_data_domains d ON d.id=COALESCE(t.domain_id, s.domain_id)
+    LEFT JOIN {EFF_DOMAINS} de ON de.id=d.id"""
+EFF_OWNER = "COALESCE(NULLIF(t.owner, ''), de.owner, NULLIF(s.owner, ''))"
+EFF_STEWARD = "COALESCE(NULLIF(t.steward, ''), de.steward, NULLIF(s.steward, ''))"
+EFF_COLS = f"""{EFF_OWNER} AS eff_owner, {EFF_STEWARD} AS eff_steward,
+    COALESCE(NULLIF(t.custodian, ''), NULLIF(s.custodian, '')) AS eff_custodian"""
 
 
 def _me(principal):
@@ -169,7 +186,7 @@ def _notify(db, *args, **kw):
 def _domain_units(db, domain_id):
     """Veri alanının ve üst alanlarının sorumlu birimleri (Birim Kullanıcısının yazma kapsamı)."""
     units, seen = set(), set()
-    while domain_id and domain_id not in seen and len(seen) < 10:
+    while domain_id and domain_id not in seen and len(seen) < DOMAIN_DEPTH:
         seen.add(domain_id)
         d = one(db, "SELECT parent_id, org_unit_id FROM tdr_data_domains WHERE id=?", (domain_id,))
         if not d:
@@ -623,6 +640,52 @@ def _type_sig(data_type, length):
     return f"{(data_type or '').upper()}({length})" if length else (data_type or "").upper()
 
 
+REMOVAL_MIN_TABLES = 2      # tek nesnenin olağan kaldırılması eşiğe takılmaz (K-058)
+REMOVAL_MIN_COLUMNS = 3
+
+
+def removal_check(db, source, catalog, scope, limit):
+    """Toplu kaldırma denetimi (K-058; elle içe aktarım ve toplayıcı ortak). Kapsam şema veya tam ise kaldırılacak tablo
+    oranı, her kapsamda gönderide yer alan var olan tabloların kaldırılacak kolon oranı eşikle karşılaştırılır.
+    Dönüş: eşik kapalıysa veya aşılmadıysa None; aşıldıysa {limit, tables, columns, message}."""
+    limit = int(limit)
+    if limit >= 100:
+        return None
+    active = rows(db, "SELECT id, schema_name, name FROM tdr_data_tables WHERE source_id=? AND status<>'removed'",
+                  (source["id"],))
+    out = {"limit": limit, "tables": None, "columns": None}
+    if scope in ("schemas", "full") and active:
+        schemas = {k[0] for k in catalog.tables}
+        removed = [t for t in active if (scope == "full" or t["schema_name"].lower() in schemas)
+                   and (t["schema_name"].lower(), t["name"].lower()) not in catalog.tables]
+        if len(removed) >= REMOVAL_MIN_TABLES and 100 * len(removed) > limit * len(active):
+            out["tables"] = {"active": len(active), "removed": len(removed),
+                             "pct": round(100 * len(removed) / len(active))}
+    sent = {t["id"]: catalog.tables[key] for t in active
+            if (key := (t["schema_name"].lower(), t["name"].lower())) in catalog.tables}
+    total = gone = 0
+    if sent:
+        for col in rows(db, """SELECT c.table_id, c.name FROM tdr_data_columns c JOIN tdr_data_tables t ON t.id=c.table_id
+                WHERE t.source_id=? AND t.status<>'removed' AND c.status='active'""", (source["id"],)):
+            t = sent.get(col["table_id"])
+            if t is not None:
+                total += 1
+                gone += col["name"].lower() not in t["columns"]
+    if gone >= REMOVAL_MIN_COLUMNS and 100 * gone > limit * total:
+        out["columns"] = {"active": total, "removed": gone, "pct": round(100 * gone / total)}
+    if not out["tables"] and not out["columns"]:
+        return None
+    parts = []
+    if out["tables"]:
+        x = out["tables"]
+        parts.append(f"kaynağın {x['active']} etkin tablosundan {x['removed']} tanesi (%{x['pct']})")
+    if out["columns"]:
+        x = out["columns"]
+        parts.append(f"gönderilen tabloların {x['active']} etkin kolonundan {x['removed']} tanesi (%{x['pct']})")
+    out["message"] = f"Bu yükleme {' ve '.join(parts)} kaldırılmış gösteriyor; toplu kaldırma eşiği %{limit}."
+    return out
+
+
 def apply_structure(db, source, catalog, *, scope="tables", dry_run=False, principal=None, filename="", collector_id=None):
     if scope not in SCOPES:
         raise crud.Invalid("Kapsam tables, schemas veya full olmalı")
@@ -762,11 +825,22 @@ def import_structure(c):
     default_schema = str(c.body.get("default_schema") or "").strip()[:128]
     catalog = parse_catalog(filename, raw, default_schema)
     dry_run = bool(c.body.get("dry_run"))
-    summary = apply_structure(c.db, source, catalog, scope=c.body.get("scope") or "tables", dry_run=dry_run,
-                              principal=c.principal, filename=filename)
+    scope = c.body.get("scope") or "tables"
+    if scope not in SCOPES:
+        raise crud.Invalid("Kapsam tables, schemas veya full olmalı")
+    # K-058 (VY-AN-02): toplayıcıdaki toplu kaldırma eşiği elle içe aktarımda ön izlemede uyarı, içe aktarımda onaydır
+    guard = removal_check(c.db, source, catalog, scope, policy(c.db, "datagov.collector_max_removal_pct", 30))
+    confirmed = c.body.get("confirm_removal") is True
+    if guard and not dry_run and not confirmed:
+        raise crud.Conflict(guard["message"] + " Dosyanın kaynağın tam dökümü olduğunu ve katalog okuma yetkisi tam bir "
+                            "hesapla alındığını doğruladıysanız kaldırmayı onaylayarak yeniden içe aktarın.")
+    summary = apply_structure(c.db, source, catalog, scope=scope, dry_run=dry_run, principal=c.principal, filename=filename)
+    summary["removal_guard"] = guard
     if not dry_run:
-        audit.log(c.db, c.principal, "IMPORT", "data_sources", source["id"],
-                  {"filename": filename, "format": catalog.format, "counts": summary["counts"], "scope": summary["scope"]})
+        entry = {"filename": filename, "format": catalog.format, "counts": summary["counts"], "scope": summary["scope"]}
+        if guard:
+            entry["removal_confirmed"] = {k: guard[k] for k in ("limit", "tables", "columns")}
+        audit.log(c.db, c.principal, "IMPORT", "data_sources", source["id"], entry)
     return summary
 
 
@@ -1534,7 +1608,7 @@ def _effective(db, table):
     chain = []
     domain_id = table["domain_id"] or s["domain_id"]
     seen = set()
-    while domain_id and domain_id not in seen and len(seen) < 10:
+    while domain_id and domain_id not in seen and len(seen) < DOMAIN_DEPTH:    # SQL tanımıyla aynı (K-058)
         seen.add(domain_id)
         d = one(db, "SELECT id, code, name, owner, steward, parent_id, org_unit_id FROM tdr_data_domains WHERE id=?", (domain_id,))
         if not d:
@@ -1723,7 +1797,7 @@ def source_context(c):
 FILTERS = {
     "undocumented": f"""(EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active'
         AND NOT {DOC_X}) OR (COALESCE(t.business_name,'')='' AND COALESCE(t.description,'')=''))""",
-    "unowned": "COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NULL",
+    "unowned": f"{EFF_OWNER} IS NULL",
     "personal": "EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active' AND "
                 "c.personal_data IN ('personal','special'))",
     "critical": "EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active' AND (c.is_critical=1 OR "
@@ -1733,7 +1807,7 @@ FILTERS = {
     "changed": "EXISTS (SELECT 1 FROM tdr_catalog_changes x WHERE x.table_id=t.id)",
     # K-041 göstergelerinin eksik listeleri
     "uncataloged": "NOT ((COALESCE(t.business_name,'')<>'' OR COALESCE(t.description,'')<>'') AND "
-                   "COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NOT NULL AND t.classification IS NOT NULL)",
+                   f"{EFF_OWNER} IS NOT NULL AND t.classification IS NOT NULL)",
     "unlinked": "(NOT EXISTS (SELECT 1 FROM tdr_term_tables m JOIN tdr_glossary_terms g ON g.id=m.term_id WHERE m.table_id=t.id "
                 "AND g.status='approved') AND NOT EXISTS (SELECT 1 FROM tdr_term_columns m JOIN tdr_glossary_terms g ON "
                 "g.id=m.term_id JOIN tdr_data_columns c ON c.id=m.column_id WHERE c.table_id=t.id AND c.status='active' AND "
@@ -1896,8 +1970,8 @@ def overview(c):
         SUM(CASE WHEN c.personal_data IS NULL THEN 1 ELSE 0 END) AS unassessed
         FROM tdr_data_columns c JOIN tdr_data_tables t ON t.id=c.table_id {LINKED}
         WHERE c.status='active' AND t.status<>'removed'""")
-    tab = one(db, f"""SELECT COUNT(*) AS tables, SUM(CASE WHEN COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NOT NULL
-        THEN 1 ELSE 0 END) AS owned, SUM(CASE WHEN COALESCE(t.steward, d.steward, pd.steward, s.steward) IS NOT NULL
+    tab = one(db, f"""SELECT COUNT(*) AS tables, SUM(CASE WHEN {EFF_OWNER} IS NOT NULL
+        THEN 1 ELSE 0 END) AS owned, SUM(CASE WHEN {EFF_STEWARD} IS NOT NULL
         THEN 1 ELSE 0 END) AS stewarded, SUM(CASE WHEN t.certified=1 THEN 1 ELSE 0 END) AS certified
         FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id {EFFECTIVE} WHERE t.status<>'removed'""")
     terms = {r["status"]: r["n"] for r in rows(db, "SELECT status, COUNT(*) AS n FROM tdr_glossary_terms GROUP BY status")}
@@ -1987,7 +2061,7 @@ def stewardship(c):
     unowned = one(db, f"""SELECT COUNT(*) AS n FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id {EFFECTIVE}
         WHERE t.status<>'removed' AND {FILTERS['unowned']}""")["n"]
     no_steward = one(db, f"""SELECT COUNT(*) AS n FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id
-        {EFFECTIVE} WHERE t.status<>'removed' AND COALESCE(t.steward, d.steward, pd.steward, s.steward) IS NULL""")["n"]
+        {EFFECTIVE} WHERE t.status<>'removed' AND {EFF_STEWARD} IS NULL""")["n"]
     return {"people": matrix, "domains": domains, "sources": sources, "unowned_tables": unowned,
             "tables_without_steward": no_steward}
 
@@ -2060,6 +2134,7 @@ def my_work_items(db, principal):
     soon = (date.today() + timedelta(days=30)).isoformat()
     out["glossary_review"] = rows(db, f"""SELECT id, code, name AS title, review_date FROM tdr_glossary_terms WHERE
         status='approved' AND owner IN ({marks}) AND review_date <= ? ORDER BY review_date""", (*names, soon))
+    out["levels_to_approve"] = data_policy.level_work_items(db, principal)         # K-058
     out.update(privacy.my_work_items(db, principal))
     out.update(collection.my_work_items(db, principal, names))
     out.update(quality.my_work_items(db, principal, names))

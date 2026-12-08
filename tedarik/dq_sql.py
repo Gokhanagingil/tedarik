@@ -126,6 +126,13 @@ def build(rule, dialect):
     raise RuleError("Bilinmeyen kural türü")
 
 
+def population_sql(rule, dialect):
+    """Python ile değerlendirilen kuralda kolonun boş olmayan değer sayısı; okuma sınırına ulaşılınca örneklemenin
+    oranını vermek için çalıştırılır (K-058)."""
+    t = table_ref(rule.get("schema"), rule["table"], dialect)
+    return f"SELECT COUNT({quote(rule.get('column') or '', dialect)}) AS population FROM {t}"
+
+
 def is_vkn(value):
     """Vergi kimlik numarası (10 hane, GİB algoritması)."""
     s = str(value).strip()

@@ -54,6 +54,7 @@ RULES = Resource("dq_rules", "Veri Kalitesi Kuralları", {
            "status": ("draft", "active", "retired"), "last_result": ("pass", "fail", "error")})
 RESULTS = Resource("dq_results", "Kalite Kuralı Sonuçları", {
     "rule_id": fk("dq_rules"), "checked": "INTEGER", "failed": "INTEGER", "measured": "TEXT", "pass_rate": "REAL",
+    "sampled": "INTEGER", "population": "INTEGER",          # K-058: okuma sınırına ulaşan sonuç örneklemedir
     "result": "TEXT NOT NULL", "message": "TEXT", "source": "TEXT NOT NULL", "collector_id": fk("data_collectors", False),
     "execution_id": fk("executions", False), "run_at": "TIMESTAMP NOT NULL", "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL"},
@@ -266,8 +267,33 @@ def _action(db, rule, finding_id, now):
                       now)).lastrowid
 
 
+def _sampling(sampled, sample_size, population, checked):
+    """Toplayıcının örnekleme bilgisi (K-058): (sampled 1/0/None, population, ileti eki)."""
+    if sampled is None:
+        return None, None, ""
+    if sampled not in (True, False, 0, 1):
+        raise crud.Invalid("Örnekleme bilgisi (sampled) evet veya hayır olmalı")
+    if not sampled:
+        return 0, None, ""
+    try:
+        read = int(sample_size if sample_size is not None else checked or 0)
+        total = None if population in (None, "") else int(population)
+    except (TypeError, ValueError):
+        raise crud.Invalid("Örnekleme sayıları tam sayı olmalı") from None
+    if read < 0 or (total is not None and total < 0):
+        raise crud.Invalid("Örnekleme sayıları negatif olamaz")
+    n = lambda v: f"{v:,}".replace(",", ".")              # Türkçe binlik ayırıcı
+    if total and total >= read:
+        pct = f"{100 * read / total:.1f}".replace(".", ",")
+        note = f"örnekleme: {n(read)} / {n(total)} değer okundu (%{pct})"
+    else:
+        note = f"örnekleme: ilk {n(read)} değer okundu (toplam bilinmiyor)"
+        total = None
+    return 1, total, " — " + note
+
+
 def record_result(db, rule, *, checked=None, failed=None, measured=None, source, principal, collector_id=None, error=None,
-                  run_at=None):
+                  run_at=None, sampled=None, sample_size=None, population=None):
     """Sonucu yazar; başarısızlıkta GRC bağlantısını ve bildirimi işletir. Dönüş: sonuç sözlüğü."""
     now = utcnow()
     run_at = run_at or now
@@ -275,8 +301,11 @@ def record_result(db, rule, *, checked=None, failed=None, measured=None, source,
     if error:
         result, rate, message = "error", None, str(error)[:1000]
         checked = failed = None
+        sampled = population = None
     else:
         result, rate, message, checked, failed = evaluate(rule, checked, failed, measured)
+        sampled, population, extra = _sampling(sampled, sample_size, population, checked)
+        message += extra
     if result in ("pass", "fail") and rule["control_id"]:
         from .grc import record_execution
         control = one(db, "SELECT id, active FROM tdr_controls WHERE id=?", (rule["control_id"],))
@@ -285,7 +314,8 @@ def record_result(db, rule, *, checked=None, failed=None, measured=None, source,
                 "control_id": rule["control_id"], "status": result, "details": f"{rule['code']} {rule['name']}: {message}",
                 "sample_size": checked, "exceptions": failed,
                 "provenance": {"source": "data_quality", "rule": rule["code"], "collection_status": "complete",
-                               "measured": str(measured)[:100] if measured is not None else None}}, source="system")
+                               "measured": str(measured)[:100] if measured is not None else None,
+                               "sampled": bool(sampled), "population": population}}, source="system")
             execution_id, finding_id = r["execution_id"], r["finding_id"]
             if finding_id and not r["finding_repeated"]:
                 action_id = _action(db, rule, finding_id, now)
@@ -293,10 +323,11 @@ def record_result(db, rule, *, checked=None, failed=None, measured=None, source,
         finding_id, new = _open_finding(db, rule, message, checked, failed, now)
         if new:
             action_id = _action(db, rule, finding_id, now)
-    db.execute("""INSERT INTO tdr_dq_results (rule_id, checked, failed, measured, pass_rate, result, message, source, collector_id,
-        execution_id, run_at, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-               (rule["id"], checked, failed, None if measured is None else str(measured)[:100], rate, result, message, source,
-                collector_id, execution_id, run_at, principal.username if principal else "system", now))
+    db.execute("""INSERT INTO tdr_dq_results (rule_id, checked, failed, measured, pass_rate, sampled, population, result,
+        message, source, collector_id, execution_id, run_at, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               (rule["id"], checked, failed, None if measured is None else str(measured)[:100], rate, sampled, population,
+                result, message, source, collector_id, execution_id, run_at, principal.username if principal else "system",
+                now))
     sets = {"last_run_at": run_at, "last_result": result, "last_pass_rate": rate, "last_message": message}
     if finding_id:
         sets["finding_id"] = finding_id
@@ -728,7 +759,8 @@ def collector_results(c):
             with db.savepoint():
                 r = record_result(db, by_code[item["rule"]], checked=item.get("checked"), failed=item.get("failed"),
                                   measured=item.get("measured"), error=item.get("error"), source="collector",
-                                  principal=c.principal, collector_id=col["id"])
+                                  principal=c.principal, collector_id=col["id"], sampled=item.get("sampled"),
+                                  sample_size=item.get("sample_size"), population=item.get("population"))
             out[r["result"]] += 1
         except crud.Invalid as exc:
             with db.savepoint():

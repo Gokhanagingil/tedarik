@@ -30,7 +30,7 @@ from ..labels import CHOICES
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
 from .core import policy
-from .datagov import COLUMNS, EFFECTIVE, M, SOURCES, TABLES, TERMS, _effective, _ids, _me, _qualified, _same, _writable
+from .datagov import COLUMNS, EFF_OWNER, EFFECTIVE, M, SOURCES, TABLES, TERMS, _effective, _ids, _me, _qualified, _same, _writable
 
 PRIVACY_ROLES = {"ADMIN", "SUPPLIER_MANAGER"}
 LEGAL_BASES = ("explicit_consent", "law", "vital_interest", "contract", "legal_obligation", "made_public", "legal_claims",
@@ -1131,7 +1131,7 @@ def table_risks(db, table_ids=None):
         where.append(f"t.id IN ({','.join('?' * len(table_ids))})")
         args += list(table_ids)
     tables = rows(db, f"""SELECT t.id, t.name, t.schema_name, t.row_count, t.classification, t.retention_rule_id, s.name AS source_name,
-        COALESCE(t.owner, d.owner, pd.owner, s.owner) AS eff_owner FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id
+        {EFF_OWNER} AS eff_owner FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id
         {EFFECTIVE} WHERE {' AND '.join(where)}""", args)
     if not tables:
         return {}

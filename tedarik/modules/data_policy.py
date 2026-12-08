@@ -12,8 +12,8 @@
   en çok üç koşulla tanımlanır. Ham veri platforma gelmez; koşul kaynağın SQL diliyle gösterilir. Kod tabloları için
   "değer;terim" satırlarıyla toplu eşleme yapılır.
 - Göstergeler: CMDB'ye göre katalog kapsaması, kataloglanmış ve sözlükle ilişkili veri kümesi (tablo) oranı, sözlüğe
-  bağlı ve tanımlı kolon oranı, sahiplik, kritik terimlerde kalite kuralı kapsaması, onaylı terim oranı. Günde bir
-  değiştirilemez anlık görüntü eğilimi verir; hedefler ve CMDB sınıfları politikadadır.
+  bağlı ve tanımlı kolon oranı, sahiplik, kritik terimlerde kalite kuralı kapsaması, onaylı terim oranı. Günlük
+  zamanlanmış görevin yazdığı değiştirilemez anlık görüntü eğilimi verir (K-058); hedefler ve CMDB sınıfları politikadadır.
 """
 import json
 import re
@@ -26,7 +26,7 @@ from ..labels import CHOICES
 from ..schema import Resource, fk
 from . import reminder
 from .core import POLICY_RULES, policy
-from .datagov import CLASSES, EFFECTIVE, M, TABLES, TERMS, _table_units, _today, _writable
+from .datagov import CLASSES, EFF_OWNER, EFFECTIVE, M, TABLES, TERMS, _me, _table_units, _today, _writable
 
 OPERATORS = ("in", "not_in", "between", "prefix", "empty", "not_empty")
 KPI_KEYS_ALL = ("catalog_coverage", "cataloged_tables", "linked_tables", "linked_columns", "documented_columns", "owned_tables",
@@ -41,8 +41,10 @@ LEVELS = Resource("data_criticality_levels", "Kritiklik Seviyeleri", {
     "name": "TEXT NOT NULL UNIQUE", "position": "INTEGER NOT NULL", "definition": "TEXT NOT NULL", "criteria": "TEXT",
     "requirements": "TEXT", "cde": "INTEGER NOT NULL DEFAULT 0", "dq_required": "INTEGER NOT NULL DEFAULT 0",
     "review_months": "INTEGER", "document_id": fk("documents", False), "active": "INTEGER NOT NULL DEFAULT 1",
+    "pending_json": "TEXT", "pending_by": "TEXT", "pending_note": "TEXT", "pending_at": "TIMESTAMP",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
-    module=M, write="manage", search=("name", "definition"))
+    module=M, write="manage", search=("name", "definition"),
+    readonly=("pending_json", "pending_by", "pending_note", "pending_at"))
 
 CLASS_DEFS = Resource("data_classification_levels", "Gizlilik Sınıfı Tanımları", {
     "classification": "TEXT NOT NULL UNIQUE", "definition": "TEXT NOT NULL", "examples": "TEXT", "handling": "TEXT",
@@ -162,6 +164,26 @@ POLICY_RULES.update({"datagov.kpi_targets": _check_targets, "datagov.catalog_ci_
 
 # ------------------------------------------------------------------ kritiklik seviyesi kuralları
 
+GOVERNED = ("cde", "dq_required", "review_months")    # kullanımda terimi olan seviyede dört gözle değişir (K-058)
+GOVERNED_LABELS = {"cde": "Kritik veri öğesi (CDE)", "dq_required": "Kalite kuralı zorunlu",
+                   "review_months": "Gözden geçirme sıklığı (ay)"}
+
+
+def _norm(field, value):
+    if field == "review_months":
+        return None if value in (None, "") else int(value)
+    return 1 if value in (True, 1, "1", "true") else 0
+
+
+def _governed_changes(current, data):
+    return {f: _norm(f, data[f]) for f in GOVERNED if f in data and _norm(f, data[f]) != _norm(f, current.get(f))}
+
+
+def _terms_in_use(db, level_id):
+    return one(db, """SELECT COUNT(*) AS n, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved
+        FROM tdr_glossary_terms WHERE criticality_id=? AND status<>'retired'""", (level_id,))
+
+
 def _level_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     if merged.get("position") is not None and not 1 <= int(merged["position"]) <= 20:
@@ -169,14 +191,19 @@ def _level_rules(db, data, current, principal):
     if merged.get("review_months") is not None and not 1 <= int(merged["review_months"]) <= 120:
         raise crud.Invalid("Gözden geçirme sıklığı 1–120 ay olmalı")
     if current and "active" in data and not data["active"] and current["active"]:
-        used = one(db, "SELECT COUNT(*) AS n FROM tdr_glossary_terms WHERE criticality_id=? AND status<>'retired'",
-                   (current["id"],))["n"]
+        used = _terms_in_use(db, current["id"])["n"]
         if used:
             raise crud.Invalid(f"Bu seviyede {used} terim var; önce terimleri başka seviyeye taşıyın")
-    if current and "cde" in data and int(data["cde"] or 0) != int(current["cde"] or 0):
-        # Terimlerin kritik işareti seviyeyi izler; bu bir tanım değişikliği değil, seviye tanımının sonucudur.
-        db.execute("UPDATE tdr_glossary_terms SET is_critical=? WHERE criticality_id=?",
-                   (int(data["cde"] or 0), current["id"]))
+    changed = _governed_changes(current, data) if current else {}
+    if changed:
+        if current.get("pending_json"):
+            raise crud.Conflict("Bu seviyede onay bekleyen bir değişiklik var; önce onu sonuçlandırın")
+        used = _terms_in_use(db, current["id"])["n"]
+        if used:
+            raise crud.Invalid(f"Bu seviyede {used} terim var: CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme "
+                               "sıklığı dört gözle değişir. 'Değişiklik öner' ile onaya gönderin")
+        if "cde" in changed:     # kullanımda terim yok; kullanım dışı terimlerin işareti seviyeyi izler
+            db.execute("UPDATE tdr_glossary_terms SET is_critical=? WHERE criticality_id=?", (changed["cde"], current["id"]))
 
 
 LEVELS.before_save = _level_rules
@@ -184,6 +211,118 @@ LEVELS.before_save = _level_rules
 
 def level_of(db, level_id):
     return one(db, "SELECT * FROM tdr_data_criticality_levels WHERE id=?", (level_id,)) if level_id else None
+
+
+def _level_view(db, level, principal=None):
+    """Seviye ve bekleyen önerisi: değişiklikler (eski → yeni), etkilenen terimler, karar verebilir mi."""
+    use = _terms_in_use(db, level["id"])
+    out = {**level, "terms": use["n"], "approved_terms": use["approved"] or 0, "pending": None}
+    if level.get("pending_json"):
+        changes = json.loads(level["pending_json"])
+        out["pending"] = {
+            "changes": [{"field": f, "label": GOVERNED_LABELS[f], "old": _norm(f, level.get(f)), "new": v}
+                        for f, v in changes.items() if f in GOVERNED],
+            "by": level["pending_by"], "note": level["pending_note"], "at": level["pending_at"],
+            "can_decide": bool(principal) and principal.auth_type not in ("api_key", "collector")
+                          and principal.can("manage") and level["pending_by"] not in _me(principal),
+            "can_withdraw": bool(principal) and level["pending_by"] in _me(principal)}
+    return out
+
+
+def level_propose(c):
+    """CDE işareti, kalite kuralı zorunluluğu veya gözden geçirme sıklığı değişikliğini onaya gönderir (K-058)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, LEVELS, "update")
+    db = c.db
+    level = crud.get(db, LEVELS, c.params["id"])
+    if level["pending_json"]:
+        raise crud.Conflict("Bu seviyede onay bekleyen bir değişiklik var; önce onu sonuçlandırın")
+    data = {f: c.body[f] for f in GOVERNED if f in c.body}
+    for f in ("cde", "dq_required"):
+        if f in data and data[f] not in (0, 1, True, False):
+            raise crud.Invalid(f"{GOVERNED_LABELS[f]}: evet veya hayır olmalı")
+    if data.get("review_months") not in (None, ""):
+        try:
+            months = int(data["review_months"])
+        except (TypeError, ValueError):
+            raise crud.Invalid("Gözden geçirme sıklığı 1–120 ay olmalı") from None
+        if not 1 <= months <= 120:
+            raise crud.Invalid("Gözden geçirme sıklığı 1–120 ay olmalı")
+    changed = _governed_changes(level, data)
+    if not changed:
+        raise crud.Invalid("Değişiklik yok: CDE işareti, kalite kuralı zorunluluğu veya gözden geçirme sıklığından en az "
+                           "birini değiştirin")
+    use = _terms_in_use(db, level["id"])
+    if not use["n"]:
+        raise crud.Conflict("Bu seviyede kullanımda terim yok; değişikliği 'Düzenle' ile doğrudan yapın")
+    note = str(c.body.get("note") or "").strip()[:1000]
+    if not note:
+        raise crud.Invalid("Değişikliğin gerekçesini yazın")
+    now = utcnow()
+    db.execute("""UPDATE tdr_data_criticality_levels SET pending_json=?, pending_by=?, pending_note=?, pending_at=?,
+        updated_at=? WHERE id=?""", (json.dumps(changed), c.principal.username, note, now, now, level["id"]))
+    audit.log(db, c.principal, "PROPOSE", "data_criticality_levels", level["id"],
+              {"changes": {f: [_norm(f, level.get(f)), v] for f, v in changed.items()}, "terms": use["n"],
+               "approved_terms": use["approved"] or 0, "note": note})
+    return _level_view(db, level_of(db, level["id"]), c.principal)
+
+
+def level_decide(c):
+    """Bekleyen seviye önerisini öneren dışında yönetim yetkili kişi onaylar veya reddeder; öneren geri çekebilir (K-058)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, LEVELS, "update")
+    db = c.db
+    level = crud.get(db, LEVELS, c.params["id"])
+    if not level["pending_json"]:
+        raise crud.Conflict("Bu seviyede onay bekleyen değişiklik yok")
+    decision = c.body.get("decision")
+    if decision not in ("approve", "reject"):
+        raise crud.Invalid("Karar approve veya reject olmalı")
+    proposer, me = level["pending_by"], _me(c.principal)
+    if decision == "approve" and proposer in me:
+        raise crud.Forbidden("Kendi önerinizi onaylayamazsınız; seviye değişikliğini başka bir yönetici onaylar")
+    note = str(c.body.get("note") or "").strip()[:1000] or None
+    changes = {f: v for f, v in json.loads(level["pending_json"]).items() if f in GOVERNED}
+    now = utcnow()
+    clear = {"pending_json": None, "pending_by": None, "pending_note": None, "pending_at": None, "updated_at": now}
+    versions = 0
+    if decision == "approve":
+        sets = {**changes, **clear}
+        db.execute(f"UPDATE tdr_data_criticality_levels SET {', '.join(f'{k}=?' for k in sets)} WHERE id=?",
+                   (*sets.values(), level["id"]))
+        if "cde" in changes:
+            from .datagov import _version
+            flip = rows(db, """SELECT id FROM tdr_glossary_terms WHERE criticality_id=? AND status='approved'
+                AND is_critical<>?""", (level["id"], changes["cde"]))
+            db.execute("UPDATE tdr_glossary_terms SET is_critical=? WHERE criticality_id=?", (changes["cde"], level["id"]))
+            text = (f"Kritiklik seviyesi '{level['name']}' kritik veri öğesi (CDE) sayıldı" if changes["cde"] else
+                    f"Kritiklik seviyesi '{level['name']}' artık kritik veri öğesi (CDE) sayılmıyor")
+            for t in flip:
+                db.execute("UPDATE tdr_glossary_terms SET version=version+1, updated_at=? WHERE id=?", (now, t["id"]))
+                _version(db, crud.get(db, TERMS, t["id"]), f"{text} (K-058). Gerekçe: {level['pending_note']}",
+                         proposer, c.principal.username)
+            versions = len(flip)
+        action = "APPROVE_CHANGE"
+    else:
+        if proposer not in me and not c.principal.can("manage"):
+            raise crud.Forbidden("Öneriyi yalnızca öneren geri çekebilir veya bir yönetici reddedebilir")
+        db.execute(f"UPDATE tdr_data_criticality_levels SET {', '.join(f'{k}=?' for k in clear)} WHERE id=?",
+                   (*clear.values(), level["id"]))
+        action = "WITHDRAW_CHANGE" if proposer in me else "REJECT_CHANGE"
+    audit.log(db, c.principal, action, "data_criticality_levels", level["id"],
+              {"changes": {f: [_norm(f, level.get(f)), v] for f, v in changes.items()}, "proposed_by": proposer,
+               "note": note, "term_versions": versions})
+    return {**_level_view(db, level_of(db, level["id"]), c.principal), "term_versions": versions, "decision": action}
+
+
+def level_work_items(db, principal):
+    """İşlerim: onayınızı bekleyen kritiklik seviyesi değişiklikleri (öneren dışındaki yönetim yetkili kişiler)."""
+    if principal.auth_type in ("api_key", "collector") or not principal.can("manage"):
+        return []
+    me = _me(principal)
+    return [{"id": r["id"], "title": r["name"], "proposer": r["pending_by"], "pending_at": r["pending_at"]}
+            for r in rows(db, """SELECT id, name, pending_by, pending_at FROM tdr_data_criticality_levels
+                WHERE pending_json IS NOT NULL ORDER BY pending_at""") if r["pending_by"] not in me]
 
 
 # ------------------------------------------------------------------ kayıt kümeleri
@@ -458,11 +597,9 @@ def bulk_records(c):
 def definitions(c):
     authz.check(c.principal, TERMS, "read")
     db = c.db
-    levels = rows(db, """SELECT l.*, d.code AS document_code, d.title AS document_title, d.status AS document_status,
-        (SELECT COUNT(*) FROM tdr_glossary_terms g WHERE g.criticality_id=l.id AND g.status='approved') AS approved_terms,
-        (SELECT COUNT(*) FROM tdr_glossary_terms g WHERE g.criticality_id=l.id AND g.status<>'retired') AS terms
-        FROM tdr_data_criticality_levels l LEFT JOIN tdr_documents d ON d.id=l.document_id
-        ORDER BY l.active DESC, l.position, l.name""")
+    levels = [_level_view(db, l, c.principal) for l in rows(db, """SELECT l.*, d.code AS document_code,
+        d.title AS document_title, d.status AS document_status FROM tdr_data_criticality_levels l
+        LEFT JOIN tdr_documents d ON d.id=l.document_id ORDER BY l.active DESC, l.position, l.name""")]
     unrated = one(db, "SELECT COUNT(*) AS n FROM tdr_glossary_terms WHERE criticality_id IS NULL AND status<>'retired'")["n"]
     counts = {k: {"tables": 0, "columns": 0, "terms": 0} for k in CLASSES}
     for r in rows(db, "SELECT classification AS k, COUNT(*) AS n FROM tdr_data_tables WHERE status<>'removed' GROUP BY classification"):
@@ -502,8 +639,8 @@ def measure(db):
         AND COALESCE(ci.environment, 'production')='production'""", classes))}
     tab = one(db, f"""SELECT COUNT(*) AS den,
         SUM(CASE WHEN (COALESCE(t.business_name,'')<>'' OR COALESCE(t.description,'')<>'')
-            AND COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NOT NULL AND t.classification IS NOT NULL THEN 1 ELSE 0 END) AS cataloged,
-        SUM(CASE WHEN COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NOT NULL THEN 1 ELSE 0 END) AS owned,
+            AND {EFF_OWNER} IS NOT NULL AND t.classification IS NOT NULL THEN 1 ELSE 0 END) AS cataloged,
+        SUM(CASE WHEN {EFF_OWNER} IS NOT NULL THEN 1 ELSE 0 END) AS owned,
         SUM(CASE WHEN x.tid IS NOT NULL THEN 1 ELSE 0 END) AS linked
         FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id {EFFECTIVE}
         LEFT JOIN (SELECT c.table_id AS tid FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id
@@ -541,7 +678,8 @@ def _pct(num, den):
 
 
 def snapshot(db, values=None, day=None):
-    """Günün ilk ölçümü değiştirilemez geçmişe yazılır (aynı gün ikinci yazım yok sayılır)."""
+    """Gösterge değerleri değiştirilemez geçmişe yazılır; gün başına tek kayıt (ikinci yazım yok sayılır). Yalnızca günlük
+    zamanlanmış görev çağırır: geçmiş her gün aynı saatin ölçümüdür, panelin açılış saatine bağlı değildir (K-058)."""
     values = values if values is not None else measure(db)
     day, now = day or _today(), utcnow()
     for key, (num, den) in values.items():
@@ -550,10 +688,9 @@ def snapshot(db, values=None, day=None):
     return values
 
 
-def kpis(db, take_snapshot=True, days=180):
+def kpis(db, days=180):
+    """Panel: güncel değer canlı ölçülür; geçmiş ve eğilim günlük görevin yazdığı anlık görüntülerden gelir (yazma yok)."""
     values = measure(db)
-    if take_snapshot:
-        snapshot(db, values)
     targets = {**DEFAULT_TARGETS, **(policy(db, "datagov.kpi_targets", DEFAULT_TARGETS) or {})}
     since = (date.today() - timedelta(days=days)).isoformat()
     history = {}
@@ -589,7 +726,7 @@ def domain_coverage(db):
     return {r["domain_id"]: r for r in rows(db, f"""SELECT d.id AS domain_id, COUNT(*) AS tables,
         SUM(CASE WHEN x.tid IS NOT NULL THEN 1 ELSE 0 END) AS linked,
         SUM(CASE WHEN (COALESCE(t.business_name,'')<>'' OR COALESCE(t.description,'')<>'')
-            AND COALESCE(t.owner, d.owner, pd.owner, s.owner) IS NOT NULL AND t.classification IS NOT NULL THEN 1 ELSE 0 END) AS cataloged
+            AND {EFF_OWNER} IS NOT NULL AND t.classification IS NOT NULL THEN 1 ELSE 0 END) AS cataloged
         FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id {EFFECTIVE}
         LEFT JOIN (SELECT c.table_id AS tid FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id
                    JOIN tdr_data_columns c ON c.id=m.column_id WHERE g.status='approved' AND c.status='active'
@@ -676,5 +813,7 @@ def seed(db):
 
 def register(app):
     app.route("GET", API + "/datagov/definitions", definitions)
+    app.route("POST", API + "/data_criticality_levels/{id}/propose", level_propose)
+    app.route("POST", API + "/data_criticality_levels/{id}/decide", level_decide)
     app.route("POST", API + "/datagov/record-sets/preview", preview)
     app.route("POST", API + "/data_tables/{id}/record-sets/bulk", bulk_records)

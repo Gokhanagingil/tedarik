@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 121 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 128 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -14,9 +14,9 @@
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 17 |
 | [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 8 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 14 |
-| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
+| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 10 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **124** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **131** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -557,15 +557,15 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
-| [VY-AN-01](09-veri-yonetisimi.md) | Risk | Veri Tabloları ve Veri Kolonları genel kayıt uç noktasıyla yazma yetkili kullanıcı tarafından doğrudan oluşturulabilir; böyle bir kayıt içe aktarım ve şema değişikliği kaydı üretmez, kaynakta olmayan nesne katalogda görünebilir. | Açık |
-| [VY-AN-02](09-veri-yonetisimi.md) | Risk | Elle içe aktarımda "Kaynağın tamamı" kapsamı için toplu kaldırma eşiği yoktur (toplayıcıda vardır, 9.6); eksik yetkili bir hesapla alınmış dosya tabloların çoğunu "Kaynakta kaldırıldı" yapar. | Açık |
+| [VY-AN-01](09-veri-yonetisimi.md) | Risk | Veri Tabloları ve Veri Kolonları genel kayıt uç noktasıyla yazma yetkili kullanıcı tarafından doğrudan oluşturulabilir; böyle bir kayıt içe aktarım ve şema değişikliği kaydı üretmez, kaynakta olmayan nesne katalogda görünebilir. | Giderildi |
+| [VY-AN-02](09-veri-yonetisimi.md) | Risk | Elle içe aktarımda "Kaynağın tamamı" kapsamı için toplu kaldırma eşiği yoktur (toplayıcıda vardır, 9.6); eksik yetkili bir hesapla alınmış dosya tabloların çoğunu "Kaynakta kaldırıldı" yapar. | Giderildi |
 | [VY-AN-03](09-veri-yonetisimi.md) | Eksik | Tablo veya kolon yeniden adlandırması tanınmaz (VY-V-02). | Açık |
 | [VY-AN-04](09-veri-yonetisimi.md) | Çelişki | Kılavuz Excel dışa aktarımının "tablo veya kaynak ekranından" alındığını söyler; kodda düğme yalnızca kaynak ekranındadır. | Açık |
 | [VY-AN-05](09-veri-yonetisimi.md) | Eksik | Kullanıcı "Kaynakta kaldırıldı" tabloyu "Kullanımda" durumuna geri alabilir (yalnızca kaldırıldı seçimi engellenir). | Açık |
 | [VY-AN-06](09-veri-yonetisimi.md) | Eksik | Kaynaklar için katalog tazeliği ölçülmez (son içe aktarımdan bu yana geçen süre için eşik ve sağlık kontrolü yok; toplayıcıda gecikme vardır). | Açık |
 | [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Giderildi |
 | [VY-AN-08](09-veri-yonetisimi.md) | Çelişki | Kılavuz Sahiplik Matrisi'nden "toplu atama yapılır" der; kodda matris salt okunurdur, toplu atama Veri Kataloğu'nun toplu işlem çubuğundadır. | Açık |
-| [VY-AN-09](09-veri-yonetisimi.md) | Risk | Etkin sorumlu iki farklı yolla hesaplanır: tablo ekranı ve sağlık kontrolleri dışındaki ayrıntı ekranları 10 düzeye kadar üst veri alanı gezer; liste, süzgeç, gösterge ve sağlık kontrolü sorguları yalnızca alan ve bir üst alanı okur. | Açık |
+| [VY-AN-09](09-veri-yonetisimi.md) | Risk | Etkin sorumlu iki farklı yolla hesaplanır: tablo ekranı ve sağlık kontrolleri dışındaki ayrıntı ekranları 10 düzeye kadar üst veri alanı gezer; liste, süzgeç, gösterge ve sağlık kontrolü sorguları yalnızca alan ve bir üst alanı okur. | Giderildi |
 | [VY-AN-10](09-veri-yonetisimi.md) | Eksik | Sahipliğin dönemsel teyidi (yeniden onay) yoktur. | Açık |
 | [VY-AN-11](09-veri-yonetisimi.md) | Eksik | Rol açıklamasındaki görevler (erişim kararı, kalite eşiği belirleme) sistemde bir onay veya görev olarak karşılık bulmaz. | Açık |
 | [VY-AN-12](09-veri-yonetisimi.md) | Çelişki | Kılavuz "terimin veya veri alanının sahibi ya da veri yöneticisi Onayla/İade et" der; kodda veri yöneticisi onaylayamaz, veri alanı sahibi yalnızca terimin sahibi boşsa onaylar. | Açık |
@@ -575,7 +575,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-16](09-veri-yonetisimi.md) | Eksik | Gözden geçirme tarihi geldiğinde "gözden geçirildi, değişiklik yok" diye kayıt düşmenin bir yolu yoktur; tarih elle ileri alınır ve sürüm oluşmaz. | Açık |
 | [VY-AN-17](09-veri-yonetisimi.md) | Eksik | Terim kullanım dışı bırakıldığında bağlı kolon, kayıt kümesi ve kalite kuralları işaretlenmez; yerine geçen terime taşıma yardımı yoktur. | Açık |
 | [VY-AN-18](09-veri-yonetisimi.md) | Çelişki | K-041 "seviye yazma Yöneticide" der; kodda yazma seviyesi `manage` olduğu için Tedarikçi Yöneticisi de seviye ve sınıf tanımı değiştirir. | Açık |
-| [VY-AN-19](09-veri-yonetisimi.md) | Risk | Seviyenin CDE işareti veya gözden geçirme sıklığı değiştirildiğinde etkilenen terimlerde sürüm üretilmez ve onay aranmaz; tek kullanıcı bir hamlede tüm kritik veri öğesi kümesini değiştirebilir. | Açık |
+| [VY-AN-19](09-veri-yonetisimi.md) | Risk | Seviyenin CDE işareti veya gözden geçirme sıklığı değiştirildiğinde etkilenen terimlerde sürüm üretilmez ve onay aranmaz; tek kullanıcı bir hamlede tüm kritik veri öğesi kümesini değiştirebilir. | Giderildi |
 | [VY-AN-20](09-veri-yonetisimi.md) | Eksik | Seviye kriterleri serbest metindir; terime seviye seçerken kriter soruları (düzenleyici rapor, finansal tablo, çok sistemli kullanım, müşteri etkisi) yanıtlatılmaz. | Açık |
 | [VY-AN-21](09-veri-yonetisimi.md) | Eksik | Gereklilik metnindeki "soy kütüğü belgelenir" ve "kolonlar sözlüğe bağlanır" beklentileri ölçülmez. | Açık |
 | [VY-AN-22](09-veri-yonetisimi.md) | Eksik | Eşleşen kayıt sayısı hiçbir zaman ölçülmez; boş dönen (artık hiçbir kayda uymayan) küme fark edilmez (VY-V-11). | Açık |
@@ -585,7 +585,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-26](09-veri-yonetisimi.md) | Çelişki | Kılavuz bazı ekran adlarında koddan ayrılır: terim sekmesi "Kullanıldığı yer" (ekranda "Kullanıldığı yerler"); işleçler "şunlardan biri değil" ve "arasında" (ekranda "şunlar dışında" ve "aralıkta (alt ve üst)"); sağlık kontrolü "veri yöneticisi olmayan kritik veri öğeleri" (kod sahibi veya veri yöneticisi eksik olanları sayar); toplayıcı hatası yalnızca teknik sorumluya gider gibi anlatılır (kod veri yöneticisine ve oluşturana da gönderir). | Açık |
 | [VY-AN-27](09-veri-yonetisimi.md) | Çelişki | Kılavuz anahtarın "toplayıcının ayar dosyasına" yazılmasını söyler; ekran ve toplayıcı belgesi anahtarı ayrı, yalnızca sahibince okunur dosyada veya ortam değişkeninde ister (ayar dosyası yalnızca anahtar dosyasının yolunu tutar). | Açık |
 | [VY-AN-28](09-veri-yonetisimi.md) | Eksik | Toplayıcı anahtarının geçerlilik süresi ve dönemsel yenileme zorunluluğu yoktur. | Açık |
-| [VY-AN-29](09-veri-yonetisimi.md) | Risk | Kaldırma eşiği küçük kaynaklarda (10 tablodan az) ve "Yalnızca gönderilen tablolar" kapsamında çalışmaz; bu kapsamda gönderilen tabloların eksik kolonları eşiksiz kaldırılır. | Açık |
+| [VY-AN-29](09-veri-yonetisimi.md) | Risk | Kaldırma eşiği küçük kaynaklarda (10 tablodan az) ve "Yalnızca gönderilen tablolar" kapsamında çalışmaz; bu kapsamda gönderilen tabloların eksik kolonları eşiksiz kaldırılır. | Giderildi |
 | [VY-AN-30](09-veri-yonetisimi.md) | Eksik | Toplayıcının bağlayıcı türü oluşturulduktan sonra düzenlenebilir; OpenLineage alıcısına çevrilen bir katalog toplayıcısının geçmişi karışır. | Açık |
 | [VY-AN-31](09-veri-yonetisimi.md) | Eksik | Gelen gönderimin kaynağı (istemci sunucusu) yalnızca kaydedilir; beklenen sunucuyla karşılaştırılmaz. | Açık |
 | [VY-AN-32](09-veri-yonetisimi.md) | Eksik | Toplayıcı çalıştırmaları, kalite sonuçları, kolon profilleri, hacim ölçümleri ve OpenLineage olayları değiştirilemez kayıttır; bunlar için saklama süresi veya arşivleme tanımlı değildir, saatlik toplayıcıda tablolar sürekli büyür. | Açık |
@@ -596,11 +596,11 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-37](09-veri-yonetisimi.md) | Eksik | Yukarı akış (kök neden) analizi raporu yoktur; yalnızca panelde "Besleyen (yukarı akış)" listesi vardır. | Açık |
 | [VY-AN-38](09-veri-yonetisimi.md) | Çelişki | Kılavuz terim ekranında "Kural öner" düğmesinden söz eder; ekrandaki düğme "Kolonlarına kural uygula"dır. | Açık |
 | [VY-AN-39](09-veri-yonetisimi.md) | Karar bekliyor | Bulgu termin süreleri (15/30/60/90 gün) kodda sabittir; proje kuralı süreç kuralının politikalar tablosunda tutulmasını ister. | Açık |
-| [VY-AN-40](09-veri-yonetisimi.md) | Risk | Biçim doğrulaması ve SQL Server'da desen kuralı toplayıcıda en çok yerel satır sınırı kadar değeri okur; büyük tabloda sonuç örnekleme olur ama "kontrol edilen" sayısı bunu ayırt etmez. | Açık |
+| [VY-AN-40](09-veri-yonetisimi.md) | Risk | Biçim doğrulaması ve SQL Server'da desen kuralı toplayıcıda en çok yerel satır sınırı kadar değeri okur; büyük tabloda sonuç örnekleme olur ama "kontrol edilen" sayısı bunu ayırt etmez. | Giderildi |
 | [VY-AN-41](09-veri-yonetisimi.md) | Eksik | Kalite sonucu başarıya döndüğünde açık bulgu için "düzeldi" sinyali yoktur. | Açık |
 | [VY-AN-42](09-veri-yonetisimi.md) | Eksik | Elle girilen sonuç için kanıt eki veya ikinci kişi teyidi yoktur. | Açık |
 | [VY-AN-43](09-veri-yonetisimi.md) | Eksik | Kural durumu (Etkin, Kullanım dışı) genel düzenlemeyle ve gerekçesiz değişir; kritik terime bağlı kuralın kapatılması onay istemez. | Açık |
-| [VY-AN-44](09-veri-yonetisimi.md) | Risk | Günün ilk ölçümü saklandığı için gün içinde yapılan düzeltmeler o günün kaydına yansımaz; panel sabah erken açılırsa gün sonu durumu hiç kaydedilmez. | Açık |
+| [VY-AN-44](09-veri-yonetisimi.md) | Risk | Günün ilk ölçümü saklandığı için gün içinde yapılan düzeltmeler o günün kaydına yansımaz; panel sabah erken açılırsa gün sonu durumu hiç kaydedilmez. | Giderildi |
 | [VY-AN-45](09-veri-yonetisimi.md) | Eksik | "Veri yöneticisi atanmış" göstergesi panelde gösterilir ama hedefi ve geçmişi yoktur. | Açık |
 | [VY-AN-46](09-veri-yonetisimi.md) | Eksik | Göstergeler veri alanı veya birim kırılımında hedeflenemez; sorumlu birimin kendi hedefini izleme yolu yoktur. | Açık |
 | [VY-AN-47](09-veri-yonetisimi.md) | Eksik | Gösterge hedef altına düştüğünde bildirim veya İşlerim kalemi üretilmez. | Açık |

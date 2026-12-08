@@ -43,7 +43,7 @@ function kpiPanel(k, {stewarded} = {}) {
     h('details', {class: 'kpi-details', open: true}, h('summary', {text: 'Tüm göstergeler, hedefler ve son 6 ayın eğilimi'}),
       h('div', {class: 'tablewrap plain'}, h('table', {class: 'kpi-table'},
         h('thead', {}, h('tr', {}, ['Gösterge', 'Değer', 'Hedef', 'Durum', '30 günde', 'Eğilim'].map(x => h('th', {text: x})))), h('tbody', {}, rowsEl))),
-      h('p', {class: 'small muted', text: 'Her gün ilk ölçüm değiştirilemez gösterge geçmişine yazılır; eğilim bu geçmişten çizilir. Satıra tıklayınca eksik kayıtların listesi açılır.'})));
+      h('p', {class: 'small muted', text: 'Değer güncel ölçümdür. Geçmiş ve eğilim, günlük zamanlanmış görevin her sabah aynı saatte yazdığı değiştirilemez ölçümlerden çizilir; panelin açılması geçmişe yazmaz. Satıra tıklayınca eksik kayıtların listesi açılır.'})));
 }
 
 // ------------------------------------------------------------------ kritiklik ve gizlilik tanımları
@@ -62,9 +62,13 @@ async function dgDefinitionsPage() {
     l.criteria ? h('div', {class: 'def-block'}, h('span', {class: 'def-label', text: 'Ne zaman seçilir'}), h('p', {text: l.criteria})) : null,
     l.requirements ? h('div', {class: 'def-block'}, h('span', {class: 'def-label', text: 'Gerektirdikleri'}), h('p', {text: l.requirements})) : null,
     h('div', {class: 'def-basis small'}, h('span', {class: 'def-label', text: 'Dayanak'}), docLink(l)),
+    l.pending ? levelPending(l, reload) : null,
     h('div', {class: 'def-foot'},
       h('a', {class: 'small', href: `#/glossary?k=${l.id}`, text: `${l.terms} terim (${l.approved_terms} onaylı)`}),
-      d.can_manage ? btn('Düzenle', () => recordForm('data_criticality_levels', l, {title: 'Kritiklik seviyesi: ' + l.name, onsaved: reload}), 'ghost small') : null));
+      d.can_manage ? h('div', {class: 'chips'},
+        l.terms && !l.pending ? btn('Değişiklik öner', () => levelProposal(l, reload), 'ghost small', {title: 'CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı terimi olan seviyede dört gözle değişir'}) : null,
+        btn('Düzenle', () => recordForm('data_criticality_levels', l, {title: 'Kritiklik seviyesi: ' + l.name, onsaved: reload,
+          ...(l.terms ? {only: ['name', 'position', 'definition', 'criteria', 'requirements', 'document_id', 'active']} : {})}), 'ghost small')) : null));
   const classCard = c => h('article', {class: 'def-card cls-' + c.classification},
     h('div', {class: 'def-head'}, h('h3', {}, pill(c.label, tone(c.classification))),
       h('span', {class: 'muted small', text: `${fmt.num(c.tables)} veri kümesi · ${fmt.num(c.columns)} kolon · ${fmt.num(c.terms)} terim`})),
@@ -83,6 +87,56 @@ async function dgDefinitionsPage() {
     h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {text: 'Gizlilik sınıfları'}),
       h('span', {class: 'muted small', text: `Sınıflar sabittir; tanım, örnek, işleme kuralı ve dayanak doküman kuruma göre yazılır. Kişisel veri en az "${cls}", özel nitelikli kişisel veri en az "${special}" sınıfındadır (Yönetim → Politikalar).`})),
       h('div', {class: 'def-grid'}, d.classes.map(classCard))));
+}
+
+// K-058: kullanımda terimi olan seviyede CDE, kalite kuralı zorunluluğu ve gözden geçirme sıklığı dört gözle değişir
+const LEVEL_FIELDS = {cde: 'Kritik veri öğesi (CDE)', dq_required: 'Kalite kuralı zorunlu', review_months: 'Gözden geçirme sıklığı (ay)'};
+const levelValue = (f, v) => f === 'review_months' ? (v ? `${v} ay` : 'yok') : (v ? 'Evet' : 'Hayır');
+const levelImpact = l => `${fmt.num(l.terms)} terim (${fmt.num(l.approved_terms)} onaylı) etkilenir.`;
+function levelPending(l, reload) {
+  const p = l.pending;
+  return h('div', {class: 'notice warn small'},
+    h('strong', {text: 'Onay bekleyen değişiklik'}),
+    h('ul', {class: 'mini'}, p.changes.map(x => h('li', {text: `${x.label}: ${levelValue(x.field, x.old)} → ${levelValue(x.field, x.new)}`}))),
+    h('p', {text: `${levelImpact(l)} Öneren: ${personName(p.by)} · ${fmt.datetime(p.at)}`}),
+    p.note ? h('p', {text: 'Gerekçe: ' + p.note}) : null,
+    p.can_decide || p.can_withdraw ? btn(p.can_decide ? 'Karar ver' : 'Geri çek', () => levelDecision(l, reload), 'small') :
+      h('p', {class: 'muted', text: 'Başka bir veri yönetişimi yöneticisi onaylar.'}));
+}
+function levelProposal(l, reload) {
+  const cde = h('input', {type: 'checkbox', id: 'lvCde', checked: !!l.cde});
+  const dq = h('input', {type: 'checkbox', id: 'lvDq', checked: !!l.dq_required});
+  const months = h('input', {type: 'number', id: 'lvMonths', min: 1, max: 120, value: l.review_months || ''});
+  const note = h('textarea', {id: 'lvNote', rows: 3, placeholder: 'Değişikliğin gerekçesi (ör. yeni düzenleyici yükümlülük, politika revizyonu)'});
+  Modal.open('Değişiklik öner: ' + l.name, h('div', {},
+    h('p', {class: 'intro', text: `Bu seviyede ${levelImpact(l)} Değişikliği öneren dışında bir veri yönetişimi yöneticisi onaylar. CDE işareti değişirse işareti değişen onaylı terimlerde yeni sürüm oluşur.`}),
+    h('label', {class: 'toggle', for: 'lvCde'}, cde, h('span', {text: LEVEL_FIELDS.cde})),
+    h('label', {class: 'toggle', for: 'lvDq'}, dq, h('span', {text: LEVEL_FIELDS.dq_required})),
+    h('label', {class: 'field', for: 'lvMonths'}, h('span', {text: LEVEL_FIELDS.review_months}), h('div', {class: 'control'}, months)),
+    h('label', {class: 'field', for: 'lvNote'}, h('span', {text: 'Gerekçe'}), h('div', {class: 'control'}, note))),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Onaya gönder', async () => {
+    await api(`data_criticality_levels/${l.id}/propose`, {method: 'POST', body: {cde: cde.checked, dq_required: dq.checked,
+      review_months: months.value ? Number(months.value) : null, note: note.value}});
+    Modal.close(); toast('Değişiklik onaya gönderildi'); reload();
+  })]);
+}
+function levelDecision(l, reload) {
+  const p = l.pending;
+  const note = h('textarea', {id: 'lvDecNote', rows: 2, placeholder: 'Not (isteğe bağlı)'});
+  const decide = decision => async () => {
+    const r = await api(`data_criticality_levels/${l.id}/decide`, {method: 'POST', body: {decision, note: note.value}});
+    Modal.close();
+    toast(decision === 'approve' ? `Değişiklik uygulandı${r.term_versions ? `; ${r.term_versions} terimde yeni sürüm` : ''}` : (p.can_withdraw ? 'Öneri geri çekildi' : 'Öneri reddedildi'));
+    reload();
+  };
+  Modal.open('Seviye değişikliği: ' + l.name, h('div', {},
+    h('ul', {class: 'mini'}, p.changes.map(x => h('li', {text: `${x.label}: ${levelValue(x.field, x.old)} → ${levelValue(x.field, x.new)}`}))),
+    h('p', {class: 'intro', text: `${levelImpact(l)} Öneren: ${personName(p.by)}${p.note ? ' · Gerekçe: ' + p.note : ''}`}),
+    h('label', {class: 'field', for: 'lvDecNote'}, h('span', {text: 'Not'}), h('div', {class: 'control'}, note))),
+  [btn('Kapat', () => Modal.close(), 'secondary'),
+    p.can_withdraw ? btn('Geri çek', decide('reject'), 'secondary') : null,
+    p.can_decide ? btn('Reddet', decide('reject'), 'secondary') : null,
+    p.can_decide ? btn('Onayla', decide('approve')) : null].filter(Boolean));
 }
 
 // ------------------------------------------------------------------ kayıt düzeyi terim bağları

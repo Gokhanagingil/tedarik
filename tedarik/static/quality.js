@@ -208,7 +208,8 @@ PAGES.dqrule = async function dqRulePage(parts) {
         r.mode === 'measured' ? 'Sorgu tek bir ölçüm döndürür; değerlendirme platformda yapılır.' : 'Sorgu yalnızca iki sayı döndürür: checked (kontrol edilen) ve failed (kuralı sağlamayan).'})) :
       h('div', {class: 'notice bad small', text: r.mode}));
   const history = r.results.length ? h('div', {}, dqSparkline(r.results.slice().reverse().map(x => x.pass_rate)), h('ul', {class: 'mini'}, r.results.map(x => h('li', {},
-    h('div', {class: 'chips'}, pill(META.option('dq_results', 'result', x.result), DQ.tone[x.result]), h('strong', {text: x.message || ''})),
+    h('div', {class: 'chips'}, pill(META.option('dq_results', 'result', x.result), DQ.tone[x.result]),
+      x.sampled ? pill('Örnekleme', 'warn') : null, h('strong', {text: x.message || ''})),
     h('span', {class: 'cell-sub', text: [fmt.datetime(x.run_at), META.option('dq_results', 'source', x.source), x.created_by].filter(Boolean).join(' · ')}))))) :
     h('div', {class: 'muted small', text: 'Henüz sonuç yok.'});
   content(h('div', {class: 'grid two'}, panel('Durum', status), panel('Tanım', definition)),

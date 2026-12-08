@@ -762,3 +762,45 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - ServiceNow'da emekliye ayrılan CI en geç bir hafta içinde, MCP ile itilen CI ise kaldırma bilgisiyle eski işaretlenir ve kural değerlendirmesinden çıkar.
 - Kısmen yazılan CMDB kuralı sessizce kapanmaz; bozuk kural politikası kaydedilemez.
 - Yeni politika: `cmdb.full_sync_days`. Yeni uç nokta: `POST /documents-rules`. Yeni itme alanları: `removed`, `complete`. Yeni bağımlılık yok.
+
+## K-058 Veri yönetişimi kuralları: tablo ve kolonu yalnızca içe aktarım açar, toplu kaldırma denetimi (elle içe aktarım ve kolon düzeyi), tek etkin sorumlu tanımı, seviye değişikliğinde dört göz, kalite sonucunda örnekleme işareti, gösterge geçmişini yalnızca günlük görev yazar (analiz Ö13)
+**Bağlam.** Analizin Bölüm 09'undaki açık [Risk] maddeleri (VY-AN-01, 02, 09, 19, 29, 40, 44):
+- Veri Tabloları ve Veri Kolonları genel kayıt uç noktasıyla oluşturulabiliyordu; böyle bir kayıt içe aktarım ve şema değişikliği kaydı üretmiyor, kaynakta olmayan nesne katalogda görünebiliyordu.
+- Toplu kaldırma eşiği yalnızca toplayıcıda vardı. Elle içe aktarımda "Kaynağın tamamı" kapsamıyla, eksik yetkili hesapla alınmış bir dosya tabloların çoğunu "Kaynakta kaldırıldı" yapabiliyordu.
+- Toplayıcıdaki eşik 10 tablodan küçük kaynaklarda ve "Yalnızca gönderilen tablolar" kapsamında çalışmıyordu; gönderilen tabloların eksik kolonları eşiksiz kaldırılıyordu.
+- Etkin sorumlu iki yolla hesaplanıyordu: tablo ekranı veri alanı zincirini 10 düzeye kadar geziyor; liste, süzgeç, gösterge ve sağlık kontrolü yalnızca alanı ve bir üstünü okuyordu. Üç ve daha derin hiyerarşide ekran "sahibi var" derken gösterge "sahipsiz" sayıyordu.
+- Kritiklik seviyesinin CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı tek kullanıcının tek hamlesiyle değişiyor; etkilenen terimlerde sürüm üretilmiyordu.
+- Toplayıcı Python ile değerlendirdiği kurallarda (biçim doğrulaması, SQL Server'da desen) en çok okuma sınırı kadar değer okuyordu; büyük tabloda sonuç örneklemeydi ama kayıt bunu ayırt etmiyordu.
+- Gösterge geçmişine günün ilk ölçümü yazılıyordu; panelin sabah erken açılması günün kaydını belirliyordu.
+
+**Karar.**
+1. **Tablo ve kolonu içe aktarım açar (VY-AN-01).** Veri Tabloları ve Veri Kolonları için genel "oluştur" uç noktası kapatılır (API'de `list`, `get`, `update`). Bu kayıtları yalnızca yapı içe aktarımı ve toplayıcı oluşturur; her biri içe aktarım kaydı ve (ilk yükleme dışında) şema değişikliği kaydı bırakır. İş alanlarının düzenlenmesi aynen sürer.
+2. **Tek toplu kaldırma denetimi (VY-AN-02, VY-AN-29).**
+   - Elle içe aktarım ve toplayıcı aynı denetimi kullanır (`datagov.removal_check`).
+   - Tablo düzeyi: kapsam "şemalar" veya "kaynağın tamamı" iken kaldırılacak tablo sayısı en az 2 ve kaynağın etkin tablolarına oranı eşikten büyükse eşik aşılmıştır. Önceki "en az 10 tablo" alt sınırı kalkar; küçük kaynak da korunur.
+   - Kolon düzeyi (yeni, her kapsamda): gönderide yer alan var olan tabloların etkin kolonlarından kaldırılacak olanlar en az 3 ve oranı eşikten büyükse eşik aşılmıştır.
+   - Eşik toplayıcıda toplayıcı kaydındaki değer, yoksa politika `datagov.collector_max_removal_pct` (30); elle içe aktarımda politika. 100 denetimi kapatır. Alt sınırlar (2 tablo, 3 kolon) tek nesnenin olağan kaldırılmasını engellememek içindir.
+   - Toplayıcıda eşik aşımı gönderimi reddeder (409), ret olayı ve bildirimi sürer.
+   - Elle içe aktarımda ön izleme aşımı uyarı olarak gösterir; içe aktarım ancak `confirm_removal` ile (arayüzde "Kaldırmayı onaylıyorum" kutusu) yapılır, aksi halde 409. Onaylı içe aktarım denetim izine sayılarla yazılır.
+3. **Tek etkin sorumlu tanımı (VY-AN-09).** Etkin veri sahibi ve veri yöneticisi tablo → veri alanı zinciri (en çok 10 düzey) → kaynak sırasıyla belirlenir. Liste, süzgeç, gösterge, sağlık kontrolü ve Sahiplik Matrisi bunu SQL'de özyinelemeli sorguyla (`WITH RECURSIVE`, iki motorda) aynı kurala göre hesaplar; tablo ekranındaki hesap da aynı sıradadır. Boş metin değer sayılmaz.
+4. **Seviye değişikliğinde dört göz (VY-AN-19).**
+   - Kullanımda terimi olan seviyede (kullanım dışı olmayan en az bir terim) CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı doğrudan düzenlenemez (400). Değişiklik "Değişiklik öner" ile onaya gönderilir (`POST /data_criticality_levels/{id}/propose`).
+   - Öneriyi öneren dışında yönetim yetkili başka bir kişi kullanıcı oturumuyla onaylar veya reddeder (`POST /data_criticality_levels/{id}/decide`); öneren önerisini geri çekebilir. Seviyede aynı anda tek öneri bekler.
+   - Öneri ve onay ekranı etkilenen terim sayısını (ve onaylıları) gösterir. Bekleyen öneri yönetim yetkili kişilerin İşlerim listesinde görünür.
+   - Onayla değişiklik uygulanır. CDE işareti değişirse seviyedeki terimlerin kritik işareti güncellenir; işareti değişen onaylı terimlerde yeni terim sürümü üretilir (öneren ve onaylayan sürümde yazılı).
+   - Terimi olmayan seviye ve metin alanları (ad, sıra, tanım, ölçüt, gereklilik, dayanak) doğrudan düzenlenir. Öneri, onay, ret ve geri çekme denetim izine yazılır.
+5. **Örnekleme işareti (VY-AN-40).**
+   - Toplayıcı Python ile değerlendirdiği kuralda okuma sınırına ulaşırsa sonucu örnekleme olarak işaretler ve kolonun boş olmayan değer sayısını ayrı bir sayım sorgusuyla gönderir (`sampled`, `population`).
+   - Platform bunları sonuçta saklar. İleti "örnekleme: okunan / toplam değer (%)" bilgisini taşır; kural ekranı sonucu "Örnekleme" olarak işaretler; kontrol sonucuna bağlanan kuralda bilgi kanıt kaynağında yer alır.
+   - Alanı göndermeyen eski toplayıcının sonucu "örnekleme bilgisi yok" sayılır.
+6. **Gösterge geçmişini günlük görev yazar (VY-AN-44).**
+   - Gösterge geçmişi (değiştirilemez anlık görüntü) yalnızca günlük zamanlanmış görevle yazılır; panelin açılması geçmişe yazmaz. Görev sabit saatte çalışır (`tedarik-notify`, 07:41 TSİ); geçmiş her gün aynı anın ölçümüdür.
+   - Panel güncel değeri canlı ölçer. Görevin çalışmadığı gün geçmişte boş kalır.
+
+**Sonuç.**
+- Katalogdaki her tablo ve kolon bir içe aktarıma dayanır.
+- Eksik yetkiyle alınmış dökümün tabloları veya kolonları sessizce "Kaynakta kaldırıldı" yapması, elle içe aktarımda da onay ister.
+- Sahiplik ekranda, listede, göstergede ve sağlık kontrolünde aynı sonucu verir.
+- Kritik veri öğesi kümesi tek kişinin kararıyla değişmez; değişiklik terim sürümlerinde izlenir.
+- Örneklemeyle elde edilen kalite sonucu ayırt edilir. Gösterge eğilimi günün hangi saatinde panel açıldığına bağlı değildir.
+- Yeni uç noktalar: `POST /data_criticality_levels/{id}/propose`, `POST /data_criticality_levels/{id}/decide`. Yeni alanlar: seviye önerisi (`pending_*`), kalite sonucunda `sampled` ve `population`. Yeni bağımlılık yok.

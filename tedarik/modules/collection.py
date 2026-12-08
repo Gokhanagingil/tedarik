@@ -34,7 +34,8 @@ from ..labels import CHOICES
 from ..schema import Resource, fk
 from . import reminder
 from .core import policy
-from .datagov import EFF_COLS, EFFECTIVE, M, QUERIES, SCOPES, SOURCES, _notify, _payload, apply_structure, parse_catalog
+from .datagov import (EFF_COLS, EFFECTIVE, M, QUERIES, SCOPES, SOURCES, _notify, _payload, apply_structure, parse_catalog,
+                      removal_check)
 
 SCHEDULES = {"hourly": 1, "daily": 24, "weekly": 168, "monthly": 24 * 31, "manual": None}
 CONNECTORS = ("postgresql", "sqlite", "sql", "files", "file", "custom", "openlineage")
@@ -42,8 +43,9 @@ EVENT_KINDS = ("push", "preview", "error", "rejected")
 KEY_PREFIX = "tdrc_"
 MAX_SAMPLE_TABLES = 2000
 DEFAULT_POLICIES = {
-    "datagov.collector_max_removal_pct": (30, "Toplayıcı gönderiminde 'kaldırıldı' sayılabilecek en yüksek tablo oranı (%). "
-                                              "Aşan gönderim reddedilir; toplayıcı kaydında ayrıca belirlenebilir."),
+    "datagov.collector_max_removal_pct": (30, "Toplu kaldırma eşiği (%): bir yüklemede 'kaldırıldı' sayılabilecek en yüksek "
+                                              "tablo ve kolon oranı. Aşan toplayıcı gönderimi reddedilir (toplayıcı kaydında "
+                                              "ayrıca belirlenebilir); elle içe aktarım onay ister. 100 denetimi kapatır."),
     "datagov.collector_overdue_factor": (1.5, "Toplayıcı, beklenen sıklığın bu katı kadar süre veri göndermezse gecikmiş sayılır."),
 }
 
@@ -201,24 +203,13 @@ def _alert(db, col, kind, message):
 # ------------------------------------------------------------------ toplayıcı uç noktaları (makine)
 
 def _removal_guard(db, col, source, catalog, scope):
-    """Gönderim kaynağın etkin tablolarının eşikten fazlasını kaldıracaksa gerekçeli ileti döner."""
-    if scope == "tables":
-        return None
+    """Gönderim toplu kaldırma eşiğini aşıyorsa gerekçeli ileti döner (K-030; tablo ve kolon düzeyi, K-058)."""
     limit = col["max_removal_pct"]
-    limit = int(policy(db, "datagov.collector_max_removal_pct", 30) if limit is None else limit)
-    if limit >= 100:
+    limit = policy(db, "datagov.collector_max_removal_pct", 30) if limit is None else limit
+    check = removal_check(db, source, catalog, scope, limit)
+    if not check:
         return None
-    active = rows(db, "SELECT schema_name, name FROM tdr_data_tables WHERE source_id=? AND status<>'removed'", (source["id"],))
-    schemas = {k[0] for k in catalog.tables}
-    in_scope = [t for t in active if scope == "full" or t["schema_name"].lower() in schemas]
-    removed = [t for t in in_scope if (t["schema_name"].lower(), t["name"].lower()) not in catalog.tables]
-    if len(active) < 10 or not removed:
-        return None
-    pct = round(100 * len(removed) / len(active))
-    if pct <= limit:
-        return None
-    return (f"Gönderim, kaynağın {len(active)} etkin tablosundan {len(removed)} tanesini (%{pct}) kaldırılmış gösteriyor; "
-            f"eşik %{limit}. Toplayıcı hesabının yetkisini ve kapsam ayarını denetleyin. Değişiklik gerçekse eşiği "
+    return (check["message"] + " Toplayıcı hesabının yetkisini ve kapsam ayarını denetleyin. Değişiklik gerçekse eşiği "
             "toplayıcı kaydından geçici olarak yükseltin.")
 
 
