@@ -1088,7 +1088,12 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     dolan sertifikalar" ve yeni BİA tedarikçisi kontrolü, Rol ve Yetki Matrisi'nde CMDB "toplu itmeyle yazar" ve Tedarikçi
     Yöneticisi açıklaması, 2027 denetim planında Denetçiye "Taslak planı Yönetici onaylar", KVKK süreli işler, mevzuat
     göstergeleri, faaliyette VKED aktarım bildirimi, yapay zekâ sisteminde md. 6(3) metni, görüntüleyicide doküman listesi.
-    SONUC_O16_CI
+    CI 198f0bc: sqlite, postgres, browser, security yeşil. Dağıtım 48033174655 (seed_demo + acceptance):
+    `volume_conflict_continuity` ve `volume_conflict_privacy` eklendi, parolalar değişmedi; sunucu kabulü 39/39 (K-061:
+    sözleşmesiz kritik BİA tedarikçisi 1, sertifika uyarısı 90 gün/3 sertifika, 21 resmî tatil, tarihsiz yüksek bulgu
+    reddedildi, 5 tamamlanmış denetimin test planı dondurulmuş plandan); en yavaş yanıtlar SLA ölçümleri 1296 ms, sağlık
+    kontrolü 1168 ms, KVKK boşluk analizi 1160 ms, denetim bağlamı 1079 ms (sınır 1,5 sn; Ö15'e göre yükseldi, izlenecek).
+    Analiz sayfası 17. sürüm.
 
 ## Bilinen eksikler
 
