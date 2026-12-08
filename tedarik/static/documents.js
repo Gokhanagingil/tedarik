@@ -18,7 +18,7 @@ const docMe = p => !!p && (p === S.me.username || p === S.me.display_name);
 const docStatus = s => pill(META.option('documents', 'status', s === 'active' ? 'published' : s), DOC.tone[s] || 'neutral');
 const docType = t => h('span', {class: 'tag doc-type', text: META.option('documents', 'category', t)});
 const docLive = d => !DOC.ended.has(d.status);
-const docLock = d => d.locked ? h('span', {class: 'pill neutral doc-lock', title: 'Süreç bazlı erişim: dosyayı süreç sahibi, süreç birimi ve doküman sorumluları açar', text: 'Erişim kısıtlı'}) : null;
+const docLock = d => d.locked ? h('span', {class: 'pill neutral doc-lock', title: 'Süreç bazlı erişim: dosyayı doküman sorumluları, süreç sahibi, süreç veya doküman birimi, okundu beyanı kampanyası, Yönetici ve iç denetçi açar', text: 'Erişim kısıtlı'}) : null;
 const docLink = d => h('a', {href: '#/r/documents/' + d.id, text: `${d.code} · ${d.title}`});
 /** Kart açıkken arkadaki liste ve kütüphane güncellenir (render() kartı kapatacağı için sayfa doğrudan çizilir). */
 function docRefresh() {
@@ -341,7 +341,7 @@ DETAILS.documents = async function documentDetail(id, tab) {
       step(3, 'Yayın', d.current_revision ? 'Rev. ' + d.current_revision : 'Yayımlanmadı', d.effective_date ? fmt.date(d.effective_date) : null));
   };
   const notices = [
-    !open ? h('div', {class: 'notice warn', text: `Bu doküman süreç bazlı erişimle korunuyor; dosyayı süreç sahibi, süreç birimi ve doküman sorumluları açar. Erişim için: ${d.access.contact || 'doküman sahibi'}.`}) : null,
+    !open ? h('div', {class: 'notice warn', text: `Bu doküman süreç bazlı erişimle korunuyor; dosyayı doküman sorumluları (sahip, hazırlayan, kontrol eden, onaylayan), süreç sahibi, süreç veya doküman birimi, açık okundu beyanı kampanyasındaki kişiler, Yönetici ve iç denetçi açar. Erişim için: ${d.access.contact || 'doküman sahibi'}.`}) : null,
     ended ? h('div', {class: 'notice', text: `Arşivde: ${fmt.date(d.archived_at)}${d.archived_by ? ' · ' + docWho(d.archived_by) : ''}. Gerekçe: ${d.archive_note || '—'}. Saklama bitişi: ${fmt.date(d.retain_until)}.`},
       d.superseded_doc ? h('div', {}, 'Yerine geçen: ', docLink(d.superseded_doc)) : null) : null,
     status === 'in_check' ? h('div', {class: 'notice warn', text: `Kontrol bekliyor (kontrol eden: ${docWho(d.reviewer)}). Değişiklik: ${d.pending_change || '—'}`}) : null,

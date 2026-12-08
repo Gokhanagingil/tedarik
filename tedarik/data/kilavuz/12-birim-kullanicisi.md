@@ -50,7 +50,7 @@ Faaliyeti yalnızca **sahibi**, Yönetici veya Denetçi başlatır ve doğrulama
 
 ### Bulguya yönetim yanıtı vermek
 
-Bulgunun sahibiyseniz bulgu ekranında **Yanıtla** ile katılıyorum / kısmen katılıyorum / katılmıyorum seçin ve gerekçenizi yazın. Denetçi yanıt istediğinde bulgu İşlerim'e düşer.
+Bulgunun sahibiyseniz bulgu ekranında **Yanıt ver** (yanıt verdiyseniz **Yanıtı güncelle**) ile katılıyorum / kısmen katılıyorum / katılmıyorum seçin ve gerekçenizi yazın. Denetçi yanıt istediğinde bulgu İşlerim'e düşer.
 
 ### Risk ve faaliyetleri güncellemek
 

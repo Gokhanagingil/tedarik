@@ -3058,6 +3058,69 @@ class VolumeSections:
                 crud.insert(db, RESOURCES["kri_values"], {"kri_id": kri_id, "period": period, "value": value,
                                                           "note": "Aylık ölçüm (sentetik)"}, analyst)
 
+    def volume_conflict_continuity(self):
+        """K-061 md. 8 (BCM-AN-36): onaylı yüksek kritiklikte yeni bir BİA, etkin sözleşmesi olmayan bir tedarikçiye
+        bağımlıdır. GRC Sağlık Kontrolü "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler"
+        kuralında bu tedarikçiyi gösterir. Bağımlılık BİA onaylanmadan önce eklenir (onaylı BİA kilitlidir)."""
+        from .demo_platform import TAG, day, stamp
+        from .modules import continuity as B
+        db = self.db
+        process = one(db, """SELECT p.id, p.name FROM tdr_processes p WHERE p.active=1 AND NOT EXISTS
+            (SELECT 1 FROM tdr_bias b WHERE b.process_id=p.id) ORDER BY p.id LIMIT 1""")
+        supplier = one(db, """SELECT s.id, s.name FROM tdr_suppliers s WHERE s.status='active' AND NOT EXISTS
+            (SELECT 1 FROM tdr_contracts k WHERE k.supplier_id=s.id AND k.status IN ('active','expiring')
+             AND (k.end_date IS NULL OR k.end_date >= ?)) ORDER BY CASE s.tier WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+             ELSE 2 END, s.id LIMIT 1""", (date.today().isoformat(),))
+        if not process or not supplier or not one(db, "SELECT id FROM tdr_bias LIMIT 1"):
+            return                                       # süreklilik temel verisi yoksa (eski demo) eklenmez
+        bia_id = self.add("bias", {
+            "title": f"{process['name']} BİA", "process_id": process["id"], "owner": "zeynep.demir", "rto_hours": 4,
+            "rpo_hours": 1, "description": TAG + " Dış hizmet sağlayıcısına bağımlı; sözleşme kaydı henüz yok.",
+            "workaround": "Elle kayıt ve sonradan giriş", "review_date": day(200)}, created_days_ago=20)
+        windows = list(B.WINDOWS)
+        for category in B.IMPACT_CATEGORIES:
+            for i, window in enumerate(windows):
+                db.execute("INSERT INTO tdr_bia_impacts (bia_id, category, time_window, level, note) VALUES (?,?,?,?,?)",
+                           (bia_id, category, window, min(5, i + 2), None))     # MTPD 8 saat: Yüksek
+        db.execute("INSERT INTO tdr_bia_suppliers (bia_id, supplier_id, note) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                   (bia_id, supplier["id"], "Barındırma ve işletim hizmeti; sözleşmede süreklilik ve denetim hakkı "
+                                            "maddesi doğrulanmalı (sentetik)"))
+        app = one(db, "SELECT id FROM tdr_cmdb_cis WHERE ci_class='business_app' ORDER BY id LIMIT 1")
+        if app:
+            db.execute("INSERT INTO tdr_bia_applications (bia_id, ci_id, required_rto_hours, note) VALUES (?,?,?,?) "
+                       "ON CONFLICT DO NOTHING", (bia_id, app["id"], 4, "Süreç bu uygulama olmadan yürütülemez"))
+        mtpd_hours, criticality = B.derive(db, bia_id)
+        db.execute("UPDATE tdr_bias SET mtpd_hours=?, criticality=?, prepared_by='zeynep.demir' WHERE id=?",
+                   (mtpd_hours, criticality, bia_id))
+        db.execute("UPDATE tdr_bias SET status='approved', approved_by='selin.aydin', approved_at=? WHERE id=?",
+                   (stamp(10), bia_id))
+
+    def volume_conflict_privacy(self):
+        """K-061 md. 14–15 (KVY-AN-05, KVY-AN-13): Politika Parametreleri'nde resmî tatil listesi (yalnızca boşsa;
+        sabit tarihli ulusal bayramlar 2026–2027 ve 2026 dinî bayramları; kurum Diyanet takvimiyle tamamlar) ve
+        kullanımdan kaldırılmış (pasif) bir saklama kuralına bağlı kişisel veri tablosu. Boşluk analizinde saklama
+        göstergesi bu tabloyu "Tabloya bağlı saklama ve imha kuralı pasif" diye gösterir; periyodik imha kapsamına girmez."""
+        from .demo_platform import TAG
+        db = self.db
+        row = one(db, "SELECT id, value_json FROM tdr_policies WHERE code='privacy.holidays'")
+        if row and json.loads(row["value_json"] or "[]") == []:
+            holidays = ["2026-01-01", "2026-03-20", "2026-03-21", "2026-03-22", "2026-04-23", "2026-05-01", "2026-05-19",
+                        "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-07-15", "2026-08-30", "2026-10-29",
+                        "2027-01-01", "2027-04-23", "2027-05-01", "2027-05-19", "2027-07-15", "2027-08-30", "2027-10-29"]
+            db.execute("UPDATE tdr_policies SET value_json=? WHERE id=?", (json.dumps(holidays), row["id"]))
+        table = one(db, """SELECT t.id FROM tdr_data_tables t WHERE t.status<>'removed' AND t.retention_rule_id IS NULL
+            AND EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active'
+                        AND c.personal_data IN ('personal','special')) ORDER BY t.id LIMIT 1""")
+        if not table:
+            return
+        rule = self.add("retention_rules", {
+            "name": "Eski kampanya katılım listeleri (kullanımdan kaldırıldı)", "period_value": 2, "period_unit": "year",
+            "trigger_event": "Kampanya bitişi", "disposal_method": "destruction", "owner": "ayse.yilmaz",
+            "legal_reference": "Örnek dayanak (sentetik)", "description": TAG + " Yerine yeni kural yazılmalı.",
+            "active": 0})
+        db.execute("UPDATE tdr_data_tables SET retention_rule_id=? WHERE id=?", (rule, table["id"]))
+
+
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
     "Altyapı Planlama": "mehmet.kaya", "Altyapı ve CMDB": "mehmet.kaya", "BT Varlık": "mehmet.kaya",
@@ -3081,4 +3144,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
                    ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"),
                    ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"),
-                   ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"))
+                   ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"),
+                   ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"))

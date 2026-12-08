@@ -16,7 +16,7 @@ Denetçi tüm kayıtları okur; denetim, kontrol testi sonucu, bulgu, kanıt ve 
 
 - doğal risk (8–40) + bağlı en yüksek açık risk (0–30) + açık bulgular (0–15) + son denetimden geçen süre (0–15).
 
-Plan kalemlerini seçin, planı onaya gönderin. **Planı hazırlayan onaylayamaz**; başka bir yetkili **Planı onayla** der. Plan kalemleri **Denetim aç** ile denetime dönüşür ve gerçekleşme izlenir.
+Taslak plana kalemleri **Öncelikli birimleri ekle** ile veya tek tek ekleyin. Ayrı bir "onaya gönder" adımı yoktur: taslak planı **Yönetici** (denetim komitesi kararıyla) **Planı onayla** düğmesiyle onaylar. **Planı hazırlayan onaylayamaz**; planı bir Yönetici hazırladıysa başka bir Yönetici onaylar. Boş plan onaylanmaz. Plan kalemleri **Denetim aç** ile denetime dönüşür ve gerçekleşme izlenir.
 
 Planın durumu yalnızca bu düğmelerle değişir (Taslak → Onaylı → Kapalı):
 
@@ -26,14 +26,14 @@ Planın durumu yalnızca bu düğmelerle değişir (Taslak → Onaylı → Kapal
 
 ### 2. Denetimi kurmak
 
-Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, tedarikçi (tedarikçi denetimiyse). **Kapsamı oluştur** kapsamdaki maddeleri kontrol başına gruplar: her kontrol bir kez test edilir ve sonucu eşlendiği tüm standart maddelerine sayılır (entegre denetim). Kontrolü olmayan maddeler ilişkilerine göre soru gruplarına ayrılır.
+Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, tedarikçi (tedarikçi denetimiyse). Ayrı bir düğme yoktur: kapsamı kaydettiğinizde **Test planı** sekmesi kapsamdaki maddeleri kendiliğinden kontrol başına gruplar: her kontrol bir kez test edilir ve sonucu eşlendiği tüm standart maddelerine sayılır (entegre denetim). Kontrolü olmayan maddeler ilişkilerine göre soru gruplarına ayrılır.
 
 **Denetimi başlat** ile denetim "devam ediyor" olur. Çalışma alanında aynı kapsamın önceki denetimleri ve kontrol başına geçmiş sonuçlar görünür.
 
 ### 3. Kanıt istemek
 
 - **Plan kontrolleri için kanıt iste** veya kontrol satırından **Kanıt iste**. Talep kontrol başına açılır ve kanıtın sayılacağı tüm standart maddelerini listeler; böylece aynı kanıt farklı standartlar için tekrar istenmez.
-- Kişi yeni dosya yükler veya mevcut güncel kanıtı gösterir. Siz **Kabul et** veya gerekçeyle **İade et**. Talep ekranı incelediğiniz dosyanın **sürümünü**, SHA-256 özetinin başını ve **İndir** bağlantısını gösterir.
+- Kişi yeni dosya yükler veya mevcut güncel kanıtı gösterir. Siz **Kabul et** veya gerekçeyle **İade et**. Kanıt denetime ve kontrole **kabulde** bağlanır; teslim edilip incelenmemiş veya iade edilmiş kanıt test planında "güncel kanıt" sayılmaz. İade edilen kanıt yeniden teslimde aday listesinde görünür. Talep ekranı incelediğiniz dosyanın **sürümünü**, SHA-256 özetinin başını ve **İndir** bağlantısını gösterir.
 - **Kabul et** o anki son sürümü ve özetini talebe **dondurur** ("Kabul edilen sürüm"). Kanıta sonradan yeni sürüm yüklenmesi kabulü değiştirmez; raporda ve arşivde kabul ettiğiniz sürüm görünür. Siz incelerken kanıta yeni sürüm yüklendiyse kabul reddedilir; ekranı yenileyip yeni sürümü inceleyin.
 - Kanıtı kişinin yerine siz yüklediyseniz (Teslim eden: siz) kabul/iade kararını **başka bir denetçi** verir; teslim ettiğiniz talep İşlerim'deki inceleme listenize düşmez.
 - İncelenmemiş teslim varken denetim tamamlanamaz.
@@ -59,7 +59,7 @@ Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onayla
 Başarısız sonuçtan veya **+ Bulgu** ile bulgu açın: başlık, önem, madde, kontrol, sahip, hedef tarih. Yüksek ve kritik bulguda hedef tarih zorunludur.
 
 - **Yanıt iste:** bulgu sahibinden yönetim yanıtı istenir (katılıyorum / kısmen / katılmıyorum ve gerekçe).
-- **Bulgu etkisi:** bulgunun maddesi ve kontrolünün eşlendiği maddeler doğrudan; eşdeğer ve kapsayan maddeler kesin; kesişen ve ilgili maddeler olası etkilenir. Bulgu ekranında hangi standartların hangi maddelerinin etkilendiğini görürsünüz.
+- **Bulgu etkisi:** bulgunun maddesi ve kontrolünün eşlendiği maddeler doğrudan; eşdeğer ve kapsayan maddeler kesin; kesişen ve kapsanan (üst küme ilişkisindeki) maddeler olası etkilenir. **İlgili** ilişki etki sayılmaz; bulgu ekranında ayrı "İlgili" düzeyinde yalnızca yönlendirme için listelenir. Bulgu ekranında hangi standartların hangi maddelerinin etkilendiğini görürsünüz.
 - Bulgu, açık düzeltici faaliyeti varken kapanmaz; kapatmak için kapanış notu gerekir. Bulgu riskinin kabulü yalnızca Yöneticidedir.
 - Kapalı bulguyu **Yeniden aç** ile açarken en az 10 karakterlik **yeniden açma gerekçesi** yazılır. Yeniden açma önceki kapanış notunu ve DÖF'süz kapanış gerekçesini temizler, ama silinmez: her kapanış, kabul ve yeniden açma bulgu ekranındaki **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak kalır (kim, ne zaman, hangi not).
 - Yüksek ve kritik bulgu, tamamlanmış (etkinliği doğrulanmış) bir DÖF olmadan ancak **DÖF'süz kapanış gerekçesi** (en az 20 karakter) yazılarak kapanır. Gerekçe bulguda ayrı alanda saklanır ve raporda görünür. Hangi önemlerin gerekçe isteyeceği `finding.closure_requires_action` parametresindedir.
@@ -74,7 +74,7 @@ Sahip faaliyeti "doğrulama"ya gönderdiğinde İşlerim'e düşer. Etkinliği i
 
 **Tamamla** penceresi planda olup bu denetimde test sonucu girilmemiş kontrolleri listeler. Böyle kontrol varsa **Test edilmeme gerekçesi** (en az 20 karakter; ör. "süre yetmedi, bir sonraki denetime aktarıldı") yazmadan denetim tamamlanmaz (politika `audit.untested_requires_reason`). Gerekçe raporda **Kapsam sınırlaması** bölümünde test edilmeyen kontrollerle birlikte görünür; sonradan **Düzeltme kaydet** ile düzeltilebilir.
 
-**Tamamla** denetimin planını dondurur ve raporu **1. sürüm** olarak saklar. Sürümün içeriği SHA-256 özetiyle mühürlenir; rapor ekranı özetin tuttuğunu ("Mühür doğrulandı") gösterir ve sonraki açılışlarda canlı veri yerine bu sürümü verir.
+**Tamamla** denetimin planını dondurur ve raporu **1. sürüm** olarak saklar. Sonuçlanmış denetimde **Test planı** sekmesi dondurulmuş planı gösterir; kontrol eşlemelerindeki sonraki değişiklikler (sonradan eşlenen veya pasifleşen kontrol) bu denetime yansımaz. Sürümün içeriği SHA-256 özetiyle mühürlenir; rapor ekranı özetin tuttuğunu ("Mühür doğrulandı") gösterir ve sonraki açılışlarda canlı veri yerine bu sürümü verir.
 
 Sonuçlandırılmış (tamamlanmış veya kapanmış) denetimde ad, amaç, tarihler, kişiler, sonuç, görüş ve yönetici özeti **Düzenle** ile değişmez. Bir hata fark ederseniz denetim kartında **Düzeltme kaydet** düğmesini kullanın: alanı seçin, yeni değeri ve en az 20 karakterlik gerekçeyi yazın. Önceki ve yeni değer değiştirilemez düzeltme kaydına yazılır (**Düzeltmeler** sekmesi) ve rapor yeni sürüm olarak saklanır. Rapor ekranındaki sürüm düğmeleriyle eski sürümleri görebilirsiniz.
 
@@ -110,6 +110,6 @@ Sonuçlandırılmış (tamamlanmış veya kapanmış) denetimde ad, amaç, tarih
 Dış denetçi işaretli hesaplar (yalnızca Denetçi rolünde açılır):
 
 - **Salt okunurdur**; hiçbir kaydı yazamaz.
-- **Yalnızca atandığı denetimleri**, bunların kanıtlarını ve bulgularını görür; diğer denetimler görünmez.
+- **Yalnızca atandığı denetimleri** ve bu denetimlerin bulgularını, kanıtlarını, kanıt taleplerini, çalışma kâğıtlarını ve kontrollerini (plan, kapsam eşlemesi, test ve bulgu) görür; ayrıca son denetimi kendisine atanmış sertifikaları ve standart kütüphanesini okur. Diğer denetimler, başka denetimlerin bulguları ("Kapsamdaki diğer açık bulgular" boş görünür) ve kontrol kütüphanesinin geri kalanı görünmez.
 - Hesabın bitiş tarihi vardır; tarih geçince giriş yapılamaz.
 - Rol ve yetki matrisini göremez.

@@ -89,7 +89,7 @@ class Sureklilik(Base):
         manager = self.make(role="SUPPLIER_MANAGER", user="bcm.yoneticisi")     # tatbikatı yönetir ama bulgu açamaz
         self.assertEqual(self.call("POST", f"/bc_exercises/{exercise}/findings", {"title": "x"}, app=manager)[0], 403)
         finding = self.ok("POST", f"/bc_exercises/{exercise}/findings", {"title": "Kurtarma hedef süreyi aştı",
-                                                                        "severity": "high", "owner": "mehmet"})["finding_id"]
+                                                                        "severity": "high", "owner": "mehmet", "due_date": "2099-01-31"})["finding_id"]
         context = self.ok("GET", f"/bc_exercises/{exercise}/context")
         self.assertEqual((context["gap_minutes"], context["findings"][0]["id"]), (30, finding))
         self.assertEqual(self.call("PATCH", f"/bc_exercises/{exercise}", {"scenario": "x"})[0], 409)

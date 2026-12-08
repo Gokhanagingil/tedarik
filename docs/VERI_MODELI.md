@@ -157,7 +157,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | --- | --- | --- |
 | `clause_links` | Standartlar arası madde ilişkisi (eşdeğer, alt küme, üst küme, kesişir, ilgili) | Yönsüz, çift başına tek kayıt; silinmez, pasifleşir; resmî ilişkinin türü değişmez; `source` sunucuda belirlenir (API/form yalnızca `manual`, `suggested`) ve değişmez (K-054) |
 | `standards` (+ `library_key`, `license`, `source_sha256`) ve `clauses` (+ `clause_type`, `guidance`, `assessment`, `tags`, `position`) | Kütüphane paketleri ve lisanslı metin içe aktarımı | Kütüphaneden kurulan başvuru amaçlıdır (`active=0`) |
-| `evidence_requests` | Kanıt talepleri (PBC) | Kontrol başına tek açık talep; teslim eden inceleyemez; kabulde dosya sürümü ve özeti dondurulur (`accepted_version`, `accepted_sha256`); sonuçlanan denetimde açık talep iptal olur (K-055) |
+| `evidence_requests` | Kanıt talepleri (PBC) | Kontrol başına tek açık talep; teslim eden inceleyemez; kabulde dosya sürümü ve özeti dondurulur (`accepted_version`, `accepted_sha256`) ve kanıt kontrol, denetim ve maddelere ancak kabulde bağlanır (K-061); sonuçlanan denetimde açık talep iptal olur (K-055) |
 | `workpapers` | Çalışma kâğıtları | Hazırlayan gözden geçiremez; gözden geçirilmiş kâğıt değişmez |
 | `audit_universe`, `audit_plans`, `audit_plan_items` | Risk bazlı yıllık plan | Hazırlayan onaylayamaz; plan kaleminden denetim açılır |
 | `certifications` | Belgelendirme ve gözetim denetimleri | Bitişten 90 gün önce hatırlatma |

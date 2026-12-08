@@ -467,8 +467,10 @@ def download(c):
         raise crud.NotFound("Doküman dosyası bulunamadı")
     allowed, contact = access(c.db, c.app, c.principal, crud.get(c.db, DOCUMENTS, file["document_id"]))
     if not allowed:
-        raise crud.Forbidden("Bu doküman süreç bazlı erişimle korunuyor; dosyayı süreç sahibi, süreç birimi ve doküman "
-                             f"sorumluları açar. Erişim için: {contact or 'doküman sahibi'}")
+        raise crud.Forbidden("Bu doküman süreç bazlı erişimle korunuyor; dosyayı doküman sorumluları (sahip, hazırlayan, "
+                             "kontrol eden, onaylayan), süreç sahibi, süreç veya doküman birimi, açık okundu beyanı "
+                             "kampanyasındaki kişiler, Yönetici ve iç denetçi açar. "
+                             f"Erişim için: {contact or 'doküman sahibi'}")
     blob = one(c.db, "SELECT content FROM tdr_document_blobs WHERE file_id=?", (file["id"],))
     content = bytes(blob["content"]) if blob else b""
     if hashlib.sha256(content).hexdigest() != file["sha256"]:

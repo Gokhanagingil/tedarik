@@ -48,7 +48,7 @@ class IliskiRehberi(IzBase):
     def test_iliski_basina_etki(self):
         self.ok("POST", "/clause_links", {"from_clause_id": self.a3, "to_clause_id": self.b1, "relation": "subset"})
         self.ok("POST", "/clause_links", {"from_clause_id": self.a2, "to_clause_id": self.b1, "relation": "related"})
-        self.ok("POST", "/findings", {"title": "Geri yükleme testi yok", "clause_id": self.b1, "severity": "high"})
+        self.ok("POST", "/findings", {"title": "Geri yükleme testi yok", "clause_id": self.b1, "severity": "high", "due_date": "2099-01-31"})
         links = {l["clause_id"]: l for l in self.ok("GET", f"/clauses/{self.b1}/context")["relations"]["links"]}
         # B 3.1'den bakınca A 5.3 alt kümesi değil, üst küme ilişkisidir: B'deki bulgu A 5.3'ü olası etkiler
         self.assertEqual(links[self.a3]["relation"], "superset")

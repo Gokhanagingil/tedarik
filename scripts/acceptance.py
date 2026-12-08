@@ -649,6 +649,34 @@ def main():
     check("Kod–kılavuz eşitlemesi: benzer ad, şablon kodu, bildirim yeniden deneme, pano süzgeci, iştah üstü, resmî "
           "ilişki, test tamamlanma, kırmızı KRİ (K-060)", conflict_rules)
 
+    def conflict_rules_b():
+        """Veri yazmayan denetimler (K-061): sözleşmesiz kritik BİA tedarikçisi kuralı ve sertifika uyarı süresi
+        politikası; Rol ve Yetki Matrisi'nde CMDB itmesi; tarihsiz yüksek bulgu reddedilir; tamamlanan denetimin test
+        planı dondurulmuş plandan; resmî tatil politikası tarih listesidir."""
+        health = {c["key"]: c for c in admin.ok("GET", "health-check")["checks"]}
+        policies = {p["code"]: p for p in admin.ok("GET", "policies?limit=500")}
+        warn = json.loads(policies["certification.warning_days"]["value_json"])
+        certs = health.get("certifications_expiring")
+        if certs:
+            assert f"{warn} gün" in certs["title"], certs["title"]
+        bia_dep = health.get("bia_suppliers_no_contract")
+        holidays = json.loads(policies["privacy.holidays"]["value_json"]) if "privacy.holidays" in policies else []
+        assert isinstance(holidays, list)
+        matrix = {r["name"]: r for r in admin.ok("GET", "roles/matrix")["resources"]}
+        if "cmdb_cis" in matrix:
+            assert "toplu itme" in (matrix["cmdb_cis"]["machine_note"] or ""), matrix["cmdb_cis"]
+        expect_status(auditor, "POST", "findings", 400, {"title": "Kabul: tarihsiz yüksek bulgu", "severity": "high"})
+        frozen = 0
+        for a in admin.ok("GET", "audits?status=completed&limit=5"):
+            plan = admin.ok("GET", f"audits/{a['id']}/integrated")
+            assert plan["audit"]["frozen"] == bool(a.get("plan_captured_at")), a["code"]
+            frozen += 1 if plan["audit"]["frozen"] else 0
+        return (f"sözleşmesiz kritik BİA tedarikçisi {bia_dep['count'] if bia_dep else '—'}; sertifika uyarısı {warn} gün "
+                f"({certs['count'] if certs else '—'} sertifika); {len(holidays)} resmî tatil; tarihsiz yüksek "
+                f"bulgu reddedildi; {frozen} tamamlanmış denetimin test planı dondurulmuş plandan")
+    check("Kod–kılavuz eşitlemesi (Bölüm 06–10): kritik BİA tedarikçisi, sertifika uyarısı, CMDB itmesi, hedef tarih, "
+          "dondurulmuş plan, resmî tatil (K-061)", conflict_rules_b)
+
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")
         result = auditor.ok("POST", f"controls/{control['id']}/run", {})

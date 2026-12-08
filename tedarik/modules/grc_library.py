@@ -841,6 +841,15 @@ def integrated_data(db, audit_id, principal=None):
                                                               (audit_id,))])
     standards = sorted({cl["standard_id"] for cl in scope.values()})
     _, by_clause = control_map(db, clause_ids=scope)
+    frozen = None
+    if audit_row.get("plan_captured_at"):             # DNT-AN-11: sonuçlanmış denetimde dondurulmuş plan esas alınır
+        from .grc import planned_controls
+        frozen = defaultdict(set)
+        by_clause = defaultdict(set)
+        for link in planned_controls(db, audit_id):
+            if link["clause_id"] in scope:
+                frozen[link["control_id"]].add(link["clause_id"])
+                by_clause[link["clause_id"]].add(link["control_id"])
     control_ids = {k for ks in by_clause.values() for k in ks}
     by_control, _ = control_map(db, control_ids=control_ids)
     covered = _clause_rows(db, {cid for k in control_ids for cid in by_control[k]})
@@ -856,7 +865,8 @@ def integrated_data(db, audit_id, principal=None):
     tests = []
     for k in controls:
         clauses = [covered[cid] for cid in by_control[k["id"]] if cid in covered]
-        in_scope = [cl for cl in clauses if cl["id"] in scope]
+        in_scope = [scope[cid] for cid in frozen[k["id"]]] if frozen is not None else \
+            [cl for cl in clauses if cl["id"] in scope]
         extra = [cl for cl in clauses if cl["id"] not in scope]
         by_std = defaultdict(list)
         for cl in sorted(in_scope, key=lambda x: x["code"]):
@@ -903,7 +913,8 @@ def integrated_data(db, audit_id, principal=None):
     # bir soru ve ayrı bir kanıt olmaktan çıkar
     saved = sum(max(t["scope_clauses"] - 1, 0) for t in tests) + sum(len(g["clauses"]) - 1 for g in groups)
     return {"audit": {"id": audit_row["id"], "code": audit_row["code"], "name": audit_row["name"],
-                      "status": audit_row["status"]},
+                      "status": audit_row["status"], "plan_captured_at": audit_row.get("plan_captured_at"),
+                      "frozen": frozen is not None},
             "summary": {"standards": len(standards), "scope_clauses": len(scope), "applicable": len(applicable),
                         "tests": len(tests), "groups": len(groups), "questions": questions,
                         "covered_clauses": len(scope) - len(uncovered),

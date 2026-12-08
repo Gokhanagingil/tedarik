@@ -214,7 +214,9 @@ def classify(answers, role="deployer"):
         basis += [f"md. {TRANSPARENCY[k][0]}: {TRANSPARENCY[k][1]}" for k in transparency]
         obligations += [(f"md. {TRANSPARENCY[k][0]}", TRANSPARENCY_OBLIGATION[k]) for k in transparency]
     if risk == "minimal":
-        basis.append("Yasaklı uygulama, yüksek riskli alan veya şeffaflık yükümlülüğü tetikleyen kullanım işaretlenmedi")
+        # KVY-AN-38: Ek III alanı md. 6(3) istisnasıyla asgariye indiyse "işaretlenmedi" cümlesi dayanakla çelişir
+        if not basis:
+            basis.append("Yasaklı uygulama, yüksek riskli alan veya şeffaflık yükümlülüğü tetikleyen kullanım işaretlenmedi")
         obligations += OBLIGATIONS["minimal"]
     if answers.get("gpai_provider"):
         obligations += OBLIGATIONS["gpai_provider"]

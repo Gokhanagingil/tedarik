@@ -51,8 +51,9 @@ def document_clauses(c):
     document = crud.get(c.db, documents, c.params["id"])
     authz.check(c.principal, documents, "write")
     crud.check_scope(c.db, documents, c.principal, document)
-    if document["status"] in ("obsolete", "retired"):
-        raise crud.Conflict("Geçersiz kılınmış doküman değiştirilmez")
+    from .documents import ENDED
+    if document["status"] in ENDED:                            # SDV-AN-24: arşiv durum kümesinin tamamı
+        raise crud.Conflict("Arşivdeki (geçersiz kılınmış) doküman değiştirilmez")
     ids = c.body.get("clause_ids")
     if not isinstance(ids, list) or any(type(i) is not int for i in ids) or len(ids) > 500:
         raise crud.Invalid("clause_ids tam sayı listesi olmalı")
@@ -541,11 +542,13 @@ def health(c):
                              WHERE m.obligation_id=o.id) ORDER BY code"""), "obligations",
                              population=_n(db, "SELECT COUNT(*) AS n FROM tdr_obligations WHERE status='active' AND "
                                                "applicability='applicable'")))
-        checks.append(_check("certifications_expiring", "90 gün içinde süresi dolan sertifikalar",
+        warn = int(policy(db, "certification.warning_days", 90))      # DNT-AN-43: hatırlatmayla aynı politika
+        checks.append(_check("certifications_expiring", f"{warn} gün içinde süresi dolan sertifikalar",
                              "Yeniden belgelendirme denetimi zamanında planlanmazsa sertifika düşer; müşteri ve "
-                             "düzenleyici yükümlülükleri etkilenir.", "high",
+                             "düzenleyici yükümlülükleri etkilenir. Süre: Politika Parametreleri → "
+                             "certification.warning_days.", "high",
                              rows(db, "SELECT id, code, title FROM tdr_certifications WHERE status='active' AND expires_on <= ? "
-                                      "ORDER BY expires_on", ((date.today() + timedelta(days=90)).isoformat(),)),
+                                      "ORDER BY expires_on", ((date.today() + timedelta(days=warn)).isoformat(),)),
                              "certifications", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_certifications WHERE status='active'")))
         checks.append(_check("exceptions_expired_open", "Süresi geçmiş ama kapanmamış politika istisnaları",
                              "Süresi geçen istisna ya yenilenmeli ya da kontrol uygulanmalı; aksi halde örtük risk kabulüdür.",
@@ -629,6 +632,18 @@ def health(c):
                              rows(db, """SELECT id, code, title FROM tdr_bc_plans p WHERE status='approved' AND NOT EXISTS
                              (SELECT 1 FROM tdr_bc_exercises x WHERE x.plan_id=p.id AND x.status='completed' AND
                              x.actual_date >= ?)""", (limit,)), "bc_plans", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_bc_plans WHERE status='approved'")))
+        # BCM-AN-36: kritik/yüksek BİA'nın bağımlı olduğu tedarikçinin etkin sözleşmesi olmalı (süreklilik ve denetim hakkı
+        # maddesi sözleşme metninde aranır; sistem metni tutmaz, sözleşmenin varlığını ve geçerliliğini izler)
+        dep = """FROM tdr_suppliers s WHERE EXISTS (SELECT 1 FROM tdr_bia_suppliers d JOIN tdr_bias b ON b.id=d.bia_id
+                 WHERE d.supplier_id=s.id AND b.status='approved' AND b.criticality IN ('critical','high'))"""
+        checks.append(_check("bia_suppliers_no_contract", "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler",
+                             "ISO 22301 8.3.2 ve 8.4: kritik faaliyetin dayandığı tedarikçinin süreklilik yükümlülüğü ve "
+                             "denetim hakkı sözleşmeyle güvenceye alınır. Sözleşme kaydı yoksa veya süresi geçmişse bu güvence "
+                             "doğrulanamaz; maddeyi sözleşme metninde kontrol edin.", "high",
+                             rows(db, f"""SELECT s.id, s.code, s.name AS title {dep} AND NOT EXISTS (SELECT 1 FROM tdr_contracts k
+                             WHERE k.supplier_id=s.id AND k.status IN ('active','expiring') AND (k.end_date IS NULL OR
+                             k.end_date >= ?)) ORDER BY s.code""", (today,)), "suppliers",
+                             population=_n(db, f"SELECT COUNT(*) AS n {dep}")))
     if c.app.enabled("documents"):
         checks.append(_check("documents_review_overdue", "Gözden geçirme tarihi geçmiş yayımlanmış dokümanlar",
                              "ISO 9001 7.5.3: dokümante bilgi güncel ve uygun tutulmalı.", "medium",

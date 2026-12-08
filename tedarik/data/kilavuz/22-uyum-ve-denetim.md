@@ -222,7 +222,7 @@ Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve **Hedef kit
 | Durum | Kim | Ne yapar |
 |---|---|---|
 | Bulgu açık | Denetçi / Yönetici | Bulguyu açar, önem ve hedef tarih verir; **Yanıt iste** |
-| Yönetim yanıtı | Bulgu sahibi | **Yanıtla**: katılıyorum / kısmen / katılmıyorum ve gerekçe |
+| Yönetim yanıtı | Bulgu sahibi | **Yanıt ver** / **Yanıtı güncelle**: katılıyorum / kısmen / katılmıyorum ve gerekçe |
 | DÖF açık | Faaliyet sahibi (veya Yönetici / Denetçi) | **Başla**, çözümü yazar, **Doğrulamaya gönder**; sahip rolü ve biriminden bağımsız yürütür, başkası yürütemez |
 | Doğrulama | Denetçi / Yönetici (sahipten farklı) | **Etkinliği doğrula** veya geri gönder |
 | Bulgu kapanışı | Denetçi / Yönetici | Açık DÖF kalmayınca kapanış notuyla kapatır; yüksek ve kritik bulgu tamamlanmış DÖF yoksa DÖF'süz kapanış gerekçesi ister |

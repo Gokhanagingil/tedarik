@@ -109,7 +109,7 @@ class Iliskiler(Base):
         self.link(self.a542, self.c12, "intersects")                 # olası
         self.link(self.b40, self.a542, "related")                    # bilgi amaçlı
         finding = self.ok("POST", "/findings", {"title": "Geri yükleme testi yapılmamış", "clause_id": self.a542,
-                                                "severity": "high"})["id"]
+                                                "severity": "high", "due_date": "2027-03-31"})["id"]
         impact = self.ok("GET", f"/findings/{finding}/impact")
         levels = {c["code"]: c["level"] for g in impact["groups"] for c in g["clauses"]}
         self.assertEqual(levels, {"5.4.2": "direct", "3.6.1": "certain", "1.1": "certain", "1.2": "possible",

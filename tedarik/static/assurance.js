@@ -248,7 +248,10 @@ PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
     planNode = h('div', {},
       h('div', {class: 'panel-title'}, h('h3', {}, `${p.code} · ${p.title} `, display('audit_plans', 'status', p.status)),
         h('div', {class: 'toolbar'}, can && p.status === 'draft' ? btn('Öncelikli birimleri ekle', async () => { const r = await api(`audit_plans/${p.id}/generate`, {method: 'POST', body: {limit: 12}}); toast(`${r.added} kalem eklendi`); render(); }, 'secondary') : null,
-          S.me.role === 'ADMIN' && p.status === 'draft' && p.items.length ? btn('Planı onayla', async () => { await api(`audit_plans/${p.id}/approve`, {method: 'POST', body: {}}); toast('Plan onaylandı'); render(); }) : null,
+          S.me.role === 'ADMIN' && p.status === 'draft' && p.items.length ? (p.created_by === S.me.username
+            ? h('span', {class: 'muted small', text: 'Planı siz hazırladınız; başka bir Yönetici onaylar (dört göz).'})
+            : btn('Planı onayla', async () => { await api(`audit_plans/${p.id}/approve`, {method: 'POST', body: {}}); toast('Plan onaylandı'); render(); })) : null,
+          S.me.role !== 'ADMIN' && p.status === 'draft' && p.items.length ? h('span', {class: 'muted small', text: 'Taslak planı Yönetici onaylar.'}) : null,
           can && p.status === 'approved' ? btn('Planı kapat', () => closePlan(p), 'ghost') : null)),
       p.approved_by ? h('div', {class: 'muted small', text: `Onaylayan: ${p.approved_by} · ${fmt.datetime(p.approved_at)}`}) : null,
       statStrip([['Kalem', fmt.num(p.items.length, 0)], ['Tamamlanan', fmt.num(p.counts.done || 0, 0), 'good'], ['Süren', fmt.num((p.counts.in_progress || 0) + (p.counts.scheduled || 0), 0)],

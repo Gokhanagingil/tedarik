@@ -209,7 +209,8 @@ def upsert_ci(db, sys_id, item, source, company_id, seen_at, counts):
     data = _normalize(item)
     current = one(db, "SELECT * FROM tdr_cmdb_cis WHERE sys_id=?", (sys_id,))
     data.update({"source": source, "last_seen_at": seen_at, "stale": 0})
-    if company_id is not None:
+    # SDV-AN-34: şirket yerel alandır (K-019); kaynaktaki şirket yalnızca boş alanı doldurur, elle yapılan eşlemeyi ezmez
+    if company_id is not None and (current is None or current.get("company_id") is None):
         data["company_id"] = company_id
     if current is None:
         data["sys_id"] = sys_id

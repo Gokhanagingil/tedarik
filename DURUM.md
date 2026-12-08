@@ -1055,6 +1055,40 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     sağlık kontrolü = 18; şirket süzgecinde 4 risk, 1 geciken faaliyet; test tamamlanma 32/40, test edilen 38; 3 kırmızı
     KRİ bildirimi, 6 risk yeniden değerlendirilmeli); en yavaş yanıtlar sağlık kontrolü 944 ms, SLA ölçümleri 753 ms,
     bulgular 751 ms, denetim bağlamı 696 ms. Analiz sayfası 16. sürüm.
+- **Ö16 — Bölüm 06–10 [Çelişki] açık noktaları (2026-12-08, K-061).** Bölüm 06–10'daki 36 açık [Çelişki] kalemi
+  giderildi (06: DNT-AN-06, 11, 15, 17, 23, 29, 43, 46; 07: BCM-AN-11, 12, 19, 34, 36; 08: SDV-AN-04, 17, 18, 24, 27, 34,
+  35; 09: VY-AN-04, 08, 12, 18, 26, 27, 38; 10: KVY-AN-02, 05, 09, 13, 19, 24, 31, 33, 38). Kurum seçimi gerektiren madde
+  çıkmadı. Bölüm 01–10'da açık [Çelişki] kalmadı (DNT-AN-31 "kısmen giderildi"; kalan kısmı "İade et" geçişi, [Eksik] niteliğinde).
+  - *Denetim*: tamamlanan denetimin Test planı dondurulmuş plandan (ekranda tarihli uyarı); kanıt talebinde kanıt bağı
+    teslimde değil kabulde kurulur, iade edilen kanıt bağlanmaz ve aday listesinde kalır; açık/çalışılan yüksek ve
+    kritik bulguda hedef tarih her kayıtta zorunlu (yeni, yükseltme, boşaltma); sertifika sağlık kontrolü
+    `certification.warning_days`; dış denetçi yalnızca atandığı denetimlerin kontrollerini ve son denetimi atandığı
+    sertifikaları görür, "Kapsamdaki diğer açık bulgular" ona boş ve ekranda gizli. Plan onayı ipucu (dört göz).
+  - *Süreklilik*: yeni sağlık kontrolü "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler" (yüksek);
+    BİA kodu yılsız (K-017 düzeltmesi).
+  - *Doküman ve CMDB*: arşivdeki dokümanın madde eşlemesi 409 (tüm `ENDED`); kısıtlı doküman iletisi tam erişim
+    listesi; CMDB şirketi yerel alan (senkron/itme yalnızca boş şirketi doldurur); Rol ve Yetki Matrisi MCP sütununda
+    "Okur; toplu itmeyle yazar (K-019)" (`machine_note`, CSV'de de), Tedarikçi Yöneticisi açıklamasında süreç yok.
+  - *KVKK ve yapay zekâ*: yeni politika `privacy.holidays` (YYYY-AA-GG listesi, doğrulanır) iş günü hesabında atlanır;
+    tek "etkin saklama kuralı" (`privacy.active_retention_rules`: risk puanı, boşluk göstergesi, imha kapsamı ve
+    durumu; pasif kural yok sayılır, faaliyetin pasif kuralı açık olur); ihlal göstergesi `privacy.notification_hours`;
+    md. 6(3) istisnasıyla asgariye inen sistemde çelişen "işaretlenmedi" cümlesi yazılmaz.
+  - Kılavuzlar 10, 12, 13, 22, 23, 24, 25, 26; `docs/VERI_MODELI.md`. Analiz Bölüm 06–10'da iş kuralları (DNT-İK-18,
+    41, 74, 77, DNT-KB-11; BCM-İK-02, yeni 68; SDV-İK-55, 77, 81; VY-İK-39; KVY-İK-17, 23, 26, 31, 78) yeni davranışla
+    yazıldı, "Giderildi" notları eklendi; Bölüm 11'de giderilen 212 (Risk 129/129, Çelişki 77/78).
+  - Demo: `volume_conflict_continuity` (onaylı yüksek BİA, sözleşmesiz tedarikçiye bağımlı; sağlık kontrolünde 1 kayıt),
+    `volume_conflict_privacy` (boşsa resmî tatil listesi 2026–2027; pasif saklama kuralına bağlı kişisel veri tablosu).
+    Kabul betiğine `conflict_rules_b` (veri yazmaz).
+  - Testler: `tests/test_bolum06_10_celiski.py` (14); `test_guvence`, `test_continuity`, `test_izlenebilirlik`, `test_demo`
+    beklentileri yeni kurallara göre.
+  - Sonuç: SQLite 447 test (2 atlandı), PostgreSQL 447 test geçti (tam koşudaki tek hata eski `test_standartlar`
+    beklentisiydi: tarihsiz yüksek bulgu artık reddedilir; testte hedef tarih verildi, modül iki motorda yeniden koşuldu);
+    defusedxml olmadan ilgili alt küme 47 test; smoke 139 denetim; yerel kabul 39/39. Tarayıcıda gezildi (konsol hatası
+    yok): tamamlanan denetimin Test planı sekmesinde dondurulmuş plan uyarısı, sağlık kontrolünde "90 gün içinde süresi
+    dolan sertifikalar" ve yeni BİA tedarikçisi kontrolü, Rol ve Yetki Matrisi'nde CMDB "toplu itmeyle yazar" ve Tedarikçi
+    Yöneticisi açıklaması, 2027 denetim planında Denetçiye "Taslak planı Yönetici onaylar", KVKK süreli işler, mevzuat
+    göstergeleri, faaliyette VKED aktarım bildirimi, yapay zekâ sisteminde md. 6(3) metni, görüntüleyicide doküman listesi.
+    SONUC_O16_CI
 
 ## Bilinen eksikler
 
@@ -1126,8 +1160,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      ~~Ö12 (Bölüm 08 riskleri)~~ (K-057) → ~~Ö13 (Bölüm 09 riskleri)~~ (K-058).
      → ~~Ö14 (Bölüm 10 riskleri)~~ (K-059). Bölüm 01–10'da açık [Risk] kalmadı.
      [Çelişki] maddeleri (69 kalem; kılavuz, karar metni veya ekranın kodla farklı söylediği yerler):
-     ~~Ö15 (Bölüm 01–05, 33 kalem)~~ (K-060). Sırada: Ö16 Bölüm 06–10 çelişkileri (36 kalem: 06'da 8, 07'de 5, 08'de 7,
-     09'da 7, 10'da 9); yeni kural gerekirse K-061. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
+     ~~Ö15 (Bölüm 01–05, 33 kalem)~~ (K-060) → ~~Ö16 (Bölüm 06–10, 36 kalem)~~ (K-061). Açık [Çelişki] kalmadı.
+     Sırada: 11.4'te kalan açık maddeler sayılır ve en kalabalık tür seçilir (şu an [Eksik] 219, [Karar bekliyor] 19;
+     karar bekleyenler 11.3'te kurum kararını bekler); yeni kural gerekirse K-062. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
      ve gerekirse karar yazılır. 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.

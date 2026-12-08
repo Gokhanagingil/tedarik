@@ -198,7 +198,7 @@ class AssuranceSections:
         db.execute("UPDATE tdr_audit_plans SET status='approved', approved_by='selin.aydin', approved_at=? WHERE id=?",
                    (stamp(320), current))
         crud.insert(db, A.PLANS, {"year": year + 1, "title": f"{year + 1} yılı iç denetim planı (taslak)", "capacity_days": 240,
-                                  "notes": "Öncelikli birimleri ekleyip onaya sunun."}, auditor)
+                                  "notes": "Öncelikli birimleri ekleyin; planı hazırlayan dışında bir Yönetici onaylar."}, auditor)
         # sertifikalar
         for title, std_code, body, no, issued, expires, surveillance in (
                 ("ISO/IEC 27001:2022 sertifikası", "ISO/IEC 27001", "Örnek Belgelendirme A.Ş.", "DEMO-27001-001", -1025, 70, 40),

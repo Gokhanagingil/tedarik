@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 173 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 209 tanesi tamamen, 3 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -11,12 +11,12 @@
 | [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 21 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 25 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 18 |
-| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 17 |
-| [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 8 |
-| [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 14 |
-| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 10 |
-| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 19 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **176** |
+| [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 25 |
+| [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 13 |
+| [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 21 |
+| [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 17 |
+| [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 28 |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **212** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -415,30 +415,30 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-03](06-denetim-ve-guvence.md) | Eksik | Denetim kapasitesi (adam-gün) planlanan adam-gün toplamıyla karşılaştırılmaz. | Açık |
 | [DNT-AN-04](06-denetim-ve-guvence.md) | Eksik | Uygulama, Yönetim sistemi, Birim ve Diğer türündeki evren öğelerinde risk ve bulgu bileşeni hesaplanmaz (yalnızca süreç, şirket, tedarikçi bağı okunur); birim bağı son denetim hesabına da girmez. | Açık |
 | [DNT-AN-05](06-denetim-ve-guvence.md) | Eksik | Puan ağırlıkları, eşik (45) ve kalem sınırı (12) kodda sabittir; CLAUDE.md süreç kuralının `policies` tablosunda olmasını ister. | Açık |
-| [DNT-AN-06](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "planı onaya gönderin … başka bir yetkili Planı onayla der" diyor; kodda onaya gönderme adımı yok, onay yalnızca Yöneticide. | Açık |
+| [DNT-AN-06](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "planı onaya gönderin … başka bir yetkili Planı onayla der" diyor; kodda onaya gönderme adımı yok, onay yalnızca Yöneticide. | Giderildi |
 | [DNT-AN-07](06-denetim-ve-guvence.md) | Eksik | ISO 19011 md. 5'in program hedefleri, program riskleri, denetçi yetkinliği ve program gözden geçirmesi kayıt olarak tutulmaz. | Açık |
 | [DNT-AN-08](06-denetim-ve-guvence.md) | Risk | Sonuçlandırılmış denetimde yalnızca durum ve kapsam korunur; denetim sonucu, genel görüş, yönetici özeti, ad ve tarihler sonradan değiştirilebilir (doğrulandı). | Giderildi |
 | [DNT-AN-09](06-denetim-ve-guvence.md) | Eksik | Denetçi tarafsızlığı denetlenmez: ekip serbest metin, denetlenen süreç veya birimle çakışma aranmaz (ISO 9001 md. 9.2.2). | Açık |
 | [DNT-AN-10](06-denetim-ve-guvence.md) | Risk | Test edilmemiş planlı kontrol varken denetim tamamlanabilir; yalnızca uyarı gösterilir. | Giderildi |
-| [DNT-AN-11](06-denetim-ve-guvence.md) | Çelişki | Test planı sekmesi dondurulmuş planı değil güncel eşlemeyi (pasif kontroller dahil) gösterir; dondurulmuş plan yalnızca etkin kontrolleri içerir. | Açık |
+| [DNT-AN-11](06-denetim-ve-guvence.md) | Çelişki | Test planı sekmesi dondurulmuş planı değil güncel eşlemeyi (pasif kontroller dahil) gösterir; dondurulmuş plan yalnızca etkin kontrolleri içerir. | Giderildi |
 | [DNT-AN-12](06-denetim-ve-guvence.md) | Eksik | Çalışma kâğıdı ile değiştirilemez test sonucu arasında bağ yoktur; kâğıttaki sonuç sonuç kaydıyla çelişebilir. | Açık |
 | [DNT-AN-13](06-denetim-ve-guvence.md) | Risk | Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. | Giderildi |
 | [DNT-AN-14](06-denetim-ve-guvence.md) | Eksik | Durum geçişleri tabloyla sınırlanmaz: API'de Devam ediyor → İptal mümkün; Planlandı denetime test sonucu yazılabilir. | Açık |
-| [DNT-AN-15](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "Kapsamı oluştur" düğmesinden söz eder; arayüzde böyle bir düğme yok, gruplama Test planı sekmesinde kendiliğinden yapılır. | Açık |
+| [DNT-AN-15](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "Kapsamı oluştur" düğmesinden söz eder; arayüzde böyle bir düğme yok, gruplama Test planı sekmesinde kendiliğinden yapılır. | Giderildi |
 | [DNT-AN-16](06-denetim-ve-guvence.md) | Risk | Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). | Giderildi |
-| [DNT-AN-17](06-denetim-ve-guvence.md) | Çelişki | `assurance.py` açıklaması "kabul edilen kanıt denetime ve kontrole bağlanır" der; kod bağı teslimde kurar, iade edilen kanıt da bağlı kalır ve test planında "güncel kanıt" sayılır. | Açık |
+| [DNT-AN-17](06-denetim-ve-guvence.md) | Çelişki | `assurance.py` açıklaması "kabul edilen kanıt denetime ve kontrole bağlanır" der; kod bağı teslimde kurar, iade edilen kanıt da bağlı kalır ve test planında "güncel kanıt" sayılır. | Giderildi |
 | [DNT-AN-18](06-denetim-ve-guvence.md) | Risk | Kabul edilen kanıtın sürümü talepte saklanmaz; kabulden sonra yeni sürüm yüklenebilir. | Giderildi |
 | [DNT-AN-19](06-denetim-ve-guvence.md) | Eksik | "Kontrol başına tek açık talep" yalnızca toplu uçta uygulanır; tekil kayıt ucu aynı kontrole ikinci açık talep açar (doğrulandı). | Açık |
 | [DNT-AN-20](06-denetim-ve-guvence.md) | Risk | Sonuçlanmış denetimin kanıt bağları sonradan eklenip çıkarılabilir; açık kalmış talebe denetim kapandıktan sonra teslim yapılabilir, gecikme hatırlatması sürer. | Giderildi |
 | [DNT-AN-21](06-denetim-ve-guvence.md) | Eksik | Kanıt durumu Süresi dolmuş'a kendiliğinden geçmez; yalnızca uyarı vardır. | Açık |
 | [DNT-AN-22](06-denetim-ve-guvence.md) | Karar bekliyor | Kısıtlı kanıt atanmış denetime bağlıysa dış denetçiye, hesabın rolü ne olursa olsun görünür ve indirilebilir (Görüntüleyici rolüyle doğrulandı); K-022 ve kılavuz "yalnızca yükleyen, Denetçi ve Yönetici" der. | Açık |
-| [DNT-AN-23](06-denetim-ve-guvence.md) | Çelişki | Kılavuzlar "Yüksek ve kritik bulguda hedef tarih boş bırakılamaz / zorunludur" der; kod yalnızca güncellemede tarih açıkça boşaltılırsa engeller. | Açık |
+| [DNT-AN-23](06-denetim-ve-guvence.md) | Çelişki | Kılavuzlar "Yüksek ve kritik bulguda hedef tarih boş bırakılamaz / zorunludur" der; kod yalnızca güncellemede tarih açıkça boşaltılırsa engeller. | Giderildi |
 | [DNT-AN-24](06-denetim-ve-guvence.md) | Risk | Bulgu hiç DÖF olmadan kapatılabilir (doğrulandı); arayüz metni "Kapanış, düzeltici faaliyetlerin etkinliğinin doğrulandığını gösterir" der. | Giderildi |
 | [DNT-AN-25](06-denetim-ve-guvence.md) | Eksik | Kök neden kapanış için zorunlu değildir (ISO 9001 md. 10.2.1). | Açık |
 | [DNT-AN-26](06-denetim-ve-guvence.md) | Eksik | Bulgu açıldığında veya sahibi değiştiğinde bildirim gitmez; `finding.assigned` olayı yalnızca yönetim yanıtı verildiğinde, bulguyu açana kullanılır. | Açık |
 | [DNT-AN-27](06-denetim-ve-guvence.md) | Eksik | Yanıt süresi (14 gün) ve otomatik bulgu hedef süreleri kodda sabittir; yanıt gecikmesine hatırlatma yoktur; "Katılmıyor" yanıtı için yükseltme akışı yoktur. | Açık |
 | [DNT-AN-28](06-denetim-ve-guvence.md) | Risk | Yeniden açma gerekçesi önceki kapanış notunun üzerine yazılır; önceki not yalnızca denetim izinde kalır. | Giderildi |
-| [DNT-AN-29](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "kesişen ve ilgili maddeler olası etkilenir" der; kodda İlgili ayrı düzeydir ve etki sayılmaz (Uyum ve denetim kılavuzu kodla uyumlu). | Açık |
+| [DNT-AN-29](06-denetim-ve-guvence.md) | Çelişki | Denetçi kılavuzu "kesişen ve ilgili maddeler olası etkilenir" der; kodda İlgili ayrı düzeydir ve etki sayılmaz (Uyum ve denetim kılavuzu kodla uyumlu). | Giderildi |
 | [DNT-AN-30](06-denetim-ve-guvence.md) | Risk | Faaliyet sahibi kayıt görevidir; yazma yetkisi rolüne ve birim kapsamına bağlıdır. | Giderildi |
 | [DNT-AN-31](06-denetim-ve-guvence.md) | Çelişki | Uyum ve denetim kılavuzu doğrulamada "veya geri gönder" der ve DÖF için "Çalışmaya başla" düğmesinden söz eder; arayüzde geri gönderme yoktur, düğme "Başla"dır. | Kısmen giderildi |
 | [DNT-AN-32](06-denetim-ve-guvence.md) | Eksik | Düzeltme / düzeltici / önleyici ayrımı, etkinlik gözden geçirme tarihi ve yeniden test bağı yoktur (ISO 9001 md. 10.2.1). | Açık |
@@ -452,10 +452,10 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [DNT-AN-40](06-denetim-ve-guvence.md) | Eksik | Son sonucun yaşı dikkate alınmaz; test sıklığı geçmiş kontrol de "Uygulanıyor" sayılır. | Açık |
 | [DNT-AN-41](06-denetim-ve-guvence.md) | Karar bekliyor | Dış denetçi SoA'yı göremez (yol listesinde yok); belgelendirme denetiminde SoA temel girdidir. | Açık |
 | [DNT-AN-42](06-denetim-ve-guvence.md) | Eksik | Durum Süresi doldu'ya kendiliğinden geçmez; tarih geçtikten sonra da hatırlatma ayda bir sürer. | Açık |
-| [DNT-AN-43](06-denetim-ve-guvence.md) | Çelişki | Hatırlatma `certification.warning_days` politikasını, sağlık kontrolü sabit 90 günü kullanır. | Açık |
+| [DNT-AN-43](06-denetim-ve-guvence.md) | Çelişki | Hatırlatma `certification.warning_days` politikasını, sağlık kontrolü sabit 90 günü kullanır. | Giderildi |
 | [DNT-AN-44](06-denetim-ve-guvence.md) | Eksik | Gözetim tarihinin veriliş–geçerlilik aralığında olması, son denetimin "Belgelendirme" türünde olması ve kanıtın görünürlüğü denetlenmez; tamamlanan belgelendirme denetimi sertifikayı güncellemez. | Açık |
 | [DNT-AN-45](06-denetim-ve-guvence.md) | Risk | Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). | Giderildi |
-| [DNT-AN-46](06-denetim-ve-guvence.md) | Çelişki | K-026 (10) dış denetçinin göreceklerini sayar; kod ayrıca tüm sertifikaları ve kararda sayılmayan kontrol kütüphanesini (tüm kontroller) açar, çalışma alanındaki "Kapsamdaki diğer açık bulgular" başka denetimlerin bulgularını gösterir (doğrulandı). | Açık |
+| [DNT-AN-46](06-denetim-ve-guvence.md) | Çelişki | K-026 (10) dış denetçinin göreceklerini sayar; kod ayrıca tüm sertifikaları ve kararda sayılmayan kontrol kütüphanesini (tüm kontroller) açar, çalışma alanındaki "Kapsamdaki diğer açık bulgular" başka denetimlerin bulgularını gösterir (doğrulandı). | Giderildi |
 | [DNT-AN-47](06-denetim-ve-guvence.md) | Risk | Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). | Giderildi |
 | [DNT-AN-48](06-denetim-ve-guvence.md) | Eksik | Dış denetçinin okuma işlemleri (indirme dışında) izlenmez; erişim sonu yaklaşırken hatırlatma yoktur. | Açık |
 | [DNT-AN-49](06-denetim-ve-guvence.md) | Eksik | Arşivde tarih süzgeci yalnızca test sonuçlarına uygulanır; denetimler, bulgular ve kanıtlar süzülmez. | Açık |
@@ -475,15 +475,15 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [BCM-AN-08](07-is-surekliligi.md) | Eksik | Sunucunun hesapladığı BİA açıkları listesi (açık CI riski, açık tedarikçi riski, planı olmayan onaylı BİA) BİA ekranında toplu gösterilmiyor. | Açık |
 | [BCM-AN-09](07-is-surekliligi.md) | Eksik | Risk–BİA bağı tek yönlü; risk ekranında bağlı BİA'lar görünmez ve BİA'dan risk açılamaz. | Açık |
 | [BCM-AN-10](07-is-surekliligi.md) | Karar bekliyor | Aynı süreç için birden çok onaylı BİA olabilir; süreç haritası yalnızca en son açılanı gösterir. | Açık |
-| [BCM-AN-11](07-is-surekliligi.md) | Çelişki | K-017 BİA'yı yıllık kodlu kayıtlar arasında sayar; kod yılsız (`BIA-0001`) üretilir (VERI_MODELI.md kodla uyumlu). | Açık |
-| [BCM-AN-12](07-is-surekliligi.md) | Çelişki | Kılavuz "Gözden geçirmeye gönder" der; düğmenin adı "Onaya gönder"dir. | Açık |
+| [BCM-AN-11](07-is-surekliligi.md) | Çelişki | K-017 BİA'yı yıllık kodlu kayıtlar arasında sayar; kod yılsız (`BIA-0001`) üretilir (VERI_MODELI.md kodla uyumlu). | Giderildi |
+| [BCM-AN-12](07-is-surekliligi.md) | Çelişki | Kılavuz "Gözden geçirmeye gönder" der; düğmenin adı "Onaya gönder"dir. | Giderildi |
 | [BCM-AN-13](07-is-surekliligi.md) | Eksik | Plan onayında ara durum, onay kuyruğu ve bildirim yok: taslak plan İşlerim'e veya günlük özete düşmez; onaylayıcı planı kendisi bulmalıdır. | Açık |
 | [BCM-AN-14](07-is-surekliligi.md) | Eksik | Onay ön koşulu yalnızca "en az bir adım"dır; kapsadığı BİA, aktivasyon ölçütü, ekip ve iletişim alanları boş bir plan onaylanabilir; kapsamdaki BİA'nın onaylı olması aranmaz. | Açık |
 | [BCM-AN-15](07-is-surekliligi.md) | Risk | Onaylı planın gözden geçirme tarihi revizyonsuz ileri alınabilir; yürürlükten kalkmış plan sunucuda kilitli değildir. | Giderildi |
 | [BCM-AN-16](07-is-surekliligi.md) | Eksik | Kurtarılacak uygulamalar kapsam BİA'larının uygulama bağımlılıklarıyla karşılaştırılmıyor; Hedef RTO negatiflik ve BİA RTO'su ile tutarlılık denetimi yok; kurtarma sırasında tekrar engellenmiyor. | Açık |
 | [BCM-AN-17](07-is-surekliligi.md) | Eksik | Adım ve uygulama satırı kaldırılamaz (silme yok, durum yok); sıra yeniden numaralanmaz. | Açık |
 | [BCM-AN-18](07-is-surekliligi.md) | Eksik | Strateji ve çözümler (ISO 22301 md. 8.3) serbest metindir; seçenekler, maliyet, kaynak gereksinimi ve seçim gerekçesi yapılandırılmamış. | Açık |
-| [BCM-AN-19](07-is-surekliligi.md) | Çelişki | Kılavuz onaylı planda "yeni revizyon açılır" der; sistem yeni kayıt açmaz, aynı kaydı taslağa çevirip sürümü artırır ve önceki onaylı içeriği saklamaz (bkz. | Açık |
+| [BCM-AN-19](07-is-surekliligi.md) | Çelişki | Kılavuz onaylı planda "yeni revizyon açılır" der; sistem yeni kayıt açmaz, aynı kaydı taslağa çevirip sürümü artırır ve önceki onaylı içeriği saklamaz (bkz. | Giderildi |
 | [BCM-AN-20](07-is-surekliligi.md) | Risk | Hedef kurtarma süresi otomatik türetildiğinde "hedef aşıldıysa Başarılı olamaz" kuralı aynı kayıtta denetlenmez: kural türetmeden önce birleştirilmiş veriye bakar. | Giderildi |
 | [BCM-AN-21](07-is-surekliligi.md) | Eksik | Tatbikat bulgusunu yalnızca Yönetici açabilir: tatbikatı yöneten Tedarikçi Yöneticisinin bulgu yazma yetkisi, Denetçinin tatbikat yazma yetkisi yoktur. | Açık |
 | [BCM-AN-22](07-is-surekliligi.md) | Eksik | Yıllık tatbikat programı kaydı yok (ISO 22301 md. 8.5): program yalnızca tek tek tatbikat kayıtlarından ve "son tatbikat tarihi" kuralından oluşur; tür çeşitliliği, plan/senaryo kapsaması ve katılımcı kapsaması izlenmez; taslak veya kalkmış plana da tatbikat açılabilir. | Açık |
@@ -498,9 +498,9 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [BCM-AN-31](07-is-surekliligi.md) | Risk | Yetki tutarsızlıkları: kriz liderinin sistemde ayrıcalığı yoktur (Birim Kullanıcısı lider ise krizi kapatamaz); Görüntüleyici ve Denetçi sorumlusu olduğu görevi güncelleyebilir (rol tanımı "salt okunur"); kapanmış krizin günlüğüne sunucu yazmaya izin verir; etkin kriz listesi rol denetimi yapmadan MCP anahtarı dahil her kimliğe döner. | Giderildi |
 | [BCM-AN-32](07-is-surekliligi.md) | Eksik | Etkilenen süreç, hizmet, şirket ve konum kriz kaydında yapılandırılmış değil (Şirket alanı var ama ekranda girilmiyor); kriz kayıp olayına veya ITSM büyük olayına bağlanmıyor; paydaş iletişimi ve çağrı ağacı yanıt takibi yok. | Açık |
 | [BCM-AN-33](07-is-surekliligi.md) | Risk | Platform kesintiden etkilenirse (bkz. | Giderildi |
-| [BCM-AN-34](07-is-surekliligi.md) | Çelişki | Kılavuz ilan formunda "etkilenen süreçler" alanından söz eder; form Başlık, Durum, Önem, Kriz lideri ve planlardan oluşur. | Açık |
+| [BCM-AN-34](07-is-surekliligi.md) | Çelişki | Kılavuz ilan formunda "etkilenen süreçler" alanından söz eder; form Başlık, Durum, Önem, Kriz lideri ve planlardan oluşur. | Giderildi |
 | [BCM-AN-35](07-is-surekliligi.md) | Eksik | Tedarikçi tarafından görünürlük yok: Firma 360 ekranında tedarikçiye bağımlı süreçler ve BİA'lar listelenmez; "hangi kritik süreçler bu tedarikçiye bağlı" sorusu yanıtlanamaz. | Açık |
-| [BCM-AN-36](07-is-surekliligi.md) | Çelişki | Modül açıklaması performans değerlendirmesinde "kritik tedarikçi bağımlılıklarını" sayar ve kılavuz, sözleşmedeki süreklilik ve denetim hakkı maddesini "otomatik kontrol bunu izler" der; Süreklilik Panosu ve sağlık kontrolünde tedarikçi bağımlılığı göstergesi, kodda da bu maddeyi BİA bağımlılığıyla ilişkilendiren bir denetim yoktur. | Açık |
+| [BCM-AN-36](07-is-surekliligi.md) | Çelişki | Modül açıklaması performans değerlendirmesinde "kritik tedarikçi bağımlılıklarını" sayar ve kılavuz, sözleşmedeki süreklilik ve denetim hakkı maddesini "otomatik kontrol bunu izler" der; Süreklilik Panosu ve sağlık kontrolünde tedarikçi bağımlılığı göstergesi, kodda da bu maddeyi BİA bağımlılığıyla ilişkilendiren bir denetim yoktur. | Giderildi |
 | [BCM-AN-37](07-is-surekliligi.md) | Eksik | Angajman ile tedarikçinin tutarlılığı denetlenmez (başka tedarikçinin angajmanı seçilebilir). | Açık |
 | [BCM-AN-38](07-is-surekliligi.md) | Eksik | Tedarikçinin kurtarma taahhüdü (SLA, RTO) BİA RTO'su ile karşılaştırılmıyor; tek kaynak / yoğunlaşma ve alternatif tedarikçi bilgisi tutulmuyor (ISO 22301 md. 8.3 çözüm seçimi). | Açık |
 | [BCM-AN-39](07-is-surekliligi.md) | Eksik | CI'ın "Destek veren tedarikçi" alanı üzerinden doğan dolaylı tedarikçi bağımlılığı BİA'ya yansımaz. | Açık |
@@ -512,7 +512,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [SDV-AN-01](08-surec-dokuman-cmdb.md) | Risk | Üst süreç alanında döngü denetimi yoktur; kategori ve klasörde ise vardır. | Giderildi |
 | [SDV-AN-02](08-surec-dokuman-cmdb.md) | Eksik | Süreç sahibi serbest metindir. | Açık |
 | [SDV-AN-03](08-surec-dokuman-cmdb.md) | Eksik | Kategori pasifleştirilirken bağlı süreçler ve klasörler denetlenmez; süreçler sessizce kategorisiz sayılır. | Açık |
-| [SDV-AN-04](08-surec-dokuman-cmdb.md) | Çelişki | Rol ve yetki matrisindeki Tedarikçi Yöneticisi açıklaması bu rolün "süreç" kayıtlarını yönettiğini söyler. | Açık |
+| [SDV-AN-04](08-surec-dokuman-cmdb.md) | Çelişki | Rol ve yetki matrisindeki Tedarikçi Yöneticisi açıklaması bu rolün "süreç" kayıtlarını yönettiğini söyler. | Giderildi |
 | [SDV-AN-05](08-surec-dokuman-cmdb.md) | Eksik | Süreç tanımının dönemsel gözden geçirilmesi ve sürüm geçmişi yoktur; değişiklikler yalnızca denetim izinde görünür. | Açık |
 | [SDV-AN-06](08-surec-dokuman-cmdb.md) | Eksik | Bağ kaydedilirken uçtaki sürecin aktif olup olmadığına bakılmaz. | Açık |
 | [SDV-AN-07](08-surec-dokuman-cmdb.md) | Eksik | Dış taraf, firma kaydına (Bölüm 02) veya şirkete bağlanmaz. | Açık |
@@ -525,25 +525,25 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [SDV-AN-14](08-surec-dokuman-cmdb.md) | Risk | Referans bağlantısı künye alanı sayıldığı için yayımlanmış dokümanda revizyon açılmadan değiştirilebilir. | Giderildi |
 | [SDV-AN-15](08-surec-dokuman-cmdb.md) | Risk | Son revizyon dosyasız (yalnızca bağlantıyla) yayımlandıysa doküman kartı, önceki revizyonun dosyasını "Yürürlükteki dosya" olarak gösterir. | Giderildi |
 | [SDV-AN-16](08-surec-dokuman-cmdb.md) | Eksik | Kontrol eden ve onaylayan atanırken kişinin etkin bir kullanıcı olup olmadığı ve yazma yetkisi taşıyıp taşımadığı denetlenmez. | Açık |
-| [SDV-AN-17](08-surec-dokuman-cmdb.md) | Çelişki | Kılavuz (24-dokuman-ve-cmdb) "kontrol adımı kapalıyken doküman doğrudan onaya gider" der. | Açık |
-| [SDV-AN-18](08-surec-dokuman-cmdb.md) | Çelişki | Kılavuz yaşam döngüsünde "Yürürlükte" der, ekrandaki durum adı "Yayımlandı"dır. | Açık |
+| [SDV-AN-17](08-surec-dokuman-cmdb.md) | Çelişki | Kılavuz (24-dokuman-ve-cmdb) "kontrol adımı kapalıyken doküman doğrudan onaya gider" der. | Giderildi |
+| [SDV-AN-18](08-surec-dokuman-cmdb.md) | Çelişki | Kılavuz yaşam döngüsünde "Yürürlükte" der, ekrandaki durum adı "Yayımlandı"dır. | Giderildi |
 | [SDV-AN-19](08-surec-dokuman-cmdb.md) | Eksik | Akış için hedef süre veya gecikme uyarısı yoktur. | Açık |
 | [SDV-AN-20](08-surec-dokuman-cmdb.md) | Eksik | Revizyon nedeni ilgili bulgu, DÖF, olay veya mevzuat kaydına bağlanmaz; yalnızca serbest açıklama tutulur. | Açık |
 | [SDV-AN-21](08-surec-dokuman-cmdb.md) | Eksik | Saklama süresi dolan arşiv dokümanı için imha veya süre uzatma kararı ve kaydı yoktur; yalnızca işaret konur. | Açık |
 | [SDV-AN-22](08-surec-dokuman-cmdb.md) | Risk | Dokümanda saklama süresi 0 yıl girilirse arşivde 0 yerine politika süresi (10 yıl) uygulanır, çünkü 0 tanımsız değer gibi işlenir. | Giderildi |
 | [SDV-AN-23](08-surec-dokuman-cmdb.md) | Eksik | Arşivlenen üst dokümanın yürürlükteki alt dokümanları yalnızca kartta uyarıyla görünür; sağlık kontrolünde yer almaz. | Açık |
-| [SDV-AN-24](08-surec-dokuman-cmdb.md) | Çelişki | Arşivdeki doküman değiştirilemez kuralına karşın standart maddesi eşleme ucu yalnızca eski `obsolete`/`retired` durumlarını engeller; `archived` dokümanda madde eşlemesi API ile değişebilir. | Açık |
+| [SDV-AN-24](08-surec-dokuman-cmdb.md) | Çelişki | Arşivdeki doküman değiştirilemez kuralına karşın standart maddesi eşleme ucu yalnızca eski `obsolete`/`retired` durumlarını engeller; `archived` dokümanda madde eşlemesi API ile değişebilir. | Giderildi |
 | [SDV-AN-25](08-surec-dokuman-cmdb.md) | Risk | Yeni revizyonu başlatma yetkisi doküman sahibiyle sınırlı değildir ve başlatan kişi hazırlayan olur (SDV-V-14). | Giderildi |
 | [SDV-AN-26](08-surec-dokuman-cmdb.md) | Risk | Okundu beyanı yoluyla verilen erişim süresizdir. | Giderildi |
-| [SDV-AN-27](08-surec-dokuman-cmdb.md) | Çelişki | 403 iletisi ve kütüphanedeki ipucu metni erişimi yalnızca "süreç sahibi, süreç birimi ve doküman sorumluları" ile anlatır. | Açık |
+| [SDV-AN-27](08-surec-dokuman-cmdb.md) | Çelişki | 403 iletisi ve kütüphanedeki ipucu metni erişimi yalnızca "süreç sahibi, süreç birimi ve doküman sorumluları" ile anlatır. | Giderildi |
 | [SDV-AN-28](08-surec-dokuman-cmdb.md) | Risk | Korunan dokümanın dosya adları ve SHA-256 özetleri, Doküman Dosyaları ve Doküman Revizyonları liste uçlarından okuma yetkisi olan herkese açıktır. | Giderildi |
 | [SDV-AN-29](08-surec-dokuman-cmdb.md) | Eksik | Yeni revizyon yayımlandığında önceki revizyona verilmiş okundu beyanları için uyarı veya yeni kampanya önerisi yoktur. | Açık |
 | [SDV-AN-30](08-surec-dokuman-cmdb.md) | Eksik | Hiyerarşi politikası değiştikten sonra kurala aykırı kalan bağlar raporlanmaz. | Açık |
 | [SDV-AN-31](08-surec-dokuman-cmdb.md) | Risk | Bayat işaretleme yalnızca tam senkronda yapılır. | Giderildi |
 | [SDV-AN-32](08-surec-dokuman-cmdb.md) | Risk | MCP ile itilen CI'lar hiçbir zaman bayat işaretlenmez; itme sözleşmesinde kaldırma bilgisi yoktur. | Giderildi |
 | [SDV-AN-33](08-surec-dokuman-cmdb.md) | Eksik | CI ilişkileri hiç kaldırılmaz; ServiceNow'da silinen ilişki platformda kalır. | Açık |
-| [SDV-AN-34](08-surec-dokuman-cmdb.md) | Çelişki | Şirket, K-019 ve veri modelinde "yerel alan" olarak tanımlıdır. | Açık |
-| [SDV-AN-35](08-surec-dokuman-cmdb.md) | Çelişki | Rol ve yetki matrisi MCP anahtarını "yalnızca kaynakta açıkça izin verilen" işlemi yapan ve "yalnızca otomatik kontrole sonuç yazabilen" bir kimlik olarak anlatır. | Açık |
+| [SDV-AN-34](08-surec-dokuman-cmdb.md) | Çelişki | Şirket, K-019 ve veri modelinde "yerel alan" olarak tanımlıdır. | Giderildi |
+| [SDV-AN-35](08-surec-dokuman-cmdb.md) | Çelişki | Rol ve yetki matrisi MCP anahtarını "yalnızca kaynakta açıkça izin verilen" işlemi yapan ve "yalnızca otomatik kontrole sonuç yazabilen" bir kimlik olarak anlatır. | Giderildi |
 | [SDV-AN-36](08-surec-dokuman-cmdb.md) | Eksik | `cmdb.servicenow`, `cmdb.mcp` ve `cmdb.rules` politikaları için biçim doğrulayıcısı yoktur (doküman politikalarında vardır). | Kısmen giderildi |
 | [SDV-AN-37](08-surec-dokuman-cmdb.md) | Eksik | Başarısız veya uzun süredir çalışmayan senkron için bildirim ya da sağlık kontrolü maddesi yoktur. | Açık |
 | [SDV-AN-38](08-surec-dokuman-cmdb.md) | Risk | Kapatılmış bir kural riski yeniden kullanılır. | Giderildi |
@@ -560,21 +560,21 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-01](09-veri-yonetisimi.md) | Risk | Veri Tabloları ve Veri Kolonları genel kayıt uç noktasıyla yazma yetkili kullanıcı tarafından doğrudan oluşturulabilir; böyle bir kayıt içe aktarım ve şema değişikliği kaydı üretmez, kaynakta olmayan nesne katalogda görünebilir. | Giderildi |
 | [VY-AN-02](09-veri-yonetisimi.md) | Risk | Elle içe aktarımda "Kaynağın tamamı" kapsamı için toplu kaldırma eşiği yoktur (toplayıcıda vardır, 9.6); eksik yetkili bir hesapla alınmış dosya tabloların çoğunu "Kaynakta kaldırıldı" yapar. | Giderildi |
 | [VY-AN-03](09-veri-yonetisimi.md) | Eksik | Tablo veya kolon yeniden adlandırması tanınmaz (VY-V-02). | Açık |
-| [VY-AN-04](09-veri-yonetisimi.md) | Çelişki | Kılavuz Excel dışa aktarımının "tablo veya kaynak ekranından" alındığını söyler; kodda düğme yalnızca kaynak ekranındadır. | Açık |
+| [VY-AN-04](09-veri-yonetisimi.md) | Çelişki | Kılavuz Excel dışa aktarımının "tablo veya kaynak ekranından" alındığını söyler; kodda düğme yalnızca kaynak ekranındadır. | Giderildi |
 | [VY-AN-05](09-veri-yonetisimi.md) | Eksik | Kullanıcı "Kaynakta kaldırıldı" tabloyu "Kullanımda" durumuna geri alabilir (yalnızca kaldırıldı seçimi engellenir). | Açık |
 | [VY-AN-06](09-veri-yonetisimi.md) | Eksik | Kaynaklar için katalog tazeliği ölçülmez (son içe aktarımdan bu yana geçen süre için eşik ve sağlık kontrolü yok; toplayıcıda gecikme vardır). | Açık |
 | [VY-AN-07](09-veri-yonetisimi.md) | Risk | Sorumlu alanları kullanıcı kaydına bağlı değildir (VY-V-04); yazım hatası onayı ve bildirimi sessizce düşürür, ayrılan personel sorumlu olarak kalır. | Giderildi |
-| [VY-AN-08](09-veri-yonetisimi.md) | Çelişki | Kılavuz Sahiplik Matrisi'nden "toplu atama yapılır" der; kodda matris salt okunurdur, toplu atama Veri Kataloğu'nun toplu işlem çubuğundadır. | Açık |
+| [VY-AN-08](09-veri-yonetisimi.md) | Çelişki | Kılavuz Sahiplik Matrisi'nden "toplu atama yapılır" der; kodda matris salt okunurdur, toplu atama Veri Kataloğu'nun toplu işlem çubuğundadır. | Giderildi |
 | [VY-AN-09](09-veri-yonetisimi.md) | Risk | Etkin sorumlu iki farklı yolla hesaplanır: tablo ekranı ve sağlık kontrolleri dışındaki ayrıntı ekranları 10 düzeye kadar üst veri alanı gezer; liste, süzgeç, gösterge ve sağlık kontrolü sorguları yalnızca alan ve bir üst alanı okur. | Giderildi |
 | [VY-AN-10](09-veri-yonetisimi.md) | Eksik | Sahipliğin dönemsel teyidi (yeniden onay) yoktur. | Açık |
 | [VY-AN-11](09-veri-yonetisimi.md) | Eksik | Rol açıklamasındaki görevler (erişim kararı, kalite eşiği belirleme) sistemde bir onay veya görev olarak karşılık bulmaz. | Açık |
-| [VY-AN-12](09-veri-yonetisimi.md) | Çelişki | Kılavuz "terimin veya veri alanının sahibi ya da veri yöneticisi Onayla/İade et" der; kodda veri yöneticisi onaylayamaz, veri alanı sahibi yalnızca terimin sahibi boşsa onaylar. | Açık |
+| [VY-AN-12](09-veri-yonetisimi.md) | Çelişki | Kılavuz "terimin veya veri alanının sahibi ya da veri yöneticisi Onayla/İade et" der; kodda veri yöneticisi onaylayamaz, veri alanı sahibi yalnızca terimin sahibi boşsa onaylar. | Giderildi |
 | [VY-AN-13](09-veri-yonetisimi.md) | Risk | Onay hakkı sistem rolüne bakmaz: terim sahibi olarak yazılmış bir Denetçi veya Görüntüleyici terimi onaylayabilir ve kullanım dışı bırakabilir. | Giderildi |
 | [VY-AN-14](09-veri-yonetisimi.md) | Risk | Onaylı terimin veri yöneticisi, sürüm ve onay gerektirmeden terim sahibini değiştirebilir; kendini sahip yaparak sonraki önerilerin onaylayıcısı olur. | Giderildi |
 | [VY-AN-15](09-veri-yonetisimi.md) | Eksik | Sahip, veri yöneticisi ve gözden geçirme tarihi değişikliği sürüm kaydı üretmez (yalnızca denetim izinde görünür); sürüm içeriği bu alanları onay anındaki haliyle tutar. | Açık |
 | [VY-AN-16](09-veri-yonetisimi.md) | Eksik | Gözden geçirme tarihi geldiğinde "gözden geçirildi, değişiklik yok" diye kayıt düşmenin bir yolu yoktur; tarih elle ileri alınır ve sürüm oluşmaz. | Açık |
 | [VY-AN-17](09-veri-yonetisimi.md) | Eksik | Terim kullanım dışı bırakıldığında bağlı kolon, kayıt kümesi ve kalite kuralları işaretlenmez; yerine geçen terime taşıma yardımı yoktur. | Açık |
-| [VY-AN-18](09-veri-yonetisimi.md) | Çelişki | K-041 "seviye yazma Yöneticide" der; kodda yazma seviyesi `manage` olduğu için Tedarikçi Yöneticisi de seviye ve sınıf tanımı değiştirir. | Açık |
+| [VY-AN-18](09-veri-yonetisimi.md) | Çelişki | K-041 "seviye yazma Yöneticide" der; kodda yazma seviyesi `manage` olduğu için Tedarikçi Yöneticisi de seviye ve sınıf tanımı değiştirir. | Giderildi |
 | [VY-AN-19](09-veri-yonetisimi.md) | Risk | Seviyenin CDE işareti veya gözden geçirme sıklığı değiştirildiğinde etkilenen terimlerde sürüm üretilmez ve onay aranmaz; tek kullanıcı bir hamlede tüm kritik veri öğesi kümesini değiştirebilir. | Giderildi |
 | [VY-AN-20](09-veri-yonetisimi.md) | Eksik | Seviye kriterleri serbest metindir; terime seviye seçerken kriter soruları (düzenleyici rapor, finansal tablo, çok sistemli kullanım, müşteri etkisi) yanıtlatılmaz. | Açık |
 | [VY-AN-21](09-veri-yonetisimi.md) | Eksik | Gereklilik metnindeki "soy kütüğü belgelenir" ve "kolonlar sözlüğe bağlanır" beklentileri ölçülmez. | Açık |
@@ -582,8 +582,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-23](09-veri-yonetisimi.md) | Eksik | Kod tablosunda hiçbir terime bağlanmamış değerler raporlanamaz. | Açık |
 | [VY-AN-24](09-veri-yonetisimi.md) | Eksik | Terim kullanım dışı bırakıldığında etkin kümeleri değişmez ve işaretlenmez (VY-AN-17 ile ilişkili). | Açık |
 | [VY-AN-25](09-veri-yonetisimi.md) | Eksik | Etki analizi kayıt kümesi bağını görmez; kod tablosu kolonundaki değişiklik o kodla anlam kazanan terimleri listelemez. | Açık |
-| [VY-AN-26](09-veri-yonetisimi.md) | Çelişki | Kılavuz bazı ekran adlarında koddan ayrılır: terim sekmesi "Kullanıldığı yer" (ekranda "Kullanıldığı yerler"); işleçler "şunlardan biri değil" ve "arasında" (ekranda "şunlar dışında" ve "aralıkta (alt ve üst)"); sağlık kontrolü "veri yöneticisi olmayan kritik veri öğeleri" (kod sahibi veya veri yöneticisi eksik olanları sayar); toplayıcı hatası yalnızca teknik sorumluya gider gibi anlatılır (kod veri yöneticisine ve oluşturana da gönderir). | Açık |
-| [VY-AN-27](09-veri-yonetisimi.md) | Çelişki | Kılavuz anahtarın "toplayıcının ayar dosyasına" yazılmasını söyler; ekran ve toplayıcı belgesi anahtarı ayrı, yalnızca sahibince okunur dosyada veya ortam değişkeninde ister (ayar dosyası yalnızca anahtar dosyasının yolunu tutar). | Açık |
+| [VY-AN-26](09-veri-yonetisimi.md) | Çelişki | Kılavuz bazı ekran adlarında koddan ayrılır: terim sekmesi "Kullanıldığı yer" (ekranda "Kullanıldığı yerler"); işleçler "şunlardan biri değil" ve "arasında" (ekranda "şunlar dışında" ve "aralıkta (alt ve üst)"); sağlık kontrolü "veri yöneticisi olmayan kritik veri öğeleri" (kod sahibi veya veri yöneticisi eksik olanları sayar); toplayıcı hatası yalnızca teknik sorumluya gider gibi anlatılır (kod veri yöneticisine ve oluşturana da gönderir). | Giderildi |
+| [VY-AN-27](09-veri-yonetisimi.md) | Çelişki | Kılavuz anahtarın "toplayıcının ayar dosyasına" yazılmasını söyler; ekran ve toplayıcı belgesi anahtarı ayrı, yalnızca sahibince okunur dosyada veya ortam değişkeninde ister (ayar dosyası yalnızca anahtar dosyasının yolunu tutar). | Giderildi |
 | [VY-AN-28](09-veri-yonetisimi.md) | Eksik | Toplayıcı anahtarının geçerlilik süresi ve dönemsel yenileme zorunluluğu yoktur. | Açık |
 | [VY-AN-29](09-veri-yonetisimi.md) | Risk | Kaldırma eşiği küçük kaynaklarda (10 tablodan az) ve "Yalnızca gönderilen tablolar" kapsamında çalışmaz; bu kapsamda gönderilen tabloların eksik kolonları eşiksiz kaldırılır. | Giderildi |
 | [VY-AN-30](09-veri-yonetisimi.md) | Eksik | Toplayıcının bağlayıcı türü oluşturulduktan sonra düzenlenebilir; OpenLineage alıcısına çevrilen bir katalog toplayıcısının geçmişi karışır. | Açık |
@@ -594,7 +594,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [VY-AN-35](09-veri-yonetisimi.md) | Eksik | Etki bildirimi odak tablonun kendi sahiplerini ve etkilenen terimlerin sahiplerini alıcıya katmaz. | Açık |
 | [VY-AN-36](09-veri-yonetisimi.md) | Eksik | Etki bildiriminin yanıtı (onay, itiraz) ve planlanan tarihte değişikliğin gerçekleşip gerçekleşmediği izlenmez. | Açık |
 | [VY-AN-37](09-veri-yonetisimi.md) | Eksik | Yukarı akış (kök neden) analizi raporu yoktur; yalnızca panelde "Besleyen (yukarı akış)" listesi vardır. | Açık |
-| [VY-AN-38](09-veri-yonetisimi.md) | Çelişki | Kılavuz terim ekranında "Kural öner" düğmesinden söz eder; ekrandaki düğme "Kolonlarına kural uygula"dır. | Açık |
+| [VY-AN-38](09-veri-yonetisimi.md) | Çelişki | Kılavuz terim ekranında "Kural öner" düğmesinden söz eder; ekrandaki düğme "Kolonlarına kural uygula"dır. | Giderildi |
 | [VY-AN-39](09-veri-yonetisimi.md) | Karar bekliyor | Bulgu termin süreleri (15/30/60/90 gün) kodda sabittir; proje kuralı süreç kuralının politikalar tablosunda tutulmasını ister. | Açık |
 | [VY-AN-40](09-veri-yonetisimi.md) | Risk | Biçim doğrulaması ve SQL Server'da desen kuralı toplayıcıda en çok yerel satır sınırı kadar değeri okur; büyük tabloda sonuç örnekleme olur ama "kontrol edilen" sayısı bunu ayırt etmez. | Giderildi |
 | [VY-AN-41](09-veri-yonetisimi.md) | Eksik | Kalite sonucu başarıya döndüğünde açık bulgu için "düzeldi" sinyali yoktur. | Açık |
@@ -610,43 +610,43 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | Kimlik | Tür | Konu | Durum |
 | --- | --- | --- | --- |
 | [KVY-AN-01](10-kisisel-veri-ve-yz.md) | Eksik | Keşif yalnızca elle çalışır; içe aktarım veya toplayıcı gönderimi sonrası yeni kolonlar önerisiz kalır. | Açık |
-| [KVY-AN-02](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk "Kim ne yapar") keşif kararını Birim Kullanıcısına kapalı gösterir; kod kolonun veri alanı birimindeki Birim Kullanıcısına izin verir ve kişinin o kolonun veri yöneticisi olup olmadığına bakmaz. | Açık |
+| [KVY-AN-02](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk "Kim ne yapar") keşif kararını Birim Kullanıcısına kapalı gösterir; kod kolonun veri alanı birimindeki Birim Kullanıcısına izin verir ve kişinin o kolonun veri yöneticisi olup olmadığına bakmaz. | Giderildi |
 | [KVY-AN-03](10-kisisel-veri-ve-yz.md) | Risk | Elle kümeden özel nitelikli kategori çıkarılınca "Özel nitelikli" işareti ve yükseltilmiş sınıf düşmez; ret gerekçesi zorunlu değildir, özel nitelikli öneriler toplu retle gerekçesiz kapanabilir. | Giderildi |
 | [KVY-AN-04](10-kisisel-veri-ve-yz.md) | Eksik | Örnek doğrulama altı biçimle sınırlıdır; özel nitelikli veri yalnızca meta veriyle bulunur. | Açık |
-| [KVY-AN-05](10-kisisel-veri-ve-yz.md) | Çelişki | Bildirim son günü faaliyet ekranında politikadan, eksik hesabında sabit 5 iş gününden hesaplanır; iş günü hesabı resmî tatili atlamaz. | Açık |
+| [KVY-AN-05](10-kisisel-veri-ve-yz.md) | Çelişki | Bildirim son günü faaliyet ekranında politikadan, eksik hesabında sabit 5 iş gününden hesaplanır; iş günü hesabı resmî tatili atlamaz. | Giderildi |
 | [KVY-AN-06](10-kisisel-veri-ve-yz.md) | Risk | Etkin faaliyette hukuki sebep sonradan boşaltılabilir; kullanımdan kalkmış faaliyet API ile yeniden "Etkin" yapılabilir. | Giderildi |
 | [KVY-AN-07](10-kisisel-veri-ve-yz.md) | Eksik | DPA yalnızca onay kutusudur; aydınlatma metni eksiği yalnızca bağın varlığına bakar, dokümanın yayımlanmış olması aranmaz. | Açık |
 | [KVY-AN-08](10-kisisel-veri-ve-yz.md) | Eksik | Gözden geçirme tarihi için hatırlatma ve İşlerim satırı yoktur; VERBİS dışa aktarımı denetim izine yazılmaz (yapay zekâ dışa aktarımı yazılır). | Açık |
-| [KVY-AN-09](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) KVKK Panosu "Süreli işler" bölümünde ihlallerin ve gözden geçirmelerin göründüğünü söyler; ekran yalnızca periyodik imha, onay bekleyen VKED, başvuru ve veri taleplerini gösterir. | Açık |
+| [KVY-AN-09](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) KVKK Panosu "Süreli işler" bölümünde ihlallerin ve gözden geçirmelerin göründüğünü söyler; ekran yalnızca periyodik imha, onay bekleyen VKED, başvuru ve veri taleplerini gösterir. | Giderildi |
 | [KVY-AN-10](10-kisisel-veri-ve-yz.md) | Eksik | Tamamlamada dört göz yoktur ve kanıt zorunlu değildir; tek kişi kaydı açıp kapatabilir. | Açık |
 | [KVY-AN-11](10-kisisel-veri-ve-yz.md) | Eksik | "İptal" durumu tanımlı ama ulaşılamaz; yanlış açılan kayıt açık kalır ve "planlanmadı" uyarısını bastırır. | Açık |
 | [KVY-AN-12](10-kisisel-veri-ve-yz.md) | Risk | Değişmezlik `immutable=True` tetikleyicisiyle değil, yalnızca kullanıcı adına çalışan kancayla sağlanır; sistem yolları ve doğrudan veritabanı erişimi kapsanmaz. | Giderildi |
-| [KVY-AN-13](10-kisisel-veri-ve-yz.md) | Çelişki | "Saklama süresi var" üç yerde farklıdır: risk puanı bağlı faaliyetin kuralını da sayar; boşluk göstergesi ve imha kapsamı yalnızca tablonun kuralına bakar; imha durumu pasif kurallı tabloyu kapsamda sayar, kapsam oluşturma almaz. | Açık |
+| [KVY-AN-13](10-kisisel-veri-ve-yz.md) | Çelişki | "Saklama süresi var" üç yerde farklıdır: risk puanı bağlı faaliyetin kuralını da sayar; boşluk göstergesi ve imha kapsamı yalnızca tablonun kuralına bakar; imha durumu pasif kurallı tabloyu kapsamda sayar, kapsam oluşturma almaz. | Giderildi |
 | [KVY-AN-14](10-kisisel-veri-ve-yz.md) | Risk | Aralık politikası ve süre değeri doğrulanmaz (6 aydan uzun aralık, sıfır veya negatif süre girilebilir); "Yapılamadı" kalemle kayıt takip kaydı açılmadan tamamlanır. | Giderildi |
 | [KVY-AN-15](10-kisisel-veri-ve-yz.md) | Risk | Karar ve uygulama uç noktaları sistem rolünü denetlemez (`authz.check` yok); veri sahibi olarak adı yazılı Görüntüleyici veya Denetçi karar verebilir. | Giderildi |
 | [KVY-AN-16](10-kisisel-veri-ve-yz.md) | Risk | Faaliyet ve bitiş tarihi kuralları yalnızca açılışta çalışır; Onay bekliyor iken tür PATCH ile "Erişim"e çevrilip faaliyetsiz ve bitiş tarihsiz onaya gidebilir. | Giderildi |
 | [KVY-AN-17](10-kisisel-veri-ve-yz.md) | Risk | Seçilen faaliyetin Etkin olması ve tabloyu kapsaması aranmaz. | Giderildi |
 | [KVY-AN-18](10-kisisel-veri-ve-yz.md) | Eksik | Erişim bitişinde hatırlatma, kendiliğinden kapanış veya "erişim geri alındı" kaydı yoktur; Veri çıkarmada bitiş hiç istenmez; maskeleme ve anonimleştirme yönteminin yeterliliği değerlendirilmez. | Açık |
-| [KVY-AN-19](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk §5) yanıtta kimlik doğrulamayı her başvuruda zorunlu sayar; kod yalnızca erişim, silme ve düzeltmenin "Yanıtlandı" kapanışında arar. | Açık |
+| [KVY-AN-19](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk §5) yanıtta kimlik doğrulamayı her başvuruda zorunlu sayar; kod yalnızca erişim, silme ve düzeltmenin "Yanıtlandı" kapanışında arar. | Giderildi |
 | [KVY-AN-20](10-kisisel-veri-ve-yz.md) | Risk | Kapanmış başvuru API ile yeniden açılabilir; başvuru tarihi sonradan değiştirilip son gün kaydırılabilir (iz yalnızca denetim izinde). | Giderildi |
 | [KVY-AN-21](10-kisisel-veri-ve-yz.md) | Risk | "Başvuru içeriği" zorunlu serbest metindir; kişisel veri girilmesine karşı denetim yoktur. | Giderildi |
 | [KVY-AN-22](10-kisisel-veri-ve-yz.md) | Eksik | Silme veya düzeltme başvurusu, tablolarda yapılacak işleme (10.4 talep, 10.3 imha) bağlanmaz; işlemin yapıldığı kanıtlanamaz. | Açık |
 | [KVY-AN-23](10-kisisel-veri-ve-yz.md) | Karar bekliyor | K-009 platformdaki kişisel verinin (ilgili kişi kayıtları) silinmesinin "ayrıca ele alınması" gerektiğini söyler; başvuru ve ihlal kayıtları için saklama süresi veya anonimleştirme yoktur. | Açık |
-| [KVY-AN-24](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk §6) ve K-027 bandın tüm kullanıcılara göründüğünü söyler; kod bandı yalnızca ihlal kaydını okuyabilen rollere ve yalnızca eylem bekleyen ihlallerde gösterir. | Açık |
+| [KVY-AN-24](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk §6) ve K-027 bandın tüm kullanıcılara göründüğünü söyler; kod bandı yalnızca ihlal kaydını okuyabilen rollere ve yalnızca eylem bekleyen ihlallerde gösterir. | Giderildi |
 | [KVY-AN-25](10-kisisel-veri-ve-yz.md) | Risk | Tespit zamanı "Düzenle" ile değiştirilebilir, son zaman kayar; API ile "Bildirilecek" kararı yeni gerekçe istenmeden "Bildirim gerekmiyor"a çevrilebilir (eski gerekçe yeterli sayılır); kapalı kayıt yeniden açılabilir. | Giderildi |
 | [KVY-AN-26](10-kisisel-veri-ve-yz.md) | Risk | "Kapat" penceresi "Alınan önlemler" alanını boş kutudaki yazıyla değiştirir; önceki metin yalnızca denetim izinde kalır. | Giderildi |
 | [KVY-AN-27](10-kisisel-veri-ve-yz.md) | Eksik | İlgililere bildirimin gerekip gerekmediği kararı ve gerekçesi tutulmaz; sağlık kontrolünde süresi aşılan ihlal maddesi yoktur. | Açık |
 | [KVY-AN-28](10-kisisel-veri-ve-yz.md) | Risk | "İşleme yapılmamalı" kararlı onaylı VKED de faaliyet eksiğini kapatır; faaliyet "Etkin" yapılabilir. | Giderildi |
 | [KVY-AN-29](10-kisisel-veri-ve-yz.md) | Risk | Dört göz ilk açanı esas alır; içeriği başka bir veri koruma rolü yazsa da o kişi onaylayabilir. | Giderildi |
 | [KVY-AN-30](10-kisisel-veri-ve-yz.md) | Eksik | Onaylı VKED'nin gözden geçirme tarihi yoktur; faaliyete yeni kategori, aktarım veya profilleme eklenince geçerliliği sorgulanmaz; yüksek artık riskte ek onay veya risk kaydı yoktur. | Açık |
-| [KVY-AN-31](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) VKED'yi "güvencesiz yurt dışı aktarımda" gerekli sayar; kod yeterlilik kararı dışındaki her mekanizmada (standart sözleşme ve bağlayıcı şirket kuralları dâhil) gerekli sayar. | Açık |
+| [KVY-AN-31](10-kisisel-veri-ve-yz.md) | Çelişki | Kılavuz (26-kvkk) VKED'yi "güvencesiz yurt dışı aktarımda" gerekli sayar; kod yeterlilik kararı dışındaki her mekanizmada (standart sözleşme ve bağlayıcı şirket kuralları dâhil) gerekli sayar. | Giderildi |
 | [KVY-AN-32](10-kisisel-veri-ve-yz.md) | Risk | Gösterge kalemleri, madde okuyabilen tüm rollere (Birim Kullanıcısı ve Görüntüleyici dâhil) ihlal kodu ve başlığını, başvuru kodunu gösterir; bu kayıtların okuma kısıtı bu ekranda aşılır. | Giderildi |
-| [KVY-AN-33](10-kisisel-veri-ve-yz.md) | Çelişki | İhlal göstergesi 72 saati sabit kullanır; ihlal kaydı süreyi `privacy.notification_hours` politikasından alır. | Açık |
+| [KVY-AN-33](10-kisisel-veri-ve-yz.md) | Çelişki | İhlal göstergesi 72 saati sabit kullanır; ihlal kaydı süreyi `privacy.notification_hours` politikasından alır. | Giderildi |
 | [KVY-AN-34](10-kisisel-veri-ve-yz.md) | Risk | Değerlendirme eskimez ve geçmişi tutulmaz: "Uyumlu" girilen madde, gösterge sonradan yüksek açık verse de Uyumlu sayılır; yeni değerlendirme öncekini ezer (iz yalnızca denetim izinde). | Giderildi |
 | [KVY-AN-35](10-kisisel-veri-ve-yz.md) | Risk | Mevzuatın yeni sürümü kurulunca önceki sürüm maddelerindeki değerlendirme ve bulgu bağları taşınmaz. | Giderildi |
 | [KVY-AN-36](10-kisisel-veri-ve-yz.md) | Eksik | Mevzuat skoru kartı üreten işlev (`overview_cards`) tanımlı ama kullanılmıyor; KVKK Panosu'nda skor görünmez. | Açık |
 | [KVY-AN-37](10-kisisel-veri-ve-yz.md) | Risk | Sınıflandırma tek kişiyle tamamlanır; onay yoktur; Birim Kullanıcısı kendi biriminin sistemini "Asgari risk" olarak kaydedebilir; geçmiş yalnızca denetim izindedir. | Giderildi |
-| [KVY-AN-38](10-kisisel-veri-ve-yz.md) | Çelişki | Ek III alanı seçilip md. 6(3) istisnasıyla asgari çıkan sistemin dayanağına "yüksek riskli alan işaretlenmedi" anlamındaki asgari cümlesi de eklenir; iki dayanak satırı çelişir. | Açık |
+| [KVY-AN-38](10-kisisel-veri-ve-yz.md) | Çelişki | Ek III alanı seçilip md. 6(3) istisnasıyla asgari çıkan sistemin dayanağına "yüksek riskli alan işaretlenmedi" anlamındaki asgari cümlesi de eklenir; iki dayanak satırı çelişir. | Giderildi |
 | [KVY-AN-39](10-kisisel-veri-ve-yz.md) | Eksik | İthalatçı ve dağıtıcıya Tüzük'ün bu rollere özgü yükümlülükleri listelenmez; sihirbaz bu rollerde FRIA gerekli diyebilir, ama FRIA açığı yalnızca kullanıcı ve sağlayıcı ve kullanıcı rolünde hesaplanır. | Açık |
 | [KVY-AN-40](10-kisisel-veri-ve-yz.md) | Risk | VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. | Giderildi |
 | [KVY-AN-41](10-kisisel-veri-ve-yz.md) | Risk | Yasaklı sınıftaki sistem "Kullanımda" kalabilir (yalnızca kritik açık ve sağlık kontrolü); rol, amaç veya veri değişince sınıf geçersizlenmez. | Giderildi |

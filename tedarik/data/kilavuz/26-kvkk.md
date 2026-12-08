@@ -6,7 +6,7 @@ Bu bölüm 6698 sayılı KVKK ve (AB'de faaliyet varsa) GDPR yükümlülüklerin
 
 ## KVKK Panosu
 
-**[KVKK Panosu](#/privacy)**: kişisel veri içeren kolon ve tablolar, işleme faaliyetlerinin açıkları, periyodik imha durumu, süreli işler (başvurular, ihlaller, gözden geçirmeler). Üst düğmeler: **Keşfi çalıştır**, **VERBİS envanteri (Excel)**, **KVKK / GDPR boşluk analizi**, **+ İşleme faaliyeti**.
+**[KVKK Panosu](#/privacy)**: kişisel veri içeren kolon ve tablolar, işleme faaliyetlerinin açıkları, periyodik imha durumu, süreli işler (periyodik imha, onay bekleyen VKED, ilgili kişi başvuruları ve kişisel veri talepleri). İhlallerin süresi panoda değil, üstteki **KVKK İHLALİ** bandında ve ihlal kaydında izlenir. Üst düğmeler: **Keşfi çalıştır**, **VERBİS envanteri (Excel)**, **KVKK / GDPR boşluk analizi**, **+ İşleme faaliyeti**.
 
 ## 1. Kişisel veriyi bulmak (keşif)
 
@@ -31,8 +31,8 @@ Faaliyet ekranında:
 
 - **+ Tablo bağla / + Kolon bağla:** faaliyetin işlediği veri varlıkları.
 - **Veri işleyenleri düzenle:** tedarikçiler ve rolleri (veri işleyen, ortak veri sorumlusu, alıcı), DPA imzalı mı.
-- **Açıklar listesi:** hukuki sebep yok, saklama süresi yok, aydınlatma metni yok, aktarım mekanizması yok, standart sözleşme Kurula 5 iş günü içinde bildirilmemiş, VKED gerekli ama onaylı değil… Bağlı kolonlarda envanterde olmayan kategori görünürse **Eksik kategorileri envantere ekle**.
-- **VKED başlat:** özel nitelikli veri, profilleme, büyük ölçek, yeni teknoloji veya güvencesiz yurt dışı aktarımda gerekir.
+- **Açıklar listesi:** hukuki sebep yok, saklama süresi yok, aydınlatma metni yok, aktarım mekanizması yok, standart sözleşme Kurula 5 iş günü içinde bildirilmemiş, VKED gerekli ama onaylı değil… İş günü hesabı hafta sonunu ve Politika Parametreleri'ndeki `privacy.holidays` listesine (YYYY-AA-GG) yazılan resmî tatilleri atlar; son gün faaliyet ekranında da görünür. Bağlı kolonlarda envanterde olmayan kategori görünürse **Eksik kategorileri envantere ekle**.
+- **VKED başlat:** özel nitelikli veri, profilleme, büyük ölçek, yeni teknoloji veya yurt dışı aktarımda gerekir. Yurt dışı aktarımda yalnızca **yeterlilik kararına** dayanan aktarım VKED gerektirmez; standart sözleşme, bağlayıcı şirket kuralları, taahhütname, istisna veya mekanizmasız aktarımın tümü VKED ister (K-061).
 - **VKED onayı (dört göz):** VKED hazırlanır, **Onaya gönder** ile onaya sunulur ve başka bir kişi **Onayla** veya **Reddet** der. Hazırlayan, **son düzenleyen** ve **onaya gönderen** onaylayamaz; üçü de VKED panelinde görünür. Onaylı VKED değiştirilemez.
 - **"İşleme yapılmamalı" kararı bağlar:** faaliyetin kararı en son onaylanan VKED'den okunur.
   - Bu karar onaylandıysa faaliyet **etkinleştirilemez** ve açıklarda yüksek önemli "VKED 'İşleme yapılmamalı' kararı verdi" görünür.
@@ -43,8 +43,9 @@ Faaliyet ekranında:
 ## 3. Saklama ve imha
 
 - **Saklama ve İmha Kuralları:** süre, başlangıç olayı (ör. "sözleşme sonu"), imha yöntemi (silme, yok etme, anonimleştirme), dayanak. Kuralları tablolara ve faaliyetlere bağlayın.
+  - **Etkin saklama kuralı** kaydın kendisine bağlı ve **etkin** kuraldır. Pasif kural bağlı olsa da "saklama süresi yok" sayılır; tablonun riski, boşluk analizi göstergesi, periyodik imha kapsamı ve imha durumu bu tek tanımı kullanır. Faaliyete bağlı kural, faaliyetin tablolarına kendiliğinden geçmez: tabloya ayrıca bağlayın.
   Süre pozitif bir tamsayıdır (en çok 100 yıl, 1200 ay veya 36500 gün).
-- **Periyodik İmha** (en çok 6 ayda bir): **+ Yeni** → **Kapsamı oluştur** (saklama kuralı olan tablolar kalem olur) → her kalemde sonuç ve kayıt sayısı → **Tamamla**. Tamamlanan kayıt değiştirilemez ve en az 3 yıl saklanır.
+- **Periyodik İmha** (en çok 6 ayda bir): **+ Yeni** → **Kapsamı oluştur** (etkin saklama kuralı olan tablolar kalem olur) → her kalemde sonuç ve kayıt sayısı → **Tamamla**. Tamamlanan kayıt değiştirilemez ve en az 3 yıl saklanır.
   - Aralık Politika Parametreleri'ndeki `privacy.disposal_interval_months` değeridir; 1–6 ay arasında olmalıdır (yönetmelik üst sınırı 6 ay).
   - **"Yapılamadı"** sonucu nedeniyle (en az 10 karakter) kaydedilir.
   - **Tamamla** dediğinizde her "Yapılamadı" kalem için yüksek önemli bir **bulgu** ve ona bağlı **düzeltici faaliyet (DÖF)** açılır. Bulgu, KVKK metni kuruluysa md. 7'ye bağlanır. DÖF'ün sorumlusu imha kaydının sorumlusudur; hedef tarihi `privacy.disposal_failed_action_days` gün sonrasıdır (varsayılan 30). DÖF kodu kalemin Not sütununda bağlantı olarak görünür.
@@ -68,14 +69,14 @@ Faaliyet ekranında:
    - Denetlenen türler Politika Parametreleri'ndeki `privacy.subject_text_checks` ile düzenlenir; boş liste denetimi kapatır.
 2. Son tarih başvuru tarihinden itibaren **30 gün** olarak sistemce atanır. Kalan süre listede ve İşlerim'de görünür. Başvuru tarihi son günü belirlediği için sonradan **Düzenle** ile değiştirilirse **Tarih değişikliği gerekçesi** (en az 10 karakter) zorunludur; gerekçe kayıtta saklanır.
 3. Başvuruda incelenen veri varlıklarını bağlayın; platform kişinin verisinin hangi tablolarda olabileceğini önerir.
-4. Yanıtlarken **kimlik doğrulandı** işareti, yanıt tarihi ve yanıt özeti zorunludur.
+4. Yanıtlarken yanıt tarihi ve yanıt özeti zorunludur. **Erişim, silme ve düzeltme** başvurusu **Yanıtlandı** olarak kapatılırken ayrıca **kimlik doğrulandı** işareti zorunludur; kişiye veri vermeyen veya veriyi değiştirmeyen türlerde (ör. bilgi, itiraz) ve **Reddedildi** kapanışında aranmaz.
 5. Yanıtlanan veya reddedilen başvuru **değiştirilemez** (veritabanı kilidi). Kişi yeni bir talepte bulunursa yeni başvuru açın.
 
 Bu kayıtları yalnızca Yönetici, Tedarikçi Yöneticisi ve Denetçi görür.
 
 ## 6. Kişisel veri ihlalleri (md. 12/5)
 
-1. **Kişisel Veri İhlalleri → + Yeni**: tespit zamanı, açıklama, kategoriler, etkilenen kişi sayısı, sorumlu. Kayıt açılınca sorumluya ve yöneticilere bildirim gider; tüm kullanıcıların ekranında **KVKK İHLALİ** bandı süreyi gösterir.
+1. **Kişisel Veri İhlalleri → + Yeni**: tespit zamanı, açıklama, kategoriler, etkilenen kişi sayısı, sorumlu. Kayıt açılınca sorumluya ve yöneticilere bildirim gider. Ekranın üstündeki **KVKK İHLALİ** bandı süreyi gösterir: band ihlal kaydını okuyabilen rollerde (Yönetici, Tedarikçi Yöneticisi, Denetçi) ve yalnızca eylem bekleyen ihlalde (bildirim kararı verilmemiş ya da "Kurula bildirilecek" denmiş ama bildirim tarihi girilmemiş) görünür; diğer rollere ve dış denetçiye gösterilmez (K-061).
 2. **Bildirim kararı** (72 saat içinde): Kurula bildirilecek mi? Karar **gerekçesiz verilemez ve geri alınamaz**. Süre aşıldıysa gecikme gerekçesi zorunludur. Kurula bildirim yapılmadan önce karar **Kararı değiştir** ile değişebilir; bunun için yeni kararı açıklayan **yeni gerekçe** yazılır, önceki karar ve gerekçe denetim izinde kalır.
    - **Tespit zamanı** 72 saatlik sürenin başlangıcıdır; **Düzenle** formunda yer almaz. Yanlış girildiyse yalnızca Yönetici **Tespit zamanını düzelt** ile, en az 20 karakterlik gerekçeyle düzeltir; gerekçe kartta görünür.
 3. **Kurula bildirildi** (tarih ve referans), gerekirse **İlgililere bildirildi**.
@@ -105,7 +106,7 @@ Uyum göstergesi bir ön değerlendirmedir; hukuki görüş yerine geçmez.
 
 | İş | Yönetici | Tedarikçi Yöneticisi | Birim Kullanıcısı | Denetçi |
 |---|---|---|---|---|
-| Keşif önerisine karar | ✓ | ✓ | — | — |
+| Keşif önerisine karar | ✓ | ✓ | kolonun veri alanı kendi biriminde ise | — |
 | İşleme faaliyeti | ✓ | ✓ | kendi birimi | okur |
 | Veri talebi açmak | ✓ | ✓ | kendi birimi | okur |
 | İlgili kişi başvurusu, ihlal, VKED | ✓ | ✓ | — | okur |

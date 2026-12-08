@@ -18,7 +18,7 @@ Katalogdaki her tablo, görünüm veya rapor bir **veri kümesidir** (dataset). 
 
 Veri kümesinde boş bırakılan rol önce veri alanından (kendi alanı, sonra en yakından başlayarak üst alanları; en çok 10 düzey), o da yoksa kaynaktan **devralınır**. Teknik sorumlu yalnızca kaynaktan devralınır. Devralınan kişinin yanında "(veri alanından)" veya "(kaynaktan)" yazar. Tablo ekranı, katalog süzgeçleri ("Sahipsiz"), panodaki göstergeler, Sahiplik Matrisi ve sağlık kontrolü aynı kuralı kullanır; ekranda sahibi görünen tablo hiçbir yerde "sahipsiz" sayılmaz.
 
-**[Sahiplik Matrisi](#/stewardship)** kişi bazında kimin neyden sorumlu olduğunu ve sahipsiz veri kümelerini gösterir; buradan toplu atama yapılır. Sayfanın üstündeki **Veri kümesi nedir, kim neden sorumludur?** bölümü bu tabloyu ekranda gösterir. Veri kümesi ekranındaki Sorumluluk panelinden de bu açıklamaya gidilir.
+**[Sahiplik Matrisi](#/stewardship)** kişi bazında kimin neyden sorumlu olduğunu ve sahipsiz veri kümelerini gösterir; matris salt okunurdur. Toplu atama **Veri Kataloğu**'nda tabloları seçince açılan toplu işlem çubuğundan yapılır. Sayfanın üstündeki **Veri kümesi nedir, kim neden sorumludur?** bölümü bu tabloyu ekranda gösterir. Veri kümesi ekranındaki Sorumluluk panelinden de bu açıklamaya gidilir.
 
 ## 1. Kaynakları kataloğa almak
 
@@ -37,14 +37,14 @@ Elle yükleme yerine **toplayıcı** ile otomatik toplama da yapılabilir (aşa�
 
 - **[Veri Kataloğu](#/catalog)**: kaynak → şema → tablo (veri kümesi) → kolon. Bir kolon iş adı, iş açıklaması veya bağlı sözlük terimi varsa "tanımlı" sayılır.
 - **Tablo ekranı**: kolonlar, ilişkiler (yabancı anahtar, SAP kontrol tablosu, ServiceNow referansı), sahiplik, gizlilik sınıfı, kalite, soy kütüğü ve kişisel veri bölümleri. Kolona tıklayınca "bu kolon ne anlama geliyor" paneli açılır.
-- **Excel ile toplu tanım:** tablo veya kaynak ekranından kataloğu Excel'e alın, iş adı ve açıklama sütunlarını doldurun, **İş açıklamalarını içe aktar** ile geri yükleyin.
+- **Excel ile toplu tanım:** kaynak ekranındaki **Excel/CSV'ye aktar** ile kataloğu Excel'e alın (tablo ekranında dışa aktarma düğmesi yoktur; şema seçerek daraltabilirsiniz), iş adı ve açıklama sütunlarını doldurun, **İş açıklamalarını içe aktar** ile geri yükleyin.
 
 ## 3. İş sözlüğü
 
 **[İş Sözlüğü](#/glossary)** kurumun ortak dilidir: her terimin onaylı tanımı, kısaltması, eş anlamlıları, hesaplama kuralı, örneği, sahibi ve kullanıldığı kolonlar.
 
 1. **+ Terim**: tanımı yazın, veri alanını seçin.
-2. **Onaya gönder**. Terimin veya veri alanının sahibi ya da veri yöneticisi **Onayla** veya **İade et** der. **Öneren kendi terimini onaylayamaz.**
+2. **Onaya gönder**. **Onayla** veya **İade et** diyebilenler: terimin sahibi; terimin sahibi boşsa terimin veri alanının (alan boşsa üst alanların) sahibi; ayrıca yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici). Veri yöneticisi (steward) yalnızca bu kişilerden biriyse onaylar. **Öneren kendi terimini onaylayamaz.**
    Onay ve kullanım dışı bırakma en az **Birim Kullanıcısı** rolü ister; sahip olarak yazılmış olsa da Denetçi veya Görüntüleyici onaylayamaz.
 3. Onaylı terim doğrudan değiştirilmez: **Değişiklik öner** → onay. Her onaylı sürüm değiştirilemez geçmişte kalır; fark görünümü vardır.
 4. Kullanımdan kalkan terim **Kullanım dışı bırak** ile işaretlenir.
@@ -66,6 +66,7 @@ Terimi kolonlara ve tablolara bağlayın: "bu terim nerede kullanılıyor" sorus
 - Her seviye ve gizlilik sınıfı bir **politika veya prosedür dokümanına** bağlanabilir; böylece tanımın dayanağı ekranda görünür ve doküman revize edildiğinde tanımla birlikte izlenir.
 - Terim formunda **Kritiklik** alanı seviyeyi seçer. "Kritik veri öğesi" işareti seviyeden gelir.
 - Seviyede kullanımda (kullanım dışı olmayan) terim varsa **CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı dört gözle değişir.** Seviye kartında **Değişiklik öner** ile yeni değerleri ve gerekçeyi yazıp onaya gönderin; kart etkilenecek terim sayısını gösterir. Öneriyi öneren dışındaki bir yönetim yetkilisi (Tedarikçi Yöneticisi veya Yönetici) **Onayla** veya **Reddet** ile sonuçlandırır; öneren **Geri çek** diyebilir. Bekleyen öneri onaylayıcıların İşlerim listesine düşer; sonuçlanana kadar eski değerler geçerlidir. Onayda yeni değerler yürürlüğe girer; CDE işareti değiştiyse o seviyedeki terimlerin işareti güncellenir ve onaylı terimlerde gerekçeyi taşıyan yeni sürüm oluşur.
+- Kritiklik seviyelerini ve gizlilik sınıfı tanımlarını yönetim seviyesi (Tedarikçi Yöneticisi ve Yönetici) düzenler; değişikliği öneren onaylayamaz.
 - Ad, tanım, ölçüt, gereklilik, dayanak doküman ve sıra her zaman **Düzenle** ile değişir. Terimi olmayan seviyenin bütün alanları da doğrudan düzenlenir.
 - Terim onaylandığında bir sonraki gözden geçirme tarihi seviyenin gözden geçirme süresine göre önerilir.
 - Kullanılan bir seviye pasifleştirilemez; önce terimleri başka seviyeye taşıyın.
@@ -75,8 +76,8 @@ Terimi kolonlara ve tablolara bağlayın: "bu terim nerede kullanılıyor" sorus
 
 Bazı terimler bir tablonun tamamını değil, **belirli kayıtlarını** anlatır: "Yurt dışı müşteri" KNA1 tablosunda hesap grubu Z003 olan kayıtlardır; "Peşin ödeme" T052 tablosundaki 0001 kodlu ödeme koşuludur. Bunun için **kayıt kümesi** kullanılır:
 
-1. Terim ekranında **Kullanıldığı yer → + Kayıt kümesi bağla** veya tablo ekranında **Kayıt düzeyi terimler → + Kayıt kümesi**.
-2. Tabloyu ve en çok üç koşul seçin: *şunlardan biri*, *şunlardan biri değil*, *arasında*, *şununla başlar*, *boş*, *dolu*. Koşullar "ve" ile birleşir.
+1. Terim ekranında **Kullanıldığı yerler → + Kayıt kümesi bağla** veya tablo ekranında **Kayıt düzeyi terimler → + Kayıt kümesi**.
+2. Tabloyu ve en çok üç koşul seçin: *şunlardan biri*, *şunlar dışında*, *aralıkta (alt ve üst)*, *şununla başlar*, *boş*, *dolu*. Koşullar "ve" ile birleşir.
 3. Ön izleme koşulun okunur özetini ve kaynakta çalıştırılabilecek SQL sorgusunu gösterir. Platform kayıtları kendisi okumaz; sorgu yalnızca tanımın açık olması içindir.
 
 **Kod tablosu eşle**: T052, TVKO gibi kod tablolarında her kodu bir terime bağlamak için tablo ekranında **Kod tablosu eşle**'yi açın, kod kolonunu seçin ve satır satır `değer;terim` yazın (terim kodu, adı veya kısaltması). Önce ön izleme gelir; aynı terim için var olan küme varsa yeni değer o kümeye eklenir.
@@ -88,11 +89,11 @@ Koşuldaki kolon kaynaktan kaldırılırsa küme "kopuk" olarak sağlık kontrol
 **[Toplayıcılar](#/collectors)**: kurum ağında çalışan küçük bir program kaynağın meta verisini okur ve platforma gönderir. Platform kaynağa bağlanmaz, kaynak parolası platformda durmaz.
 
 1. **+ Toplayıcı ekle**: kaynak, bağlayıcı (PostgreSQL, SQLite, SQL sürücüsü, CSV klasörü, OpenLineage), beklenen sıklık, kapsam.
-2. **Oluştur ve anahtarı göster**: anahtar **yalnızca bir kez** gösterilir; kopyalayıp toplayıcının ayar dosyasına yazın.
+2. **Oluştur ve anahtarı göster**: anahtar **yalnızca bir kez** gösterilir. Anahtarı ayar dosyasına yazmayın: yalnızca toplayıcıyı çalıştıran hesabın okuyabildiği ayrı bir dosyaya (veya ortam değişkenine) koyun; ayar dosyası yalnızca bu anahtar dosyasının yolunu tutar.
 3. **Toplayıcıyı indir (.pyz)**: Python 3.9+ olan bir makinede çalışır, ek paket gerekmez. Ekranda örnek ayar dosyası ve zamanlanmış görev komutları (Linux cron, Windows Görev Zamanlayıcı) hazırdır.
 4. Önce `dene` komutuyla bağlantıyı sınayın, sonra zamanlanmış göreve ekleyin.
 
-Geciken veya hata veren toplayıcı teknik sorumluya bildirilir ve İşlerim'e düşer. Bir gönderim kaynağın etkin tablolarının %30'undan fazlasını (en az 2 tablo; küçük kaynaklarda da) ya da gönderilen tabloların etkin kolonlarının %30'undan fazlasını (en az 3 kolon; "Yalnızca gönderilen tablolar" kapsamında da) kaldırılmış gösteriyorsa platform gönderimi reddeder; değişiklik gerçekse eşiği toplayıcı kaydından geçici olarak yükseltin. Anahtar sızdıysa **Anahtarı yenile**. Teknik ayrıntı `docs/TOPLAYICI.md` belgesindedir.
+Geciken veya hata veren toplayıcı kaynağın teknik sorumlusuna, veri yöneticisine ve toplayıcıyı oluşturan kişiye bildirilir ve İşlerim'e düşer. Bir gönderim kaynağın etkin tablolarının %30'undan fazlasını (en az 2 tablo; küçük kaynaklarda da) ya da gönderilen tabloların etkin kolonlarının %30'undan fazlasını (en az 3 kolon; "Yalnızca gönderilen tablolar" kapsamında da) kaldırılmış gösteriyorsa platform gönderimi reddeder; değişiklik gerçekse eşiği toplayıcı kaydından geçici olarak yükseltin. Anahtar sızdıysa **Anahtarı yenile**. Teknik ayrıntı `docs/TOPLAYICI.md` belgesindedir.
 
 ## 5. Soy kütüğü ve etki analizi
 
@@ -115,7 +116,7 @@ Geciken veya hata veren toplayıcı teknik sorumluya bildirilir ve İşlerim'e d
 4. Eşiğin altında kalan kural **bulgu ve DÖF açar**; tekrarda bulgunun sayacı artar. Kural bir GRC kontrolüne bağlıysa kontrol test sonucu yazar.
 5. Skor kartı: tamlık, geçerlilik, benzersizlik, tutarlılık, güncellik; kaynak ve veri alanı bazında. **Hacim anomalisi** (satır sayısında sıra dışı değişim) **Değerlendir** ile gerekçelendirilir.
 
-**Kural ve terim:** kuralın **Sözlük terimi** alanı kuralın hangi iş tanımını koruduğunu gösterir. Kolonun tek bir terimi varsa yeni kural o terime kendiliğinden bağlanır. Terim ekranındaki **Veri kalitesi** paneli terimin bağlı kolonlarından hangilerinin kuralla korunduğunu gösterir; **Kural öner** ile korunmayan kolonlara terime uygun kural (VKN, T.C. kimlik, e-posta biçimi veya zorunluluk) tek seferde eklenir. Kritiklik seviyesi kalite kuralı istiyorsa panel bunu belirtir.
+**Kural ve terim:** kuralın **Sözlük terimi** alanı kuralın hangi iş tanımını koruduğunu gösterir. Kolonun tek bir terimi varsa yeni kural o terime kendiliğinden bağlanır. Terim ekranındaki **Veri kalitesi** paneli terimin bağlı kolonlarından hangilerinin kuralla korunduğunu gösterir; **Kolonlarına kural uygula** ile korunmayan kolonlara terime uygun kural (VKN, T.C. kimlik, e-posta biçimi veya zorunluluk) tek seferde eklenir. Kritiklik seviyesi kalite kuralı istiyorsa panel bunu belirtir.
 
 ## Göstergeler (KPI)
 
@@ -136,4 +137,4 @@ Veri yönetişimi panelindeki **Göstergeler** tablosu programın olgunluğunu �
 
 ## Sağlık kontrolleri
 
-GRC Sağlık Kontrolü veri yönetişimi için de uyarır: sahibi olmayan tablolar, "Gizli" sınıfın altında kalan kişisel veri kolonları, uzun süredir onay bekleyen terimler, geciken toplayıcılar, kopuk soy bağlantıları, başarısız yüksek önemli kalite kuralları, kalite kuralı olmayan kritik terimler, veri yöneticisi olmayan kritik veri öğeleri ve kolonu kaldırılmış kayıt kümeleri.
+GRC Sağlık Kontrolü veri yönetişimi için de uyarır: sahibi olmayan tablolar, "Gizli" sınıfın altında kalan kişisel veri kolonları, uzun süredir onay bekleyen terimler, geciken toplayıcılar, kopuk soy bağlantıları, başarısız yüksek önemli kalite kuralları, kalite kuralı olmayan kritik terimler, sahibi veya veri yöneticisi eksik kritik veri öğeleri ve kolonu kaldırılmış kayıt kümeleri.

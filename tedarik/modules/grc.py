@@ -299,8 +299,10 @@ def closure_needs_reason(db, finding_id, severity):
 def _finding_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     _date(merged.get("due_date"), "Hedef tarih")
-    if merged.get("severity") in ("high", "critical") and merged.get("status") in ("open", "in_progress") \
-            and not merged.get("due_date") and current is not None and "due_date" in data:
+    # DNT-AN-23: kayıt açılırken, önem/durum/tarih değişirken birleşik kayıtta denetlenir (eski kayıtta ilgisiz
+    # güncelleme, ör. yönetim yanıtı, engellenmez)
+    if merged.get("severity") in ("high", "critical") and (merged.get("status") or "open") in ("open", "in_progress") \
+            and not merged.get("due_date") and (current is None or {"due_date", "severity", "status"} & set(data)):
         raise crud.Invalid("Yüksek ve kritik bulguda hedef tarih boş bırakılamaz")
     target = data.get("status") if data.get("status") and data["status"] != (current or {}).get("status") else None
     reopening = current is not None and target in ("open", "in_progress") and current["status"] in ("closed", "accepted")
@@ -501,6 +503,31 @@ EVIDENCE.row_filter = lambda principal: evidence_filter(principal)
 AUDITS.row_filter, AUDITS.can_read = audit_scoped("id")
 FINDINGS.row_filter, FINDINGS.can_read = audit_scoped()
 EXECUTIONS.row_filter, EXECUTIONS.can_read = audit_scoped()
+
+
+def _external_controls(principal):
+    """DNT-AN-46: dış denetçi kontrol kütüphanesinin tamamını değil, atandığı denetimlerin kontrollerini görür
+    (plan, kapsam eşlemesi, denetimdeki test ve bulgu)."""
+    if not _external(principal):
+        return None
+    m, ids = _audit_marks(principal)
+    return (f"id IN (SELECT control_id FROM tdr_executions WHERE audit_id IN ({m}) "
+            f"UNION SELECT control_id FROM tdr_audit_plan WHERE audit_id IN ({m}) "
+            f"UNION SELECT cc.control_id FROM tdr_control_clauses cc JOIN tdr_audit_clauses ac ON ac.clause_id=cc.clause_id "
+            f"WHERE ac.audit_id IN ({m}) "
+            f"UNION SELECT control_id FROM tdr_findings WHERE control_id IS NOT NULL AND audit_id IN ({m}))", ids * 4)
+
+
+def _external_control_readable(principal, record, db=None):
+    if not _external(principal):
+        return True
+    if db is None:
+        return False
+    sql, args = _external_controls(principal)
+    return bool(one(db, f"SELECT 1 AS x FROM tdr_controls WHERE id=? AND {sql}", (record["id"], *args)))
+
+
+CONTROLS.row_filter, CONTROLS.can_read = _external_controls, _external_control_readable
 EVIDENCE.can_read = evidence_visible
 FILES.row_filter = _hidden_evidence_ids
 CONTROLS.before_save = _control_rules
@@ -1345,9 +1372,11 @@ def audit_context_data(db, audit_id, principal=None):
     item["findings"] = rows(db, """SELECT f.*, c.code AS control_code FROM tdr_findings f
         LEFT JOIN tdr_controls c ON c.id=f.control_id WHERE f.audit_id=? ORDER BY f.id DESC""", (audit_id,))
     scope_ids = ids or [0]
-    item["other_open_findings"] = rows(db, f"""SELECT f.*, c.code AS control_code FROM tdr_findings f
-        LEFT JOIN tdr_controls c ON c.id=f.control_id WHERE COALESCE(f.audit_id,0)<>? AND f.status IN ('open','in_progress')
-        AND f.control_id IN ({','.join('?' * len(scope_ids))}) ORDER BY f.id DESC""", (audit_id, *scope_ids))
+    # DNT-AN-46: başka denetimlerin bulguları dış denetçiye gösterilmez (yalnızca atandığı denetimin bulguları)
+    item["other_open_findings"] = [] if _external(principal) else rows(db, f"""SELECT f.*, c.code AS control_code
+        FROM tdr_findings f LEFT JOIN tdr_controls c ON c.id=f.control_id WHERE COALESCE(f.audit_id,0)<>?
+        AND f.status IN ('open','in_progress') AND f.control_id IN ({','.join('?' * len(scope_ids))}) ORDER BY f.id DESC""",
+        (audit_id, *scope_ids))
     visible, args = evidence_filter(principal, "e")
     item["evidence"] = rows(db, "SELECT e.* FROM tdr_evidence e JOIN tdr_evidence_audits m ON m.evidence_id=e.id "
                                 f"WHERE m.audit_id=? AND {visible} ORDER BY e.id DESC", (audit_id, *args))

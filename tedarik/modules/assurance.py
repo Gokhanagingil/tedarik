@@ -185,13 +185,14 @@ def candidates(c):
     """Talebe gösterilebilecek mevcut güncel kanıtlar (aynı kontrol): aynı kanıtı yeniden yüklememek için."""
     req = crud.get(c.db, REQUESTS, c.params["id"])
     authz.check(c.principal, REQUESTS, "read")
-    if not req["control_id"]:
+    if not req["control_id"] and not req["evidence_id"]:
         return []
     visible, args = evidence_filter(c.principal, "e")
+    # aynı kontrolün güncel kanıtları ve bu talebe daha önce teslim edilip iade edilen kanıt (DNT-AN-17: bağ kabulde kurulur)
     return rows(c.db, f"""SELECT e.id, e.code, e.title, e.current_version, e.expires_at, e.period_end FROM tdr_evidence e
-        JOIN tdr_evidence_controls m ON m.evidence_id=e.id WHERE m.control_id=? AND e.status='current'
-        AND (e.expires_at IS NULL OR e.expires_at >= ?) AND {visible} ORDER BY e.id DESC LIMIT 20""",
-                (req["control_id"], _today(), *args))
+        WHERE (e.id=? OR e.id IN (SELECT m.evidence_id FROM tdr_evidence_controls m WHERE m.control_id=?))
+        AND e.status='current' AND (e.expires_at IS NULL OR e.expires_at >= ?) AND {visible} ORDER BY e.id DESC LIMIT 20""",
+                (req["evidence_id"] or 0, req["control_id"] or 0, _today(), *args))
 
 
 def submit(c):
@@ -203,8 +204,6 @@ def submit(c):
     if req["status"] not in ("requested", "rejected"):
         raise crud.Conflict("Bu talep yanıt beklemiyor")
     _require_open_audit(c.db, req)
-    links = {"controls": [req["control_id"]] if req["control_id"] else [], "audits": [req["audit_id"]] if req["audit_id"] else [],
-             "clauses": [req["clause_id"]] if req["clause_id"] else []}
     if c.body.get("evidence_id"):
         evidence = crud.get(c.db, EVIDENCE, c.body["evidence_id"])
         if not evidence_visible(c.principal, evidence, c.db):
@@ -221,7 +220,7 @@ def submit(c):
             "period_start": c.body.get("period_start"), "period_end": c.body.get("period_end"),
             "expires_at": c.body.get("expires_at"), "created_by": c.principal.username}, None)
         store_file(c.db, evidence_id, filename, binary, c.principal.username)
-    _evidence_links(c.db, evidence_id, links, replace=False)
+    # DNT-AN-17: kanıt denetime ve kontrole teslimde değil kabulde bağlanır; iade edilen kanıt "güncel kanıt" sayılmaz
     c.db.execute("UPDATE tdr_evidence_requests SET status='submitted', evidence_id=?, response_note=?, submitted_by=?, "
                  "submitted_at=?, updated_at=? WHERE id=?",
                  (evidence_id, c.body.get("note"), c.principal.username, utcnow(), utcnow(), req["id"]))
@@ -258,6 +257,10 @@ def review(c):
                    (req["evidence_id"],))
         if file:
             frozen = {"accepted_version": file["version"], "accepted_sha256": file["sha256"]}
+        _evidence_links(c.db, req["evidence_id"], {
+            "controls": [req["control_id"]] if req["control_id"] else [],
+            "audits": [req["audit_id"]] if req["audit_id"] else [],
+            "clauses": [req["clause_id"]] if req["clause_id"] else []}, replace=False)
     c.db.execute("UPDATE tdr_evidence_requests SET status=?, review_note=?, reviewed_by=?, reviewed_at=?, updated_at=?, "
                  "accepted_version=?, accepted_sha256=? WHERE id=?",
                  (status, note or None, c.principal.username, utcnow(), utcnow(), frozen["accepted_version"],
@@ -809,6 +812,8 @@ def _cert_rules(db, data, current, principal):
 
 
 CERTIFICATIONS.before_save = _cert_rules
+# DNT-AN-46: dış denetçi yalnızca son denetimi kendisine atanmış sertifikayı görür
+CERTIFICATIONS.row_filter, CERTIFICATIONS.can_read = audit_scoped("last_audit_id")
 
 
 @reminder

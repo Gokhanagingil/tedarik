@@ -13,7 +13,8 @@ ISO 22301 karşılıkları
 - 8.5 Tatbikat ve test: tür, senaryo, hedefler, hedef ve gerçekleşen kurtarma süresi, sonuç, alınan dersler.
   Hedef süre aşıldıysa sonuç "başarılı" olamaz. Tatbikat bulgusu GRC bulgusu olarak açılır (DÖF akışı ortak).
 - 9 Performans değerlendirme: süreç kapsaması, RTO açığı, tatbikatı geciken plan, gözden geçirmesi geciken BİA ve
-  plan, destek bitişi geçmiş uygulamaya bağlı BİA, kritik tedarikçi bağımlılıkları.
+  plan, destek bitişi geçmiş uygulamaya bağlı BİA; kritik/yüksek BİA'ya bağımlı tedarikçinin etkin sözleşmesi GRC
+  Sağlık Kontrolü'nde izlenir (BCM-AN-36).
 """
 from datetime import date, timedelta
 

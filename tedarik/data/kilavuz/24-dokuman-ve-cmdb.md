@@ -70,7 +70,7 @@ Her doküman bir **üst dokümana** bağlanabilir. Hangi türün hangi türlerin
 ### Yaşam döngüsü
 
 ```
-Taslak → Kontrolde → Onayda → Yürürlükte → (yeni revizyon) → … → Arşivde
+Taslak → Kontrolde → Onayda → Yayımlandı → (yeni revizyon) → … → Arşivde
 ```
 
 Üç kişi rol alır: **hazırlayan** (dokümanı açan), **kontrol eden** ve **onaylayan**. Kontrol eden onaylayan ile, ikisi de hazırlayan ile aynı kişi olamaz.
@@ -84,13 +84,13 @@ Taslak → Kontrolde → Onayda → Yürürlükte → (yeni revizyon) → … �
 
 Yayımlanmış dokümanda **Düzenle** yalnızca künye alanlarını (sahip, kişiler, süreç, birim, klasör, üst doküman, gizlilik, sıklıklar, açıklama) değiştirir. İçerik, tür ve **referans bağlantısı** yürürlükteki revizyonun parçasıdır; bunlar için yeni revizyon başlatın. Kartta **Yürürlükteki dosya** yalnızca son revizyonun dosyasıdır; son revizyon dosyasız, yalnızca bağlantıyla yayımlandıysa kart **Yürürlükteki içerik** olarak o bağlantıyı gösterir.
 
-Kontrol adımı Yönetici tarafından kurallarda kapatılabilir; kapalıyken doküman doğrudan onaya gider.
+Kontrol adımı Yönetici tarafından kurallarda (`documents.check_step`) kapatılabilir. Kapalıyken kontrol eden zorunlu değildir: kontrol eden atanmamış doküman **Kontrole gönder** ile doğrudan Onayda durumuna geçer; kontrol eden atanmışsa adım kapalıyken de doküman önce Kontrolde durumuna gider.
 
 ### Gözden geçirme ve revizyon
 
 - Gözden geçirme zamanı gelen doküman sahibin İşlerim listesine düşer.
 - Değişiklik gerekmiyorsa sahip **Gözden geçirildi** der ve notunu yazar; sonraki gözden geçirme tarihi ileri alınır, revizyon açılmaz.
-- Değişiklik gerekiyorsa **Yeni revizyon başlat** ve **revizyon nedenini** seçin: dönemsel gözden geçirme, süreç değişikliği, mevzuat değişikliği, denetim bulgusu, risk veya olay, organizasyon değişikliği, iyileştirme, düzeltme, diğer. Yeni revizyon yayımlanana kadar son yayımlanan revizyon yürürlükte kalır.
+- Değişiklik gerekiyorsa **Yeni revizyon başlat** ve **revizyon nedenini** seçin: Periyodik gözden geçirme, Süreç değişikliği, Mevzuat / standart değişikliği, Denetim bulgusu / DÖF, Risk veya olay sonrası, Organizasyon değişikliği, İyileştirme önerisi, Hata düzeltme, Diğer. Yeni revizyon yayımlanana kadar son yayımlanan revizyon yürürlükte kalır.
 - Yeni revizyonu doküman sahibi veya yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) başlatır; düğme yalnızca onlara görünür. Başlatan hazırlayan olur. Sahip dışında biri başlatırsa sahibe bildirim gider. Değişiklik öneren diğer kullanıcılar önerisini doküman sahibine iletir.
 - **Revizyonlar** sekmesi tüm sürümleri (tarih, neden, değişiklik özeti, hazırlayan, kontrol eden, onaylayan, dosya) listeler. **Geçmiş** sekmesi her adımı (oluşturma, gönderme, kontrol, iade, onay, revizyon başlatma, gözden geçirme, arşiv) değiştirilemez şekilde gösterir.
 

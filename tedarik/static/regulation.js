@@ -40,7 +40,7 @@ function regFindingDialog(d, a, reload) {
   const owner = h('input', {id: 'rfOwner', type: 'text', list: 'peopleList', value: cur.owner || ''});
   const due = h('input', {id: 'rfDue', type: 'date', value: cur.due_date ? String(cur.due_date).slice(0, 10) : ''});
   ensurePeople();
-  Modal.open(`Bulgu aç: ${d.code} ${a.code}`, h('div', {}, h('p', {class: 'intro', text: 'Bulgu maddeye bağlanır (kaynak: öz değerlendirme). Sorumlu ve hedef tarih verilirse düzeltici faaliyet (DÖF) de açılır.'}),
+  Modal.open(`Bulgu aç: ${d.code} ${a.code}`, h('div', {}, h('p', {class: 'intro', text: 'Bulgu maddeye bağlanır (kaynak: öz değerlendirme). Yüksek ve kritik önemde hedef tarih zorunludur. Sorumlu ve hedef tarih verilirse düzeltici faaliyet (DÖF) de açılır.'}),
     h('div', {class: 'formgrid'}, h('label', {class: 'field wide', for: 'rfText'}, 'Açık', h('div', {class: 'control'}, text)),
       h('label', {class: 'field', for: 'rfSev'}, 'Önem', h('div', {class: 'control'}, severity)),
       h('label', {class: 'field', for: 'rfOwner'}, 'Sorumlu', h('div', {class: 'control'}, owner)),

@@ -168,7 +168,7 @@ stateDiagram-v2
 - `DNT-AN-03` **[Eksik]** Denetim kapasitesi (adam-gün) planlanan adam-gün toplamıyla karşılaştırılmaz. Öneri: aşımda uyarı ve onayda gerekçe.
 - `DNT-AN-04` **[Eksik]** Uygulama, Yönetim sistemi, Birim ve Diğer türündeki evren öğelerinde risk ve bulgu bileşeni hesaplanmaz (yalnızca süreç, şirket, tedarikçi bağı okunur); birim bağı son denetim hesabına da girmez. Öneri: birim için risk/bulgu sinyali, uygulama için CMDB bağı.
 - `DNT-AN-05` **[Eksik]** Puan ağırlıkları, eşik (45) ve kalem sınırı (12) kodda sabittir; CLAUDE.md süreç kuralının `policies` tablosunda olmasını ister. Öneri: politika parametresine taşıyın. Doğal risk derecesi 1–5 aralığında doğrulanmıyor, yalnızca hesapta sınırlanıyor.
-- `DNT-AN-06` **[Çelişki]** Denetçi kılavuzu "planı onaya gönderin … başka bir yetkili Planı onayla der" diyor; kodda onaya gönderme adımı yok, onay yalnızca Yöneticide. Öneri: kılavuzu kodla eşitleyin.
+- `DNT-AN-06` **[Çelişki]** Denetçi kılavuzu "planı onaya gönderin … başka bir yetkili Planı onayla der" diyor; kodda onaya gönderme adımı yok, onay yalnızca Yöneticide. Öneri: kılavuzu kodla eşitleyin. **Giderildi (2026-12-08):** Kod doğru: onaya gönderme adımı yoktur, taslak planı Yönetici onaylar, planı hazırlayan onaylayamaz ve boş plan onaylanmaz. Denetçi kılavuzu bu akışı anlatır; plan ekranı Yöneticiye kendi hazırladığı planda "Planı siz hazırladınız; başka bir Yönetici onaylar (dört göz)", diğer rollere "Taslak planı Yönetici onaylar" der (K-061 md. 20).
 - `DNT-AN-07` **[Eksik]** ISO 19011 md. 5'in program hedefleri, program riskleri, denetçi yetkinliği ve program gözden geçirmesi kayıt olarak tutulmaz. Öneri: plana hedef ve gözden geçirme notu, denetçi yetkinlik kaydı.
 
 ## 6.2 Denetim yürütme
@@ -263,7 +263,7 @@ stateDiagram-v2
 | DNT-İK-15 | Tedarikçi denetiminde denetlenen firma seçilir. | Sistem engeller |
 | DNT-İK-16 | Her kapsam maddesi seçilen standartlardan birine aittir; başlamış denetimde her standardın en az bir maddesi olur; standartsız denetimde kapsam açıklaması yazılır. | Sistem engeller |
 | DNT-İK-17 | Kapsam güncellemesinde standart ve madde listeleri birlikte gönderilir; kayıt sürümü (`revision`) eşleşmezse güncelleme reddedilir. | Sistem engeller |
-| DNT-İK-18 | Dondurulmamış denetimin planı, kapsam maddelerine o an eşli etkin kontrollerdir; denetim Tamamlandı, Kapalı veya İptal olduğunda madde–kontrol çiftleri değiştirilemez plan olarak saklanır. | Sistem otomatik yapar |
+| DNT-İK-18 | Dondurulmamış denetimin planı, kapsam maddelerine o an eşli etkin kontrollerdir; denetim Tamamlandı, Kapalı veya İptal olduğunda madde–kontrol çiftleri değiştirilemez plan olarak saklanır; bu denetimin Test planı sekmesi artık güncel eşlemeden değil dondurulmuş plandan üretilir ve ekran bunu belirtir (DNT-AN-11, K-061). | Sistem otomatik yapar |
 | DNT-İK-19 | Sonuçlandırılmış denetim (Tamamlandı, Kapalı, İptal) yeniden açılamaz (yalnızca Tamamlandı → Kapalı), kapsamı ve süreçleri değişmez, yeni test sonucu almaz. | Sistem engeller |
 | DNT-İK-20 | Tamamlama engelleri: gözden geçirilmemiş çalışma kâğıdı ve incelenmemiş teslim edilmiş kanıt. Test edilmemiş planlı kontrol varsa test edilmeme gerekçesi (en az 20 karakter) yazılır; gerekçe raporda "Kapsam sınırlaması" olarak görünür, tamamlandıktan sonra yalnızca gerekçeli düzeltmeyle değişir. | Politika parametresi (`audit.require_workpaper_review`, varsayılan açık; Yönetici değiştirir); kanıt engeli her zaman; gerekçe `audit.untested_requires_reason` (varsayılan açık, K-055) |
 | DNT-İK-21 | Tamamlanma = (Başarılı + Başarısız) / planlanan kontrol; başarı oranı = Başarılı / (Başarılı + Başarısız); Belirsiz ve Uygulanamaz tamamlanmış sayılmaz; plan dışı testler ayrı listelenir. | Sistem otomatik yapar |
@@ -316,11 +316,11 @@ stateDiagram-v2
 - `DNT-AN-08` **[Risk]** Sonuçlandırılmış denetimde yalnızca durum ve kapsam korunur; denetim sonucu, genel görüş, yönetici özeti, ad ve tarihler sonradan değiştirilebilir (doğrulandı). Öneri: Tamamlandı'dan sonra bu alanları kilitleyin; düzeltme gerekçeli ve izli ayrı işlem olsun. **Giderildi (2026-12-07):** Sonuçlandırılmış denetimde içerik alanları genel düzenlemeyle değişmez (409). Hata **Düzeltme kaydet** ile, sabit alan listesinde ve en az 20 karakterlik gerekçeyle düzeltilir; önceki ve yeni değer değiştirilemez `audit_corrections` kaydına yazılır, kartta **Düzeltmeler** sekmesinde görünür (K-048).
 - `DNT-AN-09` **[Eksik]** Denetçi tarafsızlığı denetlenmez: ekip serbest metin, denetlenen süreç veya birimle çakışma aranmaz (ISO 9001 md. 9.2.2). Öneri: ekibi kullanıcıya bağlayın, süreç sahibi/birim çakışmasında uyarı.
 - `DNT-AN-10` **[Risk]** Test edilmemiş planlı kontrol varken denetim tamamlanabilir; yalnızca uyarı gösterilir. Öneri: politika parametresi ("test edilmemiş kontrol için gerekçe zorunlu"). **Giderildi (2026-12-07):** Test edilmemiş planlı kontrol varken denetim ancak en az 20 karakterlik test edilmeme gerekçesiyle tamamlanır (politika `audit.untested_requires_reason`, varsayılan açık). Tamamla penceresi test edilmeyen kontrolleri listeler; gerekçe raporda "Kapsam sınırlaması" bölümünde kontrol kodlarıyla görünür, tamamlandıktan sonra yalnızca gerekçeli düzeltmeyle değişir (K-055).
-- `DNT-AN-11` **[Çelişki]** Test planı sekmesi dondurulmuş planı değil güncel eşlemeyi (pasif kontroller dahil) gösterir; dondurulmuş plan yalnızca etkin kontrolleri içerir. Tamamlanmış denetimde iki görünüm ayrışabilir. Öneri: sonuçlanmış denetimde test planını dondurulmuş plandan üretin.
+- `DNT-AN-11` **[Çelişki]** Test planı sekmesi dondurulmuş planı değil güncel eşlemeyi (pasif kontroller dahil) gösterir; dondurulmuş plan yalnızca etkin kontrolleri içerir. Tamamlanmış denetimde iki görünüm ayrışabilir. Öneri: sonuçlanmış denetimde test planını dondurulmuş plandan üretin. **Giderildi (2026-12-08):** Plan zamanı kaydedilmiş denetimin Test planı sekmesi artık dondurulmuş plandan üretilir; sonradan eşlenen veya pasifleşen kontrol tamamlanmış denetimin planını değiştirmez. Ekran planın dondurulduğu zamanı gösterir (DNT-İK-18, K-061 md. 1). Test: `tests/test_bolum06_10_celiski.py` (DondurulmusPlan).
 - `DNT-AN-12` **[Eksik]** Çalışma kâğıdı ile değiştirilemez test sonucu arasında bağ yoktur; kâğıttaki sonuç sonuç kaydıyla çelişebilir. Öneri: kâğıda test sonucu kimliği ve tutarlılık uyarısı.
 - `DNT-AN-13` **[Risk]** Gözden geçirme bildirimi alıcıları `tdr_user_roles` içindeki Denetçilerdir; Entra modunda bu tablo kullanılmaz, bildirim alıcısız kalır. Günlük özet de rolü bu tablodan okur (bkz. Bölüm 01). Öneri: alıcıyı oturum rolü kaynağından belirleyin. **Giderildi (2026-12-07):** Rol alıcıları `auth.role_holders` ile, kullanıcının giriş rolünün kaynağından belirlenir: yerel hesapta rol tablosu, Entra hesabında son oturumun uygulama rolü. Çalışma kâğıdı, olay, yapay zekâ, kontrol görevi ve platform erişim bildirimleri bu kaynağı kullanır; devre dışı ve süresi geçmiş hesaplar alıcı olmaz (K-049).
 - `DNT-AN-14` **[Eksik]** Durum geçişleri tabloyla sınırlanmaz: API'de Devam ediyor → İptal mümkün; Planlandı denetime test sonucu yazılabilir. Öneri: açık geçiş tablosu.
-- `DNT-AN-15` **[Çelişki]** Denetçi kılavuzu "Kapsamı oluştur" düğmesinden söz eder; arayüzde böyle bir düğme yok, gruplama Test planı sekmesinde kendiliğinden yapılır.
+- `DNT-AN-15` **[Çelişki]** Denetçi kılavuzu "Kapsamı oluştur" düğmesinden söz eder; arayüzde böyle bir düğme yok, gruplama Test planı sekmesinde kendiliğinden yapılır. **Giderildi (2026-12-08):** Kod doğru: "Kapsamı oluştur" düğmesi yoktur; gruplama Test planı sekmesinde kendiliğinden yapılır. Denetçi kılavuzu düzeltildi (K-061 md. 20).
 
 ## 6.3 Kanıt talebi ve kanıt yönetimi
 
@@ -368,9 +368,9 @@ flowchart TD
 |---|---|---|---|
 | 1 | Denetçi / Yönetici | "Kanıt iste": kontrolleri işaretler, kişi (varsayılan kontrol sahibi) ve teslim tarihi seçer | 1–300 kalem; açık talebi (Bekleniyor, Teslim edildi, İade edildi) olan kontrol atlanır; teslim tarihi verilmezse bugün + `evidence_request.default_days` |
 | 2 | Sistem | Talep metni | "Kontrol: …", "İstenen: …" (kontrol adımları), "Beklenen: …", "Bu kanıt şu maddelerin hepsine sayılır: …"; kişiye `evidence_request.assigned` |
-| 3 | Talep edilen kişi | "Kanıtı teslim et": "Mevcut güncel kanıtı kullan" (aynı kontrolün güncel, süresi geçmemiş ve görebildiği en çok 20 kanıtı) veya dosya + Gizlilik + Not | Yeni dosyada kanıt kaydı ve sürüm 1; kanıt kontrol, denetim ve maddeye bağlanır; durum Teslim edildi; talep edene `evidence_request.reviewed` |
-| 4 | Denetçi / Yönetici (talep edilen kişi dışında) | "Kabul et" veya "İade et" (gerekçe) | Durum Kabul edildi veya İade edildi; kişiye bildirim |
-| 5 | Talep edilen kişi | İade sonrası yeniden teslim | Aynı talep yeniden Teslim edildi |
+| 3 | Talep edilen kişi | "Kanıtı teslim et": "Mevcut güncel kanıtı kullan" (aynı kontrolün güncel, süresi geçmemiş ve görebildiği en çok 20 kanıtı) veya dosya + Gizlilik + Not | Yeni dosyada kanıt kaydı ve sürüm 1; kanıt henüz kontrole, denetime ve maddeye bağlanmaz; durum Teslim edildi; talep edene `evidence_request.reviewed` |
+| 4 | Denetçi / Yönetici (talep edilen kişi dışında) | "Kabul et" veya "İade et" (gerekçe) | Durum Kabul edildi veya İade edildi; kişiye bildirim. Kabulde kanıt kontrole, denetime ve talebin maddelerine bağlanır; iade edilen kanıt bağlanmaz (DNT-AN-17, K-061) |
+| 5 | Talep edilen kişi | İade sonrası yeniden teslim | Aynı talep yeniden Teslim edildi; önceki teslim edilen kanıt aday listesinde görünür ve düzeltilip yeniden gösterilebilir |
 | 6 | Denetçi / Yönetici | "İptal et" (gerekçe isteğe bağlı) | Sonuçlanmamış talep İptal; gerekçe inceleme notuna |
 | 7 | Sistem | Günlük hatırlatma | Bekleniyor veya İade edildi durumunda, teslim tarihi geçmiş talepler için kişiye günde bir `evidence_request.overdue` |
 | 8 | Katkı verenler | Kanıtlar ekranında "Yeni kanıt", "+ Yeni sürüm", "İndir", bağlantıları "Düzenle", "Kontrol önerisi" | Bkz. İK-33–İK-39 |
@@ -426,7 +426,7 @@ stateDiagram-v2
 - `DNT-KB-08` Kanıt dosyaları veritabanında tutulur; yedekle taşınır, en büyük dosya 12 MB (K-015 (4a)).
 - `DNT-KB-09` Kişi aynı kanıtı her standart için yeniden yüklemez; mevcut güncel kanıtı gösterir (K-026 (1)).
 - `DNT-KB-10` Kısıtlı kanıt görünürlüğü tüm uçlarda tek kuralla uygulanır (K-022).
-- `DNT-KB-11` Kanıt teslimde denetime, kontrole ve maddeye bağlanır; bağlar kabul kararına bağlı değildir.
+- `DNT-KB-11` Kanıt teslimde değil denetçinin kabulünde denetime, kontrole ve maddeye bağlanır; iade edilen kanıt test planında güncel kanıt sayılmaz (K-061).
 
 ### Varsayımlar
 
@@ -461,7 +461,7 @@ stateDiagram-v2
 ### Açık noktalar ve öneriler
 
 - `DNT-AN-16` **[Risk]** Teslim eden kişi talep kaydında tutulmaz (yalnızca denetim izinde ve oluşan kanıtın yükleyeninde); denetçi kişi adına teslim ederse aynı denetçi inceleyebilir (kural yalnızca talep edilen kişiyi dışlar; veri modeli belgesi "teslim eden inceleyemez" der). Öneri: `submitted_by` alanı ve inceleyen ≠ teslim eden. **Giderildi (2026-12-07):** Talep kaydında `submitted_by` alanı var. Teslim eden veya talep edilen kişi kabul/iade kararı veremez. Teslim edilen talep, teslim eden denetçinin İşlerim inceleme listesine düşmez (K-047).
-- `DNT-AN-17` **[Çelişki]** `assurance.py` açıklaması "kabul edilen kanıt denetime ve kontrole bağlanır" der; kod bağı teslimde kurar, iade edilen kanıt da bağlı kalır ve test planında "güncel kanıt" sayılır. Öneri: bağı kabulde kurun veya iadede kaldırın.
+- `DNT-AN-17` **[Çelişki]** `assurance.py` açıklaması "kabul edilen kanıt denetime ve kontrole bağlanır" der; kod bağı teslimde kurar, iade edilen kanıt da bağlı kalır ve test planında "güncel kanıt" sayılır. Öneri: bağı kabulde kurun veya iadede kaldırın. **Giderildi (2026-12-08):** Bağ artık kabulde kurulur: teslim edilen kanıt kontrole, denetime ve maddelere denetçi kabul edince bağlanır; iade edilen kanıt bağlanmaz ve test planında güncel kanıt sayılmaz. Talebin önceki teslimi aday listesinde kalır (DNT-KB-11, K-061 md. 2). Test: `tests/test_bolum06_10_celiski.py` (KanitBagiKabulde) ve `tests/test_guvence.py`.
 - `DNT-AN-18` **[Risk]** Kabul edilen kanıtın sürümü talepte saklanmaz; kabulden sonra yeni sürüm yüklenebilir. Öneri: kabulde sürüm ve SHA-256'yı talebe dondurun. **Giderildi (2026-12-07):** Kabulde kanıtın o anki son dosya sürümü ve SHA-256 özeti talepte (`accepted_version`, `accepted_sha256`) dondurulur ve denetim izine yazılır. İnceleyen ekranda gördüğü sürümü gönderir; inceleme sırasında yeni sürüm yüklendiyse kabul 409 ile durur. Kanıta sonradan sürüm eklenebilir, kabul edilen sürüm değişmez (K-055).
 - `DNT-AN-19` **[Eksik]** "Kontrol başına tek açık talep" yalnızca toplu uçta uygulanır; tekil kayıt ucu aynı kontrole ikinci açık talep açar (doğrulandı). Öneri: kuralı `before_save` içine taşıyın.
 - `DNT-AN-20` **[Risk]** Sonuçlanmış denetimin kanıt bağları sonradan eklenip çıkarılabilir; açık kalmış talebe denetim kapandıktan sonra teslim yapılabilir, gecikme hatırlatması sürer. Öneri: denetim sonuçlanınca açık talepleri kendiliğinden iptal edin, denetim bağını kilitleyin. **Giderildi (2026-12-07):** Denetim Tamamlandı, Kapalı veya İptal olunca yanıt bekleyen talepler (Bekleniyor, İade edildi, Teslim edildi) gerekçe notuyla kendiliğinden iptal edilir; gecikme hatırlatması durur, sonuçlanmış denetimin talebine teslim yapılmaz. Sonuçlanmış denetime kanıt bağı eklenmez, var olan bağ kaldırılmaz. Kuraldan önce açık kalmış talepler günlük işte aynı yolla iptal edilir (K-055).
@@ -565,7 +565,7 @@ stateDiagram-v2
 | No | Kural | Uygulama |
 |---|---|---|
 | DNT-İK-40 | Bulguyu yalnızca Yönetici ve Denetçi yazar; kod sunucuda üretilir; test sonucu, tekrar, son görülme, kapanış zamanı, açan ve yanıt alanları formdan yazılamaz. | Sistem engeller |
-| DNT-İK-41 | Yüksek veya kritik bulgu açık/çalışılıyorken hedef tarihi güncellemeyle boşaltılamaz. | Sistem engeller (yalnızca tarih alanı güncellemede gönderilirse; bkz. DNT-AN-23) |
+| DNT-İK-41 | Açık veya üzerinde çalışılan yüksek ve kritik bulguda hedef tarih zorunludur: tarihsiz açılamaz, tarihsizken yüksek veya kritiğe çıkarılamaz, tarihi boşaltılamaz. Kural birleşik kayıt üzerinde uygulanır; eski tarihsiz kayıtta ilgisiz alan güncellemesi engellenmez. | Sistem engeller (DNT-AN-23, K-061) |
 | DNT-İK-42 | Kapatmak için kapanış notu gerekir ve tamamlanmamış/iptal edilmemiş DÖF kalmamalıdır. | Sistem engeller |
 | DNT-İK-43 | Bulgu riskini yalnızca Yönetici kabul eder; gerekçe kapanış notuna yazılır. | Sistem engeller (K-015 (4b)) |
 | DNT-İK-44 | Kapalı veya kabul edilmiş bulgu yeniden açılırken ayrı yeniden açma gerekçesi (en az 10 karakter) yazılır; kapanış, risk kabulü ve yeniden açılış değiştirilemez kapanış geçmişine yazılır. | Sistem engeller / otomatik yapar (K-055) |
@@ -609,13 +609,13 @@ stateDiagram-v2
 
 ### Açık noktalar ve öneriler
 
-- `DNT-AN-23` **[Çelişki]** Kılavuzlar "Yüksek ve kritik bulguda hedef tarih boş bırakılamaz / zorunludur" der; kod yalnızca güncellemede tarih açıkça boşaltılırsa engeller. Tarihsiz yüksek bulgu açılabilir, orta bulgu tarihsizken kritiğe yükseltilebilir (doğrulandı). Öneri: kuralı birleşik kayıt üzerinde her kayıtta uygulayın.
+- `DNT-AN-23` **[Çelişki]** Kılavuzlar "Yüksek ve kritik bulguda hedef tarih boş bırakılamaz / zorunludur" der; kod yalnızca güncellemede tarih açıkça boşaltılırsa engeller. Tarihsiz yüksek bulgu açılabilir, orta bulgu tarihsizken kritiğe yükseltilebilir (doğrulandı). Öneri: kuralı birleşik kayıt üzerinde her kayıtta uygulayın. **Giderildi (2026-12-08):** Kural birleşik kayıt üzerinde her kayıtta uygulanır: açık veya üzerinde çalışılan yüksek ve kritik bulgu tarihsiz açılamaz, tarihsizken yükseltilemez, tarihi boşaltılamaz; eski tarihsiz kayıtta ilgisiz güncelleme engellenmez. Bulgu formu kuralı söyler (DNT-İK-41, K-061 md. 3). Test: `tests/test_bolum06_10_celiski.py` (HedefTarih).
 - `DNT-AN-24` **[Risk]** Bulgu hiç DÖF olmadan kapatılabilir (doğrulandı); arayüz metni "Kapanış, düzeltici faaliyetlerin etkinliğinin doğrulandığını gösterir" der. Öneri: yüksek/kritik bulguda en az bir tamamlanmış DÖF veya gerekçe zorunluluğu (politika). **Giderildi (2026-12-07):** `finding.closure_requires_action` politikasındaki önemde (varsayılan yüksek ve kritik) bulgu tamamlanmış DÖF olmadan ancak **DÖF'süz kapanış gerekçesi** (en az 20 karakter) ile kapanır; gerekçe ayrı alanda saklanır, yeniden açılışta silinir (K-048).
 - `DNT-AN-25` **[Eksik]** Kök neden kapanış için zorunlu değildir (ISO 9001 md. 10.2.1). Öneri: kapanışta kök neden zorunlu.
 - `DNT-AN-26` **[Eksik]** Bulgu açıldığında veya sahibi değiştiğinde bildirim gitmez; `finding.assigned` olayı yalnızca yönetim yanıtı verildiğinde, bulguyu açana kullanılır. Öneri: atamada sahibe bildirim; yanıt için ayrı olay adı.
 - `DNT-AN-27` **[Eksik]** Yanıt süresi (14 gün) ve otomatik bulgu hedef süreleri kodda sabittir; yanıt gecikmesine hatırlatma yoktur; "Katılmıyor" yanıtı için yükseltme akışı yoktur. Öneri: politika parametreleri, gecikme hatırlatması, katılmama halinde Yönetici kararı.
 - `DNT-AN-28` **[Risk]** Yeniden açma gerekçesi önceki kapanış notunun üzerine yazılır; önceki not yalnızca denetim izinde kalır. Öneri: ayrı yeniden açma gerekçesi ve kapanış geçmişi. **Giderildi (2026-12-07):** Yeniden açma gerekçesi ayrı alana (`reopen_reason`, en az 10 karakter) yazılır; kapanış notu yeniden açmada değiştirilemez, temizlenir. Kapanış, risk kabulü ve yeniden açılış değiştirilemez `finding_history` kaydına (önceki/yeni durum, not, DÖF'süz kapanış gerekçesi, kişi, zaman) yazılır ve bulgu ekranında "Kapanış geçmişi" olarak görünür (K-055).
-- `DNT-AN-29` **[Çelişki]** Denetçi kılavuzu "kesişen ve ilgili maddeler olası etkilenir" der; kodda İlgili ayrı düzeydir ve etki sayılmaz (Uyum ve denetim kılavuzu kodla uyumlu). K-023 (3) de "ilgili … olası" der. Uyum ve denetim kılavuzu yanıt düğmesini "Yanıtla" diye anar; arayüzde "Yanıt ver" / "Yanıtı güncelle"dir. Öneri: kılavuz ve karar metnini kodla eşitleyin.
+- `DNT-AN-29` **[Çelişki]** Denetçi kılavuzu "kesişen ve ilgili maddeler olası etkilenir" der; kodda İlgili ayrı düzeydir ve etki sayılmaz (Uyum ve denetim kılavuzu kodla uyumlu). K-023 (3) de "ilgili … olası" der. Uyum ve denetim kılavuzu yanıt düğmesini "Yanıtla" diye anar; arayüzde "Yanıt ver" / "Yanıtı güncelle"dir. Öneri: kılavuz ve karar metnini kodla eşitleyin. **Giderildi (2026-12-08):** Kod doğru: İlgili ayrı düzeydir ve etki sayılmaz. Denetçi kılavuzu ve K-023 (3)'ün okunuşu (K-061 md. 4) kodla eşitlendi; yanıt düğmeleri kılavuzlarda "Yanıt ver" / "Yanıtı güncelle" diye anılır.
 
 ## 6.5 Düzeltici ve önleyici faaliyet (DÖF) ve takip
 
@@ -972,7 +972,7 @@ flowchart TD
     B -- "Hayır" --> X["Sistem: reddeder"]
     B -- "Evet" --> C["Sistem: SRT kodu, Geçerli"]
     C --> D["Sistem: günlük iş tarihleri tarar"]
-    D --> E{"Geçerlilik sonu veya gözetim 90 gün içinde mi?"}
+    D --> E{"Geçerlilik sonu veya gözetim uyarı süresi içinde mi?"}
     E -- "Evet" --> F["Sistem: sahibine ayda bir hatırlatma"]
     E -- "Hayır" --> D
     C --> G["Sistem: takvimde geçerlilik sonu ve gözetim denetimi"]
@@ -983,7 +983,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | Yönetici / Denetçi | Başlık, Standart, Şirket, Belgelendirme kuruluşu, Sertifika no, Kapsam, Veriliş tarihi, Geçerlilik sonu, Sonraki gözetim denetimi, Kanıt, Son belgelendirme / gözetim denetimi, Sahip | Tarih biçimi; geçerlilik sonu veriliş tarihinden sonra |
 | 2 | Sistem | Günlük hatırlatma | Geçerli sertifikada geçerlilik sonu veya gözetim tarihi bugün + `certification.warning_days` içindeyse sahibine `certification.expiring` (tarih ve ay başına bir kez) |
-| 3 | Sistem | Takvim ve sağlık | Geçerlilik sonu ve gözetim olayları; "90 gün içinde süresi dolan sertifikalar" |
+| 3 | Sistem | Takvim ve sağlık | Geçerlilik sonu ve gözetim olayları; "{n} gün içinde süresi dolan sertifikalar" (n: `certification.warning_days`) |
 | 4 | Yönetici / Denetçi | Yenileme, askıya alma, geri çekilme | Tarihleri ve durumu elle günceller |
 
 ### Durumlar ve geçişler
@@ -1003,7 +1003,7 @@ Geçişler kısıtsızdır; durum diyagramı tanımlı değildir.
 |---|---|---|
 | DNT-İK-72 | Geçerlilik sonu zorunludur; tarihler YYYY-AA-GG; geçerlilik sonu veriliş tarihinden sonra olmalıdır. | Sistem engeller |
 | DNT-İK-73 | Geçerli sertifikada geçerlilik sonu veya gözetim tarihi uyarı süresine girince sahibine hatırlatma gider; aynı tarih için ayda bir. | Politika parametresi (`certification.warning_days`, 90) |
-| DNT-İK-74 | Sağlık kontrolü 90 gün içinde süresi dolan geçerli sertifikaları listeler. | Sistem uyarır (süre kodda sabit) |
+| DNT-İK-74 | Sağlık kontrolü uyarı süresi içinde süresi dolan geçerli sertifikaları listeler; süre hatırlatmayla aynı politikadır. | Sistem uyarır / politika parametresi (`certification.warning_days`, 90; DNT-AN-43) |
 | DNT-İK-75 | Yalnızca Yönetici ve Denetçi yazar; kod sunucuda üretilir. | Sistem engeller |
 
 ### Kabuller
@@ -1035,7 +1035,7 @@ Geçişler kısıtsızdır; durum diyagramı tanımlı değildir.
 ### Açık noktalar ve öneriler
 
 - `DNT-AN-42` **[Eksik]** Durum Süresi doldu'ya kendiliğinden geçmez; tarih geçtikten sonra da hatırlatma ayda bir sürer. Öneri: günlük işte durum güncellemesi.
-- `DNT-AN-43` **[Çelişki]** Hatırlatma `certification.warning_days` politikasını, sağlık kontrolü sabit 90 günü kullanır. Öneri: ikisi de politikayı okusun.
+- `DNT-AN-43` **[Çelişki]** Hatırlatma `certification.warning_days` politikasını, sağlık kontrolü sabit 90 günü kullanır. Öneri: ikisi de politikayı okusun. **Giderildi (2026-12-08):** Sağlık kontrolü de `certification.warning_days` politikasını okur; başlık süreyi gösterir (DNT-İK-74, K-061 md. 6). Test: `tests/test_bolum06_10_celiski.py` (SertifikaUyarisi).
 - `DNT-AN-44` **[Eksik]** Gözetim tarihinin veriliş–geçerlilik aralığında olması, son denetimin "Belgelendirme" türünde olması ve kanıtın görünürlüğü denetlenmez; tamamlanan belgelendirme denetimi sertifikayı güncellemez. Öneri: tarih ve tür kuralları, denetim tamamlanınca sertifikaya bağ.
 
 ## 6.9 Dış denetçi erişimi ve denetim arşivi
@@ -1090,7 +1090,7 @@ flowchart TD
 | No | Kural | Uygulama |
 |---|---|---|
 | DNT-İK-76 | Dış denetçi hesabı süreli olmalıdır; Yönetici kendi hesabını süreli veya dış denetçi yapamaz; erişim sonu geçen hesap oturum açamaz, açık oturumu geçersizdir. | Sistem engeller (K-026 (10)) |
-| DNT-İK-77 | Dış denetçi yalnızca GET isteği yapar (çıkış ve parola değişimi hariç) ve yalnızca izinli yolları kullanır: denetim listesi, kaydı, bağlamı, raporu, entegre planı; bulgu, bağlamı, etkisi; kanıt, bağlamı, dosyası; test sonucu ve bağlamı; kanıt talepleri, çalışma kâğıtları, sertifikalar; standart, madde ağacı, madde, kontrol. | Sistem engeller |
+| DNT-İK-77 | Dış denetçi yalnızca GET isteği yapar (çıkış ve parola değişimi hariç) ve yalnızca izinli yolları kullanır: denetim listesi, kaydı, bağlamı, raporu, entegre planı; bulgu, bağlamı, etkisi; kanıt, bağlamı, dosyası; test sonucu ve bağlamı; kanıt talepleri, çalışma kâğıtları, sertifikalar; standart, madde ağacı, madde, kontrol. Kontrollerden yalnızca atandığı denetimlerde geçenleri (test sonucu, dondurulmuş plan, kapsam maddesine eşleme, bulgu), sertifikalardan yalnızca son denetimi atandığı denetim olanları görür; çalışma alanındaki "Kapsamdaki diğer açık bulgular" ona boş döner (DNT-AN-46, K-061). | Sistem engeller (satır süzgeci) |
 | DNT-İK-78 | Denetim, bulgu, test sonucu, kanıt talebi ve çalışma kâğıdı listeleri ve kayıtları yalnızca atanmış denetimlerin satırlarını verir; atanmamış kayıt "bulunamadı" döner. | Sistem engeller (satır süzgeci) |
 | DNT-İK-79 | Dış denetçi kanıtı yalnızca atanmış denetime bağlıysa görür ve indirir (gizlilik sınıfına bakılmaz). | Sistem engeller / izin verir (bkz. DNT-AN-22) |
 | DNT-İK-80 | Arşiv sorgusu: baştaki "madde", "md.", "clause", "kontrol" atılır; sondan geriye ilk kod biçimli parça madde kodu, öncesi standart metnidir; "A.5.19" ile "5.19" aynı maddeyi ve alt maddelerini bulur; standart metninin her parçası standart kodu veya adında geçmelidir; kod yoksa metin madde başlığı/metni, kontrol adı/açıklaması/kodu, test ayrıntısı, denetim adı/kapsamı/amacı/sonucu, bulgu başlığı ve kanıt başlığı/açıklamasında aranır. | Sistem otomatik yapar |
@@ -1133,7 +1133,7 @@ flowchart TD
 ### Açık noktalar ve öneriler
 
 - `DNT-AN-45` **[Risk]** Test sonucu bağlam ucu satır süzgecini uygulamaz: dış denetçi atanmadığı denetimin test sonucunu ayrıntı, tanım ve kaynak bilgisiyle okur; aynı kaydın düz ucu "bulunamadı" döner (doğrulandı). Öneri: bağlam ucunda `can_read` denetimi. **Giderildi (2026-12-07):** Bağlam ucu kayıt okuma kuralını uygular; dış denetçi atanmadığı denetimin test sonucunda "bulunamadı" alır.
-- `DNT-AN-46` **[Çelişki]** K-026 (10) dış denetçinin göreceklerini sayar; kod ayrıca tüm sertifikaları ve kararda sayılmayan kontrol kütüphanesini (tüm kontroller) açar, çalışma alanındaki "Kapsamdaki diğer açık bulgular" başka denetimlerin bulgularını gösterir (doğrulandı). Denetçi kılavuzu "yalnızca atandığı denetimleri, kanıtlarını ve bulgularını görür" der. Öneri: sertifikaları ve diğer bulguları dış denetçide süzün veya kararı güncelleyin.
+- `DNT-AN-46` **[Çelişki]** K-026 (10) dış denetçinin göreceklerini sayar; kod ayrıca tüm sertifikaları ve kararda sayılmayan kontrol kütüphanesini (tüm kontroller) açar, çalışma alanındaki "Kapsamdaki diğer açık bulgular" başka denetimlerin bulgularını gösterir (doğrulandı). Denetçi kılavuzu "yalnızca atandığı denetimleri, kanıtlarını ve bulgularını görür" der. Öneri: sertifikaları ve diğer bulguları dış denetçide süzün veya kararı güncelleyin. **Giderildi (2026-12-08):** Dış denetçi kontrol kütüphanesinden yalnızca atandığı denetimlerde geçen kontrolleri, sertifikalardan yalnızca son denetimi atandığı denetim olanları görür; "Kapsamdaki diğer açık bulgular" ona boş döner ve ekranda gösterilmez. K-026 (10) K-061 md. 5 ile tamamlandı; Denetçi ve Yönetici kılavuzları görünürlük listesini verir (DNT-İK-77). Test: `tests/test_bolum06_10_celiski.py` (DisDenetciGorunurlugu).
 - `DNT-AN-47` **[Risk]** Dış denetçi bayrağı role bağlı değildir; Görüntüleyici rolündeki hesap da dış denetçi olur (doğrulandı). Rol ve yetki matrisi "Denetçi rolüyle açılır" der. Öneri: bayrakta rolü Denetçi'ye sabitleyin. **Giderildi (2026-12-07):** İşaret yalnızca Denetçi rolüne verilir ve işaretli hesabın rolü değiştirilemez. Rolü Denetçi olmayan dış denetçi hesabı oturum açamaz (K-045).
 - `DNT-AN-48` **[Eksik]** Dış denetçinin okuma işlemleri (indirme dışında) izlenmez; erişim sonu yaklaşırken hatırlatma yoktur. Öneri: dış denetçi için okuma izi ve süre bitimi bildirimi.
 - `DNT-AN-49` **[Eksik]** Arşivde tarih süzgeci yalnızca test sonuçlarına uygulanır; denetimler, bulgular ve kanıtlar süzülmez. Sınır aşımı yalnızca test sonuçları için bildirilir. Öneri: süzgeci tüm bölümlere uygulayın, her bölümde kesilme uyarısı.

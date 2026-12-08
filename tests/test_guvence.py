@@ -53,8 +53,7 @@ class KanitTalepleri(GuvenceBase):
         sub = self.ok("POST", f"/evidence_requests/{rid}/submit", body, app=self.owner)
         self.assertEqual(sub["status"], "submitted")
         ev = self.ok("GET", f"/evidence/{sub['evidence_id']}/context")
-        self.assertEqual([c["id"] for c in ev["controls"]], [self.ctl])
-        self.assertEqual([a["id"] for a in ev["audits"]], [self.audit])
+        self.assertEqual((ev["controls"], ev["audits"]), ([], []))        # DNT-AN-17: bağ teslimde değil kabulde kurulur
         self.assertEqual(self.call("POST", f"/evidence_requests/{rid}/review", {"decision": "reject"}, app=self.auditor)[0], 400)
         self.assertEqual(self.call("POST", f"/evidence_requests/{rid}/review", {"decision": "accept"}, app=self.owner)[0], 403)
         self.ok("POST", f"/evidence_requests/{rid}/review", {"decision": "reject", "note": "Eylül eksik"}, app=self.auditor)
@@ -70,6 +69,9 @@ class KanitTalepleri(GuvenceBase):
         self.assertEqual(status, 409, err)
         self.assertIn("incelenmedi", err["error"])
         self.ok("POST", f"/evidence_requests/{rid}/review", {"decision": "accept"}, app=self.auditor)
+        ev = self.ok("GET", f"/evidence/{sub['evidence_id']}/context")
+        self.assertEqual([c["id"] for c in ev["controls"]], [self.ctl])
+        self.assertEqual([a["id"] for a in ev["audits"]], [self.audit])
         self.ok("PATCH", f"/audits/{self.audit}", done, app=self.auditor)
 
 

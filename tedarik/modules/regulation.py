@@ -124,8 +124,11 @@ def ind_special(ctx):
 
 def ind_retention(ctx):
     items = ctx.by_gap("retention")
-    items += [_table_item(t, "Kişisel veri içeren tabloya saklama ve imha kuralı bağlanmamış") for t in ctx.personal_tables
-              if not t["retention_rule_id"]]
+    from .privacy import active_retention_rules
+    active = active_retention_rules(ctx.db)                                 # KVY-AN-13 (K-061)
+    items += [_table_item(t, "Kişisel veri içeren tabloya saklama ve imha kuralı bağlanmamış" if not t["retention_rule_id"]
+                          else "Tabloya bağlı saklama ve imha kuralı pasif") for t in ctx.personal_tables
+              if t["retention_rule_id"] not in active]
     return len(ctx.activities) + len(ctx.personal_tables), items
 
 
@@ -174,20 +177,21 @@ def ind_breach(ctx):
     data = rows(ctx.db, "SELECT id, code, title, detected_at, authority_notified_at, notify_decision, delay_reason, status "
                         "FROM tdr_privacy_breaches")
     items = []
+    hours = int(policy(ctx.db, "privacy.notification_hours", 72))     # KVY-AN-33: ihlal kaydıyla aynı politika
     for b in data:
         detected = datetime.fromisoformat(str(b["detected_at"]).replace("Z", "+00:00"))
         if detected.tzinfo is None:
             detected = detected.replace(tzinfo=timezone.utc)
-        deadline = detected + timedelta(hours=72)
+        deadline = detected + timedelta(hours=hours)
         if b["authority_notified_at"]:
             sent = datetime.fromisoformat(str(b["authority_notified_at"]).replace("Z", "+00:00"))
             if sent.tzinfo is None:
                 sent = sent.replace(tzinfo=timezone.utc)
             if sent > deadline and not b["delay_reason"]:
-                items.append({"label": f"{b['code']} {b['title']}", "detail": "Kurula 72 saatten sonra bildirilmiş; gecikme gerekçesi yok",
+                items.append({"label": f"{b['code']} {b['title']}", "detail": f"Kurula {hours} saatten sonra bildirilmiş; gecikme gerekçesi yok",
                               "link": f"#/r/privacy_breaches/{b['id']}"})
         elif b["notify_decision"] in ("pending", "notify") and now > deadline and b["status"] != "closed":
-            items.append({"label": f"{b['code']} {b['title']}", "detail": "72 saat doldu; Kurula bildirim yapılmamış veya karar verilmemiş",
+            items.append({"label": f"{b['code']} {b['title']}", "detail": f"{hours} saat doldu; Kurula bildirim yapılmamış veya karar verilmemiş",
                           "link": f"#/r/privacy_breaches/{b['id']}"})
     return len(data), items
 
@@ -237,7 +241,7 @@ DEFINITIONS = {   # anahtar: (başlık, önem, hesap)
     "notice": ("Aydınlatma metni bağlanmamış faaliyetler", "medium", ind_notice),
     "processors": ("Veri işleme sözleşmesi olmayan veri işleyenler", "medium", ind_processors),
     "security": ("Kişisel verinin sınıfı ve teknik/idari tedbirler", "high", ind_security),
-    "breach": ("Kişisel veri ihlali 72 saat bildirimi", "high", ind_breach),
+    "breach": ("Kişisel veri ihlali bildirim süresi (privacy.notification_hours, varsayılan 72 saat)", "high", ind_breach),
     "subject_requests": ("İlgili kişi başvurularının süresi", "high", ind_subject_requests),
     "inventory": ("Envanter (VERBİS / işleme kayıtları) kapsamı", "medium", ind_inventory),
     "dpia": ("Veri koruma etki değerlendirmesi", "medium", ind_dpia),

@@ -51,6 +51,8 @@ DEFAULT_POLICIES = {
                                     "türleri (tckn, iban, card, email, phone, ipv4). Boş liste denetimi kapatır."),
     "privacy.subject_request_days": (30, "İlgili kişi başvurusunun yanıt süresi (gün). KVKK md. 13: en geç 30 gün."),
     "privacy.transfer_notice_business_days": (5, "Standart sözleşmenin Kurula bildirim süresi (iş günü)."),
+    "privacy.holidays": ([], "İş günü hesabında atlanan resmî tatil günleri (YYYY-AA-GG listesi; ör. "
+                             "[\"2027-01-01\", \"2027-04-23\"]). Hafta sonu zaten atlanır."),
     "privacy.risk_volume_buckets": ([1000, 100000, 1000000, 10000000], "Satır sayısına göre hacim puanı sınırları (1–5)."),
 }
 
@@ -595,14 +597,24 @@ def dpia_verdict(db, activity_id):
 ACTIVITIES.before_save = _activity_rules
 
 
-def _business_days(start, n):
+def _holidays(db):
+    value = policy(db, "privacy.holidays", [])
+    return {str(x)[:10] for x in value} if isinstance(value, list) else set()
+
+
+def _business_days(start, n, holidays=()):
+    """KVY-AN-05: hafta sonu ve `privacy.holidays` politikasındaki resmî tatiller iş günü sayılmaz."""
     d = date.fromisoformat(_day(start))
     added = 0
     while added < n:
         d += timedelta(days=1)
-        if d.weekday() < 5:
+        if d.weekday() < 5 and d.isoformat() not in holidays:
             added += 1
     return d.isoformat()
+
+
+def transfer_notice_deadline(db, signed_on):
+    return _business_days(signed_on, int(policy(db, "privacy.transfer_notice_business_days", 5)), _holidays(db))
 
 
 def activity_categories(db, activity_id):
@@ -617,6 +629,12 @@ def linked_column_categories(db, activity_id):
         WHERE c.status='active' AND (c.id IN (SELECT column_id FROM tdr_processing_columns WHERE activity_id=?)
         OR c.table_id IN (SELECT table_id FROM tdr_processing_tables WHERE activity_id=?)) ORDER BY k.name""",
                 (activity_id, activity_id))
+
+
+def active_retention_rules(db):
+    """KVY-AN-13 (K-061): tek "etkin saklama kuralı" tanımı — kaydın kendisine bağlı ve etkin (active=1) kural.
+    Risk puanı, boşluk göstergesi, imha kapsamı ve imha durumu bu tanımı kullanır; pasif kural yok sayılır."""
+    return {r["id"] for r in rows(db, "SELECT id FROM tdr_retention_rules WHERE active=1")}
 
 
 def activity_gaps(db, a, cats=None, subjects=None):
@@ -642,6 +660,8 @@ def activity_gaps(db, a, cats=None, subjects=None):
         gap("subjects", "İlgili kişi grubu seçilmemiş.", "medium")
     if not a["retention_rule_id"]:
         gap("retention", "Saklama süresi (saklama ve imha kuralı) bağlanmamış.", "high")
+    elif not one(db, "SELECT 1 AS x FROM tdr_retention_rules WHERE id=? AND active=1", (a["retention_rule_id"],)):
+        gap("retention", "Bağlı saklama ve imha kuralı pasif; etkin bir kural bağlayın.", "high")     # KVY-AN-13
     if not a["notice_document_id"]:
         gap("notice", "Aydınlatma metni bağlanmamış (KVKK md. 10).", "medium")
     if a["foreign_transfer"]:
@@ -652,7 +672,7 @@ def activity_gaps(db, a, cats=None, subjects=None):
             if not a["transfer_signed_on"] or not a["transfer_notified_on"]:
                 gap("transfer_notice", "Standart sözleşme imza ve Kurula bildirim tarihleri girilmemiş.", "high")
             else:
-                limit = _business_days(a["transfer_signed_on"], 5)
+                limit = transfer_notice_deadline(db, a["transfer_signed_on"])      # KVY-AN-05: ekranla aynı politika
                 if _day(a["transfer_notified_on"]) > limit:
                     gap("transfer_late", f"Standart sözleşme Kurula geç bildirilmiş (son gün {limit}).", "medium")
     if not a["security_measures"]:
@@ -702,8 +722,7 @@ def activity_context(c):
     a["dpia_required"] = dpia_required(a, a["categories"] + a["observed_categories"])
     a["gaps"] = activity_gaps(db, a, a["categories"], a["subjects"])
     if a["transfer_mechanism"] == "standard_contract" and a["transfer_signed_on"]:
-        a["transfer_notice_deadline"] = _business_days(a["transfer_signed_on"],
-                                                       int(policy(db, "privacy.transfer_notice_business_days", 5)))
+        a["transfer_notice_deadline"] = transfer_notice_deadline(db, a["transfer_signed_on"])
     try:
         crud.check_scope(db, ACTIVITIES, c.principal, a)
         a["can_edit"] = authz.can_write(c.principal, ACTIVITIES) and c.principal.auth_type != "api_key"
@@ -921,8 +940,24 @@ def _subject_checks_rule(value):
         raise crud.Invalid("Liste şunlardan oluşmalı: " + ", ".join(DETECTORS))
 
 
+def _holidays_rule(value):
+    """KVY-AN-05: resmî tatil listesi YYYY-AA-GG biçiminde, tekrarsız ve en çok 400 gün."""
+    if not isinstance(value, list) or len(value) > 400:
+        raise crud.Invalid("Resmî tatiller YYYY-AA-GG biçiminde tarih listesi olmalı (en çok 400 gün)")
+    for v in value:
+        try:
+            ok = isinstance(v, str) and len(v) == 10 and date.fromisoformat(v).isoformat() == v
+        except ValueError:
+            ok = False
+        if not ok:
+            raise crud.Invalid(f"Geçersiz tatil günü: {str(v)[:20]} (YYYY-AA-GG biçiminde yazın)")
+    if len(set(value)) != len(value):
+        raise crud.Invalid("Tatil listesinde aynı gün iki kez var")
+
+
 RETENTION.before_save = _retention_rules
 POLICY_RULES.update({
+    "privacy.holidays": _holidays_rule,
     "privacy.disposal_interval_months": _int_rule(1, 6, "Periyodik imha aralığı (ay)", " (imha yönetmeliği md. 11: en çok 6 ay)"),
     "privacy.disposal_failed_action_days": _int_rule(1, 180, "Yapılamayan imha DÖF süresi (gün)"),
     "privacy.subject_text_checks": _subject_checks_rule,
@@ -937,7 +972,8 @@ def disposal_state(db):
     """Son tamamlanan periyodik imha ve bir sonraki son tarih (politikadaki ay aralığı)."""
     months = int(policy(db, "privacy.disposal_interval_months", 6))
     last = one(db, "SELECT id, code, completed_at FROM tdr_disposal_runs WHERE status='completed' ORDER BY completed_at DESC LIMIT 1")
-    scope = one(db, """SELECT COUNT(*) AS n FROM tdr_data_tables WHERE status<>'removed' AND retention_rule_id IS NOT NULL""")["n"]
+    scope = one(db, """SELECT COUNT(*) AS n FROM tdr_data_tables t JOIN tdr_retention_rules r ON r.id=t.retention_rule_id
+        WHERE t.status<>'removed' AND r.active=1""")["n"]                          # KVY-AN-13: kapsam oluşturmayla aynı
     if last:
         d = date.fromisoformat(_day(last["completed_at"]))
         month = d.month - 1 + months
@@ -1324,8 +1360,7 @@ def table_risks(db, table_ids=None):
     covered = {r["table_id"] for r in rows(db, f"""SELECT table_id FROM tdr_processing_tables WHERE table_id IN ({marks})
         UNION SELECT c.table_id FROM tdr_processing_columns pc JOIN tdr_data_columns c ON c.id=pc.column_id
         WHERE c.table_id IN ({marks})""", ids + ids)}
-    activity_rule = {r["table_id"] for r in rows(db, f"""SELECT pt.table_id FROM tdr_processing_tables pt JOIN tdr_processing_activities a
-        ON a.id=pt.activity_id WHERE a.retention_rule_id IS NOT NULL AND pt.table_id IN ({marks})""", ids)}
+    active_rules = active_retention_rules(db)                               # KVY-AN-13: faaliyetin kuralı sayılmaz
     no_dpa = {r["table_id"] for r in rows(db, f"""SELECT DISTINCT pt.table_id FROM tdr_processing_tables pt
         JOIN tdr_processing_processors p ON p.activity_id=pt.activity_id WHERE p.dpa_signed=0 AND p.role='processor'
         AND pt.table_id IN ({marks})""", ids)}
@@ -1358,7 +1393,7 @@ def table_risks(db, table_ids=None):
                 gaps.append("işleme envanterinde değil")
             if t["id"] in low_class:
                 gaps.append("kişisel veri 'Gizli' sınıfın altında")
-            if not t["retention_rule_id"] and t["id"] not in activity_rule:
+            if t["retention_rule_id"] not in active_rules:
                 gaps.append("saklama süresi yok")
             if t["id"] in no_dpa:
                 gaps.append("veri işleyenle sözleşme (DPA) yok")

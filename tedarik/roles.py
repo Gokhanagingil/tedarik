@@ -24,8 +24,8 @@ from .schema import RESOURCES
 ROLE_INFO = {
     "ADMIN": "Tüm modüllerde okur ve yazar; kullanıcı, rol, entegrasyon, politika ve çerçeve kütüphanesini yönetir; bulgu riskini "
              "kabul eder.",
-    "SUPPLIER_MANAGER": "Tedarikçi, sözleşme, risk, süreç, doküman, KVKK ve veri yönetişimi kayıtlarını yönetir (yönetim seviyesi); "
-                        "denetim ve kontrol sonucu yazamaz.",
+    "SUPPLIER_MANAGER": "Tedarikçi, sözleşme, risk, doküman, KVKK ve veri yönetişimi kayıtlarını yönetir (yönetim seviyesi); "
+                        "süreç, süreç kategorisi ve süreç girdi/çıktısını Yönetici yazar; denetim ve kontrol sonucu yazamaz.",
     "UNIT_USER": "Tüm kayıtları okur; yazma seviyesindeki kayıtları yalnızca kendi biriminin kapsamında açar ve günceller "
                  "(birim ataması Kullanıcılar ekranında).",
     "AUDITOR": "Tüm kayıtları okur; denetim, kontrol sonucu, bulgu ve kanıt kayıtlarını yazar; düzeltici faaliyetin etkinliğini "
@@ -40,11 +40,15 @@ LEVEL_INFO = {"write": "Yazma (Birim Kullanıcısı ve üstü)", "manage": "Yön
 SPECIAL = [
     {"identity": "Dış denetçi", "role": "AUDITOR", "text": "Denetçi rolüyle açılır, ancak salt okunurdur: yalnızca atandığı "
      "denetimleri, bunların kanıt ve bulgularını görür; hesabın bitiş tarihi zorunludur, süresi geçince oturum açamaz (K-026)."},
-    {"identity": "MCP anahtarı", "role": "MACHINE", "text": "Rol değildir. Yalnızca kaynakta açıkça izin verilen okuma/yazmayı "
-     "yapar (matristeki MCP sütunu); kanıt dosyası indiremez, yalnızca otomatik kontrole sonuç yazabilir."},
+    {"identity": "MCP anahtarı", "role": "MACHINE", "text": "Rol değildir. Kaynakta açıkça izin verilen okuma/yazmayı yapar "
+     "(matristeki MCP sütunu). Bunun dışında iki bilinçli yazma yolu vardır: otomatik kontrole sonuç yazma ve "
+     "Konfigürasyon Öğeleri'nin toplu itmesi (POST /api/tdr/cmdb/cis/bulk, K-019; MCP sütununda belirtilir). "
+     "Kanıt dosyası indiremez."},
     {"identity": "Toplayıcı anahtarı", "role": "COLLECTOR", "text": "Tek bir veri kaynağına bağlıdır; yalnızca katalog, kalite "
      "sonucu ve OpenLineage olayı gönderir (/api/tdr/collector). Hiçbir kaydı okuyamaz veya yazamaz (K-030)."},
 ]
+# kaynağın `machine` izni dışındaki bilinçli MCP yazma yolları (SDV-AN-35)
+MACHINE_NOTES = {"cmdb_cis": "Okur; toplu itmeyle yazar (K-019)"}
 SEGREGATION = [   # (modül, kural, dayanak)
     ("grc", "Bulgu riskini yalnızca Yönetici kabul eder.", "Bulgu durumu 'Risk kabul edildi'"),
     ("grc", "Düzeltici faaliyet sahibi kendi faaliyetinin etkinliğini doğrulayamaz; doğrulamayı Yönetici veya Denetçi yapar. "
@@ -74,10 +78,13 @@ SEGREGATION = [   # (modül, kural, dayanak)
               "yönetici onaylar; riskin iştah eşiğini yalnızca Yönetici değiştirir.", "ISO 31000, COSO ERM"),
     ("grc", "Uygulama erişim gözden geçirmesinde kişi kendi erişimi hakkında karar veremez; kararı atanan gözden geçiren "
             "verir.", "ISO/IEC 27001 A.5.18"),
-    ("documents", "Hazırlayan kendi dokümanını onaylayamaz; onaylayan atanmışsa yalnızca o kişi veya Yönetici onaylar.",
+    ("documents", "Hazırlayan, kontrol eden ve onaylayan üç ayrı kişidir: kontrol eden hazırlayandan, onaylayan hem "
+                   "hazırlayandan hem kontrol edenden farklıdır. Kontrolü atanmış kontrol eden veya Yönetici, onayı atanmış "
+                   "onaylayan veya Yönetici verir.",
      "ISO 9001 7.5.2"),
     ("continuity", "BİA ve iş sürekliliği planını hazırlayan veya sahibi onaylayamaz.", "ISO 22301 8.2, 8.4"),
-    ("datagov", "Sözlük terimini öneren onaylayamaz; onay terimin veya veri alanının sahibi ya da yöneticisindedir. Onay ve "
+    ("datagov", "Sözlük terimini öneren onaylayamaz; onay terimin sahibinde, sahip boşsa veri alanının (yoksa üst alanın) "
+                "sahibinde veya yönetim seviyesindedir; veri yöneticisi (steward) yalnızca bu kişilerden biriyse onaylar. Onay ve "
                 "kullanım dışı bırakma en az Birim Kullanıcısı rolü ister; onaylı terimin sahibini yalnızca mevcut sahip "
                 "devreder veya veri yönetişimi yöneticisi atar.", "DAMA-DMBOK"),
     ("datagov", "Veri talebini (erişim, maskeleme, veri çıkarma) talep eden onaylayamaz; onay veri sahibindedir.", "KVKK md. 12"),
@@ -162,6 +169,7 @@ def resources(app, db=None):
                     "level": None if res.write_roles else res.write, "role_list": sorted(res.write_roles) if res.write_roles else None,
                     "path": _write_path(res), "unit_scoped": res.scope is not None,
                     "restricted_read": bool(res.read_roles), "machine": res.machine or "",
+                    "machine_note": MACHINE_NOTES.get(res.name),
                     "policy_guarded": bool(res.write_guard),
                     "roles": {r: cell(res, r, db) for r in ROLE_ORDER}})
     order = list(MODULE_LABELS)
@@ -201,7 +209,7 @@ def matrix(c):
         text = {"full": "Okur, yazar", "unit": "Okur, kendi birimine yazar", "append": "Okur, ekler (değiştiremez)", "none": "Okur"}
         for r in res:
             w.writerow([r["module_label"], r["label"], path[r["path"]], "Evet" if r["unit_scoped"] else "Hayır",
-                        {"r": "Okur", "rw": "Okur, yazar"}.get(r["machine"], "Yok")] +
+                        r.get("machine_note") or {"r": "Okur", "rw": "Okur, yazar"}.get(r["machine"], "Yok")] +
                        [text[r["roles"][k]["write"]] if r["roles"][k]["read"] else "Erişemez" for k in ROLE_ORDER])
         audit.log(c.db, c.principal, "EXPORT", "role_matrix", None, {"resources": len(res)})
         return 200, Raw(("﻿" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", "rol-yetki-matrisi.csv")

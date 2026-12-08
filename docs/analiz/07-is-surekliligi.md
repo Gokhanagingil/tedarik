@@ -172,7 +172,7 @@ Durum alanı formdan değiştirilemez (sunucu yazar). Onayda olan BİA'yı tasla
 | No | Kural | Uygulama |
 |---|---|---|
 | BCM-İK-01 | Her BİA bir sürece bağlıdır; Başlık ve Sahip zorunludur. | Sistem engeller |
-| BCM-İK-02 | Kod sunucuda üretilir (`BIA-0001`); API veya formdan kod alınmaz. | Sistem otomatik yapar (K-017) |
+| BCM-İK-02 | Kod sunucuda üretilir (`BIA-0001`); API veya formdan kod alınmaz. BİA yaşayan kayıt olduğu için kod yılsızdır: her yıl yeni BİA açılmaz, mevcut BİA gözden geçirilir. | Sistem otomatik yapar (K-017, K-061 md. 7) |
 | BCM-İK-03 | Hazırlayan kaydı açan kullanıcıdır; Şirket boşsa varsayılan şirket atanır. | Sistem otomatik yapar |
 | BCM-İK-04 | Etki matrisi 5 kategori (Finansal, Operasyonel, Müşteri, İtibar, Yasal / düzenleyici) ve 8 zaman aralığından (1, 4, 8 saat; 1, 3 gün; 1, 2 hafta; 1 ay) oluşur; seviye 1–5 tam sayıdır; aynı hücre iki kez verilemez. | Sistem engeller |
 | BCM-İK-05 | Aynı kategoride sonraki zaman aralığının seviyesi öncekinden düşük olamaz. | Sistem engeller (arayüz seçimde komşu hücreleri kendiliğinden düzeltir) |
@@ -308,10 +308,10 @@ Durum alanı formdan değiştirilemez (sunucu yazar). Onayda olan BİA'yı tasla
 - `BCM-AN-10` **[Karar bekliyor]** Aynı süreç için birden çok onaylı BİA olabilir; süreç haritası yalnızca en son
   açılanı gösterir. Öneri: süreç ve şirket başına tek geçerli BİA kuralı veya "geçerli BİA" işareti.
 - `BCM-AN-11` **[Çelişki]** K-017 BİA'yı yıllık kodlu kayıtlar arasında sayar; kod yılsız (`BIA-0001`) üretilir
-  (VERI_MODELI.md kodla uyumlu). Öneri: K-017 metnini veya kaynağın `code_yearly` ayarını eşitleyin.
+  (VERI_MODELI.md kodla uyumlu). Öneri: K-017 metnini veya kaynağın `code_yearly` ayarını eşitleyin. **Giderildi (2026-12-08):** Kod doğru: BİA yaşayan kayıttır ve kodu yılsızdır (`BIA-0001`). K-017'deki dönemsel kayıt listesi K-061 md. 7 ile düzeltildi (BCM-İK-02).
 - `BCM-AN-12` **[Çelişki]** Kılavuz "Gözden geçirmeye gönder" der; düğmenin adı "Onaya gönder"dir. Kılavuz ayrıca
   "uygulamaların CMDB'deki kurtarma hedefleriyle karşılaştırın" der; CI kaydında kurtarma hedefi alanı yoktur. Öneri:
-  kılavuzu düzeltin; CI'a kurtarma hedefi alanı eklenecekse karar yazın.
+  kılavuzu düzeltin; CI'a kurtarma hedefi alanı eklenecekse karar yazın. **Giderildi (2026-12-08):** Kılavuz düğmeyi "Onaya gönder" diye anar ve CMDB'de kurtarma hedefi alanı olmadığını, RTO'nun plan adımlarının hedef süreleri ve tatbikatta gerçekleşen kurtarma süresiyle karşılaştırılacağını söyler (K-061 md. 20).
 
 ## 7.2 Süreklilik stratejisi ve planları
 
@@ -516,7 +516,7 @@ Planda "Onayda" ara durumu yoktur; taslak doğrudan onaylanır.
   gereksinimi ve seçim gerekçesi yapılandırılmamış. Öneri: plan veya BİA altında strateji seçeneği kaydı.
 - `BCM-AN-19` **[Çelişki]** Kılavuz onaylı planda "yeni revizyon açılır" der; sistem yeni kayıt açmaz, aynı kaydı taslağa
   çevirip sürümü artırır ve önceki onaylı içeriği saklamaz (bkz. BCM-AN-02). Öneri: kılavuz metnini düzeltin veya plan
-  için de onay anı görüntüsü tutun.
+  için de onay anı görüntüsü tutun. **Giderildi (2026-12-08):** Kılavuz düzeltildi: Revizyona alınca yeni kayıt açılmaz; aynı plan taslağa döner, sürüm artar (1.0 → 1.1) ve önceki onaylı içeriğin kopyası tutulmaz; değişiklik denetim izinde görünür (K-061 md. 20). Onay anı görüntüsü ayrı açık noktadır (BCM-AN-02).
 
 ## 7.3 Tatbikat programı ve tatbikat bulguları
 
@@ -939,7 +939,7 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
 - `BCM-AN-34` **[Çelişki]** Kılavuz ilan formunda "etkilenen süreçler" alanından söz eder; form Başlık, Durum, Önem, Kriz
   lideri ve planlardan oluşur. Kılavuz "Kapanışta dersler ve bulgular kaydedilir" der; kapanış yalnızca olay sonrası
   rapor ve alınan dersleri alır, bulgu tatbikat kaydından ayrıca ve yalnızca Yönetici tarafından açılır. Öneri: kılavuzu
-  düzeltin veya ilgili alanları ekleyin.
+  düzeltin veya ilgili alanları ekleyin. **Giderildi (2026-12-08):** Kılavuz kriz ilanı formunu ekrandaki alanlarla (başlık, durum, önem, kriz lideri, planlar) anlatır; etkilenen süreçler seçilen planların BİA'larından anlaşılır. Kapanışta yalnızca rapor ve alınan dersler girilir; bulgu oluşan tatbikat kaydından ayrıca açılır (K-061 md. 20).
 
 ## 7.5 Tedarikçi bağımlılığı ve sürekliliği
 
@@ -1007,6 +1007,7 @@ flowchart TD
 | BCM-İK-65 | Birim Kullanıcısı yalnızca kendi biriminin BİA'sına bağımlılık yazar. | Sistem engeller (`Resource.scope`) |
 | BCM-İK-66 | Bağımlı tedarikçinin "Açık" veya "Aksiyon alınıyor" durumundaki riskleri BİA açığı olarak hesaplanır. | Sistem uyarır / işaretler |
 | BCM-İK-67 | Tedarikçinin kritiklik seviyesi ile BİA kritikliği arasında tutarlılık aranmaz. | Prosedürel |
+| BCM-İK-68 | Onaylı Kritik veya Yüksek BİA'ya bağımlı olup etkin ya da süresi dolmak üzere olan, bitiş tarihi geçmemiş sözleşmesi bulunmayan tedarikçi sağlık kontrolünde "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler" (yüksek) olarak listelenir. Sözleşme metnindeki süreklilik ve denetim hakkı maddesi platformda tutulmaz; kontrol sözleşmenin varlığını izler, maddeyi kullanıcı sözleşmede doğrular. | Sistem uyarır (BCM-AN-36, K-061 md. 8) |
 
 ### Kabuller
 
@@ -1041,7 +1042,7 @@ flowchart TD
 
 - **Denetim izi:** bağımlılık `CREATE`/`UPDATE`.
 - **BİA ekranı:** "Tedarikçi bağımlılıkları" bölümünde kritiklik seviyesi ve "«n» açık risk" işareti.
-- Süreklilik Panosu, sağlık kontrolü, İşlerim ve takvimde tedarikçi bağımlılığına özgü gösterge yoktur.
+- Sağlık kontrolü "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler" (BCM-İK-68); kayda tıklayınca tedarikçi açılır. Süreklilik Panosu, İşlerim ve takvimde tedarikçi bağımlılığına özgü gösterge yoktur.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -1058,7 +1059,7 @@ flowchart TD
   kılavuz, sözleşmedeki süreklilik ve denetim hakkı maddesini "otomatik kontrol bunu izler" der; Süreklilik Panosu ve
   sağlık kontrolünde tedarikçi bağımlılığı göstergesi, kodda da bu maddeyi BİA bağımlılığıyla ilişkilendiren bir
   denetim yoktur. Öneri: "Kritik/Yüksek BİA'ya bağlı, sözleşmesinde süreklilik maddesi olmayan tedarikçiler" sağlık
-  kuralı; kılavuz metnini kodla eşitleyin.
+  kuralı; kılavuz metnini kodla eşitleyin. **Giderildi (2026-12-08):** Yeni sağlık kontrolü "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler" (yüksek): onaylı kritik veya yüksek BİA'ya bağımlı olup etkin ya da süresi dolmak üzere olan, bitiş tarihi geçmemiş sözleşmesi bulunmayan tedarikçileri listeler. Modül açıklaması ve kılavuz bu kontrole dayanır; sözleşme metnindeki madde kullanıcı tarafından doğrulanır (BCM-İK-68, K-061 md. 8). Test: `tests/test_bolum06_10_celiski.py` (KritikTedarikciSozlesmesi).
 - `BCM-AN-37` **[Eksik]** Angajman ile tedarikçinin tutarlılığı denetlenmez (başka tedarikçinin angajmanı seçilebilir).
   Öneri: `before_save` kancasında angajmanın tedarikçisini doğrulayın.
 - `BCM-AN-38` **[Eksik]** Tedarikçinin kurtarma taahhüdü (SLA, RTO) BİA RTO'su ile karşılaştırılmıyor; tek kaynak /

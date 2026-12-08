@@ -18,7 +18,7 @@ Süreç → İş etki analizi (BİA) → Süreklilik planı → Tatbikat → Bul
 2. **Etki matrisini düzenle:** kesintinin etkisini zaman aralıklarına göre (1, 4 ve 8 saat; 1 ve 3 gün; 1 ve 2 hafta; 1 ay) ve etki türlerine göre (finansal, operasyonel, müşteri, itibar, yasal) 1–5 puanlayın.
 3. **MTPD** (azami tolere edilebilir kesinti süresi) matristen türetilir. **RTO** (kurtarma süresi hedefi) MTPD'yi aşamaz; **RPO** (kabul edilebilir veri kaybı) ve asgari hizmet seviyesini yazın.
 4. Bağımlılıklar: kullanılan uygulamalar (CMDB'den), tedarikçiler, personel, konum, hayati kayıtlar.
-5. **Gözden geçirmeye gönder**. **Hazırlayan veya sahibi onaylayamaz**; başka bir yetkili **Onayla** der. Kişi kullanıcı adıyla da görünen adıyla da yazılmış olsa aynı kişi sayılır. Onaylı BİA değişecekse **Revizyona al**.
+5. **Onaya gönder**. **Hazırlayan veya sahibi onaylayamaz**; başka bir yetkili **Onayla** der. Kişi kullanıcı adıyla da görünen adıyla da yazılmış olsa aynı kişi sayılır. Onaylı BİA değişecekse **Revizyona al**.
 6. **Sonraki gözden geçirme** tarihini sistem yazar: onayda onay gününe gözden geçirme aralığı (politika `bcm.review_months`, varsayılan 12 ay) eklenir. Formdan tarih girilmez.
 7. Tarihi gelen BİA İşlerim'e düşer. İçerik değişmeden yeniden değerlendirildiyse kayıt ekranındaki **Onay ve gözden geçirme** bölümünden **Gözden geçirildi** deyin ve en az 10 karakterlik bir not yazın: sonraki tarih bugünden itibaren yeniden hesaplanır, notunuz kayıt geçmişine girer. Bu işlemi BİA sahibi (en az Yazma seviyesi) veya yönetim seviyesindeki bir kullanıcı yapar. İçerik değişecekse **Revizyona al** kullanın.
 
@@ -27,7 +27,7 @@ Süreç → İş etki analizi (BİA) → Süreklilik planı → Tatbikat → Bul
 **İş Sürekliliği Planları → + Yeni**: tür (iş sürekliliği, BT felaket kurtarma, kriz yönetimi, kriz iletişimi, salgın), kapsam, devreye alma ölçütü, kurtarılacak uygulamalar ve adımlar. Adımlar aşamalara ayrılır: **devreye alma, müdahale, kurtarma, normale dönüş**; her adımın sorumlusu ve hedef süresi vardır.
 
 - Plan da dört gözle onaylanır: hazırlayan ve plan sahibi onaylayamaz.
-- **Onaylı plan** içeriği, adımları ve uygulamaları değiştirilmez; içerik için yeni revizyon açılır. Onaylı planda yalnızca **Bağlı doküman** düğmesiyle doküman bağlantısı güncellenebilir.
+- **Onaylı plan** içeriği, adımları ve uygulamaları değiştirilmez. İçerik değişecekse **Revizyona al**: yeni kayıt açılmaz; aynı plan taslağa döner, sürüm numarası artar (1.0 → 1.1) ve plan yeniden onaya gider. Önceki onaylı içeriğin ayrı bir kopyası saklanmaz; revizyon, onay ve alan değişiklikleri kaydın işlem izinde görünür. Onaylı planda yalnızca **Bağlı doküman** düğmesiyle doküman bağlantısı güncellenebilir.
 - Gözden geçirme tarihi BİA'daki gibi onayda hesaplanır; plan sahibi veya yönetim seviyesindeki bir kullanıcı **Gözden geçirildi** diyerek tarihi yeniler. Tarihi gelen planlar sahibinin İşlerim ekranına düşer.
 - **Yürürlükten kalkmış** plan salt okunurdur: alanları, adımları, uygulamaları ve kapsadığı BİA'lar değiştirilmez (kayıt geçmişi için korunur).
 
@@ -50,17 +50,17 @@ Kriz anında platforma erişilemeyebilir. Bu yüzden onaylı planların platform
 
 Gerçek bir kesinti veya kriz olduğunda **İş sürekliliği → [Kriz Yönetimi](#/crisis)**:
 
-1. **Kriz ilan et** (Yönetici ve Tedarikçi Yöneticisi): başlık, etkilenen süreçler, lider. Seçilen planların adımları görev listesine dönüşür. **Kriz lideri** listeden kullanıcı adıyla seçilir; boş bırakılırsa ilan eden kişi lider olur. Lider en az Yazma seviyesinde etkin bir kullanıcı olmalıdır.
+1. **Kriz ilan et** (Yönetici ve Tedarikçi Yöneticisi): başlık, durum, önem, kriz lideri ve devreye alınacak planlar. Etkilenen süreçler ayrı bir alan değildir; seçilen planların kapsadığı BİA'lardan (ve onların süreçlerinden) anlaşılır. Seçilen planların adımları görev listesine dönüşür. **Kriz lideri** listeden kullanıcı adıyla seçilir; boş bırakılırsa ilan eden kişi lider olur. Lider en az Yazma seviyesinde etkin bir kullanıcı olmalıdır.
 2. Görev sorumluları kendi görevlerini **Başladım** ve **Tamamlandı** ile ilerletir (sorumlunun en az Yazma seviyesi olmalı; İzleyici rolündeki kişiler görev ilerletemez); geçen süre ekranda görünür.
 3. Kararlar ve iletişim **değiştirilemez kriz günlüğüne** yazılır (günlüğe kriz ekibi yazar). Kriz kapandıktan sonra günlüğe yazılmaz; değerlendirme tatbikat kayıtlarında sürer.
 4. **Kriz lideri**, yönetim seviyesindeki kriz ekibiyle birlikte kendi krizinde durum geçişlerini yapar ve görevleri ilerletebilir.
 5. Hizmetler kurtarıldığında **Normale dönüşe geç** deyin: **kurtarma süresi** ilandan bu ana kadar ölçülür ve kriz ekranındaki **Kurtarma** kutusunda görünür. Bu adım atlanıp doğrudan kapatılan krizde kurtarma süresi kapanış anına kadar sayılır; krizi yeniden **Etkin**e almak kurtarma zamanını temizler.
-6. Ardından **Krizi kapat**. Kapanışta olay sonrası rapor ve alınan dersler kaydedilir; bulgular, oluşan tatbikat kaydından açılır. **Devreye alınan her plan** için ayrı bir "gerçek olay" tatbikatı açılır ve planın tatbikat geçmişine girer: o planın tüm görevleri tamamlandıysa (veya atlandıysa) ve kurtarma süresi planın kapsadığı BİA'ların en kısa hedef kurtarma süresini (RTO) aşmadıysa "Başarılı", aksi hâlde "Kısmen başarılı" sayılır. Kriz ekranındaki **Olay sonrası** bölümü her planın tatbikatına bağlantı verir.
+6. Ardından **Krizi kapat**. Kapanışta yalnızca olay sonrası rapor ve alınan dersler kaydedilir; bulgu kapanış formunda açılmaz, oluşan tatbikat kaydından **+ Bulgu** ile ayrıca açılır (tatbikatı yazabilen ve bulgu açabilen rol, yani Yönetici). **Devreye alınan her plan** için ayrı bir "gerçek olay" tatbikatı açılır ve planın tatbikat geçmişine girer: o planın tüm görevleri tamamlandıysa (veya atlandıysa) ve kurtarma süresi planın kapsadığı BİA'ların en kısa hedef kurtarma süresini (RTO) aşmadıysa "Başarılı", aksi hâlde "Kısmen başarılı" sayılır. Kriz ekranındaki **Olay sonrası** bölümü her planın tatbikatına bağlantı verir.
 
 Etkin kriz varken her ekranın üstünde **KRİZ MODU** bandı görünür; banda tıklayarak kriz ekranına dönersiniz.
 
 ## İpuçları
 
-- RTO'yu MTPD'den kısa tutun; uygulamaların CMDB'deki kurtarma hedefleriyle karşılaştırın.
-- Kritik tedarikçi bağımlılığı varsa tedarikçinin sözleşmesinde süreklilik ve denetim hakkı maddesi olduğundan emin olun (otomatik kontrol bunu izler).
+- RTO'yu MTPD'den kısa tutun. CMDB'deki uygulama kaydında kurtarma hedefi alanı yoktur; BİA'daki RTO'yu uygulamanın planındaki adım hedef süreleri ve tatbikatta gerçekleşen kurtarma süresiyle karşılaştırın.
+- Kritik tedarikçi bağımlılığı varsa tedarikçinin sözleşmesinde süreklilik ve denetim hakkı maddesi olduğundan emin olun. Sistem sözleşme metnini tutmaz; GRC Sağlık Kontrolü "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler" kuralıyla sözleşme kaydının varlığını ve geçerliliğini izler, maddeyi sözleşme metninde siz doğrularsınız.
 - GRC Sağlık Kontrolü "BİA'sı olmayan ana süreçleri" listeler.

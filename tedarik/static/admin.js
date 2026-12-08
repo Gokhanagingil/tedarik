@@ -227,7 +227,7 @@ PAGES.roles = async function rolesPage(parts, params) {
         h('td', {class: 'cell-primary'}, r.label, h('span', {class: 'cell-sub', text: [how, r.unit_scoped ? 'birim kapsamlı' : '', r.restricted_read ? 'kısıtlı okuma' : '', r.policy_guarded ? 'ikinci hat: Denetçinin yazması politikaya bağlı (roles.auditor_second_line)' : ''].filter(Boolean).join(' · ')})),
         h('td', {}, pill(...RM_PATH[r.path])),
         roleCodes.map(code => h('td', {class: 'rx-td' + (state.role === code ? ' rx-col' : '')}, cell(r.roles[code]))),
-        h('td', {class: 'small', text: RM_MCP[r.machine] || '—'})));
+        h('td', {class: 'small', text: r.machine_note || RM_MCP[r.machine] || '—'})));
     }
     fillEl(tableBox, rowsShown.length ? h('div', {class: 'tablewrap'}, h('table', {class: 'rx-table'},
       h('thead', {}, h('tr', {}, h('th', {text: 'Kaynak'}), h('th', {text: 'Yazma yolu'}), d.roles.map(r => h('th', {class: state.role === r.code ? 'rx-col' : '', text: r.label})), h('th', {text: 'MCP anahtarı'}))), body)) :

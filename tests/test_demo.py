@@ -85,7 +85,9 @@ class Demo(Base):
                 last = rows(db, "SELECT residual FROM tdr_risk_assessments WHERE risk_id=? ORDER BY assessed_at DESC, id DESC "
                                 "LIMIT 1", (r["id"],))
                 self.assertEqual(r["residual_score"], float(last[0]["residual"]) if last else None)
-        self.assertGreater(self.ok("GET", "/health-check")["score"], 0)
+        health = self.ok("GET", "/health-check")
+        self.assertGreater(health["score"], 0)
+        self.assertEqual({c["key"]: c for c in health["checks"]}["bia_suppliers_no_contract"]["count"], 1)   # K-061
         # veri yönetişimi tanımları (K-041): seviyeler dokümana bağlı, kayıt kümeleri, kurala terim, gösterge geçmişi
         defs = self.ok("GET", "/datagov/definitions")
         self.assertTrue(all(lv["document_id"] for lv in defs["levels"]))
@@ -183,6 +185,11 @@ class Demo(Base):
             self.assertEqual(len([c for c in flagged if c not in applied_codes and c not in red]), 2)
             self.assertTrue([c for c in flagged if c in applied_codes])   # K-053: eşiği değişip henüz değerlendirilmeyen
             self.assertFalse(rows(db, "SELECT id FROM tdr_control_tasks WHERE status='completed' AND submitted_at IS NULL"))
+            # K-061: resmî tatil listesi, pasif saklama kuralı (gösterge) ve sözleşmesiz kritik BİA tedarikçisi
+            from tedarik.modules.regulation import Context, ind_retention
+            self.assertIn("2026-10-29", json.loads(one(db, "SELECT value_json FROM tdr_policies "
+                                                         "WHERE code='privacy.holidays'")["value_json"]))
+            self.assertIn("Tabloya bağlı saklama ve imha kuralı pasif", [i["detail"] for i in ind_retention(Context(db))[1]])
             # K-049: zamanlanmış işlerin geçmişi; bir hata, sunucu dışı kopya yapılandırılmamış (atlandı)
             jobs = {r["job"] for r in rows(db, "SELECT DISTINCT job FROM tdr_job_runs")}
             self.assertLessEqual({"backup", "backup.offsite", "cmdb.sync", "grc.run", "notify.digest", "notify.deliver"}, jobs)

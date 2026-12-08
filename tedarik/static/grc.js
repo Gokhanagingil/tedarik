@@ -495,6 +495,7 @@ AUDIT_TABS.push(
   {key: 'plan', label: 'Test planı', count: a => a.progress.planned, render: async (a, ctx) => {
     const [plan, hist] = await Promise.all([api(`audits/${a.id}/integrated`), maybe(api(`audits/${a.id}/history`))]);
     const node = integratedPanel(plan, a, ctx);
+    if (plan.audit.frozen) node.prepend(h('div', {class: 'notice', text: `Test planı, denetim sonuçlandığında (${fmt.datetime(plan.audit.plan_captured_at)}) dondurulan plandan gösterilir; sonradan değişen kontrol eşlemeleri bu planı değiştirmez.`}));
     const extra = a.controls.filter(c => !c.planned);
     if (extra.length) node.append(h('h3', {class: 'group-title', text: `Plan dışı test edilen kontroller (${extra.length})`}), h('ul', {class: 'mini'}, extra.map(c => h('li', {class: 'link', onclick: () => c.execution_id && showExecution(c.execution_id)},
       h('strong', {text: `${c.code} · ${c.name}`}), h('div', {class: 'chips'}, resultPill(c.result))))));
@@ -508,7 +509,7 @@ AUDIT_TABS.push(
   {key: 'findings', label: 'Bulgular', count: a => a.findings.length, render: a => h('div', {class: 'grid two'},
     h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {text: `Bu denetimin bulguları (${a.findings.length})`}),
       canWrite('findings') && !['closed', 'cancelled'].includes(a.status) ? btn('+ Bulgu', () => createRecord('findings', {audit_id: a.id, source: 'audit', company_id: a.company_id || null}), 'ghost small') : null), findingItems(a.findings)),
-    h('div', {class: 'panel'}, h('h3', {text: `Kapsamdaki diğer açık bulgular (${a.other_open_findings.length})`}), findingItems(a.other_open_findings)))},
+    S.me.external ? null : h('div', {class: 'panel'}, h('h3', {text: `Kapsamdaki diğer açık bulgular (${a.other_open_findings.length})`}), findingItems(a.other_open_findings)))},
   {key: 'evidence', label: 'Kanıtlar', count: a => a.evidence.length, render: a => h('div', {class: 'panel'}, h('h3', {text: `Bu denetime bağlı kanıtlar (${a.evidence.length})`}),
     a.evidence.length ? h('ul', {class: 'mini'}, a.evidence.map(e => h('li', {class: 'link', onclick: () => Router.go('r/evidence/' + e.id)},
       h('strong', {text: e.code + ' · ' + e.title}), h('span', {class: 'cell-sub', text: [e.current_version ? 'Sürüm ' + e.current_version : null, e.expires_at ? 'geçerlilik ' + fmt.date(e.expires_at) : null].filter(Boolean).join(' · ')}),
