@@ -1166,8 +1166,11 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      → ~~Ö14 (Bölüm 10 riskleri)~~ (K-059). Bölüm 01–10'da açık [Risk] kalmadı.
      [Çelişki] maddeleri (69 kalem; kılavuz, karar metni veya ekranın kodla farklı söylediği yerler):
      ~~Ö15 (Bölüm 01–05, 33 kalem)~~ (K-060) → ~~Ö16 (Bölüm 06–10, 36 kalem)~~ (K-061). Açık [Çelişki] kalmadı.
-     Sırada: 11.4'te kalan açık maddeler sayılır ve en kalabalık tür seçilir (şu an [Eksik] 219, [Karar bekliyor] 19;
-     karar bekleyenler 11.3'te kurum kararını bekler); yeni kural gerekirse K-062. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
+     [Eksik] maddeleri (219 açık + 2 kısmen; en kalabalık tür; bölüm başına 01: 20, 02: 24, 03: 14, 04: 26, 05: 24,
+     06: 23, 07: 24, 08: 22, 09: 29, 10: 13). [Karar bekliyor] 19 madde 11.3'te kurum kararını bekler.
+     Sırada: Ö17 — Bölüm 01 [Eksik] (20 kalem). Her madde ayıklanır: en küçük güvenli tasarımla yapılabilenler yapılır;
+     kurum seçimi gerektirenler 11.3'e taşınır; yeni bağımlılık veya büyük modül gerektirenler gerekçesiyle
+     "Ertelendi" notu alır (kullanıcıya sorulur). Yeni kural gerekirse K-062. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
      ve gerekirse karar yazılır. 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
