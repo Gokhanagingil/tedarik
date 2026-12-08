@@ -1130,6 +1130,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     parametreyi başka Yöneticinin onaylaması, sağlık eğilimi, doküman kurallarında gerekçe. Smoke 139 denetim, yerel kabul
     40/40. Bulunup düzeltilenler: Firma 360'ta ilişki ekledikten sonra eski sürümle açılan form 409 veriyordu (form artık
     taze kaydı okur); giriş sayfasında favicon 404'ü.
+  - CI `3fc94cd` yeşil (SQLite, PostgreSQL, tarayıcı, güvenlik). Test sunucusuna `ee5e7ae` ile kuruldu (çalıştırma
+    48055363999): demo verisine sağlık puanı geçmişi eklendi, kullanıcı parolaları değişmedi.
 - **Kurum sunucusuna teslim hazırlığı (2026-12-08, K-063).** Gökhan Bey geliştirmeyi şirket sunucularına çekecek; kurulum
   belgesi ve betik kurum ortamına göre tamamlandı.
   - `deploy/deploy.sh`: kalıcı ayarlar `/opt/tedarik/settings.env` içinde (`TEDARIK_*` anahtarları; kurulum girdisindeki
@@ -1145,13 +1147,24 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     (betik her kurulumda yeniden yazar) → veritabanı yeniden adlandırma; `-f compose.yaml` ile verilen elle komutlar
     `TEDARIK_SECRETS` olmadan çalışmıyordu → `docker compose -p tedarik` ve `docker exec`. `README.md` güncel (GRC
     platformu, modüller, kodsuz API örneği, ortam değişkenleri).
-  - Testler: `tests/test_kurulum.py` (8): betik sahte docker/chown/ss ile uçtan uca çalıştırılır; varsayılan kip,
+  - Testler: `tests/test_kurulum.py` (9): betik sahte docker/chown/ss ile uçtan uca çalıştırılır; varsayılan kip,
     alan adı girdisinin diğer ayarları koruması, kurum sertifikası, eksik anahtar, kurumsal ters vekil, geçersiz ayarlar
-    (compose'a gidilmeden durur), compose varsayılanları, boş modül listesi.
+    (compose'a gidilmeden durur), compose varsayılanları, boş modül listesi, yerleşik vekilin yanıt sıkıştırması.
   - Yerel Docker provası: 2026-11-13 sürümüyle kurulmuş veritabanı yeni sürüme güncellendi (göç ve güncelleme öncesi
     yedek), hazır imaj yolu (`TEDARIK_SKIP_BUILD=1`), kurum sertifikası kipinde Caddy kendi sertifikamızı sundu, ters vekil
     kipine geçişte eski Caddy kalktı ve nginx önünde köken denetimi (aynı köken 401, yabancı köken 403) ile güvenlik
     başlıkları doğrulandı, yedek yeniden adlandırma yoluyla geri yüklendi.
+  - Test sunucusu (CI `ee5e7ae` yeşil; kurulum 48055363999): kurulum, geri yükleme denemesi (194 tablo) ve yalıtım
+    denetimi tamam; veri dökümü yenilendi (`veri-dokumu/hetzner-demo.json.gz`, 177 tablo, 16.628 satır; kullanıcılar ve
+    sırlar hariç). Kabul 39/40: 1.000 satırlık SLA ölçümleri listesi uzak istemcide 2.236 ms sürdü (sınır 1.500 ms),
+    çünkü yanıtlar sıkıştırılmıyordu (221 KB).
+  - Yanıt sıkıştırma (K-063 madde 7): iki Caddyfile'a `encode zstd gzip`, nginx örneğine `gzip on`. Kabul betiği tarayıcı
+    gibi `Accept-Encoding: gzip` gönderir. Yerelde Caddy arkasında aynı liste 221 KB'tan 10 KB'a (gzip) indi. Oturum çerezi
+    `SameSite=Strict`; yanıtta CSRF belirteci olmadığından BREACH riski yok. Yeniden kurulum (`2ab8ff1`, 48068654762):
+    **kabul 40/40**; en yavaş: sağlık kontrolü 1.048 ms, SLA ölçümleri 974 ms, KVKK boşluk analizi 968 ms.
+  - CI: PostgreSQL işi yavaş koşucuda 30 dk sınırına takıldı; iptal anına kadar çalışan 463 testin hepsi geçmişti.
+    Yeniden çalıştırmada iş 29,5 dk sürdü; sınır 45 dk yapıldı. Kurulum dosyalarındaki eski "Tedarik Portalı" adı
+    "GRC Platformu" oldu.
 
 ## Bilinen eksikler
 

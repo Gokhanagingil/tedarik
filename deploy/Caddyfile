@@ -1,4 +1,4 @@
-# Tedarik Portalı TLS ters vekili (yalnızca bu uygulama). Sertifika Let's Encrypt'ten TLS-ALPN-01 ile alınır;
+# GRC Platformu TLS ters vekili (yalnızca bu uygulama). Sertifika Let's Encrypt'ten TLS-ALPN-01 ile alınır;
 # 80. port sunucudaki başka uygulamaya ait olduğu için HTTP doğrulaması ve HTTP->HTTPS yönlendirmesi kapalıdır.
 # Erişim günlüğü yazılmaz (sorgu dizgisi, çerez ve kimlik kodu günlüğe girmez; KS GRC ilkesi).
 {

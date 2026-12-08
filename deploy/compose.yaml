@@ -1,4 +1,4 @@
-# Tedarik Portalı — aynı sunucudaki diğer uygulamalardan yalıtılmış kurulum.
+# GRC Platformu — aynı sunucudaki diğer uygulamalardan yalıtılmış kurulum.
 # Proje adı, ağlar, volume'lar ve konteyner adları "tedarik" önekli. Uygulama varsayılan olarak yalnızca 127.0.0.1
 # üzerinde dinler; dışarıya yalnızca "tls" profilindeki Caddy (443) açılır (K-014). Kurumsal ters vekil arkasında
 # dinleme adresi TEDARIK_BIND ile vekilin erişeceği iç adres olabilir (K-063). PostgreSQL dışarıya kapalı iç ağdadır.

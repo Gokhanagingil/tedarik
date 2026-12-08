@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tedarik Portalı sunucu kurulumu ve güncellemesi. Sunucuda root (veya sudo) ile, kaynak klasörünün kökünden:
+# GRC Platformu sunucu kurulumu ve güncellemesi. Sunucuda root (veya sudo) ile, kaynak klasörünün kökünden:
 #   sh deploy/deploy.sh
 # Kurum ayarları (alan adı, kurum sertifikası, kurumsal ters vekil, çıkış vekili, modüller) /opt/tedarik/settings.env
 # ve /opt/tedarik/secrets içindedir; compose dosyası elle değiştirilmez (docs/DAGITIM.md, K-063).
@@ -238,27 +238,27 @@ except urllib.error.HTTPError as e: print(e.code)" 2>/dev/null || true)
 
 # Günlük yedek (yalnızca bu uygulamaya ait cron dosyası). Kapatmak için TEDARIK_BACKUP_CRON=0.
 if [ "${TEDARIK_BACKUP_CRON:-1}" = 1 ] && [ -d /etc/cron.d ] && [ -e "$BASE/current" ]; then
-  printf '%s\n' "# Tedarik Portalı günlük PostgreSQL yedeği (deploy.sh yazar)" \
+  printf '%s\n' "# GRC Platformu günlük PostgreSQL yedeği (deploy.sh yazar)" \
     "17 2 * * * root TEDARIK_BASE=$BASE sh $BASE/current/deploy/backup.sh daily >/dev/null 2>&1" > /etc/cron.d/tedarik-backup
   chmod 0644 /etc/cron.d/tedarik-backup
   # Geri yükleme denemesi (K-049): ayda bir, en son yedek ağsız geçici konteynere yüklenir; sonuç iş kaydına yazılır.
-  printf '%s\n' "# Tedarik Portalı aylık geri yükleme denemesi (deploy.sh yazar)" \
+  printf '%s\n' "# GRC Platformu aylık geri yükleme denemesi (deploy.sh yazar)" \
     "7 3 3 * * root TEDARIK_BASE=$BASE sh $BASE/current/deploy/restore_test.sh >/dev/null 2>&1" > /etc/cron.d/tedarik-restore
   chmod 0644 /etc/cron.d/tedarik-restore
   # Sıra (UTC; TSİ = UTC+3): CMDB 03:53 → otomatik kontroller 04:13 → hatırlatma ve özet 04:41. Özet o sabahın
   # kontrol sonuçlarını ve CI risklerini içerir (analiz PLT-AN-45). Her çalışma iş kaydına yazılır (K-049).
   # Uyum (GRC): portal verisinden iç otomatik kontroller her sabah çalışır (K-015).
-  printf '%s\n' "# Tedarik Portalı iç otomatik kontrolleri (deploy.sh yazar)" \
+  printf '%s\n' "# GRC Platformu iç otomatik kontrolleri (deploy.sh yazar)" \
     "13 4 * * * root docker exec tedarik-app-1 python -m tedarik.grc_run >/dev/null 2>&1" \
     > /etc/cron.d/tedarik-grc
   chmod 0644 /etc/cron.d/tedarik-grc
   # CMDB (K-019): ServiceNow yapılandırıldıysa senkron, değilse yalnızca kural değerlendirmesi; her gece.
-  printf '%s\n' "# Tedarik Portalı CMDB senkronu ve CI risk kuralları (deploy.sh yazar)" \
+  printf '%s\n' "# GRC Platformu CMDB senkronu ve CI risk kuralları (deploy.sh yazar)" \
     "53 3 * * * root docker exec tedarik-app-1 python -m tedarik.cmdb_sync >/dev/null 2>&1" \
     > /etc/cron.d/tedarik-cmdb
   chmod 0644 /etc/cron.d/tedarik-cmdb
   # Bildirimler (K-024): kuyruk 10 dakikada bir gönderilir; günlük iş özeti ve hatırlatmalar her sabah 07:41 (TSİ).
-  printf '%s\n' "# Tedarik Portalı bildirim gönderimi (deploy.sh yazar)" \
+  printf '%s\n' "# GRC Platformu bildirim gönderimi (deploy.sh yazar)" \
     "*/10 * * * * root docker exec tedarik-app-1 python -m tedarik.notify deliver >/dev/null 2>&1" \
     "41 4 * * * root docker exec tedarik-app-1 python -m tedarik.notify digest >/dev/null 2>&1" \
     > /etc/cron.d/tedarik-notify
@@ -283,9 +283,9 @@ if ! cmp -s "$BASE/.others-before" "$BASE/.others-after"; then
 fi
 if [ -n "${TEDARIK_DOMAIN:-}" ]; then
   if [ "$TEDARIK_CADDYFILE" = Caddyfile.cert ]; then how="kurum sertifikasıyla"; else how="sertifika ilk açılışta otomatik alınır"; fi
-  echo "Tedarik Portalı çalışıyor: $(printf '%s' "$TEDARIK_DOMAIN" | sed 's/^/https:\/\//; s/,/ ve https:\/\//g') ($how). Diğer konteynerler değişmedi."
+  echo "GRC Platformu çalışıyor: $(printf '%s' "$TEDARIK_DOMAIN" | sed 's/^/https:\/\//; s/,/ ve https:\/\//g') ($how). Diğer konteynerler değişmedi."
 elif [ -n "${TEDARIK_PUBLIC_URL:-}" ]; then
-  echo "Tedarik Portalı çalışıyor: $TEDARIK_PUBLIC_URL (kurum ters vekili → http://$BIND:$PORT). Diğer konteynerler değişmedi."
+  echo "GRC Platformu çalışıyor: $TEDARIK_PUBLIC_URL (kurum ters vekili → http://$BIND:$PORT). Diğer konteynerler değişmedi."
 else
-  echo "Tedarik Portalı çalışıyor: http://127.0.0.1:$PORT (yalnızca sunucu içinden). Diğer konteynerler değişmedi."
+  echo "GRC Platformu çalışıyor: http://127.0.0.1:$PORT (yalnızca sunucu içinden). Diğer konteynerler değişmedi."
 fi

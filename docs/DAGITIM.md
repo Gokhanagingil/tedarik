@@ -493,3 +493,5 @@ Yeniden başlatma: `sudo docker compose -p tedarik start`. `down -v` veriyi sile
   - Kurumsal ters vekil kipine geçişte eski Caddy kaldırıldı, uygulama iç adreste dinledi. nginx örneğiyle köken denetimi ve güvenlik başlıkları doğrulandı.
   - Güncelleme öncesi yedek, veritabanı yeniden adlandırılarak geri yüklendi.
   - Betiğin kip seçimi ve ayar doğrulaması `tests/test_kurulum.py` ile her CI koşusunda sınanır.
+  - Kurum sertifikası kipinde yanıt sıkıştırması denendi: 1.000 satırlık SLA listesi 221 KB'tan 10 KB'a indi.
+- **2026-12-08, test sunucusunda (Let's Encrypt kipi):** güncelleme, geri yükleme denemesi (194 tablo) ve yalıtım denetimi geçti. Uzak istemciden uçtan uca kabul testi 40/40 geçti; en yavaş yanıt 1.048 ms (sınır 1.500 ms).
