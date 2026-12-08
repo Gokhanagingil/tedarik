@@ -7,7 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30          # PostgreSQL turu 8-15 dk sürüyor; 15 dk sınırı işi zaman aşımıyla iptal ediyordu
+    timeout-minutes: 45          # PostgreSQL turu genelde 15 dk; yavaş koşucuda 30 dk'ya çıktı (2026-12-08), sınır payı
     strategy:
       fail-fast: false
       matrix:

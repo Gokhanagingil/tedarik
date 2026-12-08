@@ -1239,7 +1239,7 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      ~~Ö17 (Bölüm 01 [Eksik], 20 kalem)~~ (K-062). Sırada (şirket sunucusundan devam edilecek): Ö18 — Bölüm 02 [Eksik]
      (24 kalem), ardından Bölüm 03–10 sırasıyla (bölüm başına yaklaşık 4–6 saat). Her madde ayıklanır: en küçük güvenli tasarımla yapılabilenler yapılır;
      kurum seçimi gerektirenler 11.3'e taşınır; yeni bağımlılık veya büyük modül gerektirenler gerekçesiyle
-     "Ertelendi" notu alır (kullanıcıya sorulur). Yeni kural gerekirse K-062. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
+     "Ertelendi" notu alır (kullanıcıya sorulur). Yeni kural gerekirse K-064. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
      ve gerekirse karar yazılır. 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
