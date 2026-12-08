@@ -915,6 +915,11 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   - Testler: `tests/test_bolum08_surec_dokuman.py` (10), `test_demo` beklentileri. Kabul betiğine `doc_cmdb_rules` (veri
     yazmaz: süreç döngüsü 400, geçersiz kodlama kuralı 400 ve değer değişmez, Birim Kullanıcısına kural 403, başkasının
     dokümanında revizyon 403, pano tam senkron aralığı, çelişkili itme 400, bozuk `cmdb.rules` 400).
+  - Yerelde SQLite ve PostgreSQL tam tur 385 test, paketsiz SQLite ilgili 32 test, tarayıcı duman testi ve yerel kabul
+    35/35; CI dört iş yeşil (2b7c14f). Sunucu (dağıtım 47974346726, 2b7c14f): `volume_doc_cmdb_controls` yüklendi, var
+    olan parolalar değişmedi; kabul 35/35 (K-057 denetimi: süreç döngüsü reddedildi, geçersiz kodlama kuralında değer
+    değişmedi, başkasının dokümanında revizyon 403, tam senkron aralığı 7 gün, eski CI 1). En yavaş yanıtlar sağlık
+    kontrolü 852 ms, SLA ölçümleri 830 ms. Analiz sayfası yeniden yayımlandı (sürüm 13).
 
 ## Bilinen eksikler
 
