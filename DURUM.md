@@ -1007,6 +1007,11 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     "Kullanımdan kaldır" onay penceresi, taslak faaliyette etkinleştirme engeli iletisi, imha kaydında "Yapılamadı" sayacı ve
     DÖF bağlantısı, boşluk analizinde "Yeniden değerlendirilmeli (2)" süzgeci ve md. 13 çekmecesinde gerekçe + geçmiş,
     yapay zekâ sistemlerinde yeniden sınıflandırma / VKED / yasaklı açıkları, ihlal kapanış penceresinde kayıtlı önlemler.
+    CI 6c3aef3: sqlite, postgres, browser, security yeşil. Dağıtım 48000358471 (seed_demo + acceptance):
+    `volume_privacy_controls` eklendi, parolalar değişmedi; sunucu kabulü 37/37 (K-059: 1 faaliyet "İşleme yapılmamalı"
+    kararıyla etkinleştirilemedi, 1 yasaklı ve 1 yeniden sınıflandırma bekleyen yapay zekâ sistemi, KVKK'da 2 madde yeniden
+    değerlendirilmeli); en yavaş yanıtlar sağlık kontrolü 948 ms, SLA ölçümleri 922 ms, kontroller 812 ms, KVKK boşluk
+    analizi 810 ms. Analiz sayfası 15. sürüm.
 
 ## Bilinen eksikler
 
