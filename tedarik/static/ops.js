@@ -11,7 +11,7 @@ async function alertBand() {
   if (!band) { band = h('div', {id: 'alertBand', class: 'alert-band hidden', role: 'alert'}); $('main').prepend(band); }
   const items = [];
   if (hasModule('continuity')) for (const k of await api('bc_incidents/active').catch(() => [])) items.push(h('a', {href: '#/crisis/' + k.id},
-    h('strong', {text: 'KRİZ MODU'}), ` ${k.code} · ${k.title} · lider ${k.commander} · ${META.option('bc_incidents', 'status', k.status)}`));
+    h('strong', {text: 'KRİZ MODU'}), ` ${k.code} · ${k.title} · lider ${k.commander_name || k.commander} · ${META.option('bc_incidents', 'status', k.status)}`));
   if (META.def('privacy_breaches')) for (const b of await api('privacy_breaches/open').catch(() => [])) if (b.needs_action) items.push(h('a', {href: '#/r/privacy_breaches/' + b.id},
     h('strong', {text: 'KVKK İHLALİ'}), ` ${b.code} · ${b.title} · ` + (b.remaining_hours < 0 ? `bildirim süresi ${Math.round(-b.remaining_hours)} saat önce doldu` : `bildirim için ${Math.round(b.remaining_hours)} saat kaldı`)));
   band.replaceChildren(...items); band.classList.toggle('hidden', !items.length);
@@ -239,14 +239,16 @@ PAGES.crisis = async function crisisPage(parts) {
   const target = id || (active[0] && active[0].id);
   const canManage = META.can('manage');
   const declare = async () => {
+    await ensurePeople();
     const plans = (await api('bc_plans?status=approved&limit=200')).sort((a, b) => a.code.localeCompare(b.code));
     const title = h('input', {id: 'crT', placeholder: 'ör. Birincil veri merkezine erişim yok'}); const desc = h('textarea', {id: 'crD', placeholder: 'Ne oldu, ne zaman, hangi hizmetler etkileniyor?'});
     const sev = h('select', {id: 'crS'}, ['critical', 'high', 'medium'].map(v => h('option', {value: v, text: META.option('bc_incidents', 'severity', v)})));
-    const lead = h('input', {id: 'crL', value: S.me.display_name || S.me.username});
+    const lead = h('input', {id: 'crL', value: S.me.username, list: 'peopleList', autocomplete: 'off', placeholder: 'Kullanıcı seçin (Birim Kullanıcısı ve üstü)'});
     const box = checklist(plans, [], {label: p => `${p.code} · ${p.title}`});
     Modal.open('Kriz ilan et', h('div', {}, h('div', {class: 'notice warn', text: 'Kriz ilan edilince seçilen planların adımları görev listesine dönüşür, tüm kullanıcılar üst bantta görür ve e-posta/Teams bildirimi gider.'}),
       h('label', {class: 'field', for: 'crT'}, 'Başlık', h('div', {class: 'control'}, title)), h('label', {class: 'field', for: 'crD'}, 'Durum', h('div', {class: 'control'}, desc)),
       h('div', {class: 'formgrid'}, h('label', {class: 'field', for: 'crS'}, 'Önem', h('div', {class: 'control'}, sev)), h('label', {class: 'field', for: 'crL'}, 'Kriz lideri', h('div', {class: 'control'}, lead))),
+      h('p', {class: 'muted small', text: 'Kriz lideri bu krizde aşama geçişi, kapanış, tüm görevler ve günlük için kriz ekibiyle aynı yetkiye sahip olur; Görüntüleyici ve Denetçi lider olamaz.'}),
       h('div', {class: 'field'}, 'Devreye alınacak onaylı planlar', box.node)), [
       btn('Vazgeç', () => Modal.close(), 'secondary'),
       btn('Kriz ilan et', async () => { const r = await api('bc_incidents/declare', {method: 'POST', body: {title: title.value.trim(), description: desc.value.trim(), severity: sev.value, commander: lead.value.trim(), plan_ids: box.value()}});
@@ -256,17 +258,19 @@ PAGES.crisis = async function crisisPage(parts) {
     const past = await api('bc_incidents?order=-declared_at&limit=50');
     setPage('Kriz Yönetimi', 'Etkin kriz yok. Kriz ilan edildiğinde planların adımları görev listesine dönüşür; kararlar ve iletişim değiştirilemez günlüğe yazılır.', [canManage ? btn('Kriz ilan et', declare, 'danger') : null]);
     content(panel('Geçmiş krizler', past.length ? h('ul', {class: 'mini'}, past.map(k => h('li', {class: 'link', onclick: () => Router.go('crisis/' + k.id)}, h('strong', {text: `${k.code} · ${k.title}`}),
-      h('span', {class: 'cell-sub', text: `${fmt.datetime(k.declared_at)} – ${fmt.datetime(k.closed_at)} · lider ${k.commander}`}), h('div', {class: 'chips'}, display('bc_incidents', 'status', k.status), display('bc_incidents', 'severity', k.severity))))) : empty('Kriz kaydı yok', '')));
+      h('span', {class: 'cell-sub', text: `${fmt.datetime(k.declared_at)} – ${fmt.datetime(k.closed_at)} · lider ${personName(k.commander)}`}), h('div', {class: 'chips'}, display('bc_incidents', 'status', k.status), display('bc_incidents', 'severity', k.severity))))) : empty('Kriz kaydı yok', '')));
     return;
   }
   const k = await api(`bc_incidents/${target}/context`); const open = k.status !== 'closed';
   const reload = () => { alertBand(); render(); };
   const post = (path, body) => api(path, {method: 'POST', body});
-  setPage(`${k.code} · ${k.title}`, `Lider: ${k.commander} · ilan ${fmt.datetime(k.declared_at)} · ${Math.floor(k.progress.elapsed_minutes / 60)} sa ${k.progress.elapsed_minutes % 60} dk`, [
-    open && canManage && k.status === 'active' ? btn('Normale dönüşe geç', () => post(`bc_incidents/${k.id}/transition`, {status: 'recovering'}).then(reload), 'secondary') : null,
-    open && canManage ? btn('Krizi kapat', () => {
+  const team = canManage || (META.can('write') && k.commander === S.me.username);       // kriz ekibi veya bu krizin lideri (K-056)
+  const span = m => `${Math.floor(m / 60)} sa ${m % 60} dk`;
+  setPage(`${k.code} · ${k.title}`, `Lider: ${k.commander_name || k.commander} · ilan ${fmt.datetime(k.declared_at)} · ${span(k.progress.elapsed_minutes)}`, [
+    open && team && k.status === 'active' ? btn('Normale dönüşe geç', () => post(`bc_incidents/${k.id}/transition`, {status: 'recovering'}).then(reload), 'secondary') : null,
+    open && team ? btn('Krizi kapat', () => {
       const sum = h('textarea', {id: 'ckS', placeholder: 'Olay sonrası rapor: zaman çizelgesi, etki, kök neden, kurtarma'}); const les = h('textarea', {id: 'ckL', placeholder: 'Alınan dersler ve iyileştirmeler'});
-      Modal.open('Krizi kapat', h('div', {}, h('p', {class: 'intro', text: 'Kriz, plan bazında "gerçek olay" türünde tatbikat kaydına dönüşür; alınan dersler planın gözden geçirilmesine girdi olur.'}),
+      Modal.open('Krizi kapat', h('div', {}, h('p', {class: 'intro', text: 'Devreye alınan her plan için ayrı bir "gerçek olay" tatbikat kaydı açılır; alınan dersler planın gözden geçirilmesine girdi olur. Gerçekleşen kurtarma süresi ilandan normale dönüşe kadardır' + (k.recovered_at ? '.' : '; normale dönüşe geçilmediği için kapanış anı esas alınır.')}),
         h('label', {class: 'field', for: 'ckS'}, 'Olay sonrası rapor', h('div', {class: 'control'}, sum)), h('label', {class: 'field', for: 'ckL'}, 'Alınan dersler', h('div', {class: 'control'}, les))), [
         btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kapat', async () => { await post(`bc_incidents/${k.id}/transition`, {status: 'closed', summary: sum.value.trim(), lessons_learned: les.value.trim()}); Modal.close(); reload(); })]);
     }, 'danger') : null,
@@ -275,7 +279,7 @@ PAGES.crisis = async function crisisPage(parts) {
   const phases = PH.map(ph => {
     const tasks = k.tasks.filter(t => t.phase === ph); if (!tasks.length) return null;
     return panel(META.option('bc_incident_tasks', 'phase', ph), h('ul', {class: 'mini crisis-tasks'}, tasks.map(t => {
-      const mine = [S.me.username, S.me.display_name].includes(t.responsible) || canManage;
+      const mine = ([S.me.username, S.me.display_name].includes(t.responsible) && META.can('write')) || team;
       return h('li', {class: 'task ' + t.status}, h('div', {class: 'test-head'}, h('strong', {text: t.action}), display('bc_incident_tasks', 'status', t.status)),
         h('span', {class: 'cell-sub', text: [t.responsible, t.target_minutes ? `hedef ${t.target_minutes} dk` : null, t.plan_code, t.done_by ? `${t.done_by} · ${fmt.datetime(t.done_at)}` : null, t.note].filter(Boolean).join(' · ')}),
         open && mine ? h('div', {class: 'toolbar'}, t.status === 'todo' ? btn('Başladım', () => post(`bc_incident_tasks/${t.id}/status`, {status: 'doing'}).then(reload), 'ghost small') : null,
@@ -287,8 +291,12 @@ PAGES.crisis = async function crisisPage(parts) {
   content(
     h('div', {class: 'notice ' + (open ? 'bad' : ''), text: k.description}),
     statStrip([['Durum', META.option('bc_incidents', 'status', k.status), open ? 'bad' : 'good'], ['Görev', `${k.progress.done}/${k.progress.total}`], ['İlerleme', fmt.pct(k.progress.pct)],
-      ['Planlar', k.plans.map(p => p.code).join(', ') || '—']]),
-    k.summary ? panel('Olay sonrası rapor', kv([['Özet', k.summary], ['Alınan dersler', k.lessons_learned], ['Tatbikat kaydı', k.exercise_id ? h('a', {href: '#/r/bc_exercises/' + k.exercise_id, text: 'Aç'}) : null]])) : null,
+      ['Kurtarma', k.recovered_at ? span(k.progress.recovery_minutes) : 'Sürüyor', k.recovered_at ? '' : 'warn'], ['Planlar', k.plans.map(p => p.code).join(', ') || '—']]),
+    k.summary ? panel('Olay sonrası rapor', h('div', {}, kv([['Özet', k.summary], ['Alınan dersler', k.lessons_learned]]),
+      section('Gerçek olay tatbikatları (plan bazında)', k.plans.some(p => p.exercise_id) ? h('ul', {class: 'mini'}, k.plans.filter(p => p.exercise_id).map(p => h('li', {class: 'link', onclick: () => openRecord('bc_exercises', p.exercise_id)},
+        h('strong', {text: `${p.exercise_code} · ${p.code} ${p.title}`}),
+        h('span', {class: 'cell-sub', text: `Hedef ${p.target_recovery_minutes ?? '—'} dk · gerçekleşen ${p.achieved_recovery_minutes ?? '—'} dk`}),
+        h('div', {class: 'chips'}, p.exercise_outcome ? display('bc_exercises', 'outcome', p.exercise_outcome) : null)))) : h('div', {class: 'muted small', text: 'Plan devreye alınmadığı için tatbikat kaydı açılmadı.'})))) : null,
     h('div', {class: 'grid two crisis'}, h('div', {}, phases.length ? phases : empty('Görev yok', 'Plan seçilmeden ilan edildi; günlüğü kullanın.')),
       panel('Kriz günlüğü', h('div', {}, open && META.can('write') ? h('div', {class: 'log-form'}, kind, text, btn('Ekle', async () => { if (!text.value.trim()) return; await post(`bc_incidents/${k.id}/log`, {kind: kind.value, text: text.value.trim()}); reload(); }, 'small')) : null,
         h('ul', {class: 'timeline'}, k.log.map(l => h('li', {}, h('div', {class: 'chips'}, pill(META.option('bc_incident_log', 'kind', l.kind), {decision: 'purple', communication: 'warn', status: 'bad'}[l.kind] || 'neutral'),

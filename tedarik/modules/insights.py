@@ -382,6 +382,8 @@ def my_work(c):
             owner NOT IN ({marks}) AND COALESCE(prepared_by,'') NOT IN ({marks})""", (*names, *names))
     take("bias_to_review", "bias", f"""SELECT id, code, title, review_date FROM tdr_bias WHERE owner IN ({marks}) AND
         status='approved' AND review_date <= ?""", (*names, soon))
+    take("plans_to_review", "bc_plans", f"""SELECT id, code, title, review_date FROM tdr_bc_plans WHERE owner IN ({marks})
+        AND status='approved' AND review_date <= ? ORDER BY review_date""", (*names, soon))      # K-056
     take("exercises", "bc_exercises", f"""SELECT id, code, title, planned_date FROM tdr_bc_exercises WHERE
         facilitator IN ({marks}) AND status='planned' ORDER BY planned_date""", names)
     take("controls", "controls", f"""SELECT id, code, name FROM tdr_controls WHERE owner IN ({marks}) AND active=1
@@ -424,9 +426,10 @@ def my_work(c):
         FROM tdr_platform_access_reviews r WHERE r.reviewer IN ({marks}) AND r.status='open' ORDER BY r.due_date""", names)
     take("breaches", "privacy_breaches", f"""SELECT id, code, title, detected_at FROM tdr_privacy_breaches
         WHERE owner IN ({marks}) AND status<>'closed' ORDER BY detected_at""", names)
-    take("crisis_tasks", "bc_incident_tasks", f"""SELECT t.id, k.code, t.action AS title, t.phase, t.incident_id
-        FROM tdr_bc_incident_tasks t JOIN tdr_bc_incidents k ON k.id=t.incident_id WHERE t.responsible IN ({marks})
-        AND t.status IN ('todo','doing') AND k.status<>'closed' ORDER BY t.id""", names)
+    if c.principal.can("write"):                         # görev güncellemesi en az Yazma seviyesi (K-046, K-056)
+        take("crisis_tasks", "bc_incident_tasks", f"""SELECT t.id, k.code, t.action AS title, t.phase, t.incident_id
+            FROM tdr_bc_incident_tasks t JOIN tdr_bc_incidents k ON k.id=t.incident_id WHERE t.responsible IN ({marks})
+            AND t.status IN ('todo','doing') AND k.status<>'closed' ORDER BY t.id""", names)
     take("attestations", "attestations", """SELECT a.id, k.code, k.title, k.due_date, k.statement, k.document_id
         FROM tdr_attestations a JOIN tdr_attestation_campaigns k ON k.id=a.campaign_id WHERE a.username=?
         AND a.status='pending' AND k.status='open' ORDER BY k.due_date""", (c.principal.username,))

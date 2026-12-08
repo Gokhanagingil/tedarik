@@ -19,6 +19,8 @@ Yeni kayıt açamaz, düzenleyemez, onaylayamaz, dışa aktarma (Excel) yapamazs
 
 **Tek istisna: size atanmış düzeltici faaliyet (DÖF).** Bir DÖF'ün sahibi sizseniz faaliyet ekranında **Başla** ve **Doğrulamaya gönder** düğmelerini görürsünüz: çözümü yazıp faaliyeti doğrulamaya gönderebilirsiniz. Faaliyetin diğer alanlarını değiştiremez, doğrulayamaz, iptal edemezsiniz.
 
+Kriz görevinde sorumlu olarak adınız yazılı olsa da görevi ilerletemezsiniz; kriz ekibine bildirin. Onaylı bir süreklilik planının **Çevrimdışı kopya**sını plan ekranından indirebilirsiniz.
+
 Gizli veya kısıtlı kayıtlar (ör. kısıtlı kanıt, korunan doküman dosyası) listelerde, hızlı aramada ve bağlam ekranlarında görünmez.
 
 ## İpuçları

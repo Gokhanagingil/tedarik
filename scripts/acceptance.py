@@ -457,6 +457,38 @@ def main():
     check("Test edilmeyen kontrol, kabul edilen sürüm, sonuçlanan denetim, kapanış geçmişi, DÖF sahibi (K-055)",
           audit_closure_rules)
 
+    def bcm_rules():
+        """Veri yazmayan denetimler (K-056): gözden geçirme tarihi formdan gelmez, kalkmış plan kilitli, kapanmış her
+        krizde devreye alınan her plan bir gerçek olay tatbikatına bağlı, kapanmış krizin günlüğü kilitli, kriz el
+        kitabını yalnızca kriz ekibi indirir, pano gözden geçirme ve çevrimdışı kopya göstergelerini verir."""
+        overview = viewer.ok("GET", "bcm/overview")
+        copy = overview["offline_copy"]
+        plans = admin.ok("GET", "bc_plans?limit=500")
+        approved = [p for p in plans if p["status"] == "approved"]
+        retired = [p for p in plans if p["status"] == "retired"]
+        if approved:
+            expect_status(admin, "PATCH", f"bc_plans/{approved[0]['id']}", 400, {"review_date": "2040-01-01"})
+        if retired:
+            expect_status(admin, "PATCH", f"bc_plans/{retired[0]['id']}", 409, {"document_id": None})
+        closed = admin.ok("GET", "bc_incidents?status=closed&order=-declared_at&limit=30")
+        linked = 0
+        for k in closed:
+            plan_rows = viewer.ok("GET", f"bc_incidents/{k['id']}/context")["plans"]
+            missing = [p["code"] for p in plan_rows if not p["exercise_id"]]
+            assert not missing, (k["code"], missing)
+            linked += len(plan_rows)
+        if closed:
+            expect_status(admin, "POST", f"bc_incidents/{closed[0]['id']}/log", 409,
+                          {"kind": "update", "text": "Kabul testi (yazılmaz)"})
+        expect_status(unit_user, "GET", "bc_plans/offline", 403)
+        viewer.ok("GET", "bc_incidents/active")
+        return (f"onaylı {len(approved)}, kalkmış {len(retired)} plan (tarih formdan reddedildi, kalkmış plan kilitli); "
+                f"kapanmış {len(closed)} krizde {linked} plan tatbikata bağlı, günlük kilitli; gözden geçirmesi geciken "
+                f"BİA {overview['bia_review_overdue']}, plan {overview['plan_review_overdue']}; el kitabı "
+                f"{(copy['last_at'] or 'hiç alınmadı')[:10]}{' (yenilenmeli)' if copy['stale'] else ''}")
+    check("Süreklilik gözden geçirmesi, kalkmış plan, plan bazında gerçek olay tatbikatı, kriz günlüğü, el kitabı (K-056)",
+          bcm_rules)
+
     def automation():
         control = next(c for c in auditor.ok("GET", "controls?limit=200") if c["automation"] == "supplier.owner")
         result = auditor.ok("POST", f"controls/{control['id']}/run", {})
@@ -750,6 +782,7 @@ def main():
         expect_status(m, "GET", "users", 403)
         expect_status(m, "POST", "suppliers", 403, {"name": "KABUL-M"})
         expect_status(m, "GET", "export/suppliers?format=xlsx", 403)
+        expect_status(m, "GET", "bc_incidents/active", 403)                 # K-056: etkin kriz listesi rol ister
         expect_status(Client(key="yanlis" * 8), "GET", "suppliers", 401)
         # bu ay ölçümü olmayan bir SLA seçilir; önceki kabul çalıştırmaları ve tekrar önbelleğinin süresi (24 saat) sonucu
         # etkilemez. Hepsi ölçülmüşse aynı dönemin ikinci ölçümünün reddedildiği denetlenir.

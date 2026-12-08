@@ -37,9 +37,11 @@ BIAS = Resource("bias", "İş Etki Analizleri", {
     "status": "TEXT NOT NULL DEFAULT 'draft'", "description": "TEXT", "peak_periods": "TEXT", "min_staff": "INTEGER",
     "locations": "TEXT", "vital_records": "TEXT", "workaround": "TEXT", "mtpd_hours": "REAL", "rto_hours": "REAL",
     "rpo_hours": "REAL", "mbco": "TEXT", "criticality": "TEXT", "prepared_by": "TEXT", "approved_by": "TEXT",
-    "approved_at": "TIMESTAMP", "review_date": "DATE", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "approved_at": "TIMESTAMP", "review_date": "DATE", "last_reviewed_at": "TIMESTAMP", "last_reviewed_by": "TEXT",
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, write="write", code_prefix="BIA", search=("code", "title", "owner"),
-    readonly=("status", "mtpd_hours", "criticality", "prepared_by", "approved_by", "approved_at"),
+    readonly=("status", "mtpd_hours", "criticality", "prepared_by", "approved_by", "approved_at", "review_date",
+              "last_reviewed_at", "last_reviewed_by"),
     enums={"status": ("draft", "in_review", "approved", "archived"),
            "criticality": ("critical", "high", "medium", "low")})
 
@@ -67,10 +69,11 @@ PLANS = Resource("bc_plans", "İş Sürekliliği Planları", {
     "company_id": fk("companies", False), "owner": "TEXT NOT NULL", "status": "TEXT NOT NULL DEFAULT 'draft'",
     "version": "TEXT NOT NULL DEFAULT '1.0'", "scope": "TEXT", "activation_criteria": "TEXT", "strategy": "TEXT",
     "team": "TEXT", "communication": "TEXT", "document_id": fk("documents", False), "prepared_by": "TEXT",
-    "approved_by": "TEXT", "approved_at": "TIMESTAMP", "review_date": "DATE",
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "approved_by": "TEXT", "approved_at": "TIMESTAMP", "review_date": "DATE", "last_reviewed_at": "TIMESTAMP",
+    "last_reviewed_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, write="manage", code_prefix="BSP", search=("code", "title", "owner"),
-    readonly=("status", "prepared_by", "approved_by", "approved_at"),
+    readonly=("status", "prepared_by", "approved_by", "approved_at", "review_date", "last_reviewed_at",
+              "last_reviewed_by"),
     enums={"plan_type": ("bcp", "drp", "crisis", "communication", "pandemic"),
            "status": ("draft", "approved", "retired")})
 
@@ -123,8 +126,6 @@ def _bia_rules(db, data, current, principal):
     mtpd = merged.get("mtpd_hours")
     if mtpd is not None and merged.get("rto_hours") is not None and merged["rto_hours"] > mtpd:
         raise crud.Invalid(f"RTO ({merged['rto_hours']} saat) MTPD'den ({mtpd} saat) büyük olamaz")
-    if merged.get("review_date"):
-        _iso(merged["review_date"])
     if current is None:
         data["prepared_by"] = principal.username if principal else "system"
         if not merged.get("company_id"):
@@ -148,8 +149,11 @@ def _child_of_bia(db, data, current, principal):
 
 
 def _plan_rules(db, data, current, principal):
-    if current is not None and current["status"] == "approved" and set(data) - {"review_date", "document_id"}:
-        raise crud.Conflict("Onaylı plan değiştirilmez; önce revizyona alın")
+    if current is not None and current["status"] == "retired":
+        raise crud.Conflict("Yürürlükten kalkmış plan değiştirilmez")                       # BCM-AN-15 (K-056)
+    if current is not None and current["status"] == "approved" and set(data) - {"document_id"}:
+        raise crud.Conflict("Onaylı planda yalnızca bağlı doküman değişir; içerik için revizyona alın, gözden geçirme "
+                            "tarihi için \"Gözden geçirildi\" işlemini kullanın")
     if current is None:
         data["prepared_by"] = principal.username if principal else "system"
         if not data.get("company_id"):
@@ -158,11 +162,27 @@ def _plan_rules(db, data, current, principal):
 
 
 def _plan_child(db, data, current, principal):
-    plan = crud.get(db, PLANS, data.get("plan_id") or current["plan_id"])
-    if plan["status"] == "approved":
+    plans = {crud.get(db, PLANS, pid)["status"] for pid in {data.get("plan_id"), (current or {}).get("plan_id")} if pid}
+    if "retired" in plans:
+        raise crud.Conflict("Yürürlükten kalkmış planın adımları ve uygulamaları değiştirilmez")
+    if "approved" in plans:
         raise crud.Conflict("Onaylı planın adımları ve uygulamaları değiştirilmez; önce revizyona alın")
     if data.get("target_minutes") is not None and data["target_minutes"] < 0:
         raise crud.Invalid("Hedef süre negatif olamaz")
+
+
+def review_due(db, start=None):
+    """Sonraki gözden geçirme tarihi: bugün (veya start) + `bcm.review_months` ay (K-056)."""
+    from .core import add_months
+    return add_months(start or date.today(), int(policy(db, "bcm.review_months", 12))).isoformat()
+
+
+def _is_person(db, principal, value):
+    """Kişi alanı oturumdaki kullanıcı mı: kullanıcı adı ya da tek bir etkin kullanıcıya çevrilen eski görünen ad
+    (K-050 (3), BCM-AN-04). Görev ayrılığında temkinli tarafta kalır."""
+    from .. import people
+    return bool(value) and principal is not None and (value == principal.username or
+                                                       people.lookup(db, value)[0] == principal.username)
 
 
 def plan_target_minutes(db, plan_id):
@@ -266,10 +286,13 @@ def set_impacts(c):
 
 
 def transition(c):
-    """BİA ve plan onay akışı: submit (gözden geçirmeye gönder), approve (dört göz), revise (revizyona al), archive."""
+    """BİA ve plan onay akışı: submit (gözden geçirmeye gönder), approve (dört göz), revise (revizyona al), archive,
+    review (gözden geçirildi; K-056)."""
     res = BIAS if c.path_kind == "bias" else PLANS
     record = crud.get(c.db, res, c.params["id"])
     action = c.body.get("action")
+    if action == "review":
+        return review(c, res, record)
     now = utcnow()
     if res is BIAS:
         authz.check(c.principal, BIAS, "write")
@@ -287,14 +310,13 @@ def transition(c):
     elif action == "approve" and status in (("in_review",) if res is BIAS else ("draft",)):
         if c.principal.role not in MANAGERS:
             raise crud.Forbidden("Onayı Yönetici veya Tedarikçi Yöneticisi verir")
-        if c.principal.username in (record.get("prepared_by"), record.get("owner")):
+        if any(_is_person(c.db, c.principal, record.get(k)) for k in ("prepared_by", "owner")):     # BCM-AN-04
             raise crud.Forbidden("Hazırlayan veya sahibi kendi kaydını onaylayamaz (dört göz)")
         if res is PLANS and not one(c.db, "SELECT 1 AS x FROM tdr_bc_plan_steps WHERE plan_id=? LIMIT 1", (record["id"],)):
             raise crud.Invalid("Onaydan önce plana en az bir adım ekleyin")
-        review = (date.today() + timedelta(days=365)).isoformat()
+        # BCM-AN-03: tarih her onayda yeniden hesaplanır; erken revizyon da gözden geçirmeyi ileri alır
         new = {"status": "approved", "approved_by": c.principal.username, "approved_at": now,
-               "review_date": record.get("review_date") if record.get("review_date") and
-               str(record["review_date"]) > date.today().isoformat() else review}
+               "review_date": review_due(c.db)}
     elif action == "revise" and status == "approved":
         new = {"status": "draft", "approved_by": None, "approved_at": None}
         if res is PLANS:
@@ -308,6 +330,29 @@ def transition(c):
     sets = ", ".join(f"{k}=?" for k in new)
     c.db.execute(f"UPDATE {res.table} SET {sets}, updated_at=? WHERE id=?", (*new.values(), now, record["id"]))
     audit.log(c.db, c.principal, action.upper(), res.name, record["id"], {"from": status, "to": new["status"]})
+    return crud.get(c.db, res, record["id"])
+
+
+def review(c, res, record):
+    """Gözden geçirildi (K-056, BCM-AN-03/15): onaylı içerik hâlâ geçerli; sonraki tarih `bcm.review_months` kadar
+    ileri alınır. Kaydın sahibi (en az Yazma seviyesi) veya yönetim seviyesi yapar; not zorunlu ve denetim izine girer.
+    İçerik değişecekse kayıt revizyona alınır."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, res, "read")
+    if record["status"] != "approved":
+        raise crud.Conflict("Yalnızca onaylı kayıt gözden geçirilir; taslak kayıt onayla güncellenir")
+    if _is_person(c.db, c.principal, record.get("owner")):
+        authz.require(c.principal, "write")                   # atanan kişi işlemi en az Yazma seviyesi (K-046)
+    else:
+        authz.require(c.principal, "manage")
+    note = str((c.body or {}).get("note") or "").strip()
+    if len(note) < 10:
+        raise crud.Invalid("Gözden geçirme notu gerekli (en az 10 karakter): neye bakıldı, içerik hâlâ geçerli mi")
+    now, nxt = utcnow(), review_due(c.db)
+    c.db.execute(f"UPDATE {res.table} SET review_date=?, last_reviewed_at=?, last_reviewed_by=?, updated_at=? WHERE id=?",
+                 (nxt, now, c.principal.username, now, record["id"]))
+    audit.log(c.db, c.principal, "REVIEW", res.name, record["id"],
+              {"önceki": {"review_date": record["review_date"]}, "yeni": {"review_date": nxt}}, description=note[:2000])
     return crud.get(c.db, res, record["id"])
 
 
@@ -360,6 +405,8 @@ def bia_context(c):
 def plan_links(c):
     plan = crud.get(c.db, PLANS, c.params["id"])
     authz.check(c.principal, PLANS, "write")
+    if plan["status"] == "retired":
+        raise crud.Conflict("Yürürlükten kalkmış planın kapsamı değiştirilmez")
     if plan["status"] == "approved":
         raise crud.Conflict("Onaylı planın kapsamı değiştirilmez; önce revizyona alın")
     ids = c.body.get("bia_ids")
@@ -466,10 +513,130 @@ def overview(c):
         "plan_review_overdue": one(db, "SELECT COUNT(*) AS n FROM tdr_bc_plans WHERE status='approved' AND review_date < ?",
                                    (today,))["n"],
         "exercise_months": months,
+        "offline_copy": offline_status(db),
     }
 
 
+# ------------------------------------------------------------------ çevrimdışı kopya (K-056, BCM-AN-33)
+
+def offline_status(db):
+    """Son kriz el kitabı (onaylı planların tamamı) ne zaman indirildi; sonra onaylanan plan var mı."""
+    last = one(db, """SELECT id, occurred_at, actor FROM tdr_audit_log WHERE method='EXPORT' AND object_type='bc_plans'
+        AND object_id IS NULL ORDER BY id DESC LIMIT 1""")
+    days = int(policy(db, "bcm.offline_copy_days", 90))
+    approved = one(db, "SELECT COUNT(*) AS n FROM tdr_bc_plans WHERE status='approved'")
+    at = str(last["occurred_at"]) if last else None
+    # sonra onaylanan plan: denetim izindeki sıra esas (aynı saniyedeki onay ve indirme karışmaz)
+    newer = one(db, """SELECT COUNT(DISTINCT a.object_id) AS n FROM tdr_audit_log a JOIN tdr_bc_plans p
+        ON a.object_id=CAST(p.id AS TEXT) WHERE a.method='APPROVE' AND a.object_type='bc_plans' AND a.id > ?
+        AND p.status='approved'""", (last["id"],))["n"] if last else approved["n"]
+    age = (date.today() - date.fromisoformat(at[:10])).days if at else None
+    return {"last_at": at, "last_by": last["actor"] if last else None, "max_days": days, "age_days": age,
+            "approved_after": newer, "plans": approved["n"],
+            "stale": bool(approved["n"]) and (at is None or age > days or newer > 0)}
+
+
+_OFFLINE_CSS = """body{font:14px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1d2530;margin:24px auto;
+max-width:980px;padding:0 16px}h1{font-size:24px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 6px;padding-top:10px;
+border-top:2px solid #1d2530}h3{font-size:15px;margin:16px 0 4px}h4{font-size:14px;margin:10px 0 2px}p{margin:4px 0}
+.meta{color:#5b6573}.warn{border:1px solid #b45309;background:#fff7ed;padding:8px 10px;border-radius:6px;margin:10px 0}
+.draft{border:1px solid #b91c1c;background:#fef2f2;padding:8px 10px;border-radius:6px}table{border-collapse:collapse;
+width:100%;margin:4px 0 8px}th,td{border:1px solid #cfd6df;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#f1f4f8;font-weight:600}table.kv th{width:28%}.pre{white-space:pre-wrap}ol{margin:2px 0 8px 20px;padding:0}
+li{margin:2px 0}.sub{color:#5b6573}@media print{body{margin:0;max-width:none}section{break-before:page}
+a{color:inherit;text-decoration:none}.noprint{display:none}}"""
+
+
+def _offline_html(db, plans, principal, single):
+    from html import escape
+    from .. import labels
+    names = {r["username"]: r["display_name"] or r["username"] for r in rows(db, "SELECT username, display_name FROM users")}
+    e = lambda v: escape(str(v)) if v not in (None, "") else "—"
+    who = lambda v: e(names.get(v, v)) if v else "—"
+    text = lambda v: f'<p class="pre">{escape(str(v))}</p>' if v not in (None, "") else '<p class="sub">Tanımlanmamış</p>'
+    hrs = lambda v: "—" if v is None else (f"{int(v) // 24} gün" if v >= 24 and v % 24 == 0 else f"{v:g} saat")
+    now = utcnow()
+    out = ['<!doctype html><html lang="tr"><head><meta charset="utf-8">',
+           '<meta name="viewport" content="width=device-width,initial-scale=1">',
+           f'<title>{"Süreklilik planı " + e(plans[0]["code"]) if single else "Kriz el kitabı"} — {e(now[:10])}</title>',
+           f"<style>{_OFFLINE_CSS}</style></head><body><header>",
+           f'<h1>{"Süreklilik planı — çevrimdışı kopya" if single else "Kriz el kitabı — onaylı süreklilik planları"}</h1>',
+           f'<p class="meta">Hazırlanma: {e(now[:16].replace("T", " "))} UTC · hazırlayan: {who(principal.username)} · '
+           f'{len(plans)} plan</p>',
+           '<p class="warn">Bu kopya hazırlandığı andaki onaylı planları içerir; güncel sürüm platformdadır. Kopyayı '
+           'politika süresinde ve her plan onayından sonra yenileyin, eskisini imha edin. Kurum içi gizli belgedir: '
+           'şifreli ortamda veya kilitli dolapta saklayın.</p></header>']
+    if not plans:
+        out.append('<p>Onaylı plan yok.</p>')
+    if len(plans) > 1:
+        out.append('<nav><h3>İçindekiler</h3><ol>' + "".join(
+            f'<li><a href="#p{p["id"]}">{e(p["code"])} · {e(p["title"])}</a></li>' for p in plans) + "</ol></nav>")
+    for plan in plans:
+        p = plan_context_data(db, plan["id"])
+        out.append(f'<section id="p{p["id"]}"><h2>{e(p["code"])} · {e(p["title"])}</h2>')
+        out.append('<table class="kv">' + "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in (
+            ("Plan türü", e(labels.choice("bc_plans", "plan_type", p["plan_type"]))), ("Sürüm", e(p["version"])),
+            ("Sahip", who(p["owner"])), ("Onaylayan", f'{who(p["approved_by"])} · {e(str(p["approved_at"] or "")[:10])}'),
+            ("Gözden geçirme", e(p["review_date"])),
+            ("Bağlı doküman", e(f'{p["document"]["code"]} · {p["document"]["title"]}') if p["document"] else "—"))) +
+            "</table>")
+        for label, key in (("Devreye alma ölçütü", "activation_criteria"), ("Kapsam", "scope"),
+                           ("Strateji ve çözüm", "strategy"), ("Ekip ve roller", "team"),
+                           ("İletişim ve çağrı ağacı", "communication")):
+            out.append(f"<h3>{label}</h3>{text(p[key])}")
+        out.append("<h3>Kapsadığı süreçler (BİA)</h3>")
+        out.append('<table><tr><th>Kod</th><th>BİA</th><th>Kritiklik</th><th>MTPD</th><th>RTO</th></tr>' + "".join(
+            f'<tr><td>{e(b["code"])}</td><td>{e(b["title"])}</td><td>{e(labels.choice("bias", "criticality", b["criticality"]) if b["criticality"] else None)}'
+            f'</td><td>{hrs(b["mtpd_hours"])}</td><td>{hrs(b["rto_hours"])}</td></tr>' for b in p["bias"]) + "</table>"
+            if p["bias"] else '<p class="sub">BİA bağlı değil</p>')
+        out.append("<h3>Kurtarma sırası (uygulamalar)</h3>")
+        out.append('<table><tr><th>Sıra</th><th>Uygulama</th><th>Kod</th><th>Hedef RTO</th><th>Not</th></tr>' + "".join(
+            f'<tr><td>{e(a["recovery_order"])}</td><td>{e(a["name"])}</td><td>{e(a["code"])}</td>'
+            f'<td>{hrs(a["target_rto_hours"])}</td><td>{e(a["note"])}</td></tr>' for a in p["applications"]) + "</table>"
+            if p["applications"] else '<p class="sub">Kurtarılacak uygulama tanımlanmamış</p>')
+        out.append("<h3>Adımlar</h3>")
+        for phase in STEPS.enums["phase"]:
+            items = [x for x in p["steps"] if x["phase"] == phase]
+            if items:
+                out.append(f'<h4>{e(labels.choice("bc_plan_steps", "phase", phase))}</h4><ol>' + "".join(
+                    f'<li>{e(x["action"])} <span class="sub">— {e(x["responsible"])}'
+                    f'{" · hedef " + str(x["target_minutes"]) + " dk" if x["target_minutes"] is not None else ""}</span></li>'
+                    for x in items) + "</ol>")
+        out.append("</section>")
+    out.append("</body></html>")
+    return "".join(out)
+
+
+def offline_handbook(c):
+    """Kriz el kitabı: onaylı planların tamamı, kendi içinde bütün HTML (K-056). Kriz ekibi (yönetim seviyesi) indirir."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, PLANS, "read")
+    authz.require(c.principal, "manage")
+    plans = rows(c.db, "SELECT id, code, title FROM tdr_bc_plans WHERE status='approved' ORDER BY code")
+    audit.log(c.db, c.principal, "EXPORT", PLANS.name, None, {"planlar": [p["code"] for p in plans]},
+              description="Kriz el kitabı (çevrimdışı kopya) indirildi")
+    from ..http import Raw
+    return 200, Raw(_offline_html(c.db, plans, c.principal, False), "text/html; charset=utf-8",
+                    f"kriz-el-kitabi-{date.today().isoformat()}.html")
+
+
+def offline_plan(c):
+    """Tek onaylı planın çevrimdışı kopyası; plan okuma yetkisi yeter (K-056)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, PLANS, "read")
+    plan = crud.get(c.db, PLANS, c.params["id"])
+    if plan["status"] != "approved":
+        raise crud.Conflict("Çevrimdışı kopya yalnızca onaylı plandan alınır")
+    audit.log(c.db, c.principal, "EXPORT", PLANS.name, plan["id"], {"plan": plan["code"], "version": plan["version"]},
+              description="Plan çevrimdışı kopyası indirildi")
+    from ..http import Raw
+    return 200, Raw(_offline_html(c.db, [plan], c.principal, True), "text/html; charset=utf-8",
+                    f"{plan['code']}-v{plan['version']}.html")
+
+
 def register(app):
+    app.route("GET", API + "/bc_plans/offline", offline_handbook)
+    app.route("GET", API + "/bc_plans/{id}/offline", offline_plan)
     app.route("POST", API + "/bias/{id}/impacts", set_impacts)
     app.route("POST", API + "/bias/{id}/transition", _routed("bias", transition))
     app.route("GET", API + "/bias/{id}/context", bia_context)
@@ -486,7 +653,20 @@ DEFAULT_POLICIES = (
     ("bcm.intolerable_level", 4, "BİA'da tolere edilemez etki seviyesi (1–5); MTPD bu seviyeye ulaşılan ilk zaman aralığıdır"),
     ("bcm.criticality_hours", CRITICALITY, "MTPD'ye göre süreç kritikliği üst sınırları (saat)"),
     ("bcm.exercise_months", 12, "Onaylı her planın en geç kaç ayda bir tatbik edilmesi gerektiği"),
+    ("bcm.review_months", 12, "Onaylı BİA ve planın gözden geçirme aralığı (ay, 1–36). Onayda ve \"Gözden geçirildi\" "
+     "işleminde sonraki tarih buna göre konur (K-056)"),
+    ("bcm.offline_copy_days", 90, "Kriz el kitabının (onaylı planların çevrimdışı kopyası) en geç kaç günde bir "
+     "yenilenmesi gerektiği; sonra onaylanan plan varsa da yenileme uyarısı verilir (K-056)"),
 )
+
+
+def _register_policy_rules():
+    from .core import POLICY_RULES, _positive_int
+    POLICY_RULES.update({"bcm.review_months": _positive_int(36, "Gözden geçirme aralığı (ay)"),
+                         "bcm.offline_copy_days": _positive_int(365, "Gün sayısı")})
+
+
+_register_policy_rules()
 
 
 def seed(db):

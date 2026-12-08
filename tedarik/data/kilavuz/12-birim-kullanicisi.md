@@ -78,6 +78,13 @@ Politika okundu beyanı istendiğinde dokümanı okuyup **Beyan ver**. Verilen b
 
 Size atanan her hesap–yetki satırı için **Kalsın** veya kaldırılsın kararı verin; kaldırma ve değişiklik gerekçe ister. Kendi erişiminiz hakkında karar veremezsiniz.
 
+### İş sürekliliği
+
+- Sahibi olduğunuz onaylı BİA veya süreklilik planının gözden geçirme zamanı gelince İşlerim'e düşer. İçerik hâlâ geçerliyse kayıt ekranında **Gözden geçirildi** deyip kısa bir not yazın; sonraki tarih sistemce yeniden hesaplanır. İçerik değişecekse **Revizyona al**.
+- Kriz sırasında size atanan görevleri kriz ekranında **Başladım** ve **Tamamlandı** ile ilerletirsiniz; kriz günlüğüne de yazabilirsiniz.
+- **Kriz lideri** olarak atandıysanız kendi krizinizin durum geçişlerini (normale dönüş, kapanış) ve tüm görevlerini yönetirsiniz.
+- Onaylı bir planın çevrimdışı kopyasını plan ekranındaki **Çevrimdışı kopya** düğmesiyle indirebilirsiniz.
+
 ## Biriminizde açabileceğiniz kayıtlar
 
 Risk, risk işleme faaliyeti, KRİ, angajman, SLA ölçümü, performans olayı ve değerlendirmesi, doküman, iş etki analizi (BİA), işleme faaliyeti (KVKK), veri talebi, kanıt, DÖF, politika istisnası talebi, yapay zekâ sistemi. Kayıtta **birim** alanı sizin biriminiz olmalıdır.

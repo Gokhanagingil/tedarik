@@ -96,6 +96,15 @@ Sonuçlandırılmış (tamamlanmış veya kapanmış) denetimde ad, amaç, tarih
 
 **Yönetim → Rol ve Yetki Matrisi** her rolün her kayıt türündeki yetkisini, görevler ayrılığı kurallarını ve rollere göre kullanıcıları gösterir. **CSV indir** ile çalışma kâğıdınıza kanıt olarak ekleyin. Denetim izi (Yönetim → Denetim İzi) her yazma işlemini değiştirilemez biçimde tutar.
 
+## İş sürekliliğini denetlemek
+
+İş sürekliliği kayıtlarını okursunuz, yazamazsınız. Denetimde şunlara bakın:
+
+- **Gözden geçirme:** Süreklilik Panosu'ndaki **Gözden geçirmesi geciken** göstergesi; BİA ve plan ekranlarındaki **Son gözden geçirme** (kim, ne zaman) ve kayıt geçmişindeki gözden geçirme notları.
+- **Dört göz:** onaylayan kişinin hazırlayan ve sahip olmadığı.
+- **Tatbikat ve gerçek olaylar:** kapanmış her krizde devreye alınan her plan için bir "gerçek olay" tatbikatı bulunur; hedef ve gerçekleşen kurtarma süresi, sonuç ve dersler tatbikat kaydındadır.
+- **Çevrimdışı kopya:** panodaki gösterge son kriz el kitabının tarihini verir; indirmeler kayıt geçmişinde "dışa aktarım" olarak görünür.
+
 ## Dış denetçi hesabı
 
 Dış denetçi işaretli hesaplar (yalnızca Denetçi rolünde açılır):

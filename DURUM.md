@@ -1,6 +1,6 @@
 # Durum
 
-Son güncelleme: 2026-12-07 · Aşama: uygulama tedarikçi portalından **GRC platformuna** dönüştü (K-016 – K-020; adı sonra belirlenecek, `TEDARIK_APP_NAME`). Test sunucusu: https://tedarik.204-168-247-101.sslip.io (sentetik demo verisi). KS GRC artık kullanılmıyor (K-016).
+Son güncelleme: 2026-12-08 · Aşama: uygulama tedarikçi portalından **GRC platformuna** dönüştü (K-016 – K-020; adı sonra belirlenecek, `TEDARIK_APP_NAME`). Test sunucusu: https://tedarik.204-168-247-101.sslip.io (sentetik demo verisi). KS GRC artık kullanılmıyor (K-016).
 Bu dosya her çalışma oturumunun sonunda güncellenir: kararlar, yapılanlar, sıradaki adımlar.
 
 ## Kararlar (özet)
@@ -845,6 +845,45 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     33/33; CI dört iş yeşil (02acfbf). Sunucu (dağıtım 47949665957, 02acfbf): `volume_audit_closure` yüklendi, var olan
     parolalar değişmedi; kabul 33/33 (K-055 denetimi: kapsam sınırlamalı 1 denetim, sonuçlanmış 13 denetimde açık talep
     yok, kabul edilen sürümü dondurulmuş 28 talep). En yavaş yanıtlar SLA ölçümleri 1.374 ms, risk kaydı 1.210 ms.
+- **Ö11 — Bölüm 07 (iş sürekliliği) risk açık noktaları (2026-12-08, K-056).** Bölüm 07'deki 7 açık [Risk] kalemi
+  (BCM-AN-03, 04, 15, 27, 28, 31, 33) giderildi; bölümde açık [Risk] kalmadı. BCM-AN-10 ve 26 (kurum kararı, 11.3)
+  dokunulmadı.
+  - *Gözden geçirme* (BCM-AN-03, 15): politika `bcm.review_months` (12; 1–36). `review_date` BİA ve planda salt okunur;
+    her onayda `continuity.review_due` ile yeniden hesaplanır. Yeni `action: review` geçişi (onaylı kayıt; sahip en az
+    Yazma, diğerleri yönetim; not ≥ 10) tarihi bugünden yeniler, `last_reviewed_at`, `last_reviewed_by` yazar, denetim
+    izine `REVIEW` (önceki/yeni tarih, not). Onaylı planda formdan yalnızca `document_id` değişir. Pano: "Gözden
+    geçirmesi geciken" (BİA + plan); İşlerim: "Gözden geçirme zamanı gelen süreklilik planlarım".
+  - *Kalkmış plan* (BCM-AN-15): yürürlükten kalkmış planın alanları, adımları, uygulamaları ve BİA kapsamı 409.
+  - *Dört göz* (BCM-AN-04): `continuity._is_person` hazırlayan/sahibi kullanıcı adıyla ve tek kullanıcıya eşleşen görünen
+    adla karşılaştırır.
+  - *Gerçek olay* (BCM-AN-27, 28): `bc_incident_plans.exercise_id`; `crisis.close_exercises` devreye alınan her plan için
+    (kod sırasıyla) tatbikat açar; hedef planın BİA'larının en kısa RTO'su, gerçekleşen ilan → `recovered_at`; kapanışta
+    `recovered_at` yoksa kapanış anı; Etkin'e dönüş `recovered_at`'ı temizler. Kriz bağlamında `plans` (plan bazında
+    tatbikat, sonuç, hedef/gerçekleşen) ve `progress.recovery_minutes`.
+  - *Kriz yetkileri* (BCM-AN-31): `commander` kişi alanı (`people.FIELDS`), en az Yazma seviyesinde etkin kullanıcı, boşsa
+    ilan eden; lider kendi krizinde kriz ekibi yetkisi (`crisis.leads`). Görev sorumlusu en az Yazma seviyesi ister
+    (K-046 ile tutarlı); kapanmış krizin günlüğü 409; `bc_incidents/active` okuma yetkisi ister (MCP 403).
+  - *Çevrimdışı kopya* (BCM-AN-33): `GET /bc_plans/offline` (yönetim, insan; tüm onaylı planlar) ve
+    `GET /bc_plans/{id}/offline` (onaylı plan; okuma) kendi içinde tam, kaçışlı, yazdırılabilir HTML; ikisi de `EXPORT`
+    yazar. `continuity.offline_status` pano göstergesi: son el kitabı, yaşı, sonrasında onaylanan plan (denetim izi
+    kimliğine göre), `bcm.offline_copy_days` (90). Kopya platform dışında saklanır (BCM-KB-24).
+  - Arayüz: BİA ve plan çekmecelerinde "Onay ve gözden geçirme" bölümü ve "Gözden geçirildi" penceresi; planda
+    "Çevrimdışı kopya", "Bağlı doküman", kalkmış plan uyarısı; panoda "Kriz el kitabı (çevrimdışı)" düğmesi ve üç gösterge;
+    kriz ilanında lider kullanıcı listesinden; kriz odasında "Kurtarma" süresi, plan bazında olay sonrası tatbikatlar,
+    liderin geçiş ve görev düğmeleri.
+  - Kılavuzlar 11, 12, 13, 14, 23, 30 ve `docs/VERI_MODELI.md` güncellendi; analiz Bölüm 07'de süreç akışları, adım
+    tabloları, iş kuralları (BCM-İK-13, 46, 53, 56, 60, 61), kabuller ve varsayımlar yeni davranışla yazıldı, "Giderildi"
+    notları eklendi; Bölüm 11'de giderilen 114.
+  - Demo: yeni `volume_bcm_controls` bölümü: sahip ve yönetici gözden geçirmeleri, geciken BİA, Kurumsal İSP ve DR planı
+    gözden geçirmesi, onaylanıp yürürlükten kaldırılan "Eski Veri Merkezi Taşınma Planı (2024)", lideri `zeynep.demir`
+    olan "Ana yerleşkede yangın alarmı ve bina tahliyesi" krizi (iki plan, 95 dk kurtarma; İSP Başarılı 95/120, Ödeme
+    planı Kısmen başarılı 95/30), el kitabı ve tek plan çevrimdışı kopyası. Kural öncesi kayıtlar: kapanmış eski krizlere
+    plan bazında tatbikat, eski kriz liderleri kullanıcı adına çevrilir (`people.migrate`).
+  - Testler: `tests/test_bolum07_sureklilik.py` (9), `test_demo` beklentileri. Kabul betiğine `bcm_rules` (veri yazmaz:
+    formdan tarih 400, kalkmış plan 409, kapanmış krizlerde plan bazında tatbikat, kapanmış kriz günlüğü 409, Birim
+    Kullanıcısına el kitabı 403, pano göstergeleri) ve MCP'nin etkin kriz listesine 403 denetimi.
+  - Ekran denetiminde düzeltilen: BİA ve plan çekmecelerinde Sahip, Hazırlayan ve Onaylayan kullanıcı adı yerine görünen
+    adla gösteriliyor; kriz el kitabının içindekiler listesi iki sütunda dengesiz bölünüyordu, tek sütun oldu.
 
 ## Bilinen eksikler
 
@@ -912,8 +951,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      giderilir: ~~Ö1 (yetki ve veri görünürlüğü)~~ (K-045, K-046) → ~~Ö2 (görev ayrılığı ve onay)~~ (K-047) → ~~Ö3 (kayıt bütünlüğü ve göstergeler)~~ (K-048) → ~~Ö4 (işletim ve süreklilik)~~ (K-049) → ~~Ö5 (kişi alanlarının kullanıcıya bağlanması)~~ (K-050). Öncelik
      grupları tamamlandı. Sonra 11.2 dışındaki açık noktalar bölüm sırasıyla (önce [Risk] türündekiler):
      ~~Ö6 (Bölüm 01–02 riskleri)~~ (K-051) → ~~Ö7 (Bölüm 03 riskleri)~~ (K-052) → ~~Ö8 (Bölüm 04 riskleri)~~ (K-053) →
-     ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055).
-     Sırada: Ö11 Bölüm 07 (iş sürekliliği) [Risk] maddeleri, sonra Bölüm 08 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
+     ~~Ö9 (Bölüm 05 riskleri)~~ (K-054) → ~~Ö10 (Bölüm 06 riskleri)~~ (K-055) → ~~Ö11 (Bölüm 07 riskleri)~~ (K-056).
+     Sırada: Ö12 Bölüm 08 (süreç kataloğu, doküman ve CMDB) [Risk] maddeleri, sonra Bölüm 09 ve sonrası; 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
      test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
      (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz

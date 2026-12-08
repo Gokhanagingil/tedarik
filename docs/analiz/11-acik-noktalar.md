@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 105 tanesi tamamen, 2 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 112 tanesi tamamen, 2 tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -12,11 +12,11 @@
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 17 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 12 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 17 |
-| [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 1 |
+| [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 8 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 4 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 3 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 7 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **107** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **114** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -467,8 +467,8 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | --- | --- | --- | --- |
 | [BCM-AN-01](07-is-surekliligi.md) | Eksik | Onayda olan BİA için iade (taslağa geri gönderme) işlemi yok; kayıt yalnızca onaylanabilir veya arşivlenebilir. | Açık |
 | [BCM-AN-02](07-is-surekliligi.md) | Eksik | Onaylı BİA'nın sürüm numarası ve değiştirilemez anlık görüntüsü yok; revizyon aynı kaydın üzerine yazar. | Açık |
-| [BCM-AN-03](07-is-surekliligi.md) | Risk | Gözden geçirme döngüsü zayıf: "gözden geçirildi" işlemi yok; gelecekteki gözden geçirme tarihi onayda korunduğu için erken yapılan revizyon tarihi ileri almaz; taslakta tarih elle serbestçe (üst sınırsız) girilebilir; 365 gün kodda sabittir, politika değildir. | Açık |
-| [BCM-AN-04](07-is-surekliligi.md) | Risk | Dört göz denetimi sahip ve hazırlayanı yalnızca kullanıcı adıyla karşılaştırır (bkz. | Açık |
+| [BCM-AN-03](07-is-surekliligi.md) | Risk | Gözden geçirme döngüsü zayıf: "gözden geçirildi" işlemi yok; gelecekteki gözden geçirme tarihi onayda korunduğu için erken yapılan revizyon tarihi ileri almaz; taslakta tarih elle serbestçe (üst sınırsız) girilebilir; 365 gün kodda sabittir, politika değildir. | Giderildi |
+| [BCM-AN-04](07-is-surekliligi.md) | Risk | Dört göz denetimi sahip ve hazırlayanı yalnızca kullanıcı adıyla karşılaştırır (bkz. | Giderildi |
 | [BCM-AN-05](07-is-surekliligi.md) | Eksik | RTO tutarlılığı kısmi: uygulamanın Gereken RTO'su BİA RTO'sundan büyük olabilir; RPO hiçbir uygulama veya yedekleme bilgisiyle karşılaştırılmaz. | Açık |
 | [BCM-AN-06](07-is-surekliligi.md) | Eksik | Kaynak gereksinimleri (personel, konum, hayati kayıtlar, BT dışı kaynaklar) serbest metin; ISO 22301 md. 8.2.2 kapsamındaki kaynak gereksinimleri yapılandırılmış değil, hayati kayıtlar veri kataloğuna bağlı değil. | Açık |
 | [BCM-AN-07](07-is-surekliligi.md) | Eksik | Yanlış eklenen uygulama, tedarikçi veya risk bağı kaldırılamaz (silme yok, durum alanı da yok); ayrıca bağ kaydının BİA'sı güncellemeyle değiştirilirse yalnızca yeni BİA'nın kilidi denetlenir, eski (onaylı) BİA'dan bağ taşınabilir. | Açık |
@@ -479,7 +479,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [BCM-AN-12](07-is-surekliligi.md) | Çelişki | Kılavuz "Gözden geçirmeye gönder" der; düğmenin adı "Onaya gönder"dir. | Açık |
 | [BCM-AN-13](07-is-surekliligi.md) | Eksik | Plan onayında ara durum, onay kuyruğu ve bildirim yok: taslak plan İşlerim'e veya günlük özete düşmez; onaylayıcı planı kendisi bulmalıdır. | Açık |
 | [BCM-AN-14](07-is-surekliligi.md) | Eksik | Onay ön koşulu yalnızca "en az bir adım"dır; kapsadığı BİA, aktivasyon ölçütü, ekip ve iletişim alanları boş bir plan onaylanabilir; kapsamdaki BİA'nın onaylı olması aranmaz. | Açık |
-| [BCM-AN-15](07-is-surekliligi.md) | Risk | Onaylı planın gözden geçirme tarihi revizyonsuz ileri alınabilir; yürürlükten kalkmış plan sunucuda kilitli değildir. | Açık |
+| [BCM-AN-15](07-is-surekliligi.md) | Risk | Onaylı planın gözden geçirme tarihi revizyonsuz ileri alınabilir; yürürlükten kalkmış plan sunucuda kilitli değildir. | Giderildi |
 | [BCM-AN-16](07-is-surekliligi.md) | Eksik | Kurtarılacak uygulamalar kapsam BİA'larının uygulama bağımlılıklarıyla karşılaştırılmıyor; Hedef RTO negatiflik ve BİA RTO'su ile tutarlılık denetimi yok; kurtarma sırasında tekrar engellenmiyor. | Açık |
 | [BCM-AN-17](07-is-surekliligi.md) | Eksik | Adım ve uygulama satırı kaldırılamaz (silme yok, durum yok); sıra yeniden numaralanmaz. | Açık |
 | [BCM-AN-18](07-is-surekliligi.md) | Eksik | Strateji ve çözümler (ISO 22301 md. 8.3) serbest metindir; seçenekler, maliyet, kaynak gereksinimi ve seçim gerekçesi yapılandırılmamış. | Açık |
@@ -491,13 +491,13 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [BCM-AN-24](07-is-surekliligi.md) | Eksik | Değerlendirme çıktısı plana geri beslenmiyor (ISO 22301 md. 8.6): Başarısız veya Kısmen başarılı tatbikat ya da alınan dersler planın revizyonunu veya gözden geçirmesini tetiklemez. | Açık |
 | [BCM-AN-25](07-is-surekliligi.md) | Eksik | Tatbikat kayıtlarında katılımcılar serbest metindir; çağrı ağacı yanıt oranı gibi ölçümler tutulmaz (yol haritasında "çağrı ağacı yanıt takibi" geçer). | Açık |
 | [BCM-AN-26](07-is-surekliligi.md) | Karar bekliyor | Kriz görevleri ServiceNow'da izlenmez; ServiceNow'a yazma K-027 (7) ile yalnızca DÖF'e açılmıştır. | Açık |
-| [BCM-AN-27](07-is-surekliligi.md) | Risk | Gerçek olay tatbikatı yalnızca devreye alınan ilk plan için açılır (sıralama tanımsız); kapanış penceresi "plan bazında" tatbikat kaydına dönüşeceğini söyler. | Açık |
-| [BCM-AN-28](07-is-surekliligi.md) | Risk | Gerçekleşen kurtarma süresi ilan ile kapanış arasından ölçülür; Kurtarma zamanı (Normale dönüş) kullanılmaz; olay sonrası raporun yazılma süresi de RTO'ya eklenir. | Açık |
+| [BCM-AN-27](07-is-surekliligi.md) | Risk | Gerçek olay tatbikatı yalnızca devreye alınan ilk plan için açılır (sıralama tanımsız); kapanış penceresi "plan bazında" tatbikat kaydına dönüşeceğini söyler. | Giderildi |
+| [BCM-AN-28](07-is-surekliligi.md) | Risk | Gerçekleşen kurtarma süresi ilan ile kapanış arasından ölçülür; Kurtarma zamanı (Normale dönüş) kullanılmaz; olay sonrası raporun yazılma süresi de RTO'ya eklenir. | Giderildi |
 | [BCM-AN-29](07-is-surekliligi.md) | Eksik | Kriz sırasında plan dışı görev eklenemez, görev yeniden atanamaz; kriz lideri, önem ve açıklama değiştirilemez; Normale dönüş'ten Etkin'e dönüşün arayüzde düğmesi yok. | Açık |
 | [BCM-AN-30](07-is-surekliligi.md) | Eksik | Görev sorumlusuna atama bildirimi gitmez (yalnızca herkese ilan bildirimi); hedef süre aşımı izlenmez, uyarı üretmez; kriz görevleri günlük özete girmez. | Açık |
-| [BCM-AN-31](07-is-surekliligi.md) | Risk | Yetki tutarsızlıkları: kriz liderinin sistemde ayrıcalığı yoktur (Birim Kullanıcısı lider ise krizi kapatamaz); Görüntüleyici ve Denetçi sorumlusu olduğu görevi güncelleyebilir (rol tanımı "salt okunur"); kapanmış krizin günlüğüne sunucu yazmaya izin verir; etkin kriz listesi rol denetimi yapmadan MCP anahtarı dahil her kimliğe döner. | Açık |
+| [BCM-AN-31](07-is-surekliligi.md) | Risk | Yetki tutarsızlıkları: kriz liderinin sistemde ayrıcalığı yoktur (Birim Kullanıcısı lider ise krizi kapatamaz); Görüntüleyici ve Denetçi sorumlusu olduğu görevi güncelleyebilir (rol tanımı "salt okunur"); kapanmış krizin günlüğüne sunucu yazmaya izin verir; etkin kriz listesi rol denetimi yapmadan MCP anahtarı dahil her kimliğe döner. | Giderildi |
 | [BCM-AN-32](07-is-surekliligi.md) | Eksik | Etkilenen süreç, hizmet, şirket ve konum kriz kaydında yapılandırılmış değil (Şirket alanı var ama ekranda girilmiyor); kriz kayıp olayına veya ITSM büyük olayına bağlanmıyor; paydaş iletişimi ve çağrı ağacı yanıt takibi yok. | Açık |
-| [BCM-AN-33](07-is-surekliligi.md) | Risk | Platform kesintiden etkilenirse (bkz. | Açık |
+| [BCM-AN-33](07-is-surekliligi.md) | Risk | Platform kesintiden etkilenirse (bkz. | Giderildi |
 | [BCM-AN-34](07-is-surekliligi.md) | Çelişki | Kılavuz ilan formunda "etkilenen süreçler" alanından söz eder; form Başlık, Durum, Önem, Kriz lideri ve planlardan oluşur. | Açık |
 | [BCM-AN-35](07-is-surekliligi.md) | Eksik | Tedarikçi tarafından görünürlük yok: Firma 360 ekranında tedarikçiye bağımlı süreçler ve BİA'lar listelenmez; "hangi kritik süreçler bu tedarikçiye bağlı" sorusu yanıtlanamaz. | Açık |
 | [BCM-AN-36](07-is-surekliligi.md) | Çelişki | Modül açıklaması performans değerlendirmesinde "kritik tedarikçi bağımlılıklarını" sayar ve kılavuz, sözleşmedeki süreklilik ve denetim hakkı maddesini "otomatik kontrol bunu izler" der; Süreklilik Panosu ve sağlık kontrolünde tedarikçi bağımlılığı göstergesi, kodda da bu maddeyi BİA bağımlılığıyla ilişkilendiren bir denetim yoktur. | Açık |

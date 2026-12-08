@@ -144,6 +144,18 @@ Firma modeline geçişten önce açılan tedarikçiler TED- kodlarını korur (d
 **İki madde arasında hangi ilişki türünü seçmeliyim?**
 Madde ekranında **Türler rehberi** düğmesine basın. Emin değilseniz **Kesişir** seçin. **İlgili** türü bulgu etkisini ve entegre denetim gruplamasını etkilemez.
 
+**BİA veya planda "Sonraki gözden geçirme" tarihini değiştiremiyorum.**
+Tarihi sistem yazar: onayda ve **Gözden geçirildi** işleminde gözden geçirme aralığı (Yönetim → Politikalar, `bcm.review_months`) eklenerek hesaplanır. Kayıt hâlâ geçerliyse **Gözden geçirildi** deyip not yazın; içerik değişecekse **Revizyona al**.
+
+**Yürürlükten kalkmış planı düzenleyemiyorum.**
+Kalkmış plan geçmiş kaydıdır ve kilitlidir. Planı yeniden kullanmak istiyorsanız yeni bir plan açın veya onaylı sürümden revizyon alın.
+
+**Kriz görevinde sorumlu benim ama "Başladım" düğmesi yok.**
+Görevi ilerletmek için en az Yazma seviyesinde bir rol gerekir. Görüntüleyici iseniz kriz liderine veya kriz ekibine bildirin.
+
+**Kapanmış krizin günlüğüne not ekleyemiyorum.**
+Kapanmış krizin günlüğü değişmez. Olay sonrası değerlendirmeyi krizin **Olay sonrası** bölümündeki gerçek olay tatbikatı kayıtlarında sürdürün.
+
 ## Aktarım
 
 **Excel'den yüklediğim değer kaydı değiştirmedi.**

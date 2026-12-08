@@ -2515,6 +2515,166 @@ class VolumeSections:
             audit_log.log(db, A.SYSTEM, "UPDATE", "evidence_requests", None,
                           {"accepted_version_backfill": len(legacy), "rule": "K-055 (tek sürümlü kanıt)"})
 
+    # -------------------------------------------------------------- iş sürekliliği kuralları (K-056)
+    def volume_bcm_controls(self):
+        """İş sürekliliği kuralları (K-056, Bölüm 07 risk maddeleri). Uygulamanın kendi işlevleriyle:
+        - Gözden geçirme: BİA ve plan sahipleri onaylı kayıtlarını "Gözden geçirildi" ile kaydeder (not zorunlu, sonraki
+          tarih politikadan); sahibi adına bir gözden geçirmeyi Tedarikçi Yöneticisi yapar. Bir BİA'nın gözden geçirmesi
+          gecikmiş kalır (Süreklilik Panosu ve sahibinin İşlerim listesi).
+        - Kalkmış plan: eski veri merkezi taşınma planı dört gözle onaylanır, taşınma bitince yürürlükten kaldırılır
+          (içeriği kilitli).
+        - Çok planlı kriz: Birim Kullanıcısı lider (Zeynep Demir) iki planı yürütür; hizmetler 95 dakikada normale döner,
+          olay sonrası rapor ertesi gün yazılır. Kapanışta her plan için ayrı gerçek olay tatbikatı açılır: kurumsal plan
+          hedefi tuttu (Başarılı), ödeme planının 30 dakikalık hedefi aşıldı (Kısmen başarılı).
+        - Kriz el kitabı: kriz ekibi (Tedarikçi Yöneticisi) onaylı planların çevrimdışı kopyasını indirir; plan sahibi
+          kendi planının kopyasını alır.
+        - Kural öncesi kayıtlar: kapanmış demo krizlerinde eksik plan bazında tatbikatlar uygulamanın kapanış işleviyle
+          (ilan → kurtarma süresiyle) tamamlanır; tek tatbikatı olan eski kriz planına bağlanır; kriz lideri görünen
+          adları kullanıcı adına eşlenir (K-050)."""
+        from datetime import datetime
+        from types import SimpleNamespace
+        from . import audit as audit_log, crud, people
+        from .demo_platform import TAG, day, stamp
+        from .modules import continuity as B, crisis as CR
+        db = self.db
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+        system = Principal("system", "ADMIN", "system", "Demo verisi")
+
+        def ctx(principal, record_id=None, body=None, kind=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={}, path_kind=kind)
+
+        def person(username):
+            u = one(db, "SELECT u.id, u.display_name, r.role FROM users u JOIN tdr_user_roles r ON r.user_id=u.id "
+                        "WHERE u.username=? AND u.is_active=1 ORDER BY r.id LIMIT 1", (username,))
+            return Principal(username, u["role"], "session", u["display_name"], user_id=u["id"]) if u else None
+
+        # 1) gözden geçirme: sahibi (en az Yazma) veya yönetim seviyesi adına; bir BİA gecikmiş kalır
+        notes = ("Kapsam, etki matrisi ve RTO/RPO değerleri süreç sahibiyle birlikte kontrol edildi; değişiklik gerekmedi.",
+                 "Uygulama ve tedarikçi bağımlılıkları CMDB ile karşılaştırıldı; içerik güncel.",
+                 "Asgari personel ve alternatif lokasyon bilgisi doğrulandı; içerik hâlâ geçerli.")
+        approved = rows(db, "SELECT * FROM tdr_bias WHERE status='approved' AND last_reviewed_at IS NULL ORDER BY code")
+        done = 0
+        for bia in approved:
+            owner = person(bia["owner"])
+            if done >= len(notes) or not owner or not owner.can("write"):
+                continue
+            B.review(ctx(owner, bia["id"], {"note": notes[done]}), B.BIAS, bia)
+            done += 1
+        rest = [b for b in rows(db, "SELECT * FROM tdr_bias WHERE status='approved' AND last_reviewed_at IS NULL ORDER BY code")]
+        if rest:
+            B.review(ctx(manager, rest[0]["id"], {"note": "Sahibi izinde olduğu için Süreklilik Ekibi ile birlikte gözden "
+                                                          "geçirildi; içerik geçerli, sahip dönüşte bilgilendirilecek."}),
+                     B.BIAS, rest[0])
+        if len(rest) > 1:                      # gözden geçirmesi geciken BİA (pano ve İşlerim'de görünür)
+            db.execute("UPDATE tdr_bias SET review_date=? WHERE id=?", (day(-9), rest[-1]["id"]))
+        for title, note in (("Kurumsal İş Sürekliliği Planı", "Ekip, çağrı ağacı ve kurtarma sırası güncel; yangın tatbikatı "
+                                                               "sonuçları bir sonraki revizyonda değerlendirilecek."),
+                            ("Veri Merkezi Felaket Kurtarma Planı", "DR sitesindeki kapasite artışı plana yansıtıldı mı "
+                                                                    "kontrol edildi; adımlar geçerli.")):
+            plan = one(db, "SELECT * FROM tdr_bc_plans WHERE title=? AND status='approved'", (title,))
+            owner = person(plan["owner"]) if plan else None
+            if plan and owner and owner.can("write") and not plan["last_reviewed_at"]:
+                B.review(ctx(owner, plan["id"], {"note": note}), B.PLANS, plan)
+
+        # 2) kalkmış plan: onaylanır, sonra yürürlükten kaldırılır
+        title = "Eski Veri Merkezi Taşınma Planı (2024)"
+        if not one(db, "SELECT id FROM tdr_bc_plans WHERE title=?", (title,)):
+            plan_id = crud.insert(db, B.PLANS, {
+                "title": title, "plan_type": "drp", "owner": "mehmet.kaya", "company_id": self._company("Demo Teknoloji A.Ş."),
+                "scope": "Eski veri merkezindeki sunucuların yeni yerleşkeye taşınması sırasında kesinti yönetimi",
+                "activation_criteria": "Taşınma penceresinde kritik uygulamanın 2 saati aşan kesintisi",
+                "strategy": "Taşınma sırası boyunca ikincil merkezden hizmet", "team": "BT altyapı, uygulama sahipleri, servis masası",
+                "communication": "Taşınma köprüsü (telefon), servis masası duyurusu. " + TAG}, manager)
+            for pos, (phase, action, who, minutes) in enumerate((
+                    ("activation", "Taşınma penceresinin başlatılması ve köprü toplantısı", "BT Altyapı", 15),
+                    ("recovery", "Uygulamaların ikincil merkezden ayağa kaldırılması", "BT Altyapı", 120),
+                    ("resumption", "Yeni yerleşkeye geri geçiş ve doğrulama", "Uygulama sahipleri", 240)), start=1):
+                crud.insert(db, B.STEPS, {"plan_id": plan_id, "phase": phase, "position": pos, "action": action,
+                                          "responsible": who, "target_minutes": minutes}, manager)
+            B.transition(ctx(admin, plan_id, {"action": "approve"}, "plans"))
+            B.transition(ctx(admin, plan_id, {"action": "archive"}, "plans"))
+
+        # 3) çok planlı kriz: Birim Kullanıcısı lider, plan bazında gerçek olay tatbikatı
+        crisis_title = "Ana yerleşkede yangın alarmı ve bina tahliyesi"
+        plans = [one(db, "SELECT id, code FROM tdr_bc_plans WHERE title=? AND status='approved'", (t,))
+                 for t in ("Kurumsal İş Sürekliliği Planı", "Ödeme Hizmetleri Süreklilik Planı")]
+        if all(plans) and not one(db, "SELECT id FROM tdr_bc_incidents WHERE title=?", (crisis_title,)):
+            ago = 34
+            declared = stamp(ago, 9)
+            at = lambda minutes: (datetime.fromisoformat(declared) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+            incident = crud.insert(db, CR.INCIDENTS, {
+                "code": self._vcode(CR.INCIDENTS, day(-ago)), "title": crisis_title, "severity": "critical", "status": "active",
+                "description": "Ana yerleşkenin B blokunda yangın alarmı; bina tahliye edildi, çağrı merkezi ve ödeme operasyon "
+                               "ekibi alternatif lokasyona geçti. " + TAG, "company_id": self._company("Demo Teknoloji A.Ş."),
+                "commander": "zeynep.demir", "declared_by": "ayse.yilmaz", "declared_at": declared}, manager)
+            for plan in plans:
+                db.execute("INSERT INTO tdr_bc_incident_plans (incident_id, plan_id) VALUES (?,?)", (incident, plan["id"]))
+                for step in rows(db, "SELECT * FROM tdr_bc_plan_steps WHERE plan_id=? ORDER BY position", (plan["id"],)):
+                    skipped = step["phase"] == "resumption" and step["position"] % 2 == 0
+                    db.execute("INSERT INTO tdr_bc_incident_tasks (incident_id, plan_id, phase, position, action, responsible, "
+                               "target_minutes, status, done_at, done_by, note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                               (incident, plan["id"], step["phase"], step["position"], step["action"], step["responsible"],
+                                step["target_minutes"], "skipped" if skipped else "done", at(10 + 8 * step["position"]),
+                                "zeynep.demir", "Bina tahliyesinde gerekmedi; veri merkezi etkilenmedi" if skipped else None,
+                                declared))
+            for minutes, kind, text, who in (
+                    (0, "status", "Kriz ilan edildi (Ayşe Yılmaz). Devreye alınan planlar: " +
+                     ", ".join(p["code"] for p in plans) + ". Kriz lideri: Zeynep Demir.", "ayse.yilmaz"),
+                    (6, "decision", "Bina tahliyesi tamamlanana kadar çağrı merkezi uzaktan çalışmaya geçsin.", "zeynep.demir"),
+                    (14, "communication", "Çalışanlara SMS ve Teams duyurusu; müşterilere IVR anonsu yayınlandı.", "zeynep.demir"),
+                    (40, "decision", "Ödeme operasyonu Ankara ofisinden sürdürülsün; kuyruktaki işlemler elle onaylansın.",
+                     "zeynep.demir"),
+                    (95, "status", "Hizmetler kurtarıldı; normale dönüş aşaması.", "zeynep.demir"),
+                    (260, "update", "İtfaiye binayı güvenli ilan etti; ekipler yerleşkeye döndü.", "zeynep.demir")):
+                db.execute("INSERT INTO tdr_bc_incident_log (incident_id, kind, text, author, logged_at) VALUES (?,?,?,?,?)",
+                           (incident, kind, text, who, at(minutes)))
+            closed = stamp(ago - 1, 11)
+            db.execute("UPDATE tdr_bc_incidents SET status='recovering', recovered_at=?, created_at=? WHERE id=?",
+                       (at(95), declared, incident))
+            summary = ("Yangın alarmı sensör arızasından kaynaklandı; tahliye 12 dakikada tamamlandı. Çağrı merkezi 25 dakikada "
+                       "uzaktan çalışmaya geçti, ödeme operasyonu 95 dakikada Ankara ofisinden sürdü; 30 dakikalık ödeme "
+                       "hedefi aşıldı.")
+            lessons = ("Ödeme operasyonu için Ankara ofisinde sürekli hazır iki çalışma istasyonu tutulmalı; tahliye "
+                       "listesine ödeme onay yetkilileri eklenmeli.")
+            first = CR.close_exercises(db, crud.get(db, CR.INCIDENTS, incident), summary, lessons, closed)
+            db.execute("INSERT INTO tdr_bc_incident_log (incident_id, kind, text, author, logged_at) VALUES (?,?,?,?,?)",
+                       (incident, "status", "Kriz kapatıldı; olay sonrası rapor yazıldı.", "zeynep.demir", closed))
+            db.execute("UPDATE tdr_bc_incidents SET status='closed', closed_at=?, summary=?, lessons_learned=?, exercise_id=?, "
+                       "updated_at=? WHERE id=?", (closed, summary, lessons, first, closed, incident))
+            audit_log.log(db, person("zeynep.demir") or system, "TRANSITION", "bc_incidents", incident,
+                          {"status": "closed", "lider": "zeynep.demir"})
+
+        # 4) kriz el kitabı ve tek planın çevrimdışı kopyası
+        if not one(db, "SELECT id FROM tdr_audit_log WHERE method='EXPORT' AND object_type='bc_plans' AND object_id IS NULL"):
+            B.offline_handbook(ctx(manager))
+            plan = one(db, "SELECT id FROM tdr_bc_plans WHERE title='Kurumsal İş Sürekliliği Planı' AND status='approved'")
+            owner = person("kerem.aksoy")
+            if plan and owner:
+                B.offline_plan(ctx(owner, plan["id"]))
+
+        # 5) kural öncesi kayıtlar: plan bazında tatbikat ve kriz lideri kullanıcı adı
+        linked = created = 0
+        for k in rows(db, "SELECT * FROM tdr_bc_incidents WHERE status='closed' AND description LIKE ? ORDER BY id",
+                      (f"%{TAG}%",)):
+            if k["exercise_id"]:
+                x = one(db, "SELECT plan_id FROM tdr_bc_exercises WHERE id=?", (k["exercise_id"],))
+                linked += db.execute("UPDATE tdr_bc_incident_plans SET exercise_id=? WHERE incident_id=? AND plan_id=? "
+                                     "AND exercise_id IS NULL", (k["exercise_id"], k["id"], (x or {}).get("plan_id"))).rowcount
+            missing = one(db, "SELECT COUNT(*) AS n FROM tdr_bc_incident_plans WHERE incident_id=? AND exercise_id IS NULL",
+                          (k["id"],))["n"]
+            if missing and k["summary"] and k["closed_at"]:
+                first = CR.close_exercises(db, k, k["summary"], k["lessons_learned"] or k["summary"], str(k["closed_at"]))
+                created += missing
+                if not k["exercise_id"]:
+                    db.execute("UPDATE tdr_bc_incidents SET exercise_id=? WHERE id=?", (first, k["id"]))
+        mapped = people.migrate(db, self.app.config.modules, system).get("bc_incidents.commander", 0)
+        if linked or created:
+            audit_log.log(db, system, "UPDATE", "bc_incidents", None,
+                          {"plan_tatbikat_bagi": linked, "eksik_plan_tatbikati": created, "lider_eslenen": mapped,
+                           "rule": "K-056 (plan bazında gerçek olay tatbikatı)"})
+
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
     "Altyapı Planlama": "mehmet.kaya", "Altyapı ve CMDB": "mehmet.kaya", "BT Varlık": "mehmet.kaya",
@@ -2535,4 +2695,4 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_operations", "core"), ("volume_people", "core"), ("volume_access_apply", "core"),
                    ("volume_supplier_lifecycle", "core"), ("volume_sla_corrections", "performance"),
                    ("volume_survey_lifecycle", "surveys"), ("volume_risk_assurance", "risks"),
-                   ("volume_second_line", "grc"), ("volume_audit_closure", "grc"))
+                   ("volume_second_line", "grc"), ("volume_audit_closure", "grc"), ("volume_bcm_controls", "continuity"))

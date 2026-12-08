@@ -187,6 +187,7 @@ const WORK_GROUPS = [
   ['documents_to_review', 'Gözden geçirme zamanı gelen dokümanlarım', 'documents', () => [], 'review_date'],
   ['bias_to_approve', 'Onay bekleyen İş Etki Analizleri', 'bias', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], null],
   ['bias_to_review', 'Gözden geçirme zamanı gelen BİA\'larım', 'bias', () => [], 'review_date'],
+  ['plans_to_review', 'Gözden geçirme zamanı gelen süreklilik planlarım', 'bc_plans', () => [], 'review_date'],
   ['evidence_requests', 'Benden istenen kanıtlar', 'evidence_requests', r => [display('evidence_requests', 'status', r.status)], 'due_date'],
   ['finding_responses', 'Yönetim yanıtı beklenen bulgularım', 'findings', r => [display('findings', 'severity', r.severity)], 'due_date'],
   ['crisis_tasks', 'Kriz görevlerim', 'bc_incident_tasks', r => [pill(META.option('bc_incident_tasks', 'phase', r.phase), 'bad')], null],
@@ -222,7 +223,7 @@ PAGES['my-work'] = async function myWork() {
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
     ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
-    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.engagements || []).length, 0)]]);
+    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
     const d = dateKey ? r[dateKey] : null;
@@ -512,17 +513,27 @@ DETAILS.risk_cycles = async function cycleDetail(id) {
 };
 
 // ------------------------------------------------------------------ iş sürekliliği panosu
+const handbook = () => download('bc_plans/offline', `kriz-el-kitabi-${today()}.html`).then(() => toast('Kriz el kitabı indirildi; platform dışında güvenli bir yerde saklayın'));
+function offlineCopyText(o) {
+  if (!o.last_at) return o.plans ? 'Hiç alınmadı' : 'Onaylı plan yok';
+  return `Son: ${fmt.date(o.last_at)} · ${personName(o.last_by)}` + (o.approved_after ? ` · sonra ${o.approved_after} plan onaylandı` : o.age_days > o.max_days ? ` · ${o.max_days} günü aştı` : '');
+}
 PAGES.bcm = async function bcmBoard() {
   setPage('Süreklilik Panosu', 'ISO 22301: iş etki analizleri (BİA), süreklilik planları ve tatbikatlar. Kritik süreçlerin plan ve tatbikatla karşılanıp karşılanmadığını gösterir.', [
-    canWrite('bias') ? btn('+ Yeni BİA', () => createRecord('bias')) : null, canWrite('bc_exercises') ? btn('+ Tatbikat', () => createRecord('bc_exercises'), 'secondary') : null]);
+    canWrite('bias') ? btn('+ Yeni BİA', () => createRecord('bias')) : null, canWrite('bc_exercises') ? btn('+ Tatbikat', () => createRecord('bc_exercises'), 'secondary') : null,
+    META.can('manage') ? btn('Kriz el kitabı (çevrimdışı)', handbook, 'ghost') : null]);
   const d = await api('bcm/overview');
   const count = (arr, key) => (arr.find(x => x.key === key) || {}).count || 0;
   content(
     h('div', {class: 'cards'},
       metric('BİA kapsamı', fmt.pct(d.coverage_pct), `${d.processes_with_bia} / ${d.processes} ana süreç onaylı BİA ile`, d.coverage_pct >= 80 ? 'good' : d.coverage_pct >= 40 ? 'warn' : 'bad', () => Router.go('process-map')),
       metric('Onaylı BİA', fmt.num(count(d.bias, 'approved'), 0), `${count(d.bias, 'in_review')} onayda · ${count(d.bias, 'draft')} taslak`, '', () => Router.go('r/bias')),
-      metric('Onaylı plan', fmt.num(d.plans_total, 0), `${d.plan_review_overdue} planın gözden geçirmesi gecikti`, d.plan_review_overdue ? 'warn' : '', () => Router.go('r/bc_plans')),
-      metric('Bu yıl tatbikat', fmt.num(d.exercises_year, 0), `${d.exercises_planned.length} planlı tatbikat`, d.exercises_year ? 'good' : 'warn', () => Router.go('r/bc_exercises'))),
+      metric('Gözden geçirmesi geciken', fmt.num(d.bia_review_overdue + d.plan_review_overdue, 0), `${d.bia_review_overdue} BİA · ${d.plan_review_overdue} plan`, d.bia_review_overdue + d.plan_review_overdue ? 'warn' : 'good',
+        () => Router.go(`r/bias?status=approved&review_date__lte=${today(-1)}`)),
+      metric('Onaylı plan', fmt.num(d.plans_total, 0), 'Kriz anında devreye alınabilir', '', () => Router.go('r/bc_plans?status=approved')),
+      metric('Bu yıl tatbikat', fmt.num(d.exercises_year, 0), `${d.exercises_planned.length} planlı tatbikat`, d.exercises_year ? 'good' : 'warn', () => Router.go('r/bc_exercises')),
+      metric('Çevrimdışı kopya', d.offline_copy.last_at ? fmt.date(d.offline_copy.last_at) : 'Yok', offlineCopyText(d.offline_copy), d.offline_copy.stale ? 'warn' : 'good',
+        META.can('manage') ? handbook : null)),
     h('div', {class: 'grid two'},
       panel('Kritiklik dağılımı', donut(d.criticality.map(c => ({label: META.option('bias', 'criticality', c.key) || 'Belirlenmedi', value: c.count,
         color: {critical: 3, high: 6, medium: 2, low: 1}[c.key] ?? 5})), {center: String(d.criticality.reduce((a, x) => a + x.count, 0))}), null, 'MTPD\'ye göre'),
@@ -543,6 +554,20 @@ PAGES.bcm = async function bcmBoard() {
 const WINDOW_LABEL = {h1: '1 saat', h4: '4 saat', h8: '8 saat', d1: '1 gün', d3: '3 gün', w1: '1 hafta', w2: '2 hafta', m1: '1 ay'};
 const IMPACT_LEVELS = ['1 · Önemsiz', '2 · Düşük', '3 · Orta', '4 · Yüksek', '5 · Çok yüksek'];
 function hours(v) { if (v === null || v === undefined) return '—'; const n = Number(v); return n >= 24 && n % 24 === 0 ? `${n / 24} gün` : `${fmt.num(n, 1)} saat`; }
+// Gözden geçirildi (K-056): onaylı içerik hâlâ geçerli; sonraki tarih politikaya göre ileri alınır. İçerik değişecekse revizyon.
+function reviewDialog(res, id, record, done) {
+  const note = h('textarea', {id: 'rvNote', name: 'note', placeholder: 'Neye bakıldı (kapsam, RTO/RPO, bağımlılıklar, ekip ve iletişim), içerik hâlâ geçerli mi?'});
+  const kind = res === 'bias' ? 'BİA' : 'Plan';
+  const body = h('div', {}, h('p', {class: 'intro', text: `${kind} içeriği değişmeden geçerliyse gözden geçirmeyi kaydedin; sonraki gözden geçirme tarihi Politika Parametreleri'ndeki aralık (bcm.review_months) kadar ileri alınır. İçerik değişecekse bunun yerine "Revizyona al" kullanın.`}),
+    h('label', {class: 'field', for: 'rvNote'}, 'Gözden geçirme notu', h('div', {class: 'control'}, note)), h('div', {class: 'notice bad wide form-error hidden', role: 'alert'}));
+  Modal.open(`Gözden geçirildi: ${record.code}`, body, [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Kaydet', async () => {
+      if (note.value.trim().length < 10) { showErrors(body, {note: 'En az 10 karakter'}, 'Gözden geçirme notunu yazın'); return; }
+      const r = await api(`${res}/${id}/transition`, {method: 'POST', body: {action: 'review', note: note.value.trim()}});
+      Modal.close(); toast('Gözden geçirme kaydedildi; sonraki tarih ' + fmt.date(r.review_date)); done();
+    })]);
+}
 DETAILS.bias = async function biaDetail(id, tab) {
   await Promise.all(['processes', 'companies', 'org_units'].map(r => list(r).catch(() => [])));
   let b; try { b = await api(`bias/${id}/context`); } catch (e) { toast(e.message, false); return; }
@@ -596,11 +621,12 @@ DETAILS.bias = async function biaDetail(id, tab) {
       ['Kritiklik', b.criticality ? META.option('bias', 'criticality', b.criticality) : '—', {critical: 'bad', high: 'warn'}[b.criticality] || '']]),
     b.rto_hours !== null && b.mtpd_hours !== null && Number(b.rto_hours) > Number(b.mtpd_hours) ? h('div', {class: 'notice bad', text: 'RTO, MTPD\'den büyük olamaz.'}) : null,
     section('Kapsam', kv([['Süreç', b.process_id ? h('a', {href: '#/r/processes/' + b.process_id, text: titleOf(refRecord('processes', b.process_id))}) : null],
-      ['Şirket', display('bias', 'company_id', b.company_id)], ['Birim', display('bias', 'org_unit_id', b.org_unit_id)], ['Sahip', b.owner],
+      ['Şirket', display('bias', 'company_id', b.company_id)], ['Birim', display('bias', 'org_unit_id', b.org_unit_id)], ['Sahip', personName(b.owner)],
       ['Yoğun dönemler', b.peak_periods], ['Asgari personel', b.min_staff], ['Lokasyonlar', b.locations]])),
     section('Süreklilik gereksinimleri', kv([['Asgari hizmet seviyesi (MBCO)', b.mbco], ['Hayati kayıtlar', b.vital_records], ['Geçici çözüm', b.workaround], ['Açıklama', b.description]])),
-    section('Onay', kv([['Hazırlayan', b.prepared_by], ['Onaylayan', b.approved_by], ['Onay zamanı', fmt.datetime(b.approved_at)],
-      ['Gözden geçirme', b.review_date ? h('span', {}, fmt.date(b.review_date), late(b.review_date) ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null]])),
+    section('Onay ve gözden geçirme', kv([['Hazırlayan', personName(b.prepared_by)], ['Onaylayan', personName(b.approved_by)], ['Onay zamanı', fmt.datetime(b.approved_at)],
+      ['Sonraki gözden geçirme', b.review_date ? h('span', {}, fmt.date(b.review_date), late(b.review_date) && b.status === 'approved' ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null],
+      ['Son gözden geçirme', b.last_reviewed_at ? `${fmt.datetime(b.last_reviewed_at)} · ${personName(b.last_reviewed_by)}` : null]])),
     section(`Kapsayan planlar (${b.plans.length})`, recordList('bc_plans', b.plans, {chips: p => [display('bc_plans', 'status', p.status), display('bc_plans', 'plan_type', p.plan_type)],
       none: 'Bu BİA henüz bir süreklilik planında yer almıyor'})));
   const items = [{key: 'summary', label: 'Özet', render: summary}, {key: 'impacts', label: 'Etki matrisi', render: impacts},
@@ -610,6 +636,7 @@ DETAILS.bias = async function biaDetail(id, tab) {
     editable ? btn('Düzenle', () => recordForm('bias', b, {onsaved: () => reload()}), 'secondary') : null,
     can && b.status === 'draft' ? btn('Onaya gönder', () => act('submit')) : null,
     managers && b.status === 'in_review' ? btn('Onayla', () => act('approve')) : null,
+    b.status === 'approved' && (META.can('manage') || (b.owner === S.me.username && META.can('write'))) ? btn('Gözden geçirildi', () => reviewDialog('bias', id, b, reload), 'secondary') : null,
     can && b.status === 'approved' ? btn('Revizyona al', () => act('revise'), 'secondary') : null,
     META.can('manage') && b.status !== 'archived' ? btn('Arşivle', () => confirmDialog('BİA arşivlensin mi?', 'Arşivlenen BİA kapsam ve raporlardan çıkar.', 'Arşivle', 'danger').then(ok => ok && act('archive')), 'ghost') : null],
   'İş etki analizi');
@@ -647,17 +674,23 @@ DETAILS.bc_plans = async function planDetail(id, tab) {
   const summary = () => h('div', {},
     statStrip([['Sürüm', p.version], ['Adım', p.steps.length], ['BİA', p.bias.length], ['Son tatbikat', p.last_exercise ? fmt.date(p.last_exercise.actual_date) : 'Yok', p.last_exercise ? '' : 'warn']]),
     p.exercise_due && p.exercise_due < today() ? h('div', {class: 'notice warn', text: `Tatbikat zamanı geçti (${fmt.date(p.exercise_due)}).`}) : null,
-    section('Plan', kv([['Tür', display('bc_plans', 'plan_type', p.plan_type)], ['Şirket', display('bc_plans', 'company_id', p.company_id)], ['Sahip', p.owner],
+    section('Plan', kv([['Tür', display('bc_plans', 'plan_type', p.plan_type)], ['Şirket', display('bc_plans', 'company_id', p.company_id)], ['Sahip', personName(p.owner)],
       ['Kapsam', p.scope], ['Devreye alma ölçütü', p.activation_criteria], ['Strateji', p.strategy], ['Ekip', p.team], ['İletişim', p.communication],
       ['Bağlı doküman', p.document ? h('a', {href: '#/r/documents/' + p.document.id, text: `${p.document.code} · ${p.document.title}`}) : null]])),
-    section('Onay', kv([['Hazırlayan', p.prepared_by], ['Onaylayan', p.approved_by], ['Onay zamanı', fmt.datetime(p.approved_at)], ['Gözden geçirme', fmt.date(p.review_date)]])));
+    p.status === 'retired' ? h('div', {class: 'notice', text: 'Plan yürürlükten kalktı; içeriği değiştirilemez ve krizde devreye alınamaz.'}) : null,
+    section('Onay ve gözden geçirme', kv([['Hazırlayan', personName(p.prepared_by)], ['Onaylayan', personName(p.approved_by)], ['Onay zamanı', fmt.datetime(p.approved_at)],
+      ['Sonraki gözden geçirme', p.review_date ? h('span', {}, fmt.date(p.review_date), late(p.review_date) && p.status === 'approved' ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null],
+      ['Son gözden geçirme', p.last_reviewed_at ? `${fmt.datetime(p.last_reviewed_at)} · ${personName(p.last_reviewed_by)}` : null]])));
   const managers = ['ADMIN', 'SUPPLIER_MANAGER'].includes(S.me.role);
   Drawer.open(p.code + ' · ' + p.title, h('div', {}, h('div', {class: 'chips'}, display('bc_plans', 'status', p.status), display('bc_plans', 'plan_type', p.plan_type)), h('br'),
     tabs([{key: 'summary', label: 'Özet', render: summary}, {key: 'steps', label: 'Adımlar', count: p.steps.length, render: steps},
       {key: 'scope', label: 'Kapsam', count: p.bias.length + p.applications.length, render: scope}, {key: 'exercises', label: 'Tatbikatlar', count: p.exercises.length, render: exercises}], tab)), [
     draft && can ? btn('Düzenle', () => recordForm('bc_plans', p, {onsaved: () => reload()}), 'secondary') : null,
     draft && managers ? btn('Onayla', () => act('approve')) : null,
+    p.status === 'approved' && (META.can('manage') || (p.owner === S.me.username && META.can('write'))) ? btn('Gözden geçirildi', () => reviewDialog('bc_plans', id, p, reload), 'secondary') : null,
     p.status === 'approved' && can ? btn('Revizyona al', () => act('revise'), 'secondary') : null,
+    p.status === 'approved' ? btn('Çevrimdışı kopya', () => download(`bc_plans/${id}/offline`, `${p.code}-v${p.version}.html`), 'ghost') : null,
+    p.status === 'approved' && can ? btn('Bağlı doküman', () => recordForm('bc_plans', p, {only: ['document_id'], title: 'Bağlı doküman', onsaved: () => reload()}), 'ghost') : null,
     META.can('manage') && p.status !== 'retired' ? btn('Yürürlükten kaldır', () => confirmDialog('Plan yürürlükten kaldırılsın mı?', 'Kaldırılan plan tatbikat ve kapsam hesaplarından çıkar.', 'Kaldır', 'danger').then(ok => ok && act('archive')), 'ghost') : null],
   'Süreklilik planı');
 };

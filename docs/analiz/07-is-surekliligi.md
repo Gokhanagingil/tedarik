@@ -120,22 +120,25 @@ flowchart TD
     I -->|Hayır| J["Sistem: onayı reddeder"]
     I -->|Evet| K["Onaylayan: Onayla"]
     K --> L["Sistem: onay bilgisi ve gözden geçirme tarihini yazar, kaydı kilitler"]
-    L --> M{"Değişiklik veya gözden geçirme gerekli mi?"}
-    M -->|Evet| N["Sahip veya yetkili: Revizyona al"]
+    L --> M{"Gözden geçirme zamanı geldi veya değişiklik gerekli mi?"}
+    M -->|"İçerik değişecek"| N["Sahip veya yetkili: Revizyona al"]
     N --> C
-    M -->|Hayır| O["Yönetim seviyesi: gerekirse Arşivle"]
+    M -->|"İçerik geçerli"| P["Sahip veya yönetim seviyesi: Gözden geçirildi (not); sistem sonraki tarihi yeniden hesaplar"]
+    P --> M
+    M -->|"Kullanım dışı"| O["Yönetim seviyesi: gerekirse Arşivle"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
 | 1 | Birim Kullanıcısı, Tedarikçi Yöneticisi veya Yönetici | "+ Yeni BİA": Başlık, Süreç, Şirket, Birim, Sahip ve diğer alanlar | Süreç, Başlık, Sahip zorunlu; kod `BIA-0001` biçiminde üretilir; Hazırlayan oturumdaki kullanıcı; şirket boşsa varsayılan şirket; Birim Kullanıcısında birim kendi birimi olmalı |
 | 2 | Hazırlayan | "Etki matrisini düzenle": 5 kategori × 8 zaman aralığı, 1–5 | Satırlar toptan yazılır; seviye 1–5 tam sayı; kategori içinde zamanla azalamaz; MTPD ve kritiklik yeniden hesaplanır; RTO yeni MTPD'yi aşıyorsa kayıt reddedilir |
-| 3 | Hazırlayan | "Düzenle": RTO, RPO, MBCO, yoğun dönemler, asgari personel, konumlar, hayati kayıtlar, geçici çalışma yöntemi, gözden geçirme tarihi | RTO ve RPO sıfır veya pozitif; RTO ≤ MTPD; tarih biçimi |
+| 3 | Hazırlayan | "Düzenle": RTO, RPO, MBCO, yoğun dönemler, asgari personel, konumlar, hayati kayıtlar, geçici çalışma yöntemi | RTO ve RPO sıfır veya pozitif; RTO ≤ MTPD; gözden geçirme tarihi formdan girilmez (400, K-056) |
 | 4 | Hazırlayan | "Bağımlılıklar" sekmesi: "+ Uygulama" (CMDB CI, Gereken RTO), "+ Risk" | Aynı CI veya risk bir BİA'ya bir kez; Gereken RTO ≥ 0; BİA taslak değilse reddedilir |
 | 5 | Hazırlayan | "Onaya gönder" | RTO, RPO ve en az bir etki satırı yoksa eksikler listelenerek reddedilir; durum Onayda |
-| 6 | Yönetici veya Tedarikçi Yöneticisi | "Onayla" (İşlerim: "Onay bekleyen İş Etki Analizleri") | Rol, hazırlayan ve sahip denetimi; Onaylayan, Onay zamanı yazılır; gözden geçirme tarihi gelecekteyse korunur, değilse onaydan 365 gün sonrası |
-| 7 | Sahip veya BİA yazma yetkilisi | "Revizyona al" | Durum Taslak; Onaylayan ve Onay zamanı temizlenir; gözden geçirme tarihi değişmez |
+| 6 | Yönetici veya Tedarikçi Yöneticisi | "Onayla" (İşlerim: "Onay bekleyen İş Etki Analizleri") | Rol, hazırlayan ve sahip denetimi (kullanıcı adı veya tek kullanıcıya eşleşen görünen ad); Onaylayan, Onay zamanı yazılır; gözden geçirme tarihi her onayda onay günü + `bcm.review_months` (varsayılan 12 ay) olarak yeniden hesaplanır (K-056) |
+| 7 | Sahip veya BİA yazma yetkilisi | "Revizyona al" | Durum Taslak; Onaylayan ve Onay zamanı temizlenir; gözden geçirme tarihi yeni onayda yeniden hesaplanır |
 | 8 | Yönetici veya Tedarikçi Yöneticisi | "Arşivle" | Yönetim seviyesi gerekir; arşiv son durumdur; kayıt pano ve kapsama hesaplarından çıkar |
+| 9 | Sahip (en az Yazma seviyesi) veya yönetim seviyesi | Onaylı BİA'da "Gözden geçirildi": en az 10 karakterlik not | Kullanıcı oturumu; yalnızca Onaylı durumda; sonraki gözden geçirme bugün + `bcm.review_months`; Son gözden geçirme (kişi, zaman) yazılır; not denetim izine `REVIEW` olarak girer (K-056) |
 
 ### Durumlar ve geçişler
 
@@ -180,7 +183,7 @@ Durum alanı formdan değiştirilemez (sunucu yazar). Onayda olan BİA'yı tasla
 | BCM-İK-10 | RTO, MTPD'den büyük olamaz; kural hem form kaydında hem etki matrisi kaydında denetlenir. | Sistem engeller |
 | BCM-İK-11 | Onaya göndermek için RTO, RPO ve etki matrisi gereklidir. | Sistem engeller |
 | BCM-İK-12 | Onayı yalnızca Yönetici veya Tedarikçi Yöneticisi verir; hazırlayan veya sahip onaylayamaz (dört göz). | Sistem engeller |
-| BCM-İK-13 | Onayda gözden geçirme tarihi, kayıttaki tarih gelecekteyse korunur, değilse onaydan 365 gün sonrasına konur. | Sistem otomatik yapar (süre kodda sabit) |
+| BCM-İK-13 | Gözden geçirme tarihini sistem yazar: her onayda ve "Gözden geçirildi" işleminde o güne gözden geçirme aralığı eklenir; formdan girilmez. "Gözden geçirildi" onaylı kayıtta sahip (en az Yazma) veya yönetim seviyesi tarafından, en az 10 karakterlik notla yapılır (K-056). | Politika parametresi (`bcm.review_months`, varsayılan 12 ay, 1–36) |
 | BCM-İK-14 | Onaylı veya arşivlenmiş BİA'nın alanları, etki matrisi ve bağımlılıkları değiştirilemez; değişiklik revizyonla yapılır. | Sistem engeller |
 | BCM-İK-15 | Arşivleme yönetim seviyesi ister ve geri alınamaz. | Sistem engeller |
 | BCM-İK-16 | Birim Kullanıcısı yalnızca birimi kendi birimi olan BİA'yı ve onun bağımlılıklarını yazar; birimi boş BİA'yı yazamaz. | Sistem engeller (`Resource.scope`) |
@@ -248,7 +251,9 @@ Durum alanı formdan değiştirilemez (sunucu yazar). Onayda olan BİA'yı tasla
 - **Süreklilik Panosu:** "BİA kapsamı" (onaylı BİA'sı olan etkin ana süreçlerin oranı), "Onaylı BİA" (onayda ve taslak
   sayılarıyla), "Kritiklik dağılımı" (arşiv dışı), "Destek dışı veya riskli uygulamaya bağımlı BİA'lar" (açık CMDB
   maruziyeti olan CI'a bağlı, arşiv dışı BİA'lar). Genel Bakış'ta "BİA kapsamı" kartı.
+- **Süreklilik Panosu (K-056):** "Gözden geçirmesi geciken" (onaylı BİA ve plan; tıklanınca geciken BİA listesi).
 - **BİA ekranı:** Özet (MTPD, RTO, RPO, kritiklik; RTO > MTPD uyarısı; gözden geçirme tarihi geçtiyse "Gecikti"),
+  "Onay ve gözden geçirme" bölümü (sonraki ve son gözden geçirme; sahip veya yönetim seviyesine "Gözden geçirildi"),
   Etki matrisi (MTPD sütunu vurgulu), Bağımlılıklar (CI'ın açık maruziyetleri ve iş kritikliği, riskin seviyesi),
   Kapsayan planlar.
 - **GRC Sağlık Kontrolü:** "Onaylı BİA'sı olmayan ana süreçler" (önem yüksek).
@@ -282,10 +287,10 @@ Durum alanı formdan değiştirilemez (sunucu yazar). Onayda olan BİA'yı tasla
   tarihi onayda korunduğu için erken yapılan revizyon tarihi ileri almaz; taslakta tarih elle serbestçe (üst sınırsız)
   girilebilir; 365 gün kodda sabittir, politika değildir. Süreklilik Panosu verisinde hesaplanan gözden geçirmesi
   geciken BİA sayısı ekranda gösterilmez. Öneri: `bcm.review_months` politika parametresi, onayda tarihin her zaman
-  yeniden hesaplanması, elle girilen tarihe üst sınır, panoda geciken BİA göstergesi.
+  yeniden hesaplanması, elle girilen tarihe üst sınır, panoda geciken BİA göstergesi. **Giderildi (2026-12-08):** Gözden geçirme aralığı `bcm.review_months` politikasıdır (varsayılan 12, 1–36 ay). Sonraki gözden geçirme tarihi formdan girilmez (400); her onayda yeniden hesaplanır. Onaylı BİA ve planda "Gözden geçirildi" işlemi eklendi: sahip (en az Yazma) veya yönetim seviyesi, en az 10 karakterlik not ister; tarihi bugünden yeniden hesaplar, kişi ve zamanı (`last_reviewed_by`, `last_reviewed_at`) yazar, notu denetim izine kaydeder. Süreklilik Panosu'nda "Gözden geçirmesi geciken" (BİA + plan) göstergesi var (K-056). Test: `tests/test_bolum07_sureklilik.py` (GozdenGecirme).
 - `BCM-AN-04` **[Risk]** Dört göz denetimi sahip ve hazırlayanı yalnızca kullanıcı adıyla karşılaştırır (bkz. BCM-V-01);
   İşlerim ise görünen adı da dikkate alır. Öneri: Sahip alanını kullanıcı seçimiyle sınırlayın veya onayda görünen adı
-  da karşılaştırın.
+  da karşılaştırın. **Giderildi (2026-12-08):** BİA ve plan onayında hazırlayan ve sahip, onaylayanın kullanıcı adıyla da tek bir etkin kullanıcıya eşleşen görünen adıyla da karşılaştırılır; görünen adla yazılmış sahip de onaylayamaz (K-056). Test: `tests/test_bolum07_sureklilik.py` (DortGoz).
 - `BCM-AN-05` **[Eksik]** RTO tutarlılığı kısmi: uygulamanın Gereken RTO'su BİA RTO'sundan büyük olabilir; RPO hiçbir
   uygulama veya yedekleme bilgisiyle karşılaştırılmaz. Öneri: Gereken RTO > BİA RTO için uyarı; RPO için CI'da yedekleme
   sıklığı alanı ve karşılaştırma.
@@ -364,7 +369,9 @@ flowchart TD
     J --> K{"Değişiklik gerekli mi?"}
     K -->|Evet| L["Yönetim seviyesi: Revizyona al; sürüm küçük hanesi artar"]
     L --> C
-    K -->|Hayır| M["Yönetim seviyesi: gerekirse Yürürlükten kaldır"]
+    K -->|"Gözden geçirme zamanı, içerik geçerli"| R["Sahip veya yönetim seviyesi: Gözden geçirildi (not)"]
+    R --> K
+    K -->|Hayır| M["Yönetim seviyesi: gerekirse Yürürlükten kaldır; plan tamamen kilitlenir"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
@@ -373,10 +380,13 @@ flowchart TD
 | 2 | Hazırlayan | Kapsam sekmesi, "BİA seç" | Liste toptan değiştirilir; var olmayan BİA reddedilir; arayüz arşivdeki BİA'ları göstermez |
 | 3 | Hazırlayan | Adımlar sekmesi, aşama başına "+ Adım": Yapılacak iş, Sorumlu, Sıra, Hedef süre (dk) | Aşama: Aktivasyon, Müdahale, Kurtarma, Normale dönüş; hedef süre negatif olamaz; plan onaylıysa reddedilir |
 | 4 | Hazırlayan | Kapsam sekmesi, "+ Uygulama": CI, Kurtarma sırası, Hedef RTO (saat) | Aynı CI bir plana bir kez; plan onaylıysa reddedilir |
-| 5 | Yönetici veya Tedarikçi Yöneticisi | "Onayla" (yalnızca Taslak'ta) | Rol, hazırlayan ve sahip denetimi; en az bir adım; Onaylayan, Onay zamanı, gözden geçirme tarihi (BİA ile aynı kural) |
-| 6 | Yönetim seviyesi | Onaylı planda gözden geçirme tarihi veya bağlı doküman değişikliği | Onaylı planda yalnızca bu iki alan değişebilir |
+| 5 | Yönetici veya Tedarikçi Yöneticisi | "Onayla" (yalnızca Taslak'ta) | Rol, hazırlayan ve sahip denetimi (kullanıcı adı veya görünen ad); en az bir adım; Onaylayan, Onay zamanı, gözden geçirme tarihi (BİA ile aynı kural, K-056) |
+| 6 | Yönetim seviyesi | Onaylı planda "Bağlı doküman" | Onaylı planda formdan yalnızca bu alan değişir; gözden geçirme tarihi formdan girilmez |
 | 7 | Yönetim seviyesi | "Revizyona al" | Durum Taslak; onay bilgisi temizlenir; Sürüm 1.0 → 1.1 (küçük hane artar) |
-| 8 | Yönetim seviyesi | "Yürürlükten kaldır" | Durum Yürürlükten kalktı; son durum |
+| 8 | Yönetim seviyesi | "Yürürlükten kaldır" | Durum Yürürlükten kalktı; son durum; alanlar, adımlar, uygulamalar ve BİA kapsamı kilitlenir (409, K-056) |
+| 9 | Sahip (en az Yazma seviyesi) veya yönetim seviyesi | Onaylı planda "Gözden geçirildi" (not) | BİA ile aynı kural (7.1 adım 9) |
+| 10 | Yönetim seviyesi | Süreklilik Panosu → "Kriz el kitabı (çevrimdışı)" | Tüm onaylı planlar tek, kendi içinde tam HTML dosyası; denetim izine `EXPORT`; panodaki "Çevrimdışı kopya" göstergesi tazelenir (K-056) |
+| 11 | Okuma yetkisi olan kullanıcı | Onaylı plan ekranında "Çevrimdışı kopya" | Yalnızca onaylı plan (409); tek planlık HTML; denetim izine `EXPORT` |
 
 ### Durumlar ve geçişler
 
@@ -424,8 +434,10 @@ Planda "Onayda" ara durumu yoktur; taslak doğrudan onaylanır.
   döngüsü ve onayı doküman yönetimindedir (bkz. Bölüm 08).
 - `BCM-KB-09` Revizyon yeni kayıt açmaz; aynı kayıt taslağa döner ve sürüm artar. Önceki onaylı adımlar yalnızca denetim
   izinden izlenebilir.
-- `BCM-KB-10` Onaylı planda gözden geçirme tarihi ve doküman bağı revizyonsuz güncellenebilir; bu alanlar planın
-  içeriği sayılmaz.
+- `BCM-KB-10` Onaylı planda doküman bağı revizyonsuz güncellenebilir; bu alan planın içeriği sayılmaz. Gözden geçirme
+  tarihi yalnızca onayda ve "Gözden geçirildi" işlemiyle ilerler (K-056).
+- `BCM-KB-24` Çevrimdışı kopya platform dışında saklanır (şifreli taşınabilir bellek, kriz ekibinin cihazları, basılı
+  nüsha); doküman yönetimine konmaz, çünkü platform kesintisinde de erişilebilir olmalıdır (K-056).
 
 ### Varsayımlar
 
@@ -438,21 +450,26 @@ Planda "Onayda" ara durumu yoktur; taslak doğrudan onaylanır.
 
 ### İstisnalar ve hata durumları
 
-- "Onaylı plan değiştirilmez; önce revizyona alın" (gözden geçirme tarihi ve doküman dışındaki alan).
+- "Onaylı planda yalnızca bağlı doküman değişir; içerik için revizyona alın, gözden geçirme tarihi için "Gözden
+  geçirildi" işlemini kullanın".
+- "Yürürlükten kalkmış plan değiştirilmez"; "Yürürlükten kalkmış planın adımları ve uygulamaları değiştirilmez".
+- "Bu alanlar sunucu tarafından yazılır: review_date" (formdan gözden geçirme tarihi).
+- "Gözden geçirme notu gerekli (en az 10 karakter): neye bakıldı, içerik hâlâ geçerli mi"; "Yalnızca onaylı kayıt
+  gözden geçirilir; taslak kayıt onayla güncellenir".
 - "Onaylı planın adımları ve uygulamaları değiştirilmez; önce revizyona alın"; "Onaylı planın kapsamı değiştirilmez;
   önce revizyona alın".
 - "Hedef süre negatif olamaz"; "Onaydan önce plana en az bir adım ekleyin".
 - "bia_ids tam sayı listesi olmalı"; "Bulunamayan BİA seçildi".
 - "Onayı Yönetici veya Tedarikçi Yöneticisi verir"; "Hazırlayan veya sahibi kendi kaydını onaylayamaz (dört göz)";
   "Bu durumda bu işlem yapılamaz".
-- Uç durum: Yürürlükten kalkmış planın alanları, adımları ve uygulamaları sunucuda kilitli değildir; arayüz düzenleme
-  düğmelerini yalnızca Taslak'ta gösterir (bkz. BCM-AN-15).
+- Yürürlükten kalkmış planın alanları, adımları, uygulamaları ve kapsamı sunucuda kilitlidir; ekran planın kalktığını
+  bildirir (K-056).
 
 ### Veri
 
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
-| İş Sürekliliği Planı (`tdr_bc_plans`) | Plan üst bilgisi | Plan türü, Şirket, Sahip, Durum, Sürüm, Kapsam açıklaması, Aktivasyon ölçütü, Strateji ve çözüm, Ekip ve roller, İletişim, Doküman, Hazırlayan, Onaylayan, Onay zamanı, Gözden geçirme tarihi | Onaylıda kilitli (iki alan hariç); `BSP` |
+| İş Sürekliliği Planı (`tdr_bc_plans`) | Plan üst bilgisi | Plan türü, Şirket, Sahip, Durum, Sürüm, Kapsam açıklaması, Aktivasyon ölçütü, Strateji ve çözüm, Ekip ve roller, İletişim, Doküman, Hazırlayan, Onaylayan, Onay zamanı, Gözden geçirme tarihi, Son gözden geçirme, Son gözden geçiren | Onaylıda kilitli (doküman hariç), kalkmışta tamamen kilitli; gözden geçirme alanları salt okunur; `BSP` |
 | Planın Kapsadığı BİA'lar (`tdr_bc_plan_bias`) | Plan–BİA bağı | Plan, BİA | Toptan değiştirilir; tekil: plan + BİA |
 | Planda Kurtarılacak Uygulamalar (`tdr_bc_plan_applications`) | Kurtarma sırası | Plan, CI, Kurtarma sırası, Hedef RTO (saat), Not | Onaylıda kilitli; tekil: plan + CI |
 | Plan Adımları (`tdr_bc_plan_steps`) | Aşamalı eylem listesi | Plan, Aşama, Sıra, Yapılacak iş, Sorumlu, Hedef süre (dk) | Onaylıda kilitli |
@@ -460,14 +477,17 @@ Planda "Onayda" ara durumu yoktur; taslak doğrudan onaylanır.
 ### Kontroller, izlenebilirlik ve raporlama
 
 - **Denetim izi:** plan, adım ve uygulama için `CREATE`/`UPDATE`; kapsam değişikliği `LINK` (BİA kimlikleri);
-  geçişler `APPROVE`, `REVISE`, `ARCHIVE`.
-- **Dört göz:** onaylayan ≠ hazırlayan ve ≠ sahip (rol ve yetki matrisinde listelenir).
+  geçişler `APPROVE`, `REVISE`, `ARCHIVE`; gözden geçirme `REVIEW` (önceki ve yeni tarih, not); çevrimdışı kopya
+  `EXPORT` (el kitabında plan kodları).
+- **Dört göz:** onaylayan ≠ hazırlayan ve ≠ sahip (kullanıcı adı veya görünen ad; rol ve yetki matrisinde listelenir).
 - **Plan ekranı:** Özet (sürüm, adım ve BİA sayısı, son tatbikat; tatbikat zamanı geçtiyse uyarı), Adımlar (aşama
   bazında), Kapsam (BİA'ların RTO ve MTPD'si, kurtarılacak uygulamalar), Tatbikatlar.
 - **Süreklilik Panosu:** "Onaylı plan" (gözden geçirmesi geciken plan sayısıyla), "Planı olmayan kritik BİA'lar",
-  "Tatbikatı yapılmamış veya geciken planlar".
+  "Tatbikatı yapılmamış veya geciken planlar", "Çevrimdışı kopya" (son el kitabı tarihi; `bcm.offline_copy_days`
+  günden eskiyse veya sonrasında plan onaylandıysa "yenilenmeli") (K-056).
 - **GRC Sağlık Kontrolü:** "Onaylı planı olmayan kritik / yüksek BİA'lar" (önem kritik).
-- **GRC Takvimi:** "Plan gözden geçirme". Plan gözden geçirmesi için İşlerim kaydı ve hatırlatma yoktur.
+- **GRC Takvimi:** "Plan gözden geçirme". **İşlerim:** "Gözden geçirme zamanı gelen süreklilik planlarım" (sahibe,
+  30 gün kala) (K-056).
 - **Doküman ekranı:** bağlı dokümanın İlişkiler sekmesinde "Süreklilik planları" (bkz. Bölüm 08).
 
 ### Diğer süreçlerle bağ ve entegrasyon
@@ -486,7 +506,7 @@ Planda "Onayda" ara durumu yoktur; taslak doğrudan onaylanır.
   içeriğine göre zorunlu alan listesi ve en az bir onaylı BİA koşulu.
 - `BCM-AN-15` **[Risk]** Onaylı planın gözden geçirme tarihi revizyonsuz ileri alınabilir; yürürlükten kalkmış plan
   sunucuda kilitli değildir. Öneri: gözden geçirme tarihini yalnızca "Gözden geçirildi" işlemiyle değiştirin; kalkmış
-  planı da kilitleyin.
+  planı da kilitleyin. **Giderildi (2026-12-08):** Onaylı planın gözden geçirme tarihi yalnızca "Gözden geçirildi" işlemiyle ilerler; onaylı planda formdan yalnızca bağlı doküman değişir. Yürürlükten kalkmış planın alanları, adımları, uygulamaları ve BİA kapsamı sunucuda kilitlidir (409) (K-056). Test: `tests/test_bolum07_sureklilik.py` (GozdenGecirme).
 - `BCM-AN-16` **[Eksik]** Kurtarılacak uygulamalar kapsam BİA'larının uygulama bağımlılıklarıyla karşılaştırılmıyor;
   Hedef RTO negatiflik ve BİA RTO'su ile tutarlılık denetimi yok; kurtarma sırasında tekrar engellenmiyor. Öneri:
   plan ekranında "BİA'da olup planda olmayan uygulamalar" ve "Hedef RTO > BİA RTO" uyarıları.
@@ -723,10 +743,10 @@ K-024 (bildirim kuyruğu), K-009.
 | Yönetici | Krizi ilan eder, aşamasını değiştirir, kapatır; tüm görevleri günceller; günlüğe yazar | İlan, geçiş ve kapanış (yönetim seviyesi, kullanıcı oturumu); her görevi güncelleme; günlük |
 | Tedarikçi Yöneticisi | Yönetici ile aynı (kılavuzda "kriz ekibi") | Yönetici ile aynı |
 | Birim Kullanıcısı | Sorumlusu olduğu görevi yürütür; günlüğe karar, iletişim, durum notu yazar | Kendi görevi; günlüğe yazma |
-| Denetçi | İzler; sorumlusu olduğu görevi günceller | Salt okur; adına atanmış görevin durumunu değiştirebilir; günlüğe yazamaz |
-| Görüntüleyici | İzler; sorumlusu olduğu görevi günceller | Denetçi ile aynı |
-| MCP anahtarı | — | İlan, görev, günlük ve geçiş için kullanıcı oturumu gerekir; etkin kriz listesini okuyabilir |
-| Kriz lideri (kayıt düzeyi, Kriz lideri) | Krizi yönetir | Sistem rolü değil; ek yetki vermez |
+| Denetçi | İzler | Salt okur; adına atanmış görevi de güncelleyemez; günlüğe yazamaz (K-056) |
+| Görüntüleyici | İzler | Denetçi ile aynı |
+| MCP anahtarı | — | Hiçbir kriz ucunu kullanamaz; etkin kriz listesi de rol ister (K-056) |
+| Kriz lideri (kayıt düzeyi, Kriz lideri) | Krizi yönetir | Sistem rolü değil; en az Yazma seviyesinde etkin kullanıcı olmalı; kendi krizinde kriz ekibi yetkisi: durum geçişleri, kapanış, tüm görevler (K-056) |
 | İlan eden (kayıt düzeyi, sistem yazar) | Krizi açan kişi | — |
 | Görev sorumlusu (kayıt düzeyi, Sorumlu; plan adımından gelir) | Görevi yürütür | Kendi görevinin durumunu değiştirir; "Kriz görevlerim" listesine düşer |
 
@@ -744,24 +764,24 @@ flowchart TD
     F --> H{"Hizmetler kurtarıldı mı?"}
     G --> H
     H -->|Hayır| E
-    H -->|Evet| I["Yönetim seviyesi: Normale dönüşe geç"]
-    I --> J["Yönetim seviyesi: Krizi kapat (olay sonrası rapor, alınan dersler)"]
+    H -->|Evet| I["Kriz ekibi veya lider: Normale dönüşe geç (kurtarma zamanı)"]
+    I --> J["Kriz ekibi veya lider: Krizi kapat (olay sonrası rapor, alınan dersler)"]
     J --> K{"Rapor en az 20 karakter ve dersler dolu mu?"}
     K -->|Hayır| Y["Sistem: kapanışı reddeder"]
-    K -->|Evet| L["Sistem: kriz Kapalı; plan varsa Gerçek olay tatbikatı; kapanış bildirimi"]
+    K -->|Evet| L["Sistem: kriz Kapalı; devreye alınan her plan için Gerçek olay tatbikatı; kapanış bildirimi"]
     L --> M["Yönetici: gerekirse tatbikat kaydından bulgu açar (7.3)"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Tedarikçi Yöneticisi veya Yönetici | "Kriz ilan et": Başlık, Durum (ne oldu, neyi etkiliyor), Önem, Kriz lideri, Devreye alınacak onaylı planlar | Kullanıcı oturumu ve yönetim seviyesi; Başlık ve Durum zorunlu; Önem Orta/Yüksek/Kritik (gönderilmezse Yüksek); lider boşsa ilan edenin adı; planlar onaylı olmalı, en çok 20; plan seçmeden de ilan edilebilir |
+| 1 | Tedarikçi Yöneticisi veya Yönetici | "Kriz ilan et": Başlık, Durum (ne oldu, neyi etkiliyor), Önem, Kriz lideri, Devreye alınacak onaylı planlar | Kullanıcı oturumu ve yönetim seviyesi; Başlık ve Durum zorunlu; Önem Orta/Yüksek/Kritik (gönderilmezse Yüksek); lider listeden kullanıcı adıyla seçilir, boşsa ilan eden; lider en az Yazma seviyesinde etkin kullanıcı olmalı (K-056); planlar onaylı olmalı, en çok 20; plan seçmeden de ilan edilebilir |
 | 2 | Sistem | Kriz kaydı ve görevler | Kod `KRZ-YYYY-0001`; durum Etkin; İlan eden, İlan zamanı; her planın adımları aşama ve sıra düzeninde Yapılacak durumunda göreve kopyalanır (sorumlu ve hedef süre dahil); günlüğe "Kriz ilan edildi …" (Durum değişikliği) |
 | 3 | Sistem | Duyuru | `crisis.declared`: tüm etkin kullanıcılara e-posta (adresi olanlara) ve Teams kanalına; üst bantta "KRİZ MODU" bağlantısı (dakikada bir yenilenir) |
-| 4 | Görev sorumlusu veya yönetim seviyesi | "Başladım", "Tamamlandı", "Atla" (gerekçe) | Sorumlu alanı kullanıcının adı veya görünen adıyla eşleşmeli ya da kullanıcı yönetim seviyesinde olmalı; Atla gerekçe ister; Tamamlandı/Atlandı'da tamamlanma zamanı ve tamamlayan yazılır; günlüğe otomatik kayıt |
-| 5 | Birim Kullanıcısı ve üstü | Kriz günlüğü: tür (Karar, İletişim, Durum notu) ve metin, "Ekle" | Metin zorunlu, en çok 4000 karakter; kayıt değiştirilemez |
-| 6 | Yönetim seviyesi | "Normale dönüşe geç" | Durum Normale dönüş; Kurtarma zamanı yazılır; günlüğe kayıt |
-| 7 | Yönetim seviyesi | "Krizi kapat": Olay sonrası rapor, Alınan dersler | Rapor en az 20 karakter, dersler zorunlu; durum Kapalı, Kapanış zamanı; devreye alınan plan varsa ilk plan için Gerçek olay tatbikatı; günlüğe kayıt; `crisis.closed` bildirimi |
-| 8 | Yönetici | Kriz ekranındaki "Tatbikat kaydı" bağlantısından tatbikata geçip "+ Bulgu" | 7.3 kuralları |
+| 4 | Görev sorumlusu, kriz lideri veya yönetim seviyesi | "Başladım", "Tamamlandı", "Atla" (gerekçe) | Sorumlu alanı kullanıcının adı veya görünen adıyla eşleşmeli ve kullanıcı en az Yazma seviyesinde olmalı, ya da kullanıcı kriz lideri veya yönetim seviyesinde olmalı (K-056); Atla gerekçe ister; Tamamlandı/Atlandı'da tamamlanma zamanı ve tamamlayan yazılır; günlüğe otomatik kayıt |
+| 5 | Birim Kullanıcısı ve üstü | Kriz günlüğü: tür (Karar, İletişim, Durum notu) ve metin, "Ekle" | Metin zorunlu, en çok 4000 karakter; kayıt değiştirilemez; kapanmış krizde reddedilir (409, K-056) |
+| 6 | Yönetim seviyesi veya kriz lideri | "Normale dönüşe geç" | Durum Normale dönüş; Kurtarma zamanı yazılır (kurtarma süresi ilandan bu ana); günlüğe kayıt |
+| 7 | Yönetim seviyesi veya kriz lideri | "Krizi kapat": Olay sonrası rapor, Alınan dersler | Rapor en az 20 karakter, dersler zorunlu; durum Kapalı, Kapanış zamanı; Kurtarma zamanı yoksa kapanış anı yazılır; devreye alınan her plan için (plan kodu sırasıyla) Gerçek olay tatbikatı ve krize bağı; günlüğe kayıt; `crisis.closed` bildirimi (K-056) |
+| 8 | Yönetici | Kriz ekranının "Olay sonrası" bölümündeki plan tatbikatı bağlantısından tatbikata geçip "+ Bulgu" | 7.3 kuralları |
 
 ### Durumlar ve geçişler
 
@@ -780,9 +800,9 @@ stateDiagram-v2
 
 | Durum (ekrandaki ad) | Anlamı | Kim geçirir | Koşul / kural |
 |---|---|---|---|
-| Etkin | Müdahale sürüyor; üst bantta görünür | İlan ile; Normale dönüş'ten geri (yalnızca API) | Yönetim seviyesi, kullanıcı oturumu |
-| Normale dönüş | Hizmetler kurtarıldı; üst bantta görünür | Yönetim seviyesi | Kurtarma zamanı yazılır (geri dönüşte silinmez) |
-| Kapalı | Kriz bitti; görevler ve kriz kaydı değişmez | Yönetim seviyesi | Olay sonrası rapor (≥ 20 karakter) ve alınan dersler |
+| Etkin | Müdahale sürüyor; üst bantta görünür | İlan ile; Normale dönüş'ten geri (yalnızca API) | Yönetim seviyesi veya kriz lideri, kullanıcı oturumu; geri dönüşte Kurtarma zamanı silinir, önceki değer denetim izine yazılır (K-056) |
+| Normale dönüş | Hizmetler kurtarıldı; üst bantta görünür | Yönetim seviyesi veya kriz lideri | Kurtarma zamanı yazılır |
+| Kapalı | Kriz bitti; görevler, günlük ve kriz kaydı değişmez | Yönetim seviyesi veya kriz lideri | Olay sonrası rapor (≥ 20 karakter) ve alınan dersler |
 
 Kriz görevi durumları: Yapılacak → Yapılıyor ("Başladım") → Tamamlandı / Atlandı (gerekçeli). Sunucu Yapılacak'a geri
 almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
@@ -791,30 +811,31 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
 
 | No | Kural | Uygulama |
 |---|---|---|
-| BCM-İK-45 | Kriz ilanı, görev ve günlük güncellemesi ve geçişler kullanıcı oturumu ister; MCP ve toplayıcı anahtarı yapamaz. | Sistem engeller |
-| BCM-İK-46 | Krizi yalnızca yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) ilan eder, aşamasını değiştirir ve kapatır. | Sistem engeller |
+| BCM-İK-45 | Kriz ilanı, görev ve günlük güncellemesi ve geçişler kullanıcı oturumu ister; MCP ve toplayıcı anahtarı yapamaz; etkin kriz listesi okuma yetkisi ister (MCP reddedilir) (K-056). | Sistem engeller |
+| BCM-İK-46 | Krizi yalnızca yönetim seviyesi (Tedarikçi Yöneticisi, Yönetici) ilan eder; aşamasını değiştirmek ve kapatmak yönetim seviyesinin veya kendi krizinde kriz liderinin işidir. Kriz lideri en az Yazma seviyesinde etkin kullanıcıdır; boşsa ilan eden (K-056). | Sistem engeller |
 | BCM-İK-47 | Başlık ve durum açıklaması zorunludur; önem Orta, Yüksek veya Kritik'tir. | Sistem engeller |
 | BCM-İK-48 | Yalnızca onaylı planlar devreye alınır; en çok 20 plan; plansız ilan serbesttir. | Sistem engeller |
 | BCM-İK-49 | İlanda seçilen planların adımları aşama sırası (Aktivasyon, Müdahale, Kurtarma, Normale dönüş) ve sıra numarasıyla göreve kopyalanır. | Sistem otomatik yapar |
 | BCM-İK-50 | Kod `KRZ-YYYY-0001` biçiminde üretilir. | Sistem otomatik yapar (K-017) |
 | BCM-İK-51 | İlan ve kapanış tüm etkin kullanıcılara e-posta ve Teams ile duyurulur; kanallar olay bazında açılıp kapatılabilir. | Politika parametresi (`notify.events`; varsayılan e-posta ve Teams açık) |
 | BCM-İK-52 | Kapalı olmayan her kriz tüm kullanıcılara üst bantta gösterilir (dış denetçi hariç). | Sistem otomatik yapar |
-| BCM-İK-53 | Görevi sorumlusu (kullanıcı adı veya görünen ad eşleşmesi) veya yönetim seviyesindeki kullanıcı günceller; kapanmış krizin görevi değişmez. | Sistem engeller |
+| BCM-İK-53 | Görevi sorumlusu (kullanıcı adı veya görünen ad eşleşmesi, en az Yazma seviyesi; K-046 ile tutarlı), kriz lideri veya yönetim seviyesindeki kullanıcı günceller; kapanmış krizin görevi değişmez (K-056). | Sistem engeller |
 | BCM-İK-54 | Atlanan görev gerekçe ister. | Sistem engeller |
 | BCM-İK-55 | Her görev durum değişikliği ve her aşama geçişi günlüğe otomatik yazılır ("Durum notu" / "Durum değişikliği"). | Sistem otomatik yapar |
-| BCM-İK-56 | Günlüğe Birim Kullanıcısı ve üstü yazar; kullanıcı türleri Karar, İletişim, Durum notu'dur; "Durum değişikliği" yalnızca sistemindir. | Sistem engeller |
+| BCM-İK-56 | Günlüğe Birim Kullanıcısı ve üstü yazar; kullanıcı türleri Karar, İletişim, Durum notu'dur; "Durum değişikliği" yalnızca sistemindir; kapanmış krizin günlüğüne yazılmaz (K-056). | Sistem engeller |
 | BCM-İK-57 | Kriz günlüğü değiştirilemez ve silinemez. | Sistem engeller (`immutable=True`, veritabanı tetikleyicisi) |
 | BCM-İK-58 | İzinli geçişler: Etkin → Normale dönüş veya Kapalı; Normale dönüş → Etkin veya Kapalı; Kapalı son durumdur. | Sistem engeller |
 | BCM-İK-59 | Kapanış için olay sonrası rapor en az 20 karakter ve alınan dersler zorunludur; açık görev kapanışı engellemez. | Sistem engeller |
-| BCM-İK-60 | Kapanışta devreye alınmış plan varsa, ilk plan için Tamamlandı durumunda "Gerçek olay (kriz)" tatbikatı açılır: senaryo = kriz açıklaması, planlanan tarih = ilan günü, gerçekleşen tarih = kapanış günü, yöneten = kriz lideri, gerçekleşen kurtarma = ilan ile kapanış arası dakika, rapor = olay sonrası rapor, alınan dersler kriz kaydından; sonuç tüm görevler tamamlanmış/atlanmışsa (veya görev yoksa) Başarılı, değilse Kısmen başarılı. | Sistem otomatik yapar |
-| BCM-İK-61 | İlerleme = (tamamlanan + atlanan görev) / toplam görev; geçen süre ilan anından (kapandıysa kapanışa kadar) dakika olarak hesaplanır. | Sistem otomatik yapar |
+| BCM-İK-60 | Kapanışta devreye alınan her plan için (plan kodu sırasıyla) Tamamlandı durumunda "Gerçek olay (kriz)" tatbikatı açılır ve `bc_incident_plans.exercise_id` ile krize bağlanır: senaryo = kriz açıklaması, planlanan tarih = ilan günü, gerçekleşen tarih = kapanış günü, yöneten = kriz lideri, hedef = planın kapsadığı BİA'ların en kısa RTO'su, gerçekleşen kurtarma = ilan ile Kurtarma zamanı arası dakika, rapor = olay sonrası rapor, alınan dersler kriz kaydından; sonuç o planın görevleri tamamlanmış/atlanmışsa ve hedef aşılmadıysa Başarılı, değilse Kısmen başarılı (K-048, K-056). | Sistem otomatik yapar |
+| BCM-İK-61 | İlerleme = (tamamlanan + atlanan görev) / toplam görev; geçen süre ilan anından (kapandıysa kapanışa kadar) dakika olarak hesaplanır; kurtarma süresi ilan ile Kurtarma zamanı (yoksa kapanış) arasıdır (K-056). | Sistem otomatik yapar |
 
 ### Kabuller
 
 - `BCM-KB-15` Kriz modu ayrı bir modül değil, `continuity` modülünün parçasıdır; planlar onaylı değilse devreye
   alınamaz (K-027).
 - `BCM-KB-16` Kriz günlüğü değiştirilemez kayıttır; kararlar ve iletişim bu günlükle kanıtlanır (K-027, K-009).
-- `BCM-KB-17` Kriz kapanınca "Gerçek olay (kriz)" tatbikatına dönüşür; plan gerçek olayla sınanmış sayılır (K-027).
+- `BCM-KB-17` Kriz kapanınca devreye alınan her plan için "Gerçek olay (kriz)" tatbikatı açılır; her plan gerçek olayla
+  sınanmış sayılır (K-027, K-056).
 - `BCM-KB-18` Aynı anda birden çok kriz etkin olabilir; Kriz Yönetimi ekranı en son ilan edilen etkin krizi açar, üst bant hepsini
   listeler.
 - `BCM-KB-19` Kriz, görev ve günlük ServiceNow'a yazılmaz. Portalın ServiceNow'a tek yazma yolu, kullanıcının açık
@@ -824,33 +845,36 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
 
 ### Varsayımlar
 
-- `BCM-V-11` Kriz anında platform, veritabanı ve kimlik doğrulama erişilebilir durumdadır. Geçersizse: plan adımları,
-  görev listesi ve günlük kullanılamaz; kriz modu en çok ihtiyaç duyulduğu anda işlemez.
+- `BCM-V-11` Kriz anında platform, veritabanı ve kimlik doğrulama erişilebilir durumdadır. Geçersizse: görev listesi ve
+  günlük kullanılamaz; kriz modu en çok ihtiyaç duyulduğu anda işlemez. Azaltım: onaylı planların platform dışında
+  saklanan çevrimdışı kriz el kitabı ve panodaki tazelik göstergesi (K-056).
 - `BCM-V-12` Kullanıcıların e-posta adresleri ve e-posta/Teams entegrasyonu tanımlıdır. Geçersizse: ilan yalnızca
   oturum açmış kullanıcılara üst bantla duyurulur; adresi olmayan kullanıcı için ileti "atlandı" olarak kaydedilir.
-- `BCM-V-13` Kriz, kesinti başladıktan kısa süre sonra ilan edilir ve kapanış normale dönüşün bitişini yansıtır.
-  Geçersizse: gerçek olay tatbikatındaki gerçekleşen kurtarma süresi gerçek kesinti süresinden sapar.
-- `BCM-V-14` Kriz lideri yönetim seviyesinde bir kullanıcıdır. Geçersizse: lider krizi aşamalandıramaz ve kapatamaz;
-  her görevi güncelleyemez.
+- `BCM-V-13` Kriz, kesinti başladıktan kısa süre sonra ilan edilir ve "Normale dönüşe geç" hizmetlerin kurtarıldığı anda
+  yapılır. Geçersizse: gerçek olay tatbikatındaki gerçekleşen kurtarma süresi gerçek kesinti süresinden sapar.
+- `BCM-V-14` Kriz lideri kriz süresince erişilebilir ve yetkin bir kişidir (sistem yalnızca en az Yazma seviyesinde etkin
+  kullanıcı olmasını denetler, K-056). Geçersizse: durum geçişleri ve kapanış yönetim seviyesindeki kriz ekibine kalır.
 
 ### İstisnalar ve hata durumları
 
 - "Bu işlem yalnızca kullanıcı oturumuyla yapılabilir" (MCP veya toplayıcı anahtarı).
 - "plan_ids tamsayı listesi olmalı"; "Yalnızca onaylı planlar devreye alınır"; "Kriz başlığı ve durumu gerekli".
-- "Kapanmış krizin görevleri değişmez"; "Görevi sorumlusu veya kriz ekibi (yönetici) günceller"; "Geçersiz görev
-  durumu"; "Atlanan görev için gerekçe yazın".
+- "Kapanmış krizin görevleri değişmez"; "Görevi sorumlusu (en az Yazma seviyesi), kriz lideri veya kriz ekibi (yönetim
+  seviyesi) günceller"; "Geçersiz görev durumu"; "Atlanan görev için gerekçe yazın".
+- "Kriz lideri en az Yazma seviyesinde (Birim Kullanıcısı ve üstü) etkin bir kullanıcı olmalı"; "Krizi kriz lideri veya
+  kriz ekibi (yönetim seviyesi) yönetir".
 - "Günlüğe kriz ekibi yazar" (Denetçi, Görüntüleyici); "Günlük türü ve metni gerekli".
 - "Bu geçiş yapılamaz"; "Olay sonrası rapor (özet) ve alınan dersler gerekli".
 - Plan seçilmeden ilan edilen krizde görev yoktur; ekranda "Görev yok — Plan seçilmeden ilan edildi; günlüğü kullanın."
   yazar; kapanışta tatbikat açılmaz.
-- Kapanmış krizin günlüğüne sunucu yazmaya izin verir; arayüz formu gizler (bkz. BCM-AN-31).
+- "Kapanmış krizin günlüğüne yazılmaz; olay sonrası değerlendirme tatbikat kaydında sürer" (K-056).
 
 ### Veri
 
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
 | Kriz (`tdr_bc_incidents`) | Kriz kaydı | Başlık, Önem, Durum, Durum (ne oldu, neyi etkiliyor), Şirket, Kriz lideri, İlan eden, İlan zamanı, Kurtarma zamanı, Kapanış zamanı, Olay sonrası rapor, Alınan dersler, Tatbikat | Yalnızca uç noktalar yazar; `KRZ-YYYY` |
-| Krizde devreye alınan planlar (`tdr_bc_incident_plans`) | Kriz–plan bağı | Kriz, Plan | API'de açılmaz; tekil: kriz + plan |
+| Krizde devreye alınan planlar (`tdr_bc_incident_plans`) | Kriz–plan bağı ve planın gerçek olay tatbikatı | Kriz, Plan, Tatbikat | API'de açılmaz; tekil: kriz + plan; tatbikat kapanışta yazılır (K-056) |
 | Kriz Görevleri (`tdr_bc_incident_tasks`) | Plan adımlarından görevler | Kriz, Plan, Aşama, Sıra, Yapılacak iş, Sorumlu, Hedef süre (dk), Durum, Tamamlanma, Tamamlayan, Not | Kriz kapanınca değişmez |
 | Kriz Günlüğü (`tdr_bc_incident_log`) | Karar, iletişim ve durum kaydı | Kriz, Tür, Metin, Yazan, Zaman | Değiştirilemez (`immutable=True`) |
 
@@ -859,12 +883,13 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
 - **Değiştirilemez kayıt:** kriz günlüğü; veritabanı tetikleyicisi güncelleme ve silmeyi reddeder.
 - **Denetim izi:** `DECLARE` (planlar, görev sayısı), görev `UPDATE` (durum, not), `LOG` (günlük türü), `TRANSITION`
   (hedef durum). Kapanışta açılan tatbikat için ayrı bir `CREATE` kaydı yazılmaz.
-- **Kriz odası ekranı:** başlıkta lider, ilan zamanı ve geçen süre; Durum, Görev (tamamlanan/toplam), İlerleme,
-  Planlar şeridi; aşama bazında görevler (sorumlu, hedef süre, plan kodu, tamamlayan, not); zaman sıralı günlük;
-  kapalıysa olay sonrası rapor ve tatbikat kaydı bağlantısı; etkin kriz yokken "Geçmiş krizler" listesi (son 50).
+- **Kriz odası ekranı:** başlıkta lider (görünen adıyla), ilan zamanı ve geçen süre; Durum, Görev (tamamlanan/toplam),
+  İlerleme, Kurtarma (süre veya "Sürüyor"), Planlar şeridi; aşama bazında görevler (sorumlu, hedef süre, plan kodu, tamamlayan, not); zaman sıralı günlük;
+  kapalıysa olay sonrası rapor ve her planın tatbikat kaydı (sonuç, hedef ve gerçekleşen süre) bağlantısı; etkin kriz yokken "Geçmiş krizler" listesi (son 50).
 - **Üst uyarı bandı:** "KRİZ MODU · kod · başlık · lider · durum"; dakikada bir yenilenir; dış denetçiye gösterilmez.
 - **Bildirim:** `crisis.declared`, `crisis.closed` (e-posta ve Teams kuyruğu, tekrar önleme anahtarıyla).
-- **İşlerim:** "Kriz görevlerim" (sorumlusu olduğu, kapalı olmayan krizde Yapılacak/Yapılıyor görevler). Günlük e-posta
+- **İşlerim:** "Kriz görevlerim" (en az Yazma seviyesindeki kullanıcının sorumlusu olduğu, kapalı olmayan krizde
+  Yapılacak/Yapılıyor görevler). Günlük e-posta
   özetinde kriz görevleri yer almaz.
 - **Süreklilik Panosu ve takvim:** kriz doğrudan gösterilmez; kapanıştan doğan tatbikat "Bu yıl tatbikat", tatbikat
   aralığı ve RTO açığı göstergelerine girer.
@@ -872,8 +897,8 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
 ### Diğer süreçlerle bağ ve entegrasyon
 
 - **7.2:** onaylı planın adımları görev listesinin kaynağıdır; planın "Ekip ve roller", "İletişim" ve "Aktivasyon
-  ölçütü" alanları kriz ekranında gösterilmez, plan ekranından okunur.
-- **7.3:** kapanışta Gerçek olay (kriz) tatbikatı; bulgu tatbikat kaydı üzerinden açılır.
+  ölçütü" alanları kriz ekranında gösterilmez, plan ekranından ve çevrimdışı kriz el kitabından okunur.
+- **7.3:** kapanışta devreye alınan her plan için Gerçek olay (kriz) tatbikatı; bulgu tatbikat kaydı üzerinden açılır.
 - **Bölüm 01:** bildirim kuyruğu (e-posta, Teams), İşlerim, üst uyarı bandı (KVKK ihlali ile ortak bant).
 - **ServiceNow görevi:** kriz için ServiceNow görevi açılmaz, ServiceNow olay kaydı okunmaz. Tek dolaylı yol: kriz →
   gerçek olay tatbikatı → tatbikat bulgusu (Yönetici) → DÖF → kullanıcının isteğiyle ServiceNow görevi (K-027 (7);
@@ -888,11 +913,11 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
   kuralları (yalnızca görev tablosu, açık istek, tekrar denememe).
 - `BCM-AN-27` **[Risk]** Gerçek olay tatbikatı yalnızca devreye alınan ilk plan için açılır (sıralama tanımsız);
   kapanış penceresi "plan bazında" tatbikat kaydına dönüşeceğini söyler. Diğer planlar sınanmamış görünür. Öneri: her
-  devreye alınan plan için ayrı kayıt; ekran metnini kodla eşitleyin.
+  devreye alınan plan için ayrı kayıt; ekran metnini kodla eşitleyin. **Giderildi (2026-12-08):** Kriz kapanışında devreye alınan her plan için ayrı "gerçek olay" tatbikatı açılır (plan koduna göre sırayla) ve `bc_incident_plans.exercise_id` ile krize bağlanır; her planın sonucu kendi görevlerinden ve kendi hedefinden (planın kapsadığı BİA'ların en kısa RTO'su) türetilir. Kapanış penceresi ve kriz ekranındaki "Olay sonrası" bölümü plan bazında tatbikatları listeler. Demo verisindeki eski krizler de plan bazında tamamlandı (K-056). Test: `tests/test_bolum07_sureklilik.py` (GercekOlay).
 - `BCM-AN-28` **[Risk]** Gerçekleşen kurtarma süresi ilan ile kapanış arasından ölçülür; Kurtarma zamanı (Normale
   dönüş) kullanılmaz; olay sonrası raporun yazılma süresi de RTO'ya eklenir. Sonuç yalnızca görev tamamlanma oranından
   türetilir ve hedef aşımı denetlenmez (bkz. BCM-AN-20). Öneri: gerçekleşen kurtarmayı ilan–kurtarma arası ölçün;
-  hedefi aşan gerçek olayı "Başarılı" saymayın.
+  hedefi aşan gerçek olayı "Başarılı" saymayın. **Giderildi (2026-12-08):** Gerçekleşen kurtarma süresi ilan ile kurtarma zamanı ("Normale dönüşe geç") arasından ölçülür; bu adım atlanırsa kapanış anı kurtarma zamanı olur, olay sonrası rapor süresi eklenmez. Krizi yeniden Etkin'e almak kurtarma zamanını temizler. Hedefi aşan gerçek olay "Başarılı" sayılmaz (K-048, K-056). Kriz ekranında "Kurtarma" süresi görünür. Test: `tests/test_bolum07_sureklilik.py` (GercekOlay).
 - `BCM-AN-29` **[Eksik]** Kriz sırasında plan dışı görev eklenemez, görev yeniden atanamaz; kriz lideri, önem ve
   açıklama değiştirilemez; Normale dönüş'ten Etkin'e dönüşün arayüzde düğmesi yok. Öneri: kriz ekibine görev ekleme ve
   atama; lider devri ve önem değişikliğinin günlüğe otomatik yazılması.
@@ -903,14 +928,14 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
   krizi kapatamaz); Görüntüleyici ve Denetçi sorumlusu olduğu görevi güncelleyebilir (rol tanımı "salt okunur"); kapanmış
   krizin günlüğüne sunucu yazmaya izin verir; etkin kriz listesi rol denetimi yapmadan MCP anahtarı dahil her kimliğe
   döner. Öneri: lider için açık kural veya liderin yönetim seviyesinde olma şartı; salt okunur rollerin görev
-  güncellemesi için karar; kapalı krizde günlüğü kilitleyin (gerekirse yalnızca "olay sonrası not" türü).
+  güncellemesi için karar; kapalı krizde günlüğü kilitleyin (gerekirse yalnızca "olay sonrası not" türü). **Giderildi (2026-12-08):** Kriz lideri kişi alanıdır; en az Yazma seviyesinde etkin bir kullanıcı olmalıdır (boşsa ilan eden). Lider kendi krizinde kriz ekibi yetkisi taşır (durum geçişleri, görevler). Görev sorumlusu görevi ancak en az Yazma seviyesindeyse ilerletir; Görüntüleyici ve Denetçi ilerletemez (K-046 ile tutarlı). Kapanmış krizin günlüğü kilitlidir (409). Etkin kriz listesi okuma yetkisi ister; MCP anahtarı reddedilir (K-056). Test: `tests/test_bolum07_sureklilik.py` (KrizYetkileri).
 - `BCM-AN-32` **[Eksik]** Etkilenen süreç, hizmet, şirket ve konum kriz kaydında yapılandırılmış değil (Şirket alanı
   var ama ekranda girilmiyor); kriz kayıp olayına veya ITSM büyük olayına bağlanmıyor; paydaş iletişimi ve çağrı ağacı
   yanıt takibi yok. Öneri: kriz–süreç/BİA bağı (etkilenen BİA'ların RTO'su kriz ekranında geri sayım olarak), kayıp
   olayı bağı (bkz. Bölüm 04), iletişim kaydı alt türleri.
 - `BCM-AN-33` **[Risk]** Platform kesintiden etkilenirse (bkz. BCM-V-11) planlara erişim için çevrimdışı çıktı yok.
   Öneri: onaylı planların ve iletişim listesinin dönemsel çevrimdışı dışa aktarımı (ör. onayda PDF), doküman
-  yönetiminde saklanması.
+  yönetiminde saklanması. **Giderildi (2026-12-08):** Çevrimdışı kriz el kitabı eklendi: Süreklilik Panosu'ndan (yönetim seviyesi) tüm onaylı planlar, plan ekranından tek onaylı plan, kendi içinde tam ve yazdırılabilir HTML olarak indirilir (devreye alma ölçütü, kapsam, ekip, iletişim, BİA hedefleri, kurtarma sırası, aşamalara göre adımlar). Her indirme denetim izine "dışa aktarım" olarak yazılır; panodaki "Çevrimdışı kopya" göstergesi kopya `bcm.offline_copy_days` (90) günden eskiyse veya sonrasında plan onaylandıysa "yenilenmeli" der. Kopya, platform kesintisinde de erişilebilmesi için doküman yönetiminde değil platform dışında saklanır (K-056). Test: `tests/test_bolum07_sureklilik.py` (CevrimdisiKopya).
 - `BCM-AN-34` **[Çelişki]** Kılavuz ilan formunda "etkilenen süreçler" alanından söz eder; form Başlık, Durum, Önem, Kriz
   lideri ve planlardan oluşur. Kılavuz "Kapanışta dersler ve bulgular kaydedilir" der; kapanış yalnızca olay sonrası
   rapor ve alınan dersleri alır, bulgu tatbikat kaydından ayrıca ve yalnızca Yönetici tarafından açılır. Öneri: kılavuzu

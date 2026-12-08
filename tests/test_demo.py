@@ -71,7 +71,7 @@ class Demo(Base):
         cmdb_risks = self.ok("GET", "/supplier_risks?source=cmdb_rule")
         self.assertIn(companies["Demo Banka A.Ş."]["id"], {r["company_id"] for r in cmdb_risks})   # müşteri riski
         bcm = self.ok("GET", "/bcm/overview")
-        self.assertEqual(bcm["rto_gaps"][0]["achieved_recovery_minutes"], 290)
+        self.assertIn(290, [g["achieved_recovery_minutes"] for g in bcm["rto_gaps"]])    # DR tatbikatı; gerçek olaylar da girer
         bia = self.ok("GET", f"/bias/{self.ok('GET', '/bias?status=approved')[0]['id']}/context")
         self.assertTrue(bia["mtpd_hours"] and bia["applications"] and bia["impacts"])
         docs = self.ok("GET", "/documents-overview")
@@ -285,6 +285,27 @@ class Demo(Base):
             moved = rows(db, """SELECT DISTINCT l.actor, g.role FROM tdr_audit_log l JOIN users u ON u.username=l.actor
                 JOIN tdr_user_roles g ON g.user_id=u.id WHERE l.object_type='grc_actions' AND l.changes_json LIKE '%as_owner": true%'""")
             self.assertLessEqual({"VIEWER", "UNIT_USER"}, {m["role"] for m in moved})
+            # K-056: gözden geçirme işlemi, kalkmış plan, plan bazında gerçek olay tatbikatı, lider kullanıcı adı, el kitabı
+            reviewed = rows(db, "SELECT object_type, actor FROM tdr_audit_log WHERE method='REVIEW' AND object_type IN "
+                                "('bias','bc_plans')")
+            self.assertGreaterEqual(sum(r["object_type"] == "bias" for r in reviewed), 3)
+            self.assertGreaterEqual(sum(r["object_type"] == "bc_plans" for r in reviewed), 1)
+            self.assertEqual(one(db, "SELECT COUNT(*) AS n FROM tdr_bc_incident_plans m JOIN tdr_bc_incidents k "
+                                     "ON k.id=m.incident_id WHERE k.status='closed' AND m.exercise_id IS NULL")["n"], 0)
+            self.assertEqual(one(db, "SELECT COUNT(*) AS n FROM tdr_bc_incidents WHERE commander NOT IN "
+                                     "(SELECT username FROM users)")["n"], 0)
+            fire = one(db, "SELECT id, commander FROM tdr_bc_incidents WHERE title LIKE 'Ana yerleşkede yangın%'")
+            self.assertEqual(fire["commander"], "zeynep.demir")
+            self.assertTrue(one(db, "SELECT id FROM tdr_audit_log WHERE method='EXPORT' AND object_type='bc_plans' "
+                                    "AND object_id IS NULL"))
+        crisis = self.ok("GET", f"/bc_incidents/{fire['id']}/context")
+        self.assertEqual(sorted(p["exercise_outcome"] for p in crisis["plans"]), ["partially_successful", "successful"])
+        self.assertEqual(crisis["progress"]["recovery_minutes"], 95)
+        retired = next(p for p in self.ok("GET", "/bc_plans?status=retired") if p["title"].startswith("Eski Veri Merkezi"))
+        self.assertEqual(self.call("PATCH", f"/bc_plans/{retired['id']}", {"document_id": None})[0], 409)
+        overview = self.ok("GET", "/bcm/overview")
+        self.assertGreaterEqual(overview["bia_review_overdue"], 1)
+        self.assertFalse(overview["offline_copy"]["stale"])
 
     def test_eski_demoya_bolum_eklenir(self):
         from unittest import mock

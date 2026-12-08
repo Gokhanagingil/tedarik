@@ -664,3 +664,55 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Bulgunun bütün kapanış ve yeniden açılış öyküsü kayıtta kalır.
 - DÖF'ün ilerlemesi sahibinin sorumluluğundadır; başkası onun adına ilerletemez.
 - Yeni alanlar `audits.untested_reason`, `evidence_requests.accepted_version`, `evidence_requests.accepted_sha256`, `findings.reopen_reason`. Yeni değişmez tablo `finding_history`. Yeni politika `audit.untested_requires_reason`. Yeni uç nokta `POST /grc_actions/{id}/progress`. Yeni bağımlılık yok.
+
+## K-056 İş sürekliliği kuralları: gözden geçirme işlemi, dört gözde kişi eşleşmesi, kalkmış plan kilidi, plan bazında gerçek olay tatbikatı, kurtarma süresi, kriz yetkileri, çevrimdışı kopya (analiz Ö11)
+**Bağlam.** Analizin Bölüm 07'sindeki açık [Risk] maddeleri (BCM-AN-03, 04, 15, 27, 28, 31, 33):
+- BİA ve planda "gözden geçirildi" işlemi yoktu. Onayda gelecekteki tarih korunduğu için erken revizyon tarihi ileri almıyordu. Taslakta ve onaylı planda tarih elle, üst sınırsız değiştirilebiliyordu. 365 gün kodda sabitti. Panoda gözden geçirmesi geciken BİA görünmüyordu.
+- Dört göz denetimi sahip ve hazırlayanı yalnızca kullanıcı adıyla karşılaştırıyordu; eski kayıtta görünen adla yazılmış sahip kendi kaydını onaylayabiliyordu.
+- Yürürlükten kalkmış plan sunucuda kilitli değildi.
+- Kriz kapanınca yalnızca devreye alınan ilk plan (sırası tanımsız) için gerçek olay tatbikatı açılıyordu; diğer planlar sınanmamış görünüyordu.
+- Gerçekleşen kurtarma süresi ilan ile kapanış arasından ölçülüyordu; olay sonrası raporun yazılma süresi RTO'ya ekleniyordu.
+- Kriz liderinin sistemde yetkisi yoktu. Görüntüleyici ve Denetçi sorumlusu olduğu görevi güncelleyebiliyordu. Kapanmış krizin günlüğüne yazılabiliyordu. Etkin kriz listesi rol denetimi yapmadan her kimliğe (MCP anahtarı dahil) dönüyordu.
+- Platform kesintiden etkilenirse planlara erişmek için çevrimdışı kopya yoktu.
+
+**Karar.**
+1. **Gözden geçirme döngüsü (BCM-AN-03, 15).**
+   - Süre politika `bcm.review_months` (varsayılan 12, 1–36 ay) ile yönetilir; BİA ve plan için ortaktır.
+   - `review_date` sunucu yazar; formdan veya API'den gönderilemez. Onayda her zaman onay günü + `bcm.review_months` olarak yeniden hesaplanır. Erken revizyon da tarihi ileri alır.
+   - Yeni "Gözden geçirildi" işlemi (`action: "review"`, not en az 10 karakter): yalnızca Onaylı kayıtta. Kaydın sahibi (en az Yazma seviyesi, K-046; BİA'da birim kapsamı) veya yönetim seviyesi yapar. İçerik değişmez, dört göz gerekmez. Sonraki tarih bugün + `bcm.review_months` olur. `last_reviewed_at` ve `last_reviewed_by` yazılır; not denetim izine (`REVIEW`) girer. İçerik değişecekse kayıt revizyona alınır.
+   - Süreklilik Panosu gözden geçirmesi geciken BİA sayısını gösterir. İşlerim, plan sahibine de gözden geçirme tarihine 30 gün kala planı gösterir.
+2. **Kalkmış plan kilidi (BCM-AN-15).** Yürürlükten kalkmış planın alanları, adımları, kurtarılacak uygulamaları ve BİA kapsamı değişmez (409). Onaylı planda formdan yalnızca bağlı doküman değişir.
+3. **Dört gözde kişi eşleşmesi (BCM-AN-04).** BİA ve plan onayında hazırlayan ve sahip, kullanıcı adıyla ya da tek bir etkin kullanıcıya çevrilebilen görünen adla karşılaştırılır. K-050 (3)'teki temkinli kural burada da geçerlidir.
+4. **Plan bazında gerçek olay tatbikatı (BCM-AN-27).**
+   - Kapanışta devreye alınan her plan için, plan koduna göre sırayla ayrı bir "Gerçek olay (kriz)" tatbikatı açılır.
+   - Hedef: o planın kapsadığı BİA'ların en kısa RTO'su.
+   - Sonuç: o planın görevleri tamamlanmış veya atlanmışsa ve hedef aşılmamışsa Başarılı; değilse Kısmen başarılı (K-048).
+   - Bağ `bc_incident_plans.exercise_id` alanında tutulur. Kriz kaydındaki `exercise_id` ilk planın tatbikatını göstermeye devam eder.
+   - Kriz ekranı her planın tatbikatını sonucuyla listeler.
+5. **Gerçekleşen kurtarma süresi (BCM-AN-28).**
+   - İlan ile Kurtarma zamanı (Normale dönüşe geçiş) arasındaki dakikadır.
+   - Kriz Normale dönüşe geçmeden kapatılırsa kapanış anı kurtarma zamanı sayılır ve kayda yazılır.
+   - Kriz Normale dönüşten yeniden Etkin'e alınırsa kurtarma zamanı silinir; önceki an günlükte kalır.
+6. **Kriz yetkileri (BCM-AN-31).**
+   - Kriz lideri bir platform kullanıcısıdır (kişi alanı, K-050). İlanda etkin bir kullanıcı ve en az Yazma seviyesinde olmalıdır; Görüntüleyici ve Denetçi lider olamaz. Lider boşsa ilan eden kişi olur.
+   - Lider, kendi krizinde yönetim seviyesiyle aynı işleri yapar: aşama geçişi, kapanış, tüm görevleri güncelleme, günlüğe yazma. Kriz ilanı yönetim seviyesinde kalır.
+   - Görev sorumlusu görevini yalnızca en az Yazma seviyesindeyse günceller (K-046). Görüntüleyici ve Denetçi kriz görevlerini izler, güncellemez; İşlerim'de "Kriz görevlerim" de Yazma seviyesi ister.
+   - Kapanmış krizin günlüğüne yazılmaz (409). Olay sonrası değerlendirme tatbikat kaydının raporunda ve alınan derslerde sürer.
+   - Etkin kriz listesi kaynak okuma yetkisi ister (`authz.check`). MCP ve toplayıcı anahtarı alamaz; iç kullanıcıların hepsi görür.
+7. **Çevrimdışı kopya (BCM-AN-33).**
+   - "Kriz el kitabı" (`GET /bc_plans/offline`): onaylı planların tamamı tek, kendi içinde bütün bir HTML dosyasıdır. Dış kaynak kullanmaz; tarayıcıda açılır, yazdırılır veya PDF'e çevrilir.
+   - İçerik her plan için şunlardır: kimlik ve onay bilgisi, gözden geçirme tarihi, kapsam, devreye alma ölçütü, strateji, ekip ve roller, iletişim (çağrı ağacı), kapsadığı BİA'lar (MTPD, RTO, RPO), kurtarma sırası ve adımlar.
+   - El kitabını yalnızca yönetim seviyesi (kriz ekibi), kullanıcı oturumuyla indirir. Tek planın kopyası (`GET /bc_plans/{id}/offline`) yalnızca Onaylı planda ve plan okuma yetkisiyle alınır.
+   - Her indirme denetim izine yazılır (`EXPORT`).
+   - Süreklilik Panosu son el kitabı tarihini gösterir. Tarih politika `bcm.offline_copy_days` (varsayılan 90 gün) süresinden eskiyse veya ondan sonra onaylanan plan varsa uyarır.
+   - Kopya bilerek platform dışında saklanır (basılı, şifreli taşınabilir ortam, kurumun ayrı dosya alanı): doküman yönetimi de aynı platformda olduğundan kesintide ona da erişilemez.
+
+**Sonuç.**
+- Gözden geçirme kanıtlanabilir bir işlem olur; tarih yalnızca onay veya gözden geçirme ile ilerler.
+- Sahibi görünen adla yazılmış eski kayıtta da dört göz çalışır. Kalkmış plan değişmez.
+- Krizdeki her plan sınanmış görünür; kurtarma süresi rapor yazımını içermez.
+- Kriz liderinin yetkisi kayıtla tanımlıdır; salt okunur roller kriz kaydını değiştiremez.
+- Platform kesintisinde planlar basılı veya dosya kopyasından okunur.
+- Yeni alanlar: `bias.last_reviewed_at`, `bias.last_reviewed_by`, `bc_plans.last_reviewed_at`, `bc_plans.last_reviewed_by`, `bc_incident_plans.exercise_id`.
+- Yeni politikalar: `bcm.review_months`, `bcm.offline_copy_days`.
+- Yeni uç noktalar: `GET /bc_plans/offline`, `GET /bc_plans/{id}/offline`. Yeni bağımlılık yok.

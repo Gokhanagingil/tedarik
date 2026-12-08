@@ -36,7 +36,7 @@ FIELDS = {
     "policy_exceptions": ("owner",), "evidence_requests": ("assignee",), "access_reviews": ("reviewer",),
     "control_tasks": ("assignee",),
     # süreklilik
-    "bias": ("owner",), "bc_plans": ("owner",), "bc_exercises": ("facilitator",),
+    "bias": ("owner",), "bc_plans": ("owner",), "bc_exercises": ("facilitator",), "bc_incidents": ("commander",),
     # veri yönetişimi
     "data_domains": ("owner", "steward"), "data_sources": ("owner", "steward", "custodian"),
     "data_tables": ("owner", "steward", "custodian"), "glossary_terms": ("owner", "steward"),

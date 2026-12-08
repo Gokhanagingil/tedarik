@@ -40,7 +40,11 @@ Bu rol KVKK kayıtlarının tamamına yazabilir. Ayrıntı "KVKK ve kişisel ver
 
 ## Süreklilik ve dokümanlar
 
-İş sürekliliği planları ve tatbikatlar yönetim seviyesindedir; bu rol planı hazırlayabilir ve tatbikatı yürütebilir. Doküman ve BİA'yı **hazırlayan kişi onaylayamaz** (dört göz).
+İş sürekliliği planları ve tatbikatlar yönetim seviyesindedir; bu rol planı hazırlayabilir ve tatbikatı yürütebilir. Doküman, BİA ve planı **hazırlayan kişi ve sahibi onaylayamaz** (dört göz).
+
+- Onaylı BİA ve planların gözden geçirme tarihini sistem yazar; içerik değişmeden yeniden değerlendirilen kayıtta **Gözden geçirildi** deyip not yazarsınız.
+- **Süreklilik Panosu → Kriz el kitabı (çevrimdışı)** ile tüm onaylı planları tek dosyada indirir, platform dışında saklarsınız. Pano, kopya eskidiğinde veya sonrasında yeni plan onaylandığında "yenilenmeli" uyarısı verir.
+- Kriz ilan edebilir, kriz ekibi olarak durum geçişlerini ve görevleri yönetebilirsiniz.
 
 ## Veri yönetişimi
 
