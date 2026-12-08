@@ -841,7 +841,10 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     kontrol test edilerek"), artık planlı kontrol der ve gerekçe varsa kapsam sınırlamasını yazar. Talep çekmecesi kabul
     edilmiş talepte boş "İncelenecek sürüm" satırı göstermiyor; kabulden sonra yüklenen sürüm "Kanıtın güncel sürümü"
     olarak ayrıca görünür.
-  - Yerelde SQLite tam tur 365 test, paketsiz SQLite ilgili 55 test, tarayıcı duman testi ve yerel kabul 33/33.
+  - Yerelde SQLite ve PostgreSQL tam tur 365 test, paketsiz SQLite ilgili 55 test, tarayıcı duman testi ve yerel kabul
+    33/33; CI dört iş yeşil (02acfbf). Sunucu (dağıtım 47949665957, 02acfbf): `volume_audit_closure` yüklendi, var olan
+    parolalar değişmedi; kabul 33/33 (K-055 denetimi: kapsam sınırlamalı 1 denetim, sonuçlanmış 13 denetimde açık talep
+    yok, kabul edilen sürümü dondurulmuş 28 talep). En yavaş yanıtlar SLA ölçümleri 1.374 ms, risk kaydı 1.210 ms.
 
 ## Bilinen eksikler
 
