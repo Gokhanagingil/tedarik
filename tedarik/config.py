@@ -53,7 +53,7 @@ class Config:
                 raise ValueError(f"{name} https:// ile başlamalı")
         if self.sn_mcp_token_url and not self.sn_mcp_client_id:
             raise ValueError("TEDARIK_SN_MCP_TOKEN_URL için TEDARIK_SN_MCP_CLIENT_ID gerekli")
-        names = [m.strip() for m in env.get("TEDARIK_MODULES", DEFAULT_MODULES).split(",") if m.strip()]
+        names = [m.strip() for m in (env.get("TEDARIK_MODULES") or DEFAULT_MODULES).split(",") if m.strip()]   # boş: varsayılan (K-063)
         self.modules = ["core"] + [m for m in names if m != "core"]
         self.api_key = self._secret(env)
         self._validate()

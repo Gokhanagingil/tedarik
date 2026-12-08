@@ -1017,3 +1017,27 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Parametre değişikliği gerekçelidir. Mevzuat süreli parametreler dört gözle değişir.
 - Eşzamanlı düzenleme ve çift gönderim kayıt kaybına veya çift kayda yol açmaz.
 - Deneme çalıştırması gerçek uygulamayla aynı hataları gösterir.
+
+## K-063 Kurum sunucusuna kurulum: kurum sertifikası, kurumsal ters vekil ve çıkış vekili
+
+**Bağlam.** Geliştirme kurum sunucularına taşınacak. K-014 test sunucusu içindi: Caddy sertifikayı Let's Encrypt'ten alır ve uygulama portu yalnızca `127.0.0.1` üzerinde açıktır. Kurum sunucusu çoğu zaman internetten erişilemez (ACME çalışmaz), kurumun kendi sertifikası veya merkezî ters vekili (F5, nginx, IIS ARR vb.) vardır, dış bağlantılar kurum vekilinden geçer. Bu ayarlar şimdiye kadar elle compose dosyası değiştirmeden yapılamıyordu.
+
+**Karar.**
+1. **Kurulum ayarları tek dosyada.** `/opt/tedarik/settings.env` (yalnızca root) kurulumun kalıcı ayarlarını tutar; betik dosyadaki `TEDARIK_*` anahtarlarını okur. Kurulum girdisiyle gelen alan adı yalnızca `TEDARIK_DOMAIN` satırını değiştirir, diğer satırlar korunur.
+2. **Üç erişim biçimi:**
+   - *Yalnızca sunucu içi* (varsayılan): ayar yoksa uygulama `127.0.0.1:18090` üzerinde dinler. Davranış değişmez.
+   - *Yerleşik Caddy* (`TEDARIK_DOMAIN`): Caddy 443'ü açar. `secrets/tls_cert.pem` (sunucu sertifikası ve ara sertifikalar) ile `secrets/tls_key.pem` doluysa kurum sertifikası kullanılır, ACME'ye çıkılmaz. Dosyalar boşsa Let's Encrypt kullanılır (K-014).
+   - *Kurumsal ters vekil* (`TEDARIK_PUBLIC_URL`, alan adı yok): Caddy başlatılmaz. TLS'yi kurum vekili sonlandırır. Uygulama Secure çerezle ve vekilin eklediği son `X-Forwarded-For` ile çalışır. Vekil `Host` başlığını özgün haliyle iletmelidir; köken denetimi ve Entra dönüşü bu başlığa bakar.
+3. **Dinleme adresi (`TEDARIK_BIND`).** Kurum vekili başka makinedeyse uygulama portu sunucunun iç ağ adresinde açılabilir. Bu, K-014'teki "yalnızca 127.0.0.1" kuralının istisnasıdır. Koşulları:
+   - Değer yalnızca IPv4 adresidir; varsayılan `127.0.0.1`.
+   - Port düz HTTP'dir. Bu yüzden sunucu güvenlik duvarında yalnızca vekilin adresine açılır; kurulum betiği bunu hatırlatır.
+   - `0.0.0.0` kabul edilir ama uyarı verilir.
+4. **Çıkış vekili.** `TEDARIK_OUTBOUND_PROXY` verilirse uygulamanın dış HTTPS istekleri bu vekilden gider (Entra, ServiceNow, Teams). `TEDARIK_NO_PROXY` ek muafiyetleri alır; `db` ve `localhost` her zaman muaftır. SMTP vekilden geçmez.
+5. **Modül seçimi.** `TEDARIK_MODULES` ayarı compose'a geçer. Boş değer varsayılan modül listesi demektir; yalnızca çekirdek demek değildir.
+6. **Kurulum sonu denetimi.** Sağlık denetimi ayrı bir Python imajı çekmez. Uygulamanın kendi imajıyla, dinlenen adres üzerinden yapılır. Böylece kurulum, internete çıkışı kısıtlı sunucuda da tamamlanır.
+
+**Sonuç.**
+- Test sunucusunun kurulumu aynen çalışır; `settings.env` içinde yalnızca alan adı var.
+- Kurum sunucusunda compose dosyası değiştirilmez; ayarlar `settings.env` ve sır dosyalarındadır.
+- TLS sonlandırma kurum vekilindeyse vekil ile uygulama arasındaki ağ kesimi kurumun sorumluluğundadır. Bunun için port yalnızca vekile açılır.
+- TLS denetimi (SSL inspection) yapan çıkış vekilinde kurum kök sertifikasının uygulamaya eklenmesi henüz yok. Entra, ServiceNow ve Teams adresleri denetimden muaf tutulmalıdır.

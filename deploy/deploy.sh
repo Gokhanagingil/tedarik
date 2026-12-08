@@ -1,6 +1,8 @@
 #!/bin/sh
 # Tedarik Portalı sunucu kurulumu ve güncellemesi. Sunucuda root (veya sudo) ile, kaynak klasörünün kökünden:
 #   sh deploy/deploy.sh
+# Kurum ayarları (alan adı, kurum sertifikası, kurumsal ters vekil, çıkış vekili, modüller) /opt/tedarik/settings.env
+# ve /opt/tedarik/secrets içindedir; compose dosyası elle değiştirilmez (docs/DAGITIM.md, K-063).
 # Yalıtım kuralları: yalnızca "tedarik" compose projesine dokunulur; başka konteyner, ağ, volume veya ters vekil
 # ayarı değiştirilmez; sunucu genelinde prune veya "down -v" yapılmaz. Başlamadan önce ve sonra diğer
 # konteynerlerin kimliği ve başlama zamanı karşılaştırılır; fark varsa betik hata verir.
@@ -27,30 +29,71 @@ docker compose version
 
 umask 077
 mkdir -p "$BASE/secrets" "$BASE/backups"
+# Kurum sertifikası yuvaları (K-063): boş dosya "Let's Encrypt kullan" demektir. compose her komutta dosyaları arar.
+for slot in tls_cert.pem tls_key.pem; do [ -e "$BASE/secrets/$slot" ] || : > "$BASE/secrets/$slot"; done
 
-# Kalıcı kurulum ayarları (ör. alan adı) sunucuda tutulur; sonraki kurulumlar aynı ayarla çalışır.
+valid_domain() { case "$1" in *[!a-z0-9.,-]*|,*|*,|*,,*|"") return 1;; esac; }
+# Kalıcı kurulum ayarları sunucuda tutulur; sonraki kurulumlar aynı ayarla çalışır. Kurulum girdisiyle gelen alan adı
+# yalnızca TEDARIK_DOMAIN satırını değiştirir; elle yazılan diğer ayarlar (K-063) korunur.
 SETTINGS="$BASE/settings.env"
 if [ -n "${TEDARIK_DOMAIN:-}" ]; then
-  printf 'TEDARIK_DOMAIN=%s\n' "$TEDARIK_DOMAIN" > "$SETTINGS"
+  valid_domain "$TEDARIK_DOMAIN" || { echo "Geçersiz alan adı: $TEDARIK_DOMAIN" >&2; exit 1; }
+  { grep -v '^TEDARIK_DOMAIN=' "$SETTINGS" 2>/dev/null || true; printf 'TEDARIK_DOMAIN=%s\n' "$TEDARIK_DOMAIN"; } > "$SETTINGS.new"
+  mv "$SETTINGS.new" "$SETTINGS"
 fi
 if [ -f "$SETTINGS" ]; then
-  . "$SETTINGS"
-  export TEDARIK_DOMAIN
+  set -a; . "$SETTINGS"; set +a
 fi
+PORT=${TEDARIK_PORT:-$PORT}
+BIND=${TEDARIK_BIND:-127.0.0.1}
+case "$PORT" in *[!0-9]*|"") echo "TEDARIK_PORT bir port numarası olmalı: $PORT" >&2; exit 1;; esac
+printf '%s' "$BIND" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || { echo "TEDARIK_BIND bir IPv4 adresi olmalı: $BIND" >&2; exit 1; }
+export TEDARIK_PORT="$PORT" TEDARIK_BIND="$BIND" TEDARIK_CADDYFILE=Caddyfile
 if [ -n "${TEDARIK_DOMAIN:-}" ]; then
   # Birden çok adres virgülle verilebilir (ör. kurum alan adı ve eski adres); ilki ana adrestir (bildirim bağlantıları,
   # Entra dönüşü). Her adres için sertifika ayrı alınır.
-  case "$TEDARIK_DOMAIN" in *[!a-z0-9.,-]*|,*|*,|*,,*) echo "Geçersiz alan adı: $TEDARIK_DOMAIN" >&2; exit 1;; esac
+  valid_domain "$TEDARIK_DOMAIN" || { echo "Geçersiz alan adı: $TEDARIK_DOMAIN" >&2; exit 1; }
   TEDARIK_PRIMARY_DOMAIN=${TEDARIK_DOMAIN%%,*}
   TEDARIK_SITES=$(printf '%s' "$TEDARIK_DOMAIN" | sed 's/,/, /g')
   export TEDARIK_SITES
   export COMPOSE_PROFILES=tls TEDARIK_COOKIE_SECURE=1 TEDARIK_TRUST_PROXY=1
+  # Kurum sertifikası (K-063): iki dosya da doluysa Caddy onları kullanır ve ACME'ye çıkmaz.
+  if [ -s "$BASE/secrets/tls_cert.pem" ] && [ -s "$BASE/secrets/tls_key.pem" ]; then
+    export TEDARIK_CADDYFILE=Caddyfile.cert
+    if command -v openssl >/dev/null 2>&1 && ! openssl x509 -checkend 1209600 -noout -in "$BASE/secrets/tls_cert.pem" >/dev/null 2>&1; then
+      echo "UYARI: kurum sertifikasının süresi 14 gün içinde doluyor veya dolmuş (secrets/tls_cert.pem)" >&2
+    fi
+    echo "TLS: kurum sertifikası (secrets/tls_cert.pem); Let's Encrypt kullanılmaz"
+  elif [ -s "$BASE/secrets/tls_cert.pem" ] || [ -s "$BASE/secrets/tls_key.pem" ]; then
+    echo "Kurum sertifikası için secrets/tls_cert.pem ve secrets/tls_key.pem birlikte gerekli" >&2
+    exit 1
+  fi
   if command -v ss >/dev/null 2>&1 && ss -ltn "sport = :443" | grep -q LISTEN && \
      ! docker ps --filter label=com.docker.compose.project=$PROJECT --format '{{.Ports}}' 2>/dev/null | grep -q ':443->'; then
     echo "443. port başka bir uygulama tarafından kullanılıyor; TLS ters vekili başlatılamaz" >&2
     exit 1
   fi
 fi
+if [ -n "${TEDARIK_DOMAIN:-}" ]; then
+  export TEDARIK_PUBLIC_URL="https://$TEDARIK_PRIMARY_DOMAIN"
+elif [ -n "${TEDARIK_PUBLIC_URL:-}" ]; then
+  # Kurumsal ters vekil (K-063): TLS'yi kurumun vekili sonlandırır, Caddy başlatılmaz. Vekil Host başlığını korur ve
+  # X-Forwarded-For ekler; uygulama Secure çerezle çalışır.
+  case "$TEDARIK_PUBLIC_URL" in https://?*) ;; *) echo "TEDARIK_PUBLIC_URL https:// ile başlamalı" >&2; exit 1;; esac
+  export TEDARIK_PUBLIC_URL="${TEDARIK_PUBLIC_URL%/}" TEDARIK_COOKIE_SECURE=1 TEDARIK_TRUST_PROXY="${TEDARIK_TRUST_PROXY:-1}"
+fi
+if [ "$BIND" != 127.0.0.1 ]; then
+  if [ -n "${TEDARIK_DOMAIN:-}" ] || [ -z "${TEDARIK_PUBLIC_URL:-}" ]; then
+    echo "TEDARIK_BIND yalnızca kurumsal ters vekille (TEDARIK_PUBLIC_URL, TEDARIK_DOMAIN boş) kullanılır" >&2
+    exit 1
+  fi
+  echo "UYARI: uygulama portu $BIND:$PORT üzerinde düz HTTP ile açılıyor; sunucu güvenlik duvarında bu porta yalnızca kurum ters vekilinin adresinden izin verin" >&2
+fi
+# Kurum çıkış vekili (K-063): Entra, ServiceNow ve Teams istekleri için. db ve localhost her zaman muaf.
+if [ -n "${TEDARIK_OUTBOUND_PROXY:-}" ]; then
+  case "$TEDARIK_OUTBOUND_PROXY" in http://?*|https://?*) ;; *) echo "TEDARIK_OUTBOUND_PROXY http:// veya https:// ile başlamalı" >&2; exit 1;; esac
+fi
+export TEDARIK_NO_PROXY_ALL="db,localhost,127.0.0.1${TEDARIK_NO_PROXY:+,$TEDARIK_NO_PROXY}"
 # ServiceNow CMDB bağlantısı (isteğe bağlı, K-019): adres ve kullanıcı ayar dosyasında, parola sır dosyasında.
 # Parola Git'e ve CI günlüğüne girmez; yönetici sunucuda $BASE/secrets/sn_password dosyasına yazar.
 SN_SETTINGS="$BASE/servicenow.env"
@@ -79,9 +122,9 @@ fi
 ENTRA_SETTINGS="$BASE/entra.env"
 if [ -f "$ENTRA_SETTINGS" ]; then
   . "$ENTRA_SETTINGS"
-  [ -n "${TEDARIK_DOMAIN:-}" ] || { echo "Entra girişi için HTTPS alan adı (TEDARIK_DOMAIN) gerekli" >&2; exit 1; }
+  [ -n "${TEDARIK_PUBLIC_URL:-}" ] || { echo "Entra girişi için HTTPS adres gerekli (TEDARIK_DOMAIN veya TEDARIK_PUBLIC_URL)" >&2; exit 1; }
   [ -s "$BASE/secrets/entra_client_secret" ] || { echo "Entra istemci sırrı yok: $BASE/secrets/entra_client_secret" >&2; exit 1; }
-  TEDARIK_ENTRA_REDIRECT_URI="${TEDARIK_ENTRA_REDIRECT_URI:-https://$TEDARIK_PRIMARY_DOMAIN/auth/entra/callback}"
+  TEDARIK_ENTRA_REDIRECT_URI="${TEDARIK_ENTRA_REDIRECT_URI:-$TEDARIK_PUBLIC_URL/auth/entra/callback}"
   export TEDARIK_AUTH_MODE=entra TEDARIK_ENTRA_TENANT_ID TEDARIK_ENTRA_CLIENT_ID TEDARIK_ENTRA_AUTH_CONTEXT \
     TEDARIK_ENTRA_REDIRECT_URI TEDARIK_ENTRA_CLIENT_SECRET_FILE=/run/secrets/entra_client_secret
 fi
@@ -97,11 +140,10 @@ esac
 if [ ! -f "$ENTRA_SETTINGS" ] && [ -f "$AUTH_SETTINGS" ]; then
   . "$AUTH_SETTINGS"
   if [ "${TEDARIK_AUTH_MODE:-local}" = entra ]; then
-    [ -n "${TEDARIK_DOMAIN:-}" ] || { echo "Entra girişi için HTTPS alan adı (TEDARIK_DOMAIN) gerekli" >&2; exit 1; }
+    [ -n "${TEDARIK_PUBLIC_URL:-}" ] || { echo "Entra girişi için HTTPS adres gerekli (TEDARIK_DOMAIN veya TEDARIK_PUBLIC_URL)" >&2; exit 1; }
     export TEDARIK_AUTH_MODE=entra
   fi
 fi
-[ -n "${TEDARIK_DOMAIN:-}" ] && export TEDARIK_PUBLIC_URL="https://$TEDARIK_PRIMARY_DOMAIN"
 chmod 0700 "$BASE" "$BASE/secrets" "$BASE/backups"
 
 others() {   # bu projeye ait olmayan konteynerler: kimlik, ad, başlama zamanı
@@ -111,10 +153,10 @@ others() {   # bu projeye ait olmayan konteynerler: kimlik, ad, başlama zamanı
 }
 others > "$BASE/.others-before"
 
-# Port denetimi: 127.0.0.1:$PORT başka bir süreçte ise dur (bu projenin kendi konteyneri hariç).
+# Port denetimi: $PORT başka bir süreçte ise dur (bu projenin kendi konteyneri hariç).
 if command -v ss >/dev/null 2>&1 && ss -ltn "sport = :$PORT" | grep -q LISTEN; then
-  if ! $COMPOSE ps --format '{{.Ports}}' 2>/dev/null | grep -q "127.0.0.1:$PORT->"; then
-    echo "127.0.0.1:$PORT başka bir uygulama tarafından kullanılıyor; TEDARIK_PORT ile başka port seçin" >&2
+  if ! $COMPOSE ps --format '{{.Ports}}' 2>/dev/null | grep -q ":$PORT->"; then
+    echo "$PORT. port başka bir uygulama tarafından kullanılıyor; TEDARIK_PORT ile başka port seçin" >&2
     exit 1
   fi
 fi
@@ -132,6 +174,7 @@ for optional in sn_password sn_mcp_token sn_mcp_client_secret entra_client_secre
 done
 chown 10001:10001 "$BASE/secrets/database_url" "$BASE/secrets/mcp_api_key" "$BASE/secrets/app_secret_key" "$BASE/secrets/sn_password" \
   "$BASE/secrets/sn_mcp_token" "$BASE/secrets/sn_mcp_client_secret" "$BASE/secrets/entra_client_secret"
+chown 0:0 "$BASE/secrets/tls_cert.pem" "$BASE/secrets/tls_key.pem"   # Caddy (root, yetkisiz) okur
 chmod 0400 "$BASE/secrets/"*
 
 # Güncellemeden önce veritabanı yedeği (veritabanı çalışıyorsa).
@@ -139,6 +182,11 @@ if $COMPOSE ps --status running --services 2>/dev/null | grep -qx db; then
   sh "$SRC/deploy/backup.sh" pre-deploy
 fi
 
+# Alan adı yoksa bu projenin önceki kurulumdan kalan TLS vekili kaldırılır (ör. kurumsal ters vekile geçiş, K-063);
+# sertifika volume'u korunur.
+if [ -z "${TEDARIK_DOMAIN:-}" ]; then
+  $COMPOSE --profile tls rm -sf proxy >/dev/null 2>&1 || true
+fi
 [ "${TEDARIK_SKIP_BUILD:-0}" = 1 ] || $COMPOSE build --pull=false app   # 1: hazır imaj (ör. CI'da derlenip taranmış)
 $COMPOSE up -d --wait --wait-timeout 120
 
@@ -180,9 +228,11 @@ if [ "${TEDARIK_SEED_DEMO:-0}" = 1 ] || [ "${TEDARIK_SEED_DEMO:-}" = true ]; the
   esac
 fi
 
-status=$(docker run --rm --network host python:3.12-alpine@sha256:213242b537a1c166a0c53e903461fc18d5518e7196c93dbecda452660a848918 \
-  python -c "import urllib.request,urllib.error
-try: urllib.request.urlopen('http://127.0.0.1:$PORT/api/health', timeout=5); print(200)
+# Sağlık denetimi dinlenen adres üzerinden, uygulamanın kendi imajıyla (ek imaj çekilmez; K-063).
+PROBE=$BIND
+[ "$PROBE" != 0.0.0.0 ] || PROBE=127.0.0.1
+status=$(docker run --rm --network host --entrypoint python "tedarik-app:$TEDARIK_RELEASE" -c "import urllib.request,urllib.error
+try: urllib.request.urlopen('http://$PROBE:$PORT/api/health', timeout=5); print(200)
 except urllib.error.HTTPError as e: print(e.code)" 2>/dev/null || true)
 [ "$status" = "401" ] || { echo "Sağlık denetimi beklenmedik sonuç verdi: $status" >&2; exit 1; }
 
@@ -232,7 +282,10 @@ if ! cmp -s "$BASE/.others-before" "$BASE/.others-after"; then
   exit 1
 fi
 if [ -n "${TEDARIK_DOMAIN:-}" ]; then
-  echo "Tedarik Portalı çalışıyor: $(printf '%s' "$TEDARIK_DOMAIN" | sed 's/^/https:\/\//; s/,/ ve https:\/\//g') (sertifika ilk açılışta otomatik alınır). Diğer konteynerler değişmedi."
+  if [ "$TEDARIK_CADDYFILE" = Caddyfile.cert ]; then how="kurum sertifikasıyla"; else how="sertifika ilk açılışta otomatik alınır"; fi
+  echo "Tedarik Portalı çalışıyor: $(printf '%s' "$TEDARIK_DOMAIN" | sed 's/^/https:\/\//; s/,/ ve https:\/\//g') ($how). Diğer konteynerler değişmedi."
+elif [ -n "${TEDARIK_PUBLIC_URL:-}" ]; then
+  echo "Tedarik Portalı çalışıyor: $TEDARIK_PUBLIC_URL (kurum ters vekili → http://$BIND:$PORT). Diğer konteynerler değişmedi."
 else
   echo "Tedarik Portalı çalışıyor: http://127.0.0.1:$PORT (yalnızca sunucu içinden). Diğer konteynerler değişmedi."
 fi

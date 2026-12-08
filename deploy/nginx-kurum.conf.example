@@ -1,0 +1,33 @@
+# Kurumsal ters vekil örneği (nginx) — GRC Platformu (K-063, docs/DAGITIM.md "Kurumsal ters vekil").
+# TLS'yi kurumun vekili kurum sertifikasıyla sonlandırır; uygulama yerleşik Caddy olmadan çalışır.
+#
+# Uygulama sunucusunda /opt/tedarik/settings.env (yalnızca root):
+#   TEDARIK_PUBLIC_URL=https://grc.kurum.com.tr
+#   TEDARIK_BIND=10.0.0.15      # uygulama sunucusunun iç adresi; vekil aynı sunucudaysa bu satırı yazmayın (127.0.0.1)
+# Uygulama sunucusunun güvenlik duvarında 18090/tcp yalnızca bu vekilin adresine açılır (port düz HTTP'dir).
+#
+# F5, IIS ARR, HAProxy vb. aynı dört kuralla ayarlanır: Host başlığı özgün haliyle (port dahil) iletilir,
+# X-Forwarded-For gerçek istemci adresini taşır, istek gövdesi 20 MB'a kadar kabul edilir, erişim günlüğüne
+# sorgu dizgisi ve çerez yazılmaz.
+server {
+    listen 443 ssl;
+    http2 on;                                  # nginx 1.25'ten eski sürümde: "listen 443 ssl http2;"
+    server_name grc.kurum.com.tr;
+
+    ssl_certificate     /etc/nginx/tls/grc.kurum.com.tr.fullchain.pem;    # sunucu + ara sertifikalar
+    ssl_certificate_key /etc/nginx/tls/grc.kurum.com.tr.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 20m;                  # kanıt ve doküman yükleme sınırı (yerleşik vekille aynı)
+    access_log off;                            # sorgu dizgisi, çerez ve kimlik kodu günlüğe girmez
+
+    location / {
+        proxy_pass http://10.0.0.15:18090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;               # köken denetimi ve Entra dönüşü özgün adı bekler
+        proxy_set_header X-Forwarded-For $remote_addr;  # giriş hız sınırı gerçek istemci adresiyle çalışır
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 60s;
+        proxy_redirect off;
+    }
+}

@@ -76,6 +76,14 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 - Risk: iştah beyanı risklere Yönetici uygulamasıyla yansır; `risk.levels` doğrulanır ve değişince seviyeler yeniden
   hesaplanır; önlem katkısı %80 ile sınırlı, başarısız/pasif kontrole dayanan önlem sayılmaz; dövizli kayıp olay
   tarihindeki kurla TL karşılığından toplanır; RCSA kaleminden tek bulgu; portföy kapsamı ve ortak neden (K-053).
+- Bölüm 01–10'daki açık [Risk] maddeleri K-054 – K-059, [Çelişki] maddeleri K-060 – K-061 ile kapandı. Ayrıntı her kararda ve
+  "Yapılanlar"da.
+- Platform ortak işleyişi: oturum süreleri ve eşikler politika parametresidir; her parametrenin doğrulayıcısı vardır;
+  parametre değişikliği gerekçelidir; mevzuat süreleri dört gözle değişir; eşzamanlı düzenleme `If-Match` ile korunur;
+  deneme çalıştırması gerçek kurallarla çalışır; sağlık puanının günlük geçmişi tutulur (K-062).
+- Kurum sunucusu: ayarlar `/opt/tedarik/settings.env` içindedir. Erişim üç biçimde kurulur: yerleşik Caddy ile kurum
+  sertifikası veya Let's Encrypt, ya da kurumsal ters vekil (`TEDARIK_PUBLIC_URL`, `TEDARIK_BIND`). Çıkış vekili ve modül
+  seçimi de bu dosyadadır. Compose dosyası elle değiştirilmez (K-063).
 
 ## Varsayımlar (Gökhan Bey'in onayıyla)
 
@@ -1122,6 +1130,28 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     parametreyi başka Yöneticinin onaylaması, sağlık eğilimi, doküman kurallarında gerekçe. Smoke 139 denetim, yerel kabul
     40/40. Bulunup düzeltilenler: Firma 360'ta ilişki ekledikten sonra eski sürümle açılan form 409 veriyordu (form artık
     taze kaydı okur); giriş sayfasında favicon 404'ü.
+- **Kurum sunucusuna teslim hazırlığı (2026-12-08, K-063).** Gökhan Bey geliştirmeyi şirket sunucularına çekecek; kurulum
+  belgesi ve betik kurum ortamına göre tamamlandı.
+  - `deploy/deploy.sh`: kalıcı ayarlar `/opt/tedarik/settings.env` içinde (`TEDARIK_*` anahtarları; kurulum girdisindeki
+    alan adı yalnızca kendi satırını değiştirir). Kurum sertifikası (`secrets/tls_cert.pem`, `tls_key.pem` →
+    `deploy/Caddyfile.cert`, ACME yok, 14 gün süre uyarısı); kurumsal ters vekil (`TEDARIK_PUBLIC_URL`, `TEDARIK_BIND`;
+    Caddy başlatılmaz, eskisi kaldırılır, düz HTTP port uyarısı); çıkış vekili (`TEDARIK_OUTBOUND_PROXY`,
+    `TEDARIK_NO_PROXY`); `TEDARIK_MODULES` compose'a geçer (boş = varsayılan). Entra dönüşü `TEDARIK_PUBLIC_URL`'den.
+    Kurulum sonu sağlık denetimi ek Python imajı çekmez, uygulama imajıyla dinlenen adrese bakar.
+  - `deploy/nginx-kurum.conf.example` (Host başlığı korunur, X-Forwarded-For, 20 MB gövde, erişim günlüğü kapalı).
+  - `docs/DAGITIM.md` baştan düzenlendi: gereksinimler ve dış erişim tabloları, kurum vekili, `git clone` ile kurulum,
+    dört erişim biçimi, ilk giriş, kurulum sonrası gözden geçirilecek parametreler, güncelleme ve geri dönüş, internetsiz
+    sunucu, yedek. Düzeltilen eski hatalar: gerçek geri yüklemede `secrets/database_url` değiştirmek kalıcı değildi
+    (betik her kurulumda yeniden yazar) → veritabanı yeniden adlandırma; `-f compose.yaml` ile verilen elle komutlar
+    `TEDARIK_SECRETS` olmadan çalışmıyordu → `docker compose -p tedarik` ve `docker exec`. `README.md` güncel (GRC
+    platformu, modüller, kodsuz API örneği, ortam değişkenleri).
+  - Testler: `tests/test_kurulum.py` (8): betik sahte docker/chown/ss ile uçtan uca çalıştırılır; varsayılan kip,
+    alan adı girdisinin diğer ayarları koruması, kurum sertifikası, eksik anahtar, kurumsal ters vekil, geçersiz ayarlar
+    (compose'a gidilmeden durur), compose varsayılanları, boş modül listesi.
+  - Yerel Docker provası: 2026-11-13 sürümüyle kurulmuş veritabanı yeni sürüme güncellendi (göç ve güncelleme öncesi
+    yedek), hazır imaj yolu (`TEDARIK_SKIP_BUILD=1`), kurum sertifikası kipinde Caddy kendi sertifikamızı sundu, ters vekil
+    kipine geçişte eski Caddy kalktı ve nginx önünde köken denetimi (aynı köken 401, yabancı köken 403) ile güvenlik
+    başlıkları doğrulandı, yedek yeniden adlandırma yoluyla geri yüklendi.
 
 ## Bilinen eksikler
 
@@ -1131,6 +1161,10 @@ Ayrıntı `docs/KARARLAR.md` içinde.
   engelliyor. Kurum alan adı gerekir (K-014, K-035); kurulum iki adresi birlikte sunmaya hazır.
 - **KS GRC verisinin taşınması yapılmadı:** iş modeli taşındı; KS GRC'deki gerçek kayıtları (standart eşlemeleri, kontroller, denetimler, kanıt dosyaları) aktaracak içe aktarım henüz yok.
 - **Konteyner imajı taraması (trivy) yok;** bandit, pip-audit ve sır taraması CI'da.
+- **TLS denetimi yapan kurum çıkış vekili:** uygulamaya kurum kök sertifikası eklenemiyor (ServiceNow için yalnızca
+  `TEDARIK_SN_CA_FILE` var). Entra, ServiceNow ve Teams adresleri denetimden muaf tutulmalı (K-063).
+- **Çevrimdışı imaj taşıma:** `docker save`/`load` ile PostgreSQL ve Caddy imajlarının özeti klasik Docker imaj
+  deposunda kaybolur; internetsiz sunucuda kurum kayıt deposu aynası önerilir (`docs/DAGITIM.md` 7.2).
 - **ServiceNow bağlantısı gerçek kurumda denenmedi:** bağlayıcı sahte sunucuyla test edildi; özel alan adları (`u_os_end_of_support` vb.) kurumun CMDB'sine göre eşlenmeli. Test sunucusundaki CI'lar sentetik MCP itmesidir.
 - **E-posta ve Teams bağlantıları tanımlanmadı:** altyapı ve sınama hazır; kurumun SMTP sunucusu/gönderici hesabı ve
   Teams kanalı web kancası girilince bildirimler gider.
@@ -1171,8 +1205,14 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      bağlayıcıları (gerekenler aşağıda).
 10h. ~~**Veri yönetişimi Faz 6**~~ Bilgi/onay beklemeyen kısmı tamamlandı (2026-11-16, K-033, K-034); rol ve yetki matrisi
      (K-035). Kalan: ISO/IEC 42001 eşlemesi, yapay zekâ önerileri, GraphQL/olay kuyruğu (aşağıdaki beklenenler).
-10j. **Şirket içi kurulum:** `veri-dokumu/hetzner-demo.json.gz` boş kuruluma yüklenir (README), ardından yönetici hesabı açılır.
-     Depo silinecekse bu dal (`claude/affectionate-dijkstra-e8jhza`) şirket içi depoya alınmalı; `main` dalında bu çalışma yok.
+10j. **Şirket içi kurulum (Gökhan Bey, 2026-12-08: geliştirme şirket sunucularına çekilecek, çalışma oradan sürecek):**
+     `docs/DAGITIM.md` bölüm 1–9 adım adımdır (K-063). Sırası: gereksinimler ve dış erişim, kaynağı `git clone` ile
+     `/opt/tedarik/releases/<ad>` altına alma, erişim biçimi (`settings.env`: kurum sertifikası, Let's Encrypt veya
+     kurumsal ters vekil), `sudo sh deploy/deploy.sh`, ilk giriş, kurulum sonrası parametreler. Üretimde demo verisi
+     yüklenmez; gösterim sunucusunda `TEDARIK_SEED_DEMO=1` veya `veri-dokumu/` dökümü kullanılır. Depo silinecekse bu dal
+     (`claude/affectionate-dijkstra-e8jhza`) şirket içi depoya alınmalı; `main` dalında bu çalışma yok. Şirket
+     sunucusunda geliştirme için: Python 3.12, `pip install --require-hashes -r requirements.txt` (PostgreSQL testleri
+     için), testler `CLAUDE.md` komutlarıyla; tarayıcı testi Playwright ve Chromium ister (`scripts/browser_smoke.py`).
 10i. **Kurum alan adına geçiş:** Gökhan Bey alan adını (A kaydı 204.168.247.101) bildirince kurulumu
      `domain=<yeni adres>,tedarik.204-168-247-101.sslip.io` ile çalıştır; gerekirse FortiGuard'a sınıflandırma isteği.
 10c. **KS GRC veri aktarımı:** KS GRC Excel dışa aktarımını (standart, madde, süreç, hedef, kontrol, eşleme, denetim) içe aktarım hattına ekle; kanıt dosyaları için KS GRC yedeğinden SHA-256 doğrulamalı aktarım.

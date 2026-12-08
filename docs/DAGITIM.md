@@ -1,52 +1,420 @@
-# Dağıtım
+# Kurulum ve dağıtım
 
-Hedef: Tedarik Portalı'nı başka uygulamaların da çalıştığı bir Linux sunucusunda, onları etkilemeden çalıştırmak.
+Bu belge GRC Platformu'nun (depo ve kod adı "tedarik") bir Linux sunucusuna kurulmasını, güncellenmesini ve işletilmesini anlatır. İki yol vardır:
 
-## Yalıtım güvenceleri
+- **Kurum sunucusuna elle kurulum** (bölüm 1–9): kaynak `git` ile sunucuya alınır, `deploy/deploy.sh` sunucuda çalıştırılır. Kurum sertifikası, kurumsal ters vekil ve çıkış vekili bu yolla ayarlanır (K-063).
+- **GitHub Actions ile kurulum** (bölüm 10): test sunucusu bu yolla kurulur. İş, testleri çalıştırıp kaynağı SSH ile sunucuya kopyalar ve aynı betiği çalıştırır.
+
+Her iki yolda da uygulama aynı sunucudaki diğer uygulamalardan yalıtılır (bölüm 9). Kurulum betiği compose dosyasını değiştirmeyi gerektirmez. Kuruma özgü ayarlar `/opt/tedarik/settings.env` ve `/opt/tedarik/secrets/` içinde durur.
+
+## 1. Gereksinimler
+
+| Konu | Gereken |
+| --- | --- |
+| İşletim sistemi | x86_64 Linux. Ubuntu 22.04/24.04 ile denendi; Docker'ın desteklediği RHEL 9 ve türevleri de uygundur. |
+| Kaynak | En az 2 vCPU, 4 GB bellek. Kapsayıcı sınırları: uygulama 512 MB, veritabanı 768 MB, TLS vekili 128 MB. Disk: işletim sistemi dışında 20 GB ve yedekler için ek alan (14 günlük yerel yedek tutulur). |
+| Yazılım | Docker Engine 24 veya üstü, Compose v2 (`docker compose version`), buildx, `git`, `openssl` (isteğe bağlı; sertifika süresi denetimi). Ubuntu'da Docker yoksa betik `TEDARIK_INSTALL_DOCKER=1` ile Ubuntu paketlerinden kurar. |
+| Yetki | `root` veya `sudo`. Betik yalnızca `/opt/tedarik`, kendi compose projesi ve `/etc/cron.d/tedarik-*` dosyalarına yazar. |
+| Saat | NTP ile eşitlenmiş saat. Entra belirteci doğrulaması ve oturum süreleri saate bağlıdır. |
+| Ad | Uygulama için kurum DNS'inde bir ad (ör. `grc.kurum.com.tr`). Yalnızca sunucu içinden denemede gerekmez. |
+
+**Kurulum ve güncelleme sırasında dışarı erişim:**
+
+| Hedef | Neden |
+| --- | --- |
+| GitHub (`github.com`) veya kurumun Git sunucusu | Kaynağı almak |
+| Docker Hub: `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com` | Taban imajlar: Python 3.12 Alpine, PostgreSQL 16 Alpine, Caddy 2.10. Hepsi özetle (digest) sabittir. |
+| PyPI: `pypi.org`, `files.pythonhosted.org` | İmaj derlemesinde Python paketleri. Paketler sürüm ve hash ile sabittir. |
+
+**Çalışırken dışarı erişim** (yalnızca kullanılan bağlantılar için):
+
+| Hedef | Neden |
+| --- | --- |
+| `login.microsoftonline.com` | Entra ID ile giriş |
+| `<kurum>.service-now.com` veya ServiceNow MCP sunucusu | CMDB senkronu |
+| Teams web kancası adresi | Teams bildirimleri |
+| Kurumun SMTP sunucusu (587 veya 25) | E-posta bildirimleri. SMTP çıkış vekilinden geçmez. |
+| `acme-v02.api.letsencrypt.org` | Yalnızca Let's Encrypt kipinde (3.3) |
+| Yedek sunucusu (SSH) | Yalnızca şifreli sunucu dışı yedek kopyası tanımlıysa (8.2) |
+
+**Kurum vekili.** Sunucu dışarıya HTTP vekiliyle çıkıyorsa iki ayar gerekir:
+
+- *İmaj çekme ve derleme için Docker'a vekil:* Docker servisi için `/etc/systemd/system/docker.service.d/http-proxy.conf` içinde `Environment="HTTPS_PROXY=http://vekil.kurum:8080" "NO_PROXY=localhost,127.0.0.1"` yazılır, ardından `systemctl daemon-reload && systemctl restart docker` çalıştırılır. Derleme için root'un `~/.docker/config.json` dosyasına `"proxies": {"default": {"httpsProxy": "http://vekil.kurum:8080"}}` eklenir.
+- *Uygulamanın kendi istekleri için:* `settings.env` içinde `TEDARIK_OUTBOUND_PROXY` kullanılır (3.5).
+
+## 2. Kaynağı sunucuya alma
+
+Her sürüm `/opt/tedarik/releases/<ad>` altında ayrı bir klasördür. Etkin sürümü `current` bağlantısı gösterir. Betik son 5 sürüm klasörünü tutar.
+
+```bash
+sudo mkdir -p -m 700 /opt/tedarik/releases
+```
+
+```bash
+sudo git clone --depth 1 --branch claude/affectionate-dijkstra-e8jhza https://github.com/Gokhanagingil/tedarik.git /opt/tedarik/releases/$(date +%Y%m%d-%H%M)
+```
+
+```bash
+sudo ln -sfn "$(ls -1dt /opt/tedarik/releases/* | head -n 1)" /opt/tedarik/current
+```
+
+Depo kurum Git sunucusuna (GitLab, Azure DevOps vb.) aktarıldıysa adres oradan verilir. Geliştirme bu daldadır; `main` dalında bu çalışma yoktur.
+
+## 3. Erişim biçimini seçme (`/opt/tedarik/settings.env`)
+
+`settings.env` kurulumun kalıcı ayar dosyasıdır. Sahibi root, izni 0600'dür. Betik her çalışmada bu dosyayı okur. GitHub Actions kurulum işindeki `domain` girdisi dosyada yalnızca `TEDARIK_DOMAIN` satırını değiştirir; diğer satırlar korunur. Dosya şöyle yazılır:
+
+```bash
+sudo install -m 600 /dev/null /opt/tedarik/settings.env && sudo nano /opt/tedarik/settings.env
+```
+
+### 3.1 Yalnızca sunucu içinden (deneme)
+
+Dosya boş kalır veya hiç açılmaz. Uygulama `http://127.0.0.1:18090` adresinde dinler ve dışarıya hiçbir port açılmaz. Tarayıcıdan erişmek için SSH port yönlendirmesi kullanılır:
+
+```bash
+ssh -L 18090:127.0.0.1:18090 <kullanıcı>@<sunucu>
+```
+
+Ardından tarayıcıda `http://localhost:18090` açılır. Bu kip yalnızca deneme içindir. TLS'siz bağlantıda parola gönderilmemelidir; uygulamayı TLS'siz olarak ağa açmayın.
+
+### 3.2 Yerleşik TLS vekili ve kurum sertifikası (iç ağdaki sunucu için önerilen)
+
+```
+TEDARIK_DOMAIN=grc.kurum.com.tr
+```
+
+Bu kipte sertifika ve anahtar şu iki dosyaya yazılır:
+
+- `/opt/tedarik/secrets/tls_cert.pem`: sunucu sertifikası ve ardından ara sertifikalar, PEM biçiminde.
+- `/opt/tedarik/secrets/tls_key.pem`: şifresiz özel anahtar, PEM biçiminde.
+
+```bash
+sudo install -m 400 grc.kurum.com.tr.fullchain.pem /opt/tedarik/secrets/tls_cert.pem
+```
+
+```bash
+sudo install -m 400 grc.kurum.com.tr.key /opt/tedarik/secrets/tls_key.pem
+```
+
+Bu kipin işleyişi:
+
+- Projeye ait Caddy kapsayıcısı 443'ü açar ve kurum sertifikasını kullanır. Let's Encrypt'e çıkılmaz.
+- 443 başka bir uygulamadaysa betik durur. Bu durumda 3.4'teki kurumsal ters vekil kullanılır.
+- Sertifikanın süresi 14 gün içinde doluyorsa betik uyarır.
+- Sertifika yenilemesi kurumun sorumluluğundadır. Yeni dosyalar yazılır ve betik yeniden çalıştırılır. Yalnızca vekili yenilemek de yeterlidir: `sudo docker compose -p tedarik restart proxy`.
+
+Birden çok ad virgülle verilebilir (ör. `grc.kurum.com.tr,grc-eski.kurum.com.tr`). İlk ad ana adrestir: bildirim bağlantıları ve Entra dönüşü bu adı kullanır. Kurum sertifikası verilen adların hepsini kapsamalıdır.
+
+### 3.3 Yerleşik TLS vekili ve Let's Encrypt (internetten erişilen sunucu)
+
+```
+TEDARIK_DOMAIN=grc.kurum.com.tr
+```
+
+Bu kipte sertifika dosyaları boş bırakılır. Caddy sertifikayı Let's Encrypt'ten 443 üzerinden alır (TLS-ALPN-01) ve kendisi yeniler. Bunun için ad sunucuya çözümlenmeli ve 443 internetten erişilebilir olmalıdır. 80. porta dokunulmaz. Test sunucusu bu kiptedir (K-014).
+
+### 3.4 Kurumsal ters vekil (F5, nginx, IIS ARR vb.)
+
+```
+TEDARIK_PUBLIC_URL=https://grc.kurum.com.tr
+TEDARIK_BIND=10.0.0.15
+```
+
+Bu kipin işleyişi:
+
+- TLS'yi kurumun vekili sonlandırır. Projenin Caddy kapsayıcısı başlatılmaz; önceki kurulumdan kalmışsa kaldırılır.
+- `TEDARIK_BIND` uygulama sunucusunun, vekilin ulaşacağı iç adresidir. Vekil aynı sunucudaysa bu satır yazılmaz; varsayılan `127.0.0.1`'dir.
+- Port (`TEDARIK_PORT`, varsayılan 18090) düz HTTP'dir. Sunucu güvenlik duvarında bu porta **yalnızca vekilin adresinden** izin verilir. Betik bunu uyarı olarak yazar.
+- Uygulama Secure çerezle çalışır. Giriş hız sınırı vekilin eklediği son `X-Forwarded-For` değerine bakar.
+
+Vekilde dört kural gerekir. Örnek yapılandırma `deploy/nginx-kurum.conf.example` dosyasındadır.
+
+1. `Host` başlığı özgün haliyle iletilir; nginx'te `proxy_set_header Host $http_host`. Köken denetimi ve Entra dönüşü bu başlığa bakar; değişirse kayıt istekleri 403 alır.
+2. `X-Forwarded-For` gerçek istemci adresini taşır.
+3. İstek gövdesi 20 MB'a kadar kabul edilir (kanıt ve doküman yükleme).
+4. Erişim günlüğüne sorgu dizgisi ve çerez yazılmaz.
+
+Bu kip yerelde nginx ile denendi: aynı kökenden gelen giriş isteği işlendi, başka kökenden gelen 403 aldı. HSTS ve içerik güvenlik politikası başlıkları vekilden geçti.
+
+### 3.5 Diğer ayarlar
+
+| Anahtar | Anlamı | Varsayılan |
+| --- | --- | --- |
+| `TEDARIK_APP_NAME` | Uygulamanın görünen adı (başlık, giriş sayfası, e-postalar) | `GRC Platformu` |
+| `TEDARIK_MODULES` | Etkin modüller, virgülle. Boş bırakılırsa varsayılan liste geçerli olur. `workflow` ve `sourcing` (kaynak bulma) süreç tasarımı onaylanınca açılır. | `core,performance,surveys,risks,documents,grc,cmdb,continuity,transfer,dashboard,insights,datagov` |
+| `TEDARIK_PORT` | Uygulamanın sunucudaki portu | `18090` |
+| `TEDARIK_OUTBOUND_PROXY` | Uygulamanın dış HTTPS istekleri (Entra, ServiceNow, Teams) için kurum vekili, ör. `http://vekil.kurum:8080` | yok |
+| `TEDARIK_NO_PROXY` | Vekilden geçmeyecek ek adresler, virgülle (ör. `.kurum.local`). `db` ve `localhost` her zaman muaftır. | yok |
+| `TEDARIK_ADMIN` | İlk kurulumda açılan yerel yöneticinin kullanıcı adı | `tdradmin` |
+| `TEDARIK_BACKUP_CRON` | `0`: betik cron dosyalarını yazmaz (yedek ve zamanlanmış işler kurumun zamanlayıcısıyla çalıştırılacaksa) | `1` |
+
+TLS denetimi (SSL inspection) yapan çıkış vekilinde kurum kök sertifikası henüz uygulamaya eklenemiyor. Entra, ServiceNow ve Teams adresleri denetimden muaf tutulmalıdır (K-063).
+
+Giriş biçimi (yerel parola veya Entra ID) ayrıca seçilir; bkz. bölüm 11.
+
+## 4. Kurulumu çalıştırma
+
+```bash
+cd /opt/tedarik/current && sudo sh deploy/deploy.sh
+```
+
+Docker kurulu değilse ve sunucu Ubuntu ise başa `TEDARIK_INSTALL_DOCKER=1` eklenir. İlk derleme birkaç dakika sürer. Betik sırasıyla şunları yapar:
+
+1. Ayarları okur ve doğrular. Geçersiz alan adı, IPv4 olmayan `TEDARIK_BIND`, `https://` ile başlamayan `TEDARIK_PUBLIC_URL` gibi hatalarda hiçbir şeyi değiştirmeden durur.
+2. Port denetimi yapar: port başka bir uygulamadaysa durur.
+3. Sırları bir kez üretir: veritabanı parolası, MCP anahtarı, entegrasyon sırlarının şifreleme anahtarı. Bunlar Git'e ve günlüğe girmez.
+4. Çalışan bir kurulum varsa güncellemeden önce veritabanı yedeği alır (`backups/*-pre-deploy.dump`).
+5. Uygulama imajını derler (`TEDARIK_SKIP_BUILD=1`: hazır imaj, bkz. 7.2).
+6. Kapsayıcıları başlatır. Şema değişiklikleri açılışta kilit altında uygulanır.
+7. Yerel girişte ilk yöneticiyi açar.
+8. Standart kütüphanesini kurar veya günceller: NIST SP 800-53, NIST CSF 2.0, KVKK, GDPR. Kurumun eşlemeleri korunur.
+9. Sağlık denetimini dinlenen adres üzerinden yapar; anonim istek 401 almalıdır.
+10. Cron dosyalarını yazar (bölüm 9).
+11. Diğer kapsayıcıların değişmediğini doğrular.
+
+Son satır uygulamanın adresini yazar. Betik yeniden çalıştırılabilir; ikinci çalıştırma güncelleme gibi davranır.
+
+## 5. İlk giriş
+
+Yerel girişte ilk yöneticinin geçici parolası yalnızca root'un okuyabildiği bir dosyadadır:
+
+```bash
+sudo cat /opt/tedarik/.first-login
+```
+
+İlk girişte parola değiştirilir; ardından dosya silinir (`sudo rm /opt/tedarik/.first-login`). Parolayı sohbete, e-postaya veya bilet sistemine yapıştırmayın. Diğer kullanıcılar Yönetim → Kullanıcılar ekranından açılır; geçici parola yalnızca bir kez gösterilir. Unutulan yönetici parolası:
+
+```bash
+sudo docker exec -it tedarik-app-1 python -m tedarik.bootstrap reset <kullanıcı> --force
+```
+
+Entra ID ile girişte yerel yönetici açılmaz; yönetici Entra uygulama rolüyle (`KS.TDR.Admin`) gelir (bölüm 11).
+
+**Demo verisi üretim kurulumuna yüklenmez.** Gösterim veya eğitim sunucusu için iki yol vardır:
+
+- `sudo env TEDARIK_SEED_DEMO=1 sh deploy/deploy.sh` güncel demo üreticisini çalıştırır. Kurumlar, tedarikçiler, riskler, denetimler, süreklilik ve veri yönetişimi kayıtları ile demo kullanıcıları gelir. Demo kullanıcılarının geçici parolaları `/opt/tedarik/.demo-users` dosyasındadır.
+- `veri-dokumu/` klasöründeki döküm test sunucusunun verisidir (bkz. `veri-dokumu/README.md`).
+
+Her iki yol da yalnızca boş veritabanına uygulanır.
+
+## 6. Kurulumdan sonra gözden geçirilecekler
+
+Yönetici ilk girişten sonra şunları kurumun kararlarına göre ayarlar. Parametre değişikliği en az 10 karakterlik gerekçe ister. Listede `policy.dual_control` olan parametreler ikinci bir Yöneticinin onayıyla geçerli olur (K-062).
+
+| Yer | Ayar |
+| --- | --- |
+| Yönetim → Politika Parametreleri | `session.idle_minutes` (30 dk) ve `session.max_hours` (12 sa) oturum süreleri; `privacy.holidays` resmî tatil listesi (boş gelir; dinî bayramlar her yıl eklenir); KVKK süreleri (`privacy.*`); `policy.dual_control` ikinci onaylı parametreler; `schedule.warning_days`; `platform_access.flag_days`; sağlık kontrolü eşik ve ağırlıkları (`health.*`); CMDB kural eşikleri (`cmdb.rules`) |
+| Yönetim → Entegrasyonlar | E-posta (SMTP), Teams, ServiceNow, Entra ID; her kartta "Sına" düğmesi |
+| Yönetim → Bildirimler | Olay → kanal eşlemesi |
+| Kurum yapısı | Şirketler, birimler, süreç kataloğu ve kategorileri (ISO/IEC 20000 ile paralel), doküman klasörleri ve kodlama kuralları |
+| Kullanıcılar | Roller, birim kapsamı, erişim sonu tarihleri, dış denetçi atamaları |
+| Yedek | Şifreli sunucu dışı kopya dosyaları (8.2) |
+| Ertesi sabah | Yönetim → Zamanlanmış İşler: bildirim, iç kontroller, CMDB, yedek işlerinin "başarılı" görünmesi |
+
+## 7. Güncelleme
+
+### 7.1 Yeni sürümü alma
+
+```bash
+sudo git clone --depth 1 --branch claude/affectionate-dijkstra-e8jhza https://github.com/Gokhanagingil/tedarik.git /opt/tedarik/releases/$(date +%Y%m%d-%H%M)
+```
+
+```bash
+sudo ln -sfn "$(ls -1dt /opt/tedarik/releases/* | head -n 1)" /opt/tedarik/current
+```
+
+```bash
+cd /opt/tedarik/current && sudo sh deploy/deploy.sh
+```
+
+Betik güncellemeden önce yedek alır. Ayarlar ve sırlar (`settings.env`, `secrets/`) sürüm klasörünün dışında olduğu için korunur.
+
+**Geri dönüş.** `current` önceki sürüm klasörüne yöneltilip betik yeniden çalıştırılır. Şema değişiklikleri ileriye doğrudur. Yeni sürüm şemayı değiştirdiyse geri dönüşte veritabanı `backups/*-pre-deploy.dump` yedeğinden yeni bir veritabanına yüklenir (8.4).
+
+### 7.2 İnternete çıkamayan sunucu
+
+Tercih edilen yol, Docker'a kurum vekilini tanımlamaktır (bölüm 1). Bu mümkün değilse iki yol vardır:
+
+- **Kurum kayıt deposu (registry) aynası.** Docker Hub imajları kurumun Nexus, Harbor veya Artifactory aynasından çekilir: Docker ayarında `registry-mirrors` kullanılır. PyPI paketleri de kurumun PyPI aynasından gelir. Özet ve hash sabitlemesi korunur.
+- **Hazır imaj.** İmaj internete çıkabilen bir makinede aynı kaynaktan derlenir:
+
+  ```bash
+  docker build -t tedarik-app:<sürüm> .
+  ```
+
+  Ardından imaj sunucuya taşınır (`docker save` / `docker load`). Sunucuda betik derleme yapmadan çalıştırılır:
+
+  ```bash
+  cd /opt/tedarik/current && sudo env TEDARIK_SKIP_BUILD=1 TEDARIK_RELEASE=<sürüm> sh deploy/deploy.sh
+  ```
+
+  PostgreSQL ve Caddy imajları compose dosyasında özetle (digest) anılır. Docker'ın containerd imaj deposu bu özeti `docker load` sonrasında korur. Klasik depoda özet kaybolur; bu durumda kayıt deposu aynası kullanılmalıdır. Hazır imaj yolu yerelde denendi; kurulum sonu sağlık denetimi ek imaj çekmez.
+
+## 8. Yedek ve geri yükleme
+
+### 8.1 Günlük yedek
+
+- Günlük yedek: `/opt/tedarik/backups/tedarik-<UTC>-daily.dump` (PostgreSQL özel biçimi) ve `.sha256`; 14 günden eskisi silinir. Elle: `sudo sh /opt/tedarik/current/deploy/backup.sh elle`.
+- Yedek kişisel veri içerebilir; Git'e veya CI'a yüklenmez.
+
+### 8.2 Şifreli sunucu dışı kopya
+
+Şu dosyalar `/opt/tedarik/secrets/` altında varsa her yedekten sonra şifreli kopya gönderilir (yoksa iş "atlandı" görünür):
+
+| Dosya | İçerik |
+|---|---|
+| `backup_recipient.pem` | Kurumun yedek sertifikası (X.509, **yalnızca açık anahtar**). Özel anahtar sunucuya konmaz; kurumun kasasında durur. |
+| `backup_offsite` | Hedef, tek satır: `kullanici@yedek.sunucu:/klasor` |
+| `backup_ssh_key` | Hedefe bağlanan SSH özel anahtarı (yalnızca bu hedefe yazma yetkili, parolasız hizmet hesabı) |
+| `backup_known_hosts` | Hedefin sunucu kimliği (`ssh-keyscan` çıktısı, doğrulanmış) |
+
+Dosyaların sahibi root olmalı; kurulum betiği `secrets/` altındaki dosyaları 0400 yapar. Paket `tedarik-<UTC>-daily.dump.tar.p7m` (CMS, AES-256) dökümü, özetini ve `app_secret_key` dosyasını içerir; böylece geri yüklemede şifreli entegrasyon sırları da açılır. Sertifika örneği (kurumun güvenli makinesinde):
+
+```
+openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -subj "/CN=Tedarik yedek" -keyout yedek_ozel.pem -out backup_recipient.pem
+```
+
+Paketi açmak (kurumun güvenli makinesinde, özel anahtarla):
+
+```
+openssl cms -decrypt -binary -inform DER -in tedarik-....dump.tar.p7m -recip backup_recipient.pem -inkey yedek_ozel.pem | tar -xf -
+```
+
+Hedefe gönderilemezse yerel yedek yine durur; iş kaydı "hata verdi" olur ve Yöneticilere bildirim gider.
+
+### 8.3 Geri yükleme denemesi
+
+Ayın 3'ünde en son yedek, özeti doğrulanıp **ağa bağlı olmayan geçici bir PostgreSQL konteynerine** yüklenir; tablo, iz, firma ve kullanıcı sayıları okunur, konteyner ve verisi silinir. Canlı veritabanına dokunulmaz. Elle: `sh /opt/tedarik/current/deploy/restore_test.sh [yedek.dump]`. GitHub Actions kurulum işinde `restore_test` seçeneği işaretlenirse kurulumdan sonra da çalışır. Sonuç iş kaydına `restore.test` olarak yazılır.
+
+### 8.4 Gerçek geri yükleme
+
+Geri yükleme önce **yeni ve boş** bir veritabanına yapılır; mevcut veritabanı ezilmez. Yedeğin özeti doğrulanır ve yedek `tedarik_geri` adlı yeni veritabanına yüklenir:
+
+```bash
+sha256sum -c <yedek>.dump.sha256
+```
+
+```bash
+sudo docker exec tedarik-db-1 createdb -U tedarik tedarik_geri
+```
+
+```bash
+sudo docker exec -i tedarik-db-1 pg_restore -U tedarik -d tedarik_geri --no-owner < <yedek>.dump
+```
+
+Yüklenen veri doğrulandıktan sonra uygulama durdurulur ve veritabanlarının adı değiştirilir. Eski veritabanı `tedarik_eski` adıyla kalır:
+
+```bash
+sudo docker compose -p tedarik stop app
+```
+
+```bash
+sudo docker exec tedarik-db-1 psql -U tedarik -d postgres -c 'ALTER DATABASE tedarik RENAME TO tedarik_eski' -c 'ALTER DATABASE tedarik_geri RENAME TO tedarik'
+```
+
+```bash
+sudo docker compose -p tedarik start app
+```
+
+Ad değişikliği kalıcıdır; sonraki kurulumlar da geri yüklenen veritabanıyla çalışır. `secrets/database_url` dosyası elle değiştirilmez, çünkü betik onu her kurulumda yeniden yazar. Bu yol 2026-12-08'de, önceki sürümün güncelleme öncesi yedeğiyle denendi.
+
+Uygulama verisini motordan bağımsız bir dosyaya dökmek için `python -m tedarik.dataio export -` kullanılır (K-037). Döküm boş bir kuruluma `import -` ile yüklenir. Kullanıcılar, parolalar ve sırlar dökümde yer almaz.
+
+## 9. Yalıtım güvenceleri ve zamanlanmış işler
 
 | Konu | Uygulama |
 | --- | --- |
-| Dizin | Yalnızca `/opt/tedarik` (sürümler `releases/<commit>`, etkin sürüm `current`, sırlar `secrets/`, yedekler `backups/`) |
-| Docker | Compose projesi `tedarik`; konteyner, ağ ve volume adları `tedarik_` önekli. Başka proje, ağ veya volume'a dokunulmaz |
-| Ağ | Uygulama yalnızca `127.0.0.1:18090` üzerinde dinler; dışarıya port açılmaz. PostgreSQL dışarıya kapalı iç ağdadır (`internal: true`), portu hiç yayımlanmaz |
-| Kaynak | Uygulama 512 MB / 1 CPU / 120 süreç; veritabanı 768 MB / 1 CPU / 200 süreç; günlük dosyaları 3 × 10 MB |
-| Güvenlik | Root olmayan kullanıcı (UID 10001), salt okunur kök dosya sistemi, tüm Linux yetenekleri kapalı, `no-new-privileges` |
-| Port çakışması | 18090 başka bir süreçteyse kurulum durur (`TEDARIK_PORT` ile başka port seçilir) |
-| Denetim | Kurulumdan önce ve sonra diğer tüm konteynerlerin kimliği ve başlama zamanı karşılaştırılır; fark varsa kurulum hata verir |
-| Yasak işlemler | Sunucu genelinde `docker system prune`, `docker compose down -v`, başka uygulamanın ters vekil ayarı değiştirilmez |
-| Sırlar | `/opt/tedarik/secrets/` (0400): veritabanı, MCP anahtarı, ServiceNow parolası, MCP belirteci veya OAuth sırrı, Entra istemci sırrı; boş dosya "yapılandırılmadı" demektir |
-| Cron | Yalnızca kendi dosyaları (saatler UTC; TSİ = UTC+3): `/etc/cron.d/tedarik-backup` (günlük yedek ve şifreli sunucu dışı kopya, 02:17), `/etc/cron.d/tedarik-restore` (geri yükleme denemesi, ayın 3'ü 03:07), `/etc/cron.d/tedarik-cmdb` (CMDB senkronu ve CI risk kuralları, 03:53), `/etc/cron.d/tedarik-grc` (iç otomatik kontroller, 04:13), `/etc/cron.d/tedarik-notify` (gönderim 10 dakikada bir; hatırlatma ve özet 04:41) |
+| Dizin | Yalnızca `/opt/tedarik`: sürümler `releases/<ad>`, etkin sürüm `current`, ayarlar `settings.env`, sırlar `secrets/`, yedekler `backups/`. |
+| Docker | Compose projesi `tedarik`; kapsayıcı, ağ ve volume adları `tedarik_` önekli. Başka proje, ağ veya volume'a dokunulmaz. |
+| Ağ | Uygulama varsayılan olarak yalnızca `127.0.0.1:18090` üzerinde dinler. Kurumsal ters vekil kipinde `TEDARIK_BIND` adresinde dinler (3.4). PostgreSQL dışarıya kapalı iç ağdadır (`internal: true`); portu hiç yayımlanmaz. Yerleşik TLS vekili yalnızca 443'ü açar. |
+| Kaynak | Uygulama 512 MB, 1 CPU, 120 süreç; veritabanı 768 MB, 1 CPU, 200 süreç; TLS vekili 128 MB. Günlük dosyaları 3 × 10 MB. |
+| Güvenlik | Kök olmayan kullanıcı (UID 10001), salt okunur kök dosya sistemi, tüm Linux yetenekleri kapalı, `no-new-privileges`. |
+| Port çakışması | Port başka bir süreçteyse kurulum durur. Başka port `TEDARIK_PORT` ile seçilir. |
+| Denetim | Kurulumdan önce ve sonra diğer tüm kapsayıcıların kimliği ve başlama zamanı karşılaştırılır. Fark varsa kurulum hata verir. |
+| Yasak işlemler | Sunucu genelinde `docker system prune` ve `docker compose down -v` çalıştırılmaz. Başka uygulamanın ters vekil ayarı değiştirilmez. |
+| Sırlar | `/opt/tedarik/secrets/` (0400): veritabanı, MCP anahtarı, şifreleme anahtarı, ServiceNow parolası, MCP belirteci veya OAuth sırrı, Entra istemci sırrı, kurum sertifikası ve anahtarı. Boş dosya "yapılandırılmadı" demektir. |
 
-## İlk kurulum (GitHub Actions ile)
+Cron dosyaları yalnızca bu uygulamaya aittir. Saatler UTC'dir (TSİ = UTC+3):
 
-1. Sunucuda dağıtım için bir SSH anahtarı tanımlayın (root veya parolasız `sudo` yetkili kullanıcı). Docker Engine ve Compose v2 kurulu olmalı.
-2. GitHub'da `Gokhanagingil/tedarik` → Settings → Environments → `tedarik` ortamını açın ve şu gizli değerleri ekleyin:
+| Dosya | İş | Zaman |
+| --- | --- | --- |
+| `/etc/cron.d/tedarik-backup` | Günlük yedek ve şifreli sunucu dışı kopya | 02:17 |
+| `/etc/cron.d/tedarik-restore` | Geri yükleme denemesi | Ayın 3'ü, 03:07 |
+| `/etc/cron.d/tedarik-cmdb` | CMDB senkronu ve CI risk kuralları | 03:53 |
+| `/etc/cron.d/tedarik-grc` | İç otomatik kontroller ve günlük sağlık puanı | 04:13 |
+| `/etc/cron.d/tedarik-notify` | Bildirim gönderimi | 10 dakikada bir |
+| `/etc/cron.d/tedarik-notify` | Hatırlatma ve günlük özet | 04:41 |
+
+Cron dosyaları yalnızca `current` bağlantısı varken yazılır.
+
+## 10. GitHub Actions ile kurulum (test sunucusu)
+
+1. Sunucuda dağıtım için bir SSH anahtarı tanımlanır. Kullanıcı root veya parolasız `sudo` yetkili olmalıdır. Docker Engine ve Compose v2 kurulu olmalıdır.
+2. GitHub'da `Gokhanagingil/tedarik` → Settings → Environments → `tedarik` ortamına şu gizli değerler eklenir:
 
    | Ad | Değer |
    | --- | --- |
    | `TEDARIK_SSH_HOST` | Sunucu adresi |
    | `TEDARIK_SSH_USER` | SSH kullanıcısı |
    | `TEDARIK_SSH_KEY` | Özel anahtarın tamamı |
-   | `TEDARIK_SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <adres>` çıktısı (sunucu anahtarını önceden doğrulayın) |
+   | `TEDARIK_SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <adres>` çıktısı; sunucu anahtarı önceden doğrulanır |
 
-3. Actions → **Deploy Tedarik (isolated)** → Run workflow. Sunucuda Docker yoksa "install_docker" kutusunu işaretleyin; Ubuntu paketlerinden (`docker.io`, `docker-compose-v2`, `docker-buildx`) kurulur. Docker kendi ağ kurallarını ekler; mevcut uygulamaların dinlediği portları değiştirmez. İş önce testleri çalıştırır, sonra kaynağı sunucuya kopyalar ve `deploy/deploy.sh` betiğini çalıştırır.
-4. İlk yöneticinin geçici parolası sunucuda yalnızca root'un okuyabildiği `/opt/tedarik/.first-login` dosyasındadır. Okuyun, ilk girişte değiştirin, dosyayı silin. Parolayı CI günlüğüne veya sohbete yapıştırmayın.
+3. Actions → **Deploy Tedarik (isolated)** → Run workflow çalıştırılır.
+   - İş önce testleri çalıştırır, sonra kaynağı `/opt/tedarik/releases/<commit>` altına kopyalar ve `deploy/deploy.sh` betiğini çalıştırır.
+   - Sunucuda Docker yoksa "install_docker" seçilir; Ubuntu paketlerinden kurulur.
+   - Girdiler: `domain` (3.2–3.3), `auth_mode` (`local` | `entra`), `seed_demo`, `acceptance`, `restore_test`, `data_export`, `admin_account`.
+4. İlk yöneticinin geçici parolası sunucuda `/opt/tedarik/.first-login` dosyasındadır (bölüm 5).
 
-Elle kurulum: kaynağı `/opt/tedarik/releases/<ad>` altına çıkarın, `current` bağlantısını oraya yöneltin, `cd /opt/tedarik/current && sh deploy/deploy.sh`.
+**Test sunucusunun adresi.**
 
-## Erişim (HTTPS)
+- Adres `tedarik.204-168-247-101.sslip.io`'dur (K-014). Kurumsal web filtreleri `sslip.io` gibi joker DNS hizmetlerini sıklıkla engeller.
+- Kurum ağından erişim için kurum alan adı altında bir A kaydı açılır. Bu ad `domain` girdisinde ilk sıraya yazılır; eski adres geçiş süresince çalışır.
+- Kurulum işi sonunda sertifika, güvenlik başlıkları ve anonim erişimin 401 döndüğü dışarıdan denetlenir.
 
-Kurulum işinde `domain` verilirse (test sunucusu: `tedarik.204-168-247-101.sslip.io`, K-014) yalnızca bu projeye ait Caddy ters vekili 443'ü açar ve Let's Encrypt sertifikasını 443 üzerinden (TLS-ALPN-01) alır; 80. porttaki başka uygulamaya dokunulmaz. Alan adı sunucuda `/opt/tedarik/settings.env` dosyasında saklanır, sonraki kurulumlar aynı adla çalışır. Kurulum işi sonunda sertifikayı, güvenlik başlıklarını ve anonim erişimin 401 döndüğünü dışarıdan denetler.
+**Yönetici hesabı (parola unutulduğunda veya yeni yönetici gerektiğinde).**
 
-Birden çok adres virgülle verilebilir (ör. `grc.kurum.com.tr,tedarik.204-168-247-101.sslip.io`): her biri için sertifika ayrı alınır, ilki ana adrestir (bildirim bağlantıları ve Entra dönüş adresi). Kurumsal web filtreleri `sslip.io` gibi joker DNS hizmetlerini sıklıkla "dinamik DNS" sınıfında engeller; kurum ağından erişim için kurumun alan adı altında bir A kaydı (`204.168.247.101`) açılıp ilk sıraya yazılır, eski adres geçiş süresince çalışmaya devam eder. Yeni kaydedilmiş alan adlarını da bazı filtreler ilk günlerde engelleyebilir; bu durumda adresin izin listesine alınması kurum BT biriminden istenir.
+1. Depo ayarlarında (Settings → Secrets and variables → Actions) `TEDARIK_ADMIN_INITIAL_PASSWORD` gizli değerine en az 12 karakterlik bir başlangıç parolası yazılır.
+2. Kurulum işi `admin_account` girdisiyle çalıştırılır (ör. `grc.yonetici`).
+   - Parola yalnızca gizli değerden okunur ve sunucuya SSH standart girdisiyle aktarılır; komut satırında ve günlükte görünmez.
+   - Açılan hesap süresiz bir Yöneticidir, dış denetçi değildir. İlk girişte parola değişimi zorunludur ve işlem denetim izine yazılır.
+3. İlk girişten sonra gizli değer silinir.
 
-**Veri taşıma (K-037):** `python -m tedarik.dataio export -` veritabanını motor bağımsız bir dosyaya döker (kullanıcılar, parolalar, oturumlar, tekrar koruma önbelleği, entegrasyon sırları, toplayıcı anahtarları ve bildirim kutusu hariç); `python -m tedarik.dataio import -` dökümü boş bir kuruluma yükler (PostgreSQL ↔ SQLite fark etmez). Kurulum işinin `data_export` girdisi test sunucusunun dökümünü alıp `veri-dokumu/hetzner-demo.json.gz` olarak dala ekler. Ayrıntı: `veri-dokumu/README.md`.
+**Demo verisi ve kabul testi.**
 
-**Yönetici hesabı (parolası unutulduğunda veya yeni yönetici gerektiğinde):** Depo ayarlarında (Settings → Secrets and variables → Actions) `TEDARIK_ADMIN_INITIAL_PASSWORD` gizli değerine en az 12 karakterlik bir başlangıç parolası yazılır ve kurulum işi `admin_account` girdisiyle (ör. `grc.yonetici`) çalıştırılır. Parola yalnızca gizli değerden okunur, sunucuya SSH standart girdisiyle aktarılır (komut satırında ve günlükte görünmez), `python -m tedarik.bootstrap set` hesabı açar veya parolasını yeniler; hesap Yöneticidir, süresiz ve dış denetçi değildir, ilk girişte parola değişimi zorunludur ve işlem denetim izine yazılır. İlk girişten sonra gizli değer silinir. Sunucuya SSH ile bağlanılabiliyorsa aynı iş `sudo docker exec tedarik-app-1 python -m tedarik.bootstrap reset <kullanıcı> --force` ile de yapılır (geçici parola yalnızca terminalde görünür).
+- *`seed_demo`:* Sentetik demo verisi yalnızca boş veya yalnızca demo verisi içeren veritabanına yüklenir.
+  - Önceki sürümle yüklenmiş demoya yeni sürümün bölümleri eklenir. Var olan kullanıcılara ve kayıtlara dokunulmaz.
+  - Demo kullanıcılarının geçici parolaları `/opt/tedarik/.demo-users` dosyasındadır (yalnızca root).
+- *`acceptance`:* `scripts/acceptance.py` canlı adrese karşı çalışır. Rol bazlı uçtan uca senaryolar, güvenlik, MCP, yanıt süreleri ve tarayıcı turu denetlenir.
+  - `kabul.yonetici` hesabı geçici parolayla açılır; parolası iş sonunda yeniden rastgele yapılır.
+  - Test "KABUL" işaretli kayıtlar yazar ve açtığı test hesaplarını devre dışı bırakır.
+  - Sonuç işin özetinde ve `kabul-<çalıştırma>` eserindedir.
+- *`data_export`:* Test sunucusunun verisi `veri-dokumu/hetzner-demo.json.gz` olarak dala eklenir (K-037). Kullanıcılar, parolalar ve sırlar dökümde yer almaz.
 
-Vekil arkasında uygulama `TEDARIK_TRUST_PROXY=1` ile çalışır: giriş hız sınırı Caddy'nin yazdığı `X-Forwarded-For` (gerçek istemci adresi) ile uygulanır. Bu ayar yalnızca uygulamanın önünde kendi vekilimiz varken açılır.
+Uygulama yerleşik vekil arkasında `TEDARIK_TRUST_PROXY=1` ile çalışır: giriş hız sınırı Caddy'nin yazdığı `X-Forwarded-For` ile uygulanır.
 
-## ServiceNow CMDB bağlantısı (K-019, isteğe bağlı)
+## 11. Kurumsal giriş: Entra ID ve MFA
+
+Entra uygulama kaydı ve Koşullu Erişim ayarları `docs/KIMLIK.md` içindedir. Sunucuda:
+
+1. `/opt/tedarik/entra.env` (root, 0600): `TEDARIK_ENTRA_TENANT_ID=<kiracı GUID>`, `TEDARIK_ENTRA_CLIENT_ID=<istemci GUID>`,
+   `TEDARIK_ENTRA_AUTH_CONTEXT=c1` (MFA isteyen Koşullu Erişim ilkesinin hedeflediği kimlik doğrulama bağlamı).
+2. İstemci sırrı: `sudo sh -c 'umask 077; printf %s "<sır>" > /opt/tedarik/secrets/entra_client_secret'`.
+3. Kurulumu HTTPS adresle (`TEDARIK_DOMAIN` veya kurumsal ters vekilde `TEDARIK_PUBLIC_URL`) çalıştırın. Dönüş adresi `<adres>/auth/entra/callback` olur. Betik yerel yönetici
+   açmaz ve `python -m tedarik.entra_check` ön denetimini çalıştırır: ayarlar, Microsoft OpenID yapılandırması, imza
+   anahtarları ve istemci sırrının geçerliliği (belirteç alınıp atılır) denetlenir; Entra yöneticisinin doğrulaması
+   gereken maddeler listelenir.
+4. Entra modunda parola girişi kapalıdır; canlı kabul testi (`acceptance`) yerel parolalı hesaplarla çalıştığından bu
+   modda kullanılmaz. Yerel moda dönmek için `entra.env` dosyasını kaldırıp kurulumu yeniden çalıştırın.
+
+### 11.1 Entra ayarlarını arayüzden tanımlama (K-024)
+
+`entra.env` dosyası yerine ayarlar Yönetim → Entegrasyonlar → "Entra ID ile giriş ve MFA" kartında da tanımlanabilir
+(kiracı, istemci, MFA bağlamı; istemci sırrı şifreli saklanır). Önce yerel modda tanımlayıp "Sına" ile doğrulayın,
+sonra kurulumu `auth_mode=entra` (GitHub Actions) veya `TEDARIK_AUTH_MODE_SET=entra` (elle) ile çalıştırın; seçim sunucuda `/opt/tedarik/auth.env` dosyasında saklanır.
+Tanım eksikse uygulama Entra modunda açılmaz ve kurulum sağlık denetiminde durur; yerel moda dönmek için `auth_mode=local`.
+
+## 12. ServiceNow CMDB bağlantısı (K-019, isteğe bağlı)
 
 Portal ServiceNow Table API'sini salt okunur kullanıcıyla okur (`cmdb_ci_business_app`, `cmdb_ci_appl`, `cmdb_ci_server`,
 `cmdb_ci_db_instance`, `cmdb_rel_ci`; sayfalı, `sys_updated_on` ile artımlı). Bağlantı yoksa CMDB verisi MCP ile itilir
@@ -76,135 +444,50 @@ Gece görevi (`python -m tedarik.cmdb_sync`) artımlı senkron yapar; aynı kana
 CI'ları "eski" işaretler (K-057). Tam senkronu elle zorlamak için `--full` veya panodaki "Tam senkron" kullanılır. Özel alanlar (ör. `u_os_end_of_support`, `u_last_patch_date`)
 kurumun CMDB'sindeki adlarla eşlenmelidir.
 
-## Kurumsal giriş: Entra ID ve MFA
-
-Entra uygulama kaydı ve Koşullu Erişim ayarları `docs/KIMLIK.md` içindedir. Sunucuda:
-
-1. `/opt/tedarik/entra.env` (root, 0600): `TEDARIK_ENTRA_TENANT_ID=<kiracı GUID>`, `TEDARIK_ENTRA_CLIENT_ID=<istemci GUID>`,
-   `TEDARIK_ENTRA_AUTH_CONTEXT=c1` (MFA isteyen Koşullu Erişim ilkesinin hedeflediği kimlik doğrulama bağlamı).
-2. İstemci sırrı: `sudo sh -c 'umask 077; printf %s "<sır>" > /opt/tedarik/secrets/entra_client_secret'`.
-3. Kurulumu `domain` ile çalıştırın. Dönüş adresi `https://<alan adı>/auth/entra/callback` olur. Betik yerel yönetici
-   açmaz ve `python -m tedarik.entra_check` ön denetimini çalıştırır: ayarlar, Microsoft OpenID yapılandırması, imza
-   anahtarları ve istemci sırrının geçerliliği (belirteç alınıp atılır) denetlenir; Entra yöneticisinin doğrulaması
-   gereken maddeler listelenir.
-4. Entra modunda parola girişi kapalıdır; canlı kabul testi (`acceptance`) yerel parolalı hesaplarla çalıştığından bu
-   modda kullanılmaz. Yerel moda dönmek için `entra.env` dosyasını kaldırıp kurulumu yeniden çalıştırın.
-
-### Entra ayarlarını arayüzden tanımlama (K-024)
-
-`entra.env` dosyası yerine ayarlar Yönetim → Entegrasyonlar → "Entra ID ile giriş ve MFA" kartında da tanımlanabilir
-(kiracı, istemci, MFA bağlamı; istemci sırrı şifreli saklanır). Önce yerel modda tanımlayıp "Sına" ile doğrulayın,
-sonra kurulum işini `auth_mode=entra` ile çalıştırın; seçim sunucuda `/opt/tedarik/auth.env` dosyasında saklanır.
-Tanım eksikse uygulama Entra modunda açılmaz ve kurulum sağlık denetiminde durur; yerel moda dönmek için `auth_mode=local`.
-
-## Entegrasyon sırları, bildirimler ve standart kütüphanesi (K-023 – K-025)
+## 13. Entegrasyon sırları, bildirimler ve standart kütüphanesi (K-023 – K-025)
 
 - **Sır anahtarı:** kurulum betiği `/opt/tedarik/secrets/app_secret_key` (Fernet anahtarı) üretir; arayüzden girilen
   parola, belirteç ve web kancaları bu anahtarla şifrelenip veritabanında saklanır. Anahtar yerel yedeğe girmez; şifreli
   sunucu dışı kopya pakette taşır (K-049). Geri yüklemede aynı anahtar korunmazsa sırlar arayüzden yeniden girilir.
-- **Uygulama adresi:** `TEDARIK_PUBLIC_URL=https://<alan adı>` bildirim bağlantıları ve Entra dönüş adresi için
-  kurulumda kendiliğinden ayarlanır.
+- **Uygulama adresi:** `TEDARIK_PUBLIC_URL` bildirim bağlantıları ve Entra dönüş adresi içindir; `TEDARIK_DOMAIN`
+  verildiğinde ilk addan kendiliğinden ayarlanır, kurumsal ters vekilde `settings.env` içinde yazılır.
 - **Bildirimler:** `/etc/cron.d/tedarik-notify` 10 dakikada bir kuyruğu gönderir (`python -m tedarik.notify deliver`),
   her sabah 07:41'de (TSİ) iş özeti ve hatırlatmaları oluşturur (`... digest`). E-posta ve Teams Yönetim →
   Entegrasyonlar'da tanımlanır; olay → kanal eşlemesi Yönetim → Bildirimler'dedir.
-- **Standart kütüphanesi:** her kurulumda `python -m tedarik.standards_cli install` NIST SP 800-53 Rev. 5.2.0 ve
-  NIST CSF 2.0 paketlerini kurar veya günceller; kurumun uygulanabilirlik kararları ve eşlemeleri korunur.
+- **Standart kütüphanesi:** her kurulumda `python -m tedarik.standards_cli install` NIST SP 800-53 Rev. 5.2.0,
+  NIST CSF 2.0, KVKK ve GDPR paketlerini kurar veya günceller; kurumun uygulanabilirlik kararları ve eşlemeleri korunur.
 - **ServiceNow görev eşlemesi (isteğe bağlı):** Sistem parametrelerinde `servicenow.tasks` (`enabled`, `table`,
   `assignment_group`). Hizmet hesabının yalnızca görev tablosuna yazma yetkisi olmalı; CMDB'ye yazılmaz.
 - **Yapay zekâ:** Claude SDK paketi (`anthropic`) requirements.txt'e onayla eklenecek; o zamana kadar kural tabanlı
   öneriler çalışır.
 
-## Demo verisi ve kabul testi
-
-- `seed_demo` işaretlenirse sentetik demo verisi yüklenir (`python -m tedarik.demo`; yalnızca boş ya da yalnızca demo verisi içeren veritabanına). Önceki sürümle yüklenmiş demoya yeni sürümün bölümleri (şirketler, süreç haritası, kurumsal risk, dokümanlar, CMDB, iş sürekliliği) kullanıcılara ve mevcut kayıtlara dokunmadan eklenir. Demo kullanıcılarının geçici parolaları `/opt/tedarik/.demo-users` dosyasındadır (yalnızca root). Yönetici, Kullanıcılar ekranında "Geçici parola ver" ile yeni parola da üretebilir.
-- `acceptance` işaretlenirse kurulumdan sonra `scripts/acceptance.py` canlı adrese karşı çalışır: rol bazlı uçtan uca senaryolar, güvenlik, MCP, yanıt süreleri ve tarayıcı turu. `kabul.yonetici` hesabı geçici parolayla açılır/sıfırlanır; parola ve MCP anahtarı günlükte maskelenir, iş sonunda kabul yöneticisinin parolası yeniden rastgele yapılır. Test, "KABUL" işaretli kayıtlar yazar ve kendi açtığı test hesaplarını devre dışı bırakır. Sonuç, işin özetinde ve `kabul-<çalıştırma>` eserinde (ekran görüntüleri yalnızca sentetik veri).
-
-## Erişim (SSH ile, TLS olmadan)
-
-Uygulama bilerek yalnızca sunucunun içinden erişilebilir. İlk deneme için SSH port yönlendirmesi yeterlidir; dışarıya hiçbir şey açılmaz:
-
-```
-ssh -L 18090:127.0.0.1:18090 <kullanıcı>@<sunucu>
-```
-
-Tarayıcı: `http://localhost:18090`.
-
-Kalıcı erişim ayrı bir karardır ve sunucudaki diğer uygulamanın ayarlarına dokunmadan yapılmalıdır. Seçenekler:
-
-1. **Ayrı alan adı + kurumsal TLS ters vekili** (önerilen; KS GRC `enterprise/nginx.conf.example` düzeni). Vekil `127.0.0.1:18090` adresine yönlendirir. Ardından `TEDARIK_COOKIE_SECURE=1` ve kurumsal girişte `TEDARIK_AUTH_MODE=entra` (docs/KIMLIK.md).
-2. **Yalnızca kurum ağından erişim**: güvenlik duvarında belirli bir porta yalnızca kurum IP'lerine izin veren ayrı bir TLS vekili.
-
-Şifrelenmemiş HTTP üzerinden parola gönderilmemelidir; uygulamayı TLS'siz olarak doğrudan internete açmayın.
-
-## Güncelleme
-
-Aynı GitHub Actions işi. Betik güncellemeden önce veritabanı yedeği alır (`backups/*-pre-deploy.dump`), yeni imajı derler, konteynerleri yeniler, sağlık denetimini (anonim `/api/health` → 401) ve yalıtım karşılaştırmasını yapar. Son 5 sürüm klasörü tutulur. Şema değişiklikleri açılışta kilit altında uygulanır (`tedarik/migrate.py`).
-
-## Zamanlanmış işlerin izlenmesi (K-049)
+## 14. Zamanlanmış işlerin izlenmesi (K-049)
 
 Her zamanlanmış iş (bildirim, özet, otomatik kontroller, CMDB, yedek, sunucu dışı kopya, geri yükleme denemesi) çalışmasını uygulamaya yazar: **Yönetim → Zamanlanmış İşler**. Hata veren iş Yöneticilere bildirilir; geciken veya hiç çalışmayan iş sağlık kontrolünde görünür. Dış izleme için:
 
-```
-docker exec tedarik-app-1 python -m tedarik.jobs status
+```bash
+sudo docker exec tedarik-app-1 python -m tedarik.jobs status
 ```
 
 Çıkış kodu 1 ise en az bir iş hata vermiş, gecikmiş veya hiç çalışmamıştır.
 
-## Yedek ve geri yükleme
-
-- Günlük yedek: `/opt/tedarik/backups/tedarik-<UTC>-daily.dump` (PostgreSQL özel biçimi) ve `.sha256`; 14 günden eskisi silinir. Elle: `sh /opt/tedarik/current/deploy/backup.sh elle`.
-- Yedek kişisel veri içerebilir; Git'e veya CI'a yüklenmez.
-
-### Şifreli sunucu dışı kopya
-
-Şu dosyalar `/opt/tedarik/secrets/` altında varsa her yedekten sonra şifreli kopya gönderilir (yoksa iş "atlandı" görünür):
-
-| Dosya | İçerik |
-|---|---|
-| `backup_recipient.pem` | Kurumun yedek sertifikası (X.509, **yalnızca açık anahtar**). Özel anahtar sunucuya konmaz; kurumun kasasında durur. |
-| `backup_offsite` | Hedef, tek satır: `kullanici@yedek.sunucu:/klasor` |
-| `backup_ssh_key` | Hedefe bağlanan SSH özel anahtarı (yalnızca bu hedefe yazma yetkili, parolasız hizmet hesabı) |
-| `backup_known_hosts` | Hedefin sunucu kimliği (`ssh-keyscan` çıktısı, doğrulanmış) |
-
-Dosyaların sahibi root olmalı; kurulum betiği `secrets/` altındaki dosyaları 0400 yapar. Paket `tedarik-<UTC>-daily.dump.tar.p7m` (CMS, AES-256) dökümü, özetini ve `app_secret_key` dosyasını içerir; böylece geri yüklemede şifreli entegrasyon sırları da açılır. Sertifika örneği (kurumun güvenli makinesinde):
-
-```
-openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -subj "/CN=Tedarik yedek" -keyout yedek_ozel.pem -out backup_recipient.pem
-```
-
-Paketi açmak (kurumun güvenli makinesinde, özel anahtarla):
-
-```
-openssl cms -decrypt -binary -inform DER -in tedarik-....dump.tar.p7m -recip backup_recipient.pem -inkey yedek_ozel.pem | tar -xf -
-```
-
-Hedefe gönderilemezse yerel yedek yine durur; iş kaydı "hata verdi" olur ve Yöneticilere bildirim gider.
-
-### Geri yükleme denemesi
-
-Ayın 3'ünde en son yedek, özeti doğrulanıp **ağa bağlı olmayan geçici bir PostgreSQL konteynerine** yüklenir; tablo, iz, firma ve kullanıcı sayıları okunur, konteyner ve verisi silinir. Canlı veritabanına dokunulmaz. Elle: `sh /opt/tedarik/current/deploy/restore_test.sh [yedek.dump]`. GitHub Actions kurulum işinde `restore_test` seçeneği işaretlenirse kurulumdan sonra da çalışır. Sonuç iş kaydına `restore.test` olarak yazılır.
-
-### Gerçek geri yükleme
-- Geri yükleme yalnızca **yeni ve boş** bir veritabanına yapılır, mevcut veritabanı ezilmez:
-
-```
-sha256sum -c <yedek>.dump.sha256
-docker compose -p tedarik -f /opt/tedarik/current/deploy/compose.yaml exec -T db createdb -U tedarik tedarik_geri
-docker compose -p tedarik -f /opt/tedarik/current/deploy/compose.yaml exec -T db pg_restore -U tedarik -d tedarik_geri --no-owner < <yedek>.dump
-```
-
-  Doğruladıktan sonra `secrets/database_url` içindeki veritabanı adını değiştirip uygulamayı yeniden başlatın. Bu yol prova edilmiştir.
-
-## Durdurma
+## 15. Durdurma
 
 Yalnızca bu uygulamayı durdurur, veriyi korur:
 
+```bash
+sudo docker compose -p tedarik stop
 ```
-docker compose -p tedarik -f /opt/tedarik/current/deploy/compose.yaml down
-```
 
-`down -v` veriyi siler; kullanmayın.
+Yeniden başlatma: `sudo docker compose -p tedarik start`. `down -v` veriyi siler; kullanmayın. Compose komutları proje adıyla (`-p tedarik`) verilir. `-f compose.yaml` ile verilirse `TEDARIK_SECRETS=/opt/tedarik/secrets` ortam değişkeni de gerekir.
 
-## Prova
+## 16. Prova
 
-2026-11-13'te kurulum, ikinci kurulum (güncelleme), yedek, yedekten boş veritabanına geri yükleme ve Docker yeniden başlatması, yanda çalışan ilgisiz bir konteynerle birlikte denendi; ilgisiz konteynerin kimliği ve başlama zamanı değişmedi.
+- **2026-11-13:** Kurulum, ikinci kurulum (güncelleme), yedek, yedekten boş veritabanına geri yükleme ve Docker yeniden başlatması denendi. Yanda ilgisiz bir kapsayıcı çalışıyordu; kimliği ve başlama zamanı değişmedi.
+- **2026-12-08 (K-063), yerel Docker'da:**
+  - 2026-11-13 sürümüyle kurulmuş bir veritabanı yeni sürüme güncellendi. Güncelleme öncesi yedek alındı ve şema göçü sorunsuz geçti.
+  - Kurulum hazır imajla (`TEDARIK_SKIP_BUILD=1`) yapıldı.
+  - Kurum sertifikası kipinde Caddy verilen sertifikayı sundu ve ACME'ye çıkmadı.
+  - Kurumsal ters vekil kipine geçişte eski Caddy kaldırıldı, uygulama iç adreste dinledi. nginx örneğiyle köken denetimi ve güvenlik başlıkları doğrulandı.
+  - Güncelleme öncesi yedek, veritabanı yeniden adlandırılarak geri yüklendi.
+  - Betiğin kip seçimi ve ayar doğrulaması `tests/test_kurulum.py` ile her CI koşusunda sınanır.
