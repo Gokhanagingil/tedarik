@@ -110,13 +110,18 @@ class DeployScript(unittest.TestCase):
         calls = Path(str(self.log) + ".compose").read_text()
         self.assertLess(calls.index("tedarik.dataio import --if-empty -"), calls.index("tedarik.standards_cli install"))
         self.assertIn("tedarik.demo accounts", calls)
-        for secret in (self.base / "secrets").iterdir():
-            secret.chmod(0o600)
+
+        def writable():                       # betik sırları 0400 yapar; root olmayan test kullanıcısı yeniden yazabilsin
+            for secret in (self.base / "secrets").iterdir():
+                secret.chmod(0o600)
+
+        writable()
         Path(str(self.log) + ".compose").unlink()
         result = self.run_deploy(FAKE_IMPORT="present")                    # dolu kurulum: dokunulmaz, kurulum sürer
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("veri dökümü yüklenmedi", result.stdout)
         self.assertNotIn("tedarik.demo accounts", Path(str(self.log) + ".compose").read_text())
+        writable()
         result = self.run_deploy(FAKE_IMPORT="fail")
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("Traceback", result.stdout + result.stderr)
@@ -125,6 +130,7 @@ class DeployScript(unittest.TestCase):
         self.assertIn("Traceback", err.read_text())
         self.assertEqual(err.stat().st_mode & 0o077, 0)
         self.settings(f"TEDARIK_LOAD_DUMP={self.tmp / 'yok.json.gz'}\n")       # dosya yolu da verilebilir
+        writable()
         result = self.run_deploy()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Veri dökümü bulunamadı", result.stderr)
