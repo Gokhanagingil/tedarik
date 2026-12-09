@@ -746,6 +746,8 @@ FIELDS.update({
     "platform_access_items.expires_on": "Erişim sonu",
     "platform_access_items.external": "Dış denetçi",
     "decided_on_behalf": "Vekâleten karar",
+    "second_factor": "İkinci etken", "secret_sealed": "Şifreli sır", "last_step": "Son kabul edilen kod adımı",
+    "enabled_at": "Açılma zamanı", "token_hash": "Belirteç özeti",                  # K-073 iki adımlı doğrulama
     "measurement_id": "Ölçüm", "old_value": "Eski değer", "new_value": "Yeni değer", "old_met": "Eski sonuç (hedef tuttu)",
     "new_met": "Yeni sonuç (hedef tuttu)", "old_source": "Eski kaynak", "sla_measurement_corrections.reason": "Düzeltme gerekçesi",
     "sla_measurement_corrections.source": "Düzeltmenin kaynağı",
@@ -760,6 +762,8 @@ CHOICES.update({
     "platform_access_items.decision": {"pending": "Karar bekliyor", "keep": "Uygun", "modify": "Değiştirilsin",
                                        "disable": "Devre dışı bırakılsın"},
     "account_kind": {"local": "Yerel", "entra": "Kurumsal (Entra)"},
+    "second_factor": {"totp": "TOTP", "none": "Yok", "entra": "Entra ID"},
+    "user_totp.status": {"pending": "Kurulum onay bekliyor", "active": "Açık"},
 })
 CHOICES.update({
     "term_record_sets.status": {"active": "Etkin", "retired": "Kullanım dışı"},

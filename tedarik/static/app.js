@@ -87,6 +87,7 @@ async function request(path, {method = 'GET', body, raw, headers = {}} = {}) {
     let message = 'İşlem başarısız (' + r.status + ')';
     if (type.includes('json')) { try { message = (await r.json()).error || message; } catch (e) { /* boş */ } }
     if (message === 'Parolanızı değiştirmeniz gerekiyor') location.assign('/change-password');
+    if (message === 'İki adımlı doğrulamayı kurmanız gerekiyor') location.assign('/mfa');      // K-073
     const err = new Error(message); err.status = r.status; throw err;
   }
   if (raw) return r;
@@ -2060,7 +2061,8 @@ async function usersPage() {
   content(h('div', {class: 'panel'}, users.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kullanıcı', 'Tür', 'Rol', 'Birimler', 'Durum', 'Erişim', 'Son giriş'].map(t => h('th', {text: t})))),
     h('tbody', {}, users.map(u => { const tr = h('tr', {class: 'clickable', tabindex: '0', onclick: () => userForm(u)},
       h('td', {class: 'cell-primary'}, u.display_name, h('span', {class: 'cell-sub', text: u.kind === 'entra' ? 'Entra hesabı' : u.username})),
-      h('td', {}, pill(u.kind === 'entra' ? 'Kurumsal' : 'Yerel', u.kind === 'entra' ? 'purple' : 'neutral')),
+      h('td', {}, pill(u.kind === 'entra' ? 'Kurumsal' : 'Yerel', u.kind === 'entra' ? 'purple' : 'neutral'), u.kind === 'entra' ? null    // K-073: giriş biçimi
+        : h('span', {class: 'cell-sub', text: u.totp_status === 'active' ? 'Parola + iki adım' : u.totp_status === 'pending' ? 'Parola (iki adım kurulumu yarım)' : 'Yalnızca parola'})),
       h('td', {}, u.role ? roleLabel(u.role) : h('span', {class: 'muted', text: u.kind === 'entra' ? 'Entra rolü' : '—'})),
       h('td', {text: u.org_unit_ids.map(units).join(', ')}), h('td', {}, u.is_active ? pill('Aktif', 'good') : pill('Devre dışı', 'bad'),
         u.is_active && u.temp_status ? h('span', {class: 'cell-sub' + (u.temp_status === 'pending' ? '' : ' late'), text: {pending: 'Geçici parola · son ' + fmt.datetime(u.temp_password_expires_at),
@@ -2092,8 +2094,14 @@ function userForm(user, done = usersPage) {
   const showSecret = (r, title, text) => Modal.open(title, h('div', {}, h('p', {class: 'intro', text}), h('div', {class: 'secret', text: r.temporary_password})),
     [btn('Kopyala', async () => { await navigator.clipboard.writeText(r.temporary_password); toast('Kopyalandı'); }, 'secondary'), btn('Tamam', () => { Modal.close(); done(); })]);
   const canReset = !isNew && local && user.kind !== 'entra' && user.username !== S.me.username && user.is_active;
+  if (!isNew && user.kind !== 'entra' && local) body.append(h('div', {class: 'field wide'}, 'İki adımlı doğrulama',     // K-073: yalnızca durum, sır gösterilmez
+    h('div', {class: 'control', text: user.totp_status === 'active' ? 'Açık' + (user.totp_enabled_at ? ' · ' + fmt.datetime(user.totp_enabled_at) : '') : user.totp_status === 'pending' ? 'Kurulum başlatılmış, doğrulanmamış' : 'Kurulmamış'}),
+    h('span', {class: 'hint', text: 'Kullanıcı sol alttaki İki adım düğmesiyle kurar. Telefonunu kaybeden veya değiştiren kullanıcının kaydını sıfırlayın; anahtar size de gösterilmez.'})));
   Modal.open(isNew ? 'Yeni kullanıcı' : user.display_name, body, [btn('Vazgeç', () => Modal.close(), 'secondary'),
     !isNew && typeof accessForm === 'function' ? btn('Erişim süresi / dış denetçi', () => accessForm(user, done), 'ghost') : null,
+    canReset && user.totp_status ? btn('İki adımı sıfırla', () => transition('İki adımlı doğrulamayı sıfırla: ' + user.username,
+      'Kullanıcının kimlik doğrulama uygulamasıyla bağı silinir ve açık oturumları kapanır. Politika zorunluysa kullanıcı sonraki girişte yeniden kurar; değilse yalnızca parolayla girer. Gerekçe denetim izine yazılır.',
+      'Gerekçe (en az 10 karakter)', 'Sıfırla', async reason => { await api(`users/${user.id}/reset-mfa`, {method: 'POST', body: {reason}}); toast('İki adımlı doğrulama sıfırlandı'); done(); }), 'secondary') : null,
     canReset ? btn('Geçici parola ver', async () => {
       if (!await confirmDialog('Geçici parola ver: ' + user.username, 'Kullanıcının mevcut parolası geçersiz olur ve açık oturumları kapanır. Yeni geçici parola bir kez gösterilir; ilk girişte değiştirilir.', 'Geçici parola ver')) return;
       const r = await api(`users/${user.id}/reset-password`, {method: 'POST', body: {}});
@@ -2789,6 +2797,10 @@ async function start() {
   $('avatar').textContent = (S.me.display_name || S.me.username).split(/[\s.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toLocaleUpperCase(TR)).join('');
   $('brandName').textContent = S.meta.app_name || 'GRC Platformu';
   $('password').classList.toggle('hidden', S.meta.auth_mode !== 'local');      // PLT-AN-05: yerel hesap kendi parolasını değiştirir
+  const mfa = S.meta.mfa;       // K-073: politika kapalıysa ve kayıt yoksa düğme görünmez
+  $('mfa').classList.toggle('hidden', !mfa || (mfa.mode === 'off' && !mfa.enabled));
+  if (mfa) { $('mfa').classList.toggle('on', mfa.enabled); $('mfa').title = 'İki adımlı doğrulama: ' + (mfa.enabled ? 'açık' : 'kapalı'); }
+  document.querySelector('.nav-bottom').classList.toggle('local', S.meta.auth_mode === 'local');
   if (S.meta.modules.includes('surveys')) api('my/surveys').then(items => { S.mySurveys = items.filter(i => i.open && i.state !== 'submitted').length; navigation(); }).catch(() => {});
   if (S.meta.modules.includes('insights') && S.me.auth_type !== 'api_key') api('my-work').then(w => { S.myWork = w.total; navigation(); }).catch(() => {});
   window.addEventListener('hashchange', render);

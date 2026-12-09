@@ -15,7 +15,7 @@ Her iki yolda da uygulama aynı sunucudaki diğer uygulamalardan yalıtılır (b
 | Kaynak | En az 2 vCPU, 4 GB bellek. Kapsayıcı sınırları: uygulama 512 MB, veritabanı 768 MB, TLS vekili 128 MB. Disk: işletim sistemi dışında 20 GB ve yedekler için ek alan (14 günlük yerel yedek tutulur). |
 | Yazılım | Docker Engine 24 veya üstü, Compose v2 (`docker compose version`), buildx, `git`, `openssl` (isteğe bağlı; sertifika süresi denetimi). Ubuntu'da Docker yoksa betik `TEDARIK_INSTALL_DOCKER=1` ile Ubuntu paketlerinden kurar. |
 | Yetki | `root` veya `sudo`. Betik yalnızca `/opt/tedarik`, kendi compose projesi ve `/etc/cron.d/tedarik-*` dosyalarına yazar. |
-| Saat | NTP ile eşitlenmiş saat. Entra belirteci doğrulaması ve oturum süreleri saate bağlıdır. |
+| Saat | NTP ile eşitlenmiş saat. Entra belirteci doğrulaması, oturum süreleri ve yerel moddaki iki adımlı doğrulama kodları (±30 saniye) saate bağlıdır. |
 | Ad | Uygulama için kurum DNS'inde bir ad (ör. `grc.kurum.com.tr`). Yalnızca sunucu içinden denemede gerekmez. |
 
 **Kurulum ve güncelleme sırasında dışarı erişim:**
@@ -193,6 +193,14 @@ sudo docker exec -it tedarik-app-1 python -m tedarik.bootstrap reset <kullanıc�
 
 Entra ID ile girişte yerel yönetici açılmaz; yönetici Entra uygulama rolüyle (`KS.TDR.Admin`) gelir (bölüm 11).
 
+**İki adımlı doğrulama (yerel mod, K-073).** Yerel girişte kullanıcılar parolaya ek olarak telefonlarındaki kimlik doğrulama uygulamasının ürettiği kodu (TOTP) kullanabilir. Kurala Yönetim → Politika Parametreleri'ndeki `auth.local_mfa` karar verir: `optional` (varsayılan, kullanıcı isterse açar), `required` (her yerel hesap ilk girişte kurar) veya `off`. **Üretimde yerel mod kullanılacaksa `required` önerilir**; Entra ID ile girişte MFA Entra'dadır ve bu parametre etkisizdir. TOTP sırları sır anahtarıyla şifrelenir (bölüm 13): anahtar dosyası (`TEDARIK_SECRET_KEY_FILE`) yoksa iki adımlı doğrulama kurulamaz ve `required` kaydedilmez. Kurulum betiği anahtarı kendisi üretir. Sunucu saati NTP ile eşitlenmiş olmalıdır. Telefonunu kaybeden kullanıcının iki adımlı doğrulamasını başka bir Yönetici Kullanıcılar ekranından gerekçeyle sıfırlar. Tek Yönetici kendi telefonunu kaybettiyse sunucuda:
+
+```bash
+sudo docker exec -it tedarik-app-1 python -m tedarik.bootstrap reset-mfa <kullanıcı> --force
+```
+
+Komut yalnızca TOTP kaydını siler ve hesabın oturumlarını kapatır; parolaya ve role dokunmaz, denetim izine `MFA_RESET` yazar.
+
 **Demo verisi üretim kurulumuna yüklenmez.** Gösterim veya eğitim sunucusu için iki yol vardır:
 
 - `sudo env TEDARIK_SEED_DEMO=1 sh deploy/deploy.sh` güncel demo üreticisini çalıştırır. Kurumlar, tedarikçiler, riskler, denetimler, süreklilik ve veri yönetişimi kayıtları ile demo kullanıcıları gelir. Demo kullanıcılarının geçici parolaları `/opt/tedarik/.demo-users` dosyasındadır.
@@ -206,7 +214,7 @@ Yönetici ilk girişten sonra şunları kurumun kararlarına göre ayarlar. Para
 
 | Yer | Ayar |
 | --- | --- |
-| Yönetim → Politika Parametreleri | `session.idle_minutes` (30 dk) ve `session.max_hours` (12 sa) oturum süreleri; `privacy.holidays` resmî tatil listesi (boş gelir; dinî bayramlar her yıl eklenir); KVKK süreleri (`privacy.*`); `policy.dual_control` ikinci onaylı parametreler; `schedule.warning_days`; `platform_access.flag_days`; sağlık kontrolü eşik ve ağırlıkları (`health.*`); CMDB kural eşikleri (`cmdb.rules`) |
+| Yönetim → Politika Parametreleri | Yerel modda `auth.local_mfa` (üretimde `required` önerilir; bölüm 5); `session.idle_minutes` (30 dk) ve `session.max_hours` (12 sa) oturum süreleri; `privacy.holidays` resmî tatil listesi (boş gelir; dinî bayramlar her yıl eklenir); KVKK süreleri (`privacy.*`); `policy.dual_control` ikinci onaylı parametreler; `schedule.warning_days`; `platform_access.flag_days`; sağlık kontrolü eşik ve ağırlıkları (`health.*`); CMDB kural eşikleri (`cmdb.rules`) |
 | Yönetim → Entegrasyonlar | E-posta (SMTP), Teams, ServiceNow, Entra ID; her kartta "Sına" düğmesi |
 | Yönetim → Bildirimler | Olay → kanal eşlemesi |
 | Kurum yapısı | Şirketler, birimler, süreç kataloğu ve kategorileri (ISO/IEC 20000 ile paralel), doküman klasörleri ve kodlama kuralları |
@@ -451,6 +459,9 @@ kurumun CMDB'sindeki adlarla eşlenmelidir.
 - **Sır anahtarı:** kurulum betiği `/opt/tedarik/secrets/app_secret_key` (Fernet anahtarı) üretir; arayüzden girilen
   parola, belirteç ve web kancaları bu anahtarla şifrelenip veritabanında saklanır. Anahtar yerel yedeğe girmez; şifreli
   sunucu dışı kopya pakette taşır (K-049). Geri yüklemede aynı anahtar korunmazsa sırlar arayüzden yeniden girilir.
+  Yerel moddaki iki adımlı doğrulama (TOTP) sırları da bu anahtarla şifrelenir (K-073). Anahtar kaybolur veya
+  değişirse TOTP'li kullanıcılar giriş yapamaz (503 "Doğrulama kodu denetlenemiyor"); yeni anahtarla Yönetici bu
+  hesapların iki adımlı doğrulamasını sıfırlar (veya `bootstrap reset-mfa`), kullanıcılar yeniden kurar.
 - **Uygulama adresi:** `TEDARIK_PUBLIC_URL` bildirim bağlantıları ve Entra dönüş adresi içindir; `TEDARIK_DOMAIN`
   verildiğinde ilk addan kendiliğinden ayarlanır, kurumsal ters vekilde `settings.env` içinde yazılır.
 - **Bildirimler:** `/etc/cron.d/tedarik-notify` 10 dakikada bir kuyruğu gönderir (`python -m tedarik.notify deliver`),

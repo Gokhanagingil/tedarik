@@ -338,3 +338,12 @@ K-066 ile eklenenler (risk yönetimi):
 | `rcsa_campaigns.unanswered_at_close` | Kapanışta yanıtsız kalan kalem sayısı (liste denetim izinde) |
 | `loss_events.change_reason` | Kapanmış olayın tutarı değiştiğinde veya olay yeniden açıldığında yazılan gerekçe |
 | `risk_quant_runs.basis` (loss_data, expert, external, mixed), `rationale` | Nicel girdilerin dayanağı ve gerekçesi (zorunlu) |
+
+K-073 ile eklenenler (yerel modda TOTP ikinci etkeni):
+
+| Kaynak / alan | Amaç |
+| --- | --- |
+| `user_totp` | Yerel hesabın TOTP kaydı: `user_id` (tekil), `status` (pending: kurulum onay bekliyor, active), `secret_sealed` (Fernet ile şifreli sır; API'ye, listelere ve ize dönmez), `last_step` (son kabul edilen 30 saniyelik adım; tekrar oynatma koruması), `created_at`, `enabled_at`. API'si yoktur; kullanıcı `/api/mfa/*`, Yönetici `POST /users/{id}/reset-mfa` ile yönetir; kapatma ve sıfırlama kaydı siler. Veri taşıma dökümüne girmez |
+| `login_challenges` | Parola adımı geçmiş, kod bekleyen giriş: `token_hash` (belirtecin SHA-256 özeti), `user_id`, `attempts` (en çok 5), `created_at`, `expires_at` (5 dakika). Tek kullanımlıktır; kullanılınca, süresi dolunca, hak bitince veya yeni parola adımında silinir. Veri taşıma dökümüne girmez |
+| `platform_access_items.second_factor` | Gözden geçirme başlatıldığında hesabın girişteki ikinci etkeni: `totp`, `none` (politika `off` ise TOTP'li hesap da), `entra` |
+| `policies` `auth.local_mfa` | `off`, `optional` (varsayılan), `required`; `required` sır saklama anahtarı olmadan kaydedilmez |

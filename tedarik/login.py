@@ -1,6 +1,8 @@
 """Oturum yolları ve kullanıcı yönetimi. Davranış KS GRC `app.py` ile aynıdır:
 
-- `local`: `POST /api/login` (hız sınırlı), ilk girişte zorunlu parola değişimi, `POST /api/logout`.
+- `local`: `POST /api/login` (hız sınırlı), ilk girişte zorunlu parola değişimi, `POST /api/logout`. TOTP'li hesapta
+  parola adımı oturum açmaz; kod `POST /api/login/verify` ile verilir. Kullanıcı TOTP'yi `/mfa` sayfasından kurar ve
+  kapatır; Yönetici sıfırlar (K-073, mfa.py).
 - `entra`: `/auth/entra/start` -> Microsoft -> `/auth/entra/callback`; yerel parola yolları 403.
 - `dev`: giriş yoktur; `/login` ana sayfaya yönlendirir.
 - `/api/me` her modda; `/api/tdr/users` yönetici içindir. Entra modunda kullanıcı açılmaz (Entra ataması).
@@ -12,7 +14,7 @@ from html import escape
 from datetime import date
 from urllib.parse import urlparse
 
-from . import accounts, audit, auth as authz, crud, session
+from . import accounts, audit, auth as authz, crud, mfa, session
 from .db import rows, utcnow
 from .http import API, Raw, Reply, redirect
 from .vendor import identity
@@ -30,7 +32,15 @@ button,a.button{display:block;width:100%;text-align:center;background:#2667db;co
 font:inherit;font-weight:650;cursor:pointer;text-decoration:none}button:disabled{opacity:.6}
 .msg{color:#b42318;min-height:22px;margin-top:14px;font-size:13px}footer{font-size:12px;color:#94a3b8;margin-top:26px}
 .note{background:#fff7e6;border:1px solid #f5c56b;color:#7a4b00;border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.5;margin:0 0 20px}
-.cancel{text-align:center;margin:18px 0 0;font-size:13px}.cancel a{color:#2667db}</style>"""
+.cancel{text-align:center;margin:18px 0 0;font-size:13px}.cancel a,.cancel button{color:#2667db}
+.cancel button{display:inline;width:auto;background:none;padding:0;font-weight:400;text-decoration:underline}
+.ok{background:#ecfdf3;border:1px solid #9ad8b4;color:#14532d;border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.5;margin:0 0 20px}
+.bad{background:#fef3f2;border-color:#f4b4ae;color:#912018}ol.steps{padding-left:20px;line-height:1.55;font-size:14px;margin:0 0 18px}
+.qr{display:block;width:216px;height:216px;margin:4px auto 14px;image-rendering:pixelated;border:1px solid #e2e8f0;border-radius:9px}
+.secret{display:block;font:650 17px ui-monospace,Consolas,monospace;letter-spacing:.05em;background:#f1f5f9;border-radius:9px;
+padding:12px;text-align:center;word-spacing:.35em;margin:0 0 12px;user-select:all}
+details{font-size:12.5px;color:#64748b;margin:0 0 18px}details code{display:block;word-break:break-all;margin-top:6px;user-select:all}
+button.danger{background:#b42318}</style>"""
 def _brand(name):
     """Uygulama adı `TEDARIK_APP_NAME` ile gelir (K-062, PLT-AN-07); ilk sözcük koyu, kalanı vurgulu."""
     first, _, rest = name.partition(" ")
@@ -45,13 +55,31 @@ def login_html(name, expired=False):
 <form id="login"><label>Kullanıcı adı<input name="username" autocomplete="username" required autofocus></label>
 <label>Parola<input type="password" name="password" autocomplete="current-password" required></label>
 <button id="submit" type="submit">Oturum aç</button><div id="message" class="msg" role="alert"></div></form>
-<footer>Yalnızca yetkili personel</footer></main>
-<script>document.getElementById('login').addEventListener('submit',async e=>{{e.preventDefault();
-const b=document.getElementById('submit'),m=document.getElementById('message');b.disabled=true;m.textContent='';
-try{{const r=await fetch('/api/login',{{method:'POST',headers:{{'Content-Type':'application/json'}},
-body:JSON.stringify(Object.fromEntries(new FormData(e.target)))}});const v=await r.json();
-if(!r.ok)throw Error(v.error||'Giriş başarısız');location.replace(v.must_change_password?'/change-password':'/');
-}}catch(err){{m.textContent=err.message;b.disabled=false}}}});</script></html>"""
+<form id="verify" hidden><p class="muted">İki adımlı doğrulama açık. Telefonunuzdaki kimlik doğrulama uygulamasının
+gösterdiği 6 haneli kodu girin.</p><label>Doğrulama kodu<input name="code" inputmode="numeric" autocomplete="one-time-code"
+pattern="[0-9 ]{{6,7}}" maxlength="7" required></label><button id="verifySubmit" type="submit">Doğrula ve oturum aç</button>
+<div id="verifyMessage" class="msg" role="alert"></div><p class="cancel"><a href="/login">Baştan başla</a></p></form>
+<footer>Yalnızca yetkili personel</footer></main>{LOGIN_SCRIPT}</html>"""
+
+
+# Giriş sayfasının betiği (K-073): parola adımı TOTP isterse bekleyen giriş belirteci yalnızca bellekte tutulur ve
+# kodla birlikte gönderilir; süresi dolar veya deneme hakkı biterse parola adımına dönülür.
+LOGIN_SCRIPT = """<script>const $=id=>document.getElementById(id);let pending=null;
+const go=v=>location.replace(v.must_change_password?'/change-password':v.mfa_setup_required?'/mfa':'/');
+const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+$('login').addEventListener('submit',async e=>{e.preventDefault();const b=$('submit'),m=$('message');b.disabled=true;m.textContent='';
+try{const r=await post('/api/login',Object.fromEntries(new FormData(e.target)));const v=await r.json();
+if(!r.ok)throw Error(v.error||'Giriş başarısız');
+if(v.mfa_required){pending={username:v.username,challenge:v.challenge};e.target.hidden=true;$('verify').hidden=false;
+$('verify').elements.code.focus();return}go(v);
+}catch(err){m.textContent=err.message;b.disabled=false}});
+$('verify').addEventListener('submit',async e=>{e.preventDefault();const b=$('verifySubmit'),m=$('verifyMessage');
+b.disabled=true;m.textContent='';const code=e.target.elements.code;
+try{const r=await post('/api/login/verify',{...pending,code:code.value});const v=await r.json();
+if(!r.ok){if(v.restart){pending=null;e.target.hidden=true;e.target.reset();$('login').hidden=false;
+$('login').elements.password.value='';$('submit').disabled=false;$('message').textContent=v.error||'Yeniden giriş yapın';
+b.disabled=false;$('login').elements.password.focus();return}throw Error(v.error||'Doğrulama başarısız')}go(v);
+}catch(err){m.textContent=err.message;b.disabled=false;code.select()}});</script>"""
 
 
 def change_html(name, forced=True):
@@ -75,6 +103,69 @@ try{{const r=await fetch('/api/change-password',{{method:'POST',headers:{{'Conte
 body:JSON.stringify(Object.fromEntries(new FormData(e.target)))}});const v=await r.json();
 if(!r.ok)throw Error(v.error||'İşlem başarısız');location.replace('/');
 }}catch(err){{document.getElementById('message').textContent=err.message}}}});</script></html>"""
+
+
+def mfa_html(name, state):
+    """İki adımlı doğrulama sayfası (K-073). state: mode, status (None | pending | active), enabled_at, forced, key."""
+    status, mode, forced = state["status"], state["mode"], state["forced"]
+    back = ('<p class="cancel"><button id="logout" type="button">Çıkış yap</button></p>' if forced
+            else '<p class="cancel"><a href="/">Geri dön</a></p>')
+    if status == "active":
+        since = escape(str(state["enabled_at"] or "")[:10])
+        body = (f'<p class="ok" role="status">İki adımlı doğrulama açık{" (" + since + " tarihinden beri)" if since else ""}. '
+                'Girişte parolanızdan sonra uygulamanızdaki kod sorulur.</p>')
+        if mode == "required":
+            body += ('<p class="note">Kurum politikası iki adımlı doğrulamayı zorunlu kılıyor; kapatılamaz. Telefonunuzu '
+                     'değiştirirseniz veya kaybederseniz Yöneticinizden sıfırlamasını isteyin; sonraki girişte yeniden '
+                     'kurarsınız.</p>')
+        else:
+            if mode == "off":
+                body += ('<p class="note">Kurum politikası şu an ikinci adımı istemiyor; girişte kod sorulmaz. Kaydınız '
+                         'saklanır, politika yeniden açılırsa kod sorulur.</p>')
+            body += ('<form id="disable"><label>Mevcut parola<input name="current_password" type="password" '
+                     'autocomplete="current-password" required></label><label>Doğrulama kodu<input name="code" '
+                     'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>'
+                     '<button class="danger" type="submit">İki adımlı doğrulamayı kapat</button>'
+                     '<div class="msg" role="alert"></div></form>')
+    elif mode == "off":
+        body = '<p class="note">İki adımlı doğrulama kurum politikasıyla kapalı.</p>'
+    elif not state["key"]:
+        body = f'<p class="note bad" role="alert">{escape(mfa.KEY_MISSING)}.</p>'
+    else:
+        body = ('<p class="note">Kurum politikası gereği devam etmeden önce iki adımlı doğrulamayı kurmanız gerekiyor.</p>'
+                if forced else "")
+        password = "" if forced else ('<label>Mevcut parola<input name="current_password" type="password" '
+                                      'autocomplete="current-password" required></label>')
+        body += ('<form id="start"><p class="muted">Telefonunuza bir kimlik doğrulama uygulaması kurun (ör. Microsoft '
+                 'Authenticator, Google Authenticator veya başka bir TOTP uygulaması). Uygulama 30 saniyede bir yeni '
+                 f'6 haneli kod üretir; girişte parolanızdan sonra bu kod sorulur.</p>{password}'
+                 '<button type="submit">Kurulumu başlat</button><div class="msg" role="alert"></div></form>'
+                 '<form id="confirm" hidden><ol class="steps"><li>Uygulamada yeni hesap ekleyin; QR kodunu okutun ya da '
+                 'aşağıdaki anahtarı elle girin (zaman tabanlı).</li><li>Uygulamanın gösterdiği 6 haneli kodu yazın.</li></ol>'
+                 '<img id="qr" class="qr" alt="Kimlik doğrulama uygulaması için QR kodu" hidden>'
+                 '<code id="secret" class="secret"></code><details><summary>Kurulum bağlantısı (otpauth)</summary>'
+                 '<code id="uri"></code></details><p class="note">Anahtar bu sayfadan ayrılınca bir daha gösterilmez; '
+                 'kimseyle paylaşmayın.</p><label>Doğrulama kodu<input name="code" inputmode="numeric" '
+                 'autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>'
+                 '<button type="submit">Doğrula ve aç</button><div class="msg" role="alert"></div></form>')
+    return f"""<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(name)} • İki adımlı doğrulama</title><link rel="icon" href="data:,">{STYLE}<main>{_brand(name)}
+<p class="muted">İki adımlı doğrulama: parolanıza ek olarak telefonunuzdaki uygulamanın ürettiği kod.</p>{body}{back}</main>
+{MFA_SCRIPT}</html>"""
+
+
+MFA_SCRIPT = """<script>const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify(body||{})}).then(async r=>{const v=await r.json();if(!r.ok)throw Error(v.error||'İşlem başarısız');return v});
+const form=(id,run)=>{const f=document.getElementById(id);if(!f)return;f.addEventListener('submit',async e=>{e.preventDefault();
+const b=f.querySelector('button[type=submit]'),m=f.querySelector('.msg');b.disabled=true;m.textContent='';
+try{await run(Object.fromEntries(new FormData(f)),f)}catch(err){m.textContent=err.message;b.disabled=false}})};
+form('start',async(data,f)=>{const v=await post('/api/mfa/setup',data);f.hidden=true;const c=document.getElementById('confirm');
+document.getElementById('secret').textContent=v.secret_grouped;document.getElementById('uri').textContent=v.otpauth_uri;
+const qr=document.getElementById('qr');if(v.qr_svg){qr.src=v.qr_svg;qr.hidden=false}c.hidden=false;c.elements.code.focus()});
+form('confirm',async data=>{await post('/api/mfa/confirm',{code:data.code});location.replace('/')});
+form('disable',async data=>{await post('/api/mfa/disable',data);location.replace('/mfa')});
+const out=document.getElementById('logout');if(out)out.addEventListener('click',async()=>{
+try{await post('/api/logout')}finally{location.replace('/login')}});</script>"""
 
 
 def entra_html(name):
@@ -134,6 +225,7 @@ def login(c):
     # (adres, kullanıcı) sınırı ve adresten bağımsız kullanıcı sınırı (dağıtık deneme, PLT-AN-02, K-060)
     if not c.app.login_limiter.hit(key) or not c.app.user_login_limiter.hit(username):
         return 429, {"error": "Çok fazla giriş denemesi; daha sonra tekrar deneyin"}
+    before = c.db.execute("SELECT last_login_at FROM users WHERE username=?", (username,)).fetchone()
     account = identity.authenticate(c.db, username, password)
     if not account or not c.db.execute("SELECT 1 FROM tdr_user_roles WHERE user_id=?", (account["id"],)).fetchone():
         _login_failed(c, username, "rolü yok" if account else "parola yanlış veya hesap kapalı")
@@ -144,13 +236,80 @@ def login(c):
     if account["must_change_password"] and accounts.temp_password_expired(c.db, account["id"]):
         _login_failed(c, username, "geçici parolanın süresi dolmuş")     # PLT-AN-04
         return 401, {"error": "Geçici parolanızın süresi doldu; yöneticinizden yeni geçici parola isteyin"}
+    if mfa.login_requires_code(c.db, account["id"]):
+        # K-073: parola doğru ama oturum açılmaz; son giriş zamanı kod doğrulanınca yazılır. Sayaçlar sıfırlanmaz:
+        # parolayı bilen biri parola adımını yineleyerek kod denemesi sınırını aşamaz.
+        c.db.execute("UPDATE users SET last_login_at=? WHERE id=?", (before["last_login_at"], account["id"]))
+        return 200, {"username": account["username"], "mfa_required": True, "challenge": mfa.open_challenge(
+            c.db, account["id"]), "expires_in": mfa.CHALLENGE_SECONDS}
+    return _open_session(c, account, "Parola ile giriş")
+
+
+def _open_session(c, account, how):
     token = identity.new_session(c.db, account["id"])
     audit.log(c.db, audit.actor(account["username"], "session"), "LOGIN", "users", account["id"],
-              description=f"Parola ile giriş ({c.client})")
-    c.app.login_limiter.clear(key)
-    c.app.user_login_limiter.clear(username)
-    return 200, Reply({"username": account["username"], "must_change_password": bool(account["must_change_password"])},
-                      {"Set-Cookie": session.cookie(token, config)})
+              description=f"{how} ({c.client})")
+    c.app.login_limiter.clear((c.client, account["username"]))
+    c.app.user_login_limiter.clear(account["username"])
+    setup = c.app.config.auth_mode == "local" and mfa.enrollment_required(c.db, account["id"])
+    return 200, Reply({"username": account["username"], "must_change_password": bool(account["must_change_password"]),
+                       "mfa_setup_required": setup}, {"Set-Cookie": session.cookie(token, c.app.config)})
+
+
+CHALLENGE_GONE = "Doğrulama süresi doldu veya geçersiz; kullanıcı adı ve parolayla yeniden giriş yapın"
+
+
+def login_verify(c):
+    """İkinci adım (K-073): bekleyen giriş belirteci, kullanıcı adı ve TOTP kodu. Her deneme giriş sınırlarına sayılır;
+    bekleyen giriş başına 5 yanlış koddan sonra parola adımı yinelenir. Yanlış kod `LOGIN_FAILED` olarak izlenir."""
+    config = c.app.config
+    if config.auth_mode == "entra":
+        raise crud.Forbidden("Kurum hesabınızla giriş yapın")
+    if config.auth_mode != "local":
+        raise crud.NotFound("Bu modda parola girişi yoktur")
+    origin = c.headers.get("Origin")
+    if origin is not None and origin != c.app.expected_origin(c.headers):
+        raise crud.Forbidden("Güvenlik doğrulaması başarısız")
+    body = _credentials(c)
+    username, token, code = body.get("username", ""), body.get("challenge", ""), body.get("code", "")
+    if not all(isinstance(v, str) for v in (username, token, code)):
+        raise crud.Invalid("Kullanıcı adı, doğrulama belirteci ve kod gerekli")
+    if not 1 <= len(username) <= 80:
+        return 401, {"error": CHALLENGE_GONE, "restart": True}
+    if not c.app.login_limiter.hit((c.client, username)) or not c.app.user_login_limiter.hit(username):
+        return 429, {"error": "Çok fazla giriş denemesi; daha sonra tekrar deneyin"}
+    pending = mfa.find_challenge(c.db, token)
+    if not pending or pending["username"] != username:
+        _login_failed(c, username, "ikinci adım: doğrulama belirteci geçersiz, kullanılmış veya süresi dolmuş")
+        return 401, {"error": CHALLENGE_GONE, "restart": True}
+    try:
+        result = mfa.verify(c.db, config, pending["user_id"], code)
+    except mfa.KeyMissing as exc:
+        LOG.error("TOTP sırrı çözülemedi (kullanıcı %s)", pending["user_id"])
+        return 503, {"error": str(exc)}
+    if result == "missing":                                    # bu arada Yönetici sıfırladı veya kullanıcı kapattı
+        mfa.close_challenge(c.db, pending)
+        _login_failed(c, username, "ikinci adım: iki adımlı doğrulama kaydı yok (sıfırlanmış)")
+        return 401, {"error": CHALLENGE_GONE, "restart": True}
+    if result != "ok":
+        restart = mfa.challenge_failed(c.db, pending)
+        _login_failed(c, username, "doğrulama kodu daha önce kullanılmış" if result == "replay"
+                      else "doğrulama kodu yanlış")
+        return 401, {"error": "Doğrulama kodu yanlış veya daha önce kullanılmış" + (
+            "; deneme hakkı bitti, kullanıcı adı ve parolayla yeniden giriş yapın" if restart else ""), "restart": restart}
+    mfa.close_challenge(c.db, pending)
+    account = c.db.execute("SELECT id, username, is_active, must_change_password FROM users WHERE id=?",
+                           (pending["user_id"],)).fetchone()
+    # parola adımından bu yana hesap kapanmış, rolü alınmış veya erişim süresi dolmuş olabilir
+    if not account or not account["is_active"] or not c.db.execute(
+            "SELECT 1 FROM tdr_user_roles WHERE user_id=?", (account["id"],)).fetchone():
+        _login_failed(c, username, "ikinci adım: hesap kapalı veya rolü yok")
+        return 401, {"error": "Kullanıcı adı veya parola yanlış", "restart": True}
+    if authz.access_of(c.db, account["id"])["expired"]:
+        _login_failed(c, username, "erişim süresi dolmuş")
+        return 401, {"error": "Hesabınızın erişim süresi doldu; yöneticinize başvurun", "restart": True}
+    c.db.execute("UPDATE users SET last_login_at=? WHERE id=?", (identity.now().isoformat(), account["id"]))
+    return _open_session(c, dict(account), "Parola ve doğrulama kodu (TOTP) ile giriş")
 
 
 def _login_failed(c, username, reason):
@@ -271,6 +430,109 @@ def logout(c):
     return 200, Reply({"logged_out": True}, {"Set-Cookie": session.cookie("", c.app.config, clear=True)})
 
 
+# ------------------------------------------------------------------ iki adımlı doğrulama (K-073)
+
+def _local_session(c):
+    if c.app.config.auth_mode != "local":
+        raise crud.Forbidden("İki adımlı doğrulama yerel girişte bu ekrandan yönetilir; kurumsal girişte MFA Entra "
+                             "ID'dedir")
+    if c.principal.auth_type != "session":
+        raise crud.Forbidden("Kullanıcı oturumu gerekli")
+
+
+def _mfa_state(c):
+    record = mfa.record(c.db, c.principal.user_id)
+    mode = mfa.mode(c.db)
+    status = record["status"] if record else None
+    return {"mode": mode, "status": status, "enabled": status == "active",
+            "enabled_at": record["enabled_at"] if status == "active" else None,
+            "forced": c.principal.mfa_setup_required, "key": mfa.key_available(c.app.config),
+            "can_disable": status == "active" and mode != "required"}
+
+
+def mfa_page(c):
+    if c.app.config.auth_mode != "local" or c.principal.auth_type != "session":
+        return redirect("/")
+    return page(mfa_html(c.app.config.app_name, _mfa_state(c)))
+
+
+def mfa_status(c):
+    """Kişinin kendi TOTP durumu; sır hiçbir durumda dönmez."""
+    _local_session(c)
+    state = _mfa_state(c)
+    return {"mode": state["mode"], "enabled": state["enabled"], "enabled_at": state["enabled_at"],
+            "pending": state["status"] == "pending", "setup_required": state["forced"],
+            "can_disable": state["can_disable"], "key_configured": state["key"]}
+
+
+def _mfa_attempt(c):
+    if not c.app.mfa_limiter.hit(c.principal.user_id):
+        raise crud.Conflict("Çok fazla deneme; 5 dakika sonra tekrar deneyin")
+
+
+def _check_password(c, value):
+    row = c.db.execute("SELECT password_hash FROM users WHERE id=?", (c.principal.user_id,)).fetchone()
+    if not isinstance(value, str) or not row or not identity.verify_password(value, row["password_hash"]):
+        raise crud.Forbidden("Mevcut parola yanlış")
+
+
+def mfa_setup(c):
+    """Kurulumu başlatır: yeni sır şifreli saklanır, sır ve otpauth URI bu yanıtta bir kez döner. İsteğe bağlı
+    kurulumda mevcut parola istenir (ele geçirilmiş oturumla hesaba ikinci etken bağlanamasın); zorunlu kurulum parola
+    adımının hemen ardındadır."""
+    _local_session(c)
+    body = _credentials(c)
+    if not c.principal.mfa_setup_required:
+        _mfa_attempt(c)
+        _check_password(c, body.get("current_password"))
+    try:
+        data = mfa.begin(c.db, c.app.config, c.principal.user_id, c.principal.username)
+    except mfa.KeyMissing as exc:
+        return 503, {"error": str(exc)}
+    from . import qr
+    data["qr_svg"] = qr.svg_data_uri(data["otpauth_uri"])
+    audit.log(c.db, c.principal, "MFA_SETUP", "users", c.principal.user_id,
+              description="İki adımlı doğrulama kurulumu başlatıldı (sır gösterildi, henüz açık değil)")
+    return data
+
+
+def mfa_confirm(c):
+    _local_session(c)
+    _mfa_attempt(c)
+    try:
+        mfa.confirm(c.db, c.app.config, c.principal.user_id, _credentials(c).get("code"))
+    except mfa.KeyMissing as exc:
+        return 503, {"error": str(exc)}
+    audit.log(c.db, c.principal, "MFA_ENABLE", "users", c.principal.user_id,
+              description=f"İki adımlı doğrulama (TOTP) açıldı ({c.client})")
+    c.app.mfa_limiter.clear(c.principal.user_id)
+    return {"enabled": True}
+
+
+def mfa_disable(c):
+    """Kişi kendi TOTP'sini kapatır: politika `required` değilse, mevcut parola ve geçerli bir kodla."""
+    _local_session(c)
+    if mfa.mode(c.db) == "required":
+        raise crud.Forbidden("Kurum politikası iki adımlı doğrulamayı zorunlu kılıyor; kapatılamaz. Telefonunuzu "
+                             "değiştirdiyseniz Yöneticinizden sıfırlamasını isteyin")
+    if not mfa.active(c.db, c.principal.user_id):
+        raise crud.Conflict("İki adımlı doğrulama açık değil")
+    body = _credentials(c)
+    _mfa_attempt(c)
+    _check_password(c, body.get("current_password"))
+    try:
+        result = mfa.verify(c.db, c.app.config, c.principal.user_id, body.get("code"))
+    except mfa.KeyMissing as exc:
+        return 503, {"error": str(exc)}
+    if result != "ok":
+        raise crud.Invalid("Doğrulama kodu yanlış veya daha önce kullanılmış")
+    mfa.remove(c.db, c.principal.user_id)
+    audit.log(c.db, c.principal, "MFA_DISABLE", "users", c.principal.user_id,
+              description=f"İki adımlı doğrulama (TOTP) kullanıcı tarafından kapatıldı ({c.client})")
+    c.app.mfa_limiter.clear(c.principal.user_id)
+    return {"enabled": False}
+
+
 # ------------------------------------------------------------------ kullanıcı yönetimi
 
 def _admin(c):
@@ -300,6 +562,10 @@ def _user(c, user_id):
     user["temp_status"] = None if not user["must_change_password"] or user["kind"] == "entra" else \
         "legacy" if not user["temp_password_expires_at"] else \
         "expired" if accounts.temp_password_expired(c.db, user_id) else "pending"
+    # iki adımlı doğrulama (K-073): yalnızca durum; sır Yöneticiye de dönmez
+    totp = mfa.record(c.db, user_id) if user["kind"] == "local" else None
+    user["totp_status"] = totp["status"] if totp else None
+    user["totp_enabled_at"] = totp["enabled_at"] if totp and totp["status"] == "active" else None
     return user
 
 
@@ -498,6 +764,29 @@ def reset_password(c):
     return {**_user(c, c.params["id"]), "temporary_password": password, "must_change_password": True}
 
 
+def reset_mfa(c):
+    """Yönetici yerel hesabın TOTP kaydını gerekçeyle siler (telefon kayboldu, değişti). Sırrı göremez. Hesabın açık
+    oturumları kapanır; politika `required` ise kullanıcı sonraki girişte yeniden kurar (K-073)."""
+    _admin(c)
+    user_id = c.params["id"]
+    current = _user(c, user_id)
+    if c.app.config.auth_mode == "entra" or current["kind"] == "entra":
+        raise crud.Forbidden("Kurumsal hesabın çok adımlı doğrulaması Entra ID'de yönetilir")
+    if user_id == c.principal.user_id:
+        raise crud.Invalid("Kendi iki adımlı doğrulamanızı sıfırlayamazsınız; başka bir Yönetici sıfırlar")
+    reason = c.body.get("reason")
+    if not isinstance(reason, str) or len(reason.strip()) < 10:
+        raise crud.Invalid("Sıfırlama gerekçesi en az 10 karakter olmalı")
+    if not mfa.remove(c.db, user_id):
+        raise crud.Conflict("Bu hesapta iki adımlı doğrulama kaydı yok")
+    c.db.execute("DELETE FROM tdr_login_challenges WHERE user_id=?", (user_id,))
+    c.db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+    audit.log(c.db, c.principal, "MFA_RESET", "users", user_id,
+              {"username": current["username"], "önceki_durum": current["totp_status"], "gerekçe": reason.strip()},
+              description="İki adımlı doğrulama Yönetici tarafından sıfırlandı; açık oturumlar kapatıldı")
+    return _user(c, user_id)
+
+
 def directory(c):
     """Davet ve sahip seçimi için etkin kullanıcıların adı ve görünen adı (parola, rol bilgisi yok)."""
     authz.require_human(c.principal)
@@ -509,8 +798,11 @@ def register(app):
     app.route("GET", API + "/directory", directory)
     app.login_limiter = session.LoginLimiter()
     app.user_login_limiter = session.LoginLimiter(attempts=30)    # kullanıcı başına, tüm adreslerden 5 dakikada 30
+    app.mfa_limiter = session.LoginLimiter()                     # TOTP kurulum ve kapatma denemeleri (kişi başına)
+    mfa.bind(app.config)                                         # `auth.local_mfa` doğrulayıcısı anahtarı denetler
     app.route("GET", "/login", login_page, public=True)
     app.route("POST", "/api/login", login, public=True)
+    app.route("POST", "/api/login/verify", login_verify, public=True)
     if app.auth.entra:
         app.route("GET", "/auth/entra/start", entra_start, public=True)
         app.route("GET", session.CALLBACK, entra_callback, public=True)
@@ -520,8 +812,14 @@ def register(app):
     app.route("GET", "/change-password", change_page)
     app.route("POST", "/api/change-password", change_password)
     app.route("POST", "/api/logout", logout)
+    app.route("GET", "/mfa", mfa_page)
+    app.route("GET", "/api/mfa", mfa_status)
+    app.route("POST", "/api/mfa/setup", mfa_setup)
+    app.route("POST", "/api/mfa/confirm", mfa_confirm)
+    app.route("POST", "/api/mfa/disable", mfa_disable)
     app.route("GET", API + "/users", list_users)
     app.route("POST", API + "/users", create_user)
     app.route("PATCH", API + "/users/{id}", update_user)
     app.route("POST", API + "/users/{id}/reset-password", reset_password)
+    app.route("POST", API + "/users/{id}/reset-mfa", reset_mfa)
     assert accounts.USER_ROLES   # kaynak kaydı http içe aktarımında yapılır

@@ -47,7 +47,15 @@ def metadata(c):
             "roles": [{"value": k, "label": v} for k, v in authz.ROLES.items()],
             "auth_mode": c.app.config.auth_mode, "user": c.principal.public(), "app_name": c.app.config.app_name,
             "permissions": {need: c.principal.role != "MACHINE" and c.principal.can(need)
-                            for need in authz.NEEDED}}
+                            for need in authz.NEEDED}, "mfa": _mfa(c)}
+
+
+def _mfa(c):
+    """Sol alttaki İki adım düğmesi için kişinin kendi TOTP durumu (yalnızca yerel oturum; K-073)."""
+    if c.app.config.auth_mode != "local" or c.principal.auth_type != "session":
+        return None
+    from . import mfa
+    return {"mode": mfa.mode(c.db), "enabled": mfa.active(c.db, c.principal.user_id)}
 
 
 def register(app):

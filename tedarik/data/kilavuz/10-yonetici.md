@@ -49,6 +49,7 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
   - Bir hesaba **Yönetici** veya **Tedarikçi Yöneticisi** rolü verildiğinde diğer Yöneticilere bildirim gider. Beklemediğiniz bir bildirim alırsanız Kullanıcılar ekranından ve denetim izinden doğrulayın.
 - **Devre dışı hesap:** geçici parola verilemez; parola sıfırlama hesabı yeniden açmaz. Hesabı yeniden etkinleştirmek ayrı bir işlemdir: **Hesabı yeniden etkinleştir** gerekçe ister (en az 10 karakter) ve gerekçe denetim izine yazılır.
 - **Geçici parola ver:** unutulan parola için. Eski parola ve açık oturumlar geçersiz olur; yeni parolanın süresi baştan başlar. Kendi hesabınıza veremezsiniz.
+- **İki adımlı doğrulama (yerel hesap, K-073):** listenin **Tür** sütununda her yerel hesap için **Parola + iki adım**, **Parola (iki adım kurulumu yarım)** veya **Yalnızca parola** yazar; kullanıcı formunda da durum görünür. Telefonunu kaybeden veya değiştiren kullanıcı için formda **İki adımı sıfırla** deyin: onay ve en az 10 karakterlik gerekçe istenir, hesabın açık oturumları kapanır, kullanıcı yeniden kurar (politika zorunluysa sonraki girişinde). Kullanıcının sırrını göremezsiniz. Kendi iki adımlı doğrulamanızı sıfırlayamazsınız; başka bir Yönetici sıfırlar. Tek Yönetici iseniz sunucudaki `bootstrap reset-mfa` komutu kullanılır (`docs/DAGITIM.md`). Kurumsal (Entra) hesapta çok adımlı doğrulama Entra ID'dedir.
 - Kullanıcı listesinin durum sütunu geçici parolası olan hesapları gösterir: **Geçici parola · son** (bitiş zamanı), **Geçici parolanın süresi doldu** veya **Süresiz geçici parola (yenileyin)**. Süresiz olanlar bu kural gelmeden verilmiş parolalardır; güvenlik için yeni geçici parola verin.
 - **Erişim süresi / dış denetçi:** hesaba bitiş tarihi verin. "Dış denetçi" işaretli hesap salt okunurdur ve yalnızca atandığı denetimleri, bunların bulgu, kanıt ve kontrollerini, son denetimi atanmış sertifikaları ve standart kütüphanesini görür. İşaret yalnızca **Denetçi** rolündeki hesaba verilir; işaretli hesabın rolünü değiştirmek için önce işareti kaldırın. Kurumsal (Entra) hesapta rol Entra'dan gelir; Denetçi dışındaki bir uygulama rolüyle gelen dış denetçi hesabı oturum açamaz.
 
@@ -84,6 +85,8 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 | Birim Kullanıcısı, birim yok | Birim Kullanıcısına birim atanmamış |
 | Erişim süresi yaklaşıyor | Bitiş tarihi 30 gün içinde |
 | Ayrıcalıklı hesap / Dış denetçi | Bilgi amaçlı: daha sık gözden geçirilir |
+
+Listede her hesabın girişteki **ikinci etkeni** de görünür: **TOTP** (yerel hesapta iki adımlı doğrulama açık), **Yok** (yalnızca parola) veya **Entra ID**. Gözden geçirme başlatıldığında bu bilgi de donar ve CSV kanıtında **İkinci etken** sütunundadır.
 
 Şeritteki bir işarete tıklamak listeyi süzer; **Güncel erişim listesi (CSV)** anlık listeyi indirir.
 
@@ -170,6 +173,7 @@ Parametreler modüllerle birlikte gelir: yalnızca **değeri** değiştirilir. P
 - `health.thresholds`: sağlık kontrolünde düzeltici faaliyeti olmayan bulgunun kaç gün sonra listeleneceği (`finding_no_action_days`, 14) ve ana süreçlerin kaç ayda bir denetlenmesi gerektiği (`core_process_audit_months`, 12). Madde başlıkları bu değerleri gösterir.
 - `health.weights`: sağlık puanında madde önemine göre ağırlık (0–10; varsayılan kritik 4, yüksek 3, orta 2, düşük 1). 0 verilen önem puana katılmaz; ağırlıklar sağlık ekranındaki puan göstergesinin altında yazar.
 - İşlerim ekranındaki "yaklaşan" penceresi de `schedule.warning_days` parametresini kullanır.
+- `auth.local_mfa` (yalnızca yerel giriş; varsayılan `optional`): `off` iki adımlı doğrulamayı kapatır (kayıtlı kurulumlar silinmez, girişte kod sorulmaz); `optional` isteyen kullanıcının açmasına izin verir; `required` kurmamış her yerel hesabı (Yöneticiler dahil) girişten sonra kurulum ekranına yönlendirir. `required` yalnızca sunucuda sır saklama anahtarı varsa kaydedilir. Zorunlu yapmadan önce kendi iki adımlı doğrulamanızı kurun. Kurumsal (Entra) girişte bu parametre etkisizdir; çok adımlı doğrulama Entra ID koşullu erişimindedir.
 
 Şirket seçilmeden açılan kayıtların (ör. anket sinyalinden doğan risk) bağlanacağı şirket `core.default_company` parametresindedir. Değer etkin bir **kendi şirketimiz** kaydının kodu olmalıdır (ör. `SRK-0001`). Boş bırakılırsa tek etkin kendi şirketimiz kullanılır. Bu parametrede yazılı şirket pasifleştirilemez ve müşteri türüne çevrilemez; önce parametreyi başka bir şirkete çevirin.
 

@@ -44,6 +44,9 @@ başka kiracı, başka uygulama, süresi dolmuş veya başka anahtarla imzalanm�
 
 Sunucuda ön denetim: `docker exec tedarik-app-1 python -m tedarik.entra_check` (ayrıntı `docs/DAGITIM.md`).
 
+Yerel modda (Entra yokken) ikinci etken platformun kendi TOTP doğrulamasıdır; `auth.local_mfa` politikasıyla kapalı,
+isteğe bağlı veya zorunlu olur (K-073, `docs/DAGITIM.md` bölüm 5). Entra modunda bu politika etkisizdir.
+
 ## Davranış
 
 - İlk başarılı girişte hesap kiracı ve nesne kimliğiyle açılır (`entra:<kiracı>:<oid>`); yerel hesapla ad veya e-postayla eşleme yapılmaz.

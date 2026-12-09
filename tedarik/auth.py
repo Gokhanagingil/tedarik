@@ -10,7 +10,7 @@ Kimlik kaynakları (öncelik sırasıyla):
    Birim kapsamı iki modda da `tdr_user_units` tablosundadır.
 """
 import hmac
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .crud import Forbidden
 
@@ -53,6 +53,7 @@ class Principal:
     audits: frozenset = field(default_factory=frozenset)
     expires_on: str = None
     collector_id: int = None                              # toplayıcı anahtarı: bağlı olduğu toplayıcı kaydı (K-030)
+    mfa_setup_required: bool = False                      # yerel mod, `auth.local_mfa`=required, TOTP yok (K-073)
 
     def can(self, need):
         return LEVELS[self.role] >= NEEDED[need]
@@ -62,7 +63,8 @@ class Principal:
                 "role_label": ("Dış denetçi" if self.external else "Toplayıcı" if self.role == "COLLECTOR"
                                else ROLES.get(self.role, "MCP")), "auth_type": self.auth_type,
                 "units": sorted(self.units), "must_change_password": self.must_change_password,
-                "external": self.external, "audits": sorted(self.audits), "expires_on": self.expires_on}
+                "external": self.external, "audits": sorted(self.audits), "expires_on": self.expires_on,
+                "mfa_setup_required": self.mfa_setup_required}
 
 
 class Auth:
@@ -101,6 +103,10 @@ class Auth:
             if user:
                 role = ENTRA_ROLES.get(user["app_role"]) if self.entra else stored_role(db, user["id"])
                 principal = principal_of(db, user, role)
+                if principal and self.config.auth_mode == "local":
+                    from . import mfa                  # K-073: zorunlu TOTP kurulumu bitene kadar yalnızca kurulum yolları
+                    if mfa.enrollment_required(db, user["id"]):
+                        principal = replace(principal, mfa_setup_required=True)
         if principal is None:
             raise Unauthenticated()
         return principal

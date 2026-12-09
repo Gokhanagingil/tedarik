@@ -29,8 +29,9 @@ SHELL = """<!doctype html>
   <span><span id="brandName">GRC Platformu</span><small>Risk · Uyum · Süreklilik</small></span></div>
  <nav id="nav"></nav>
  <div class="nav-bottom"><span class="avatar" id="avatar" aria-hidden="true"></span><div id="identity"></div>
-  <a id="password" class="hidden" href="/change-password" title="Parolanızı değiştirin">Parola</a>
-  <button id="signout" type="button" title="Oturumu kapat">Çıkış</button></div>
+  <div class="account-actions"><a id="password" class="hidden" href="/change-password" title="Parolanızı değiştirin">Parola</a>
+  <a id="mfa" class="hidden" href="/mfa" title="İki adımlı doğrulama">İki adım</a>
+  <button id="signout" type="button" title="Oturumu kapat">Çıkış</button></div></div>
 </aside>
 <main id="main">
  <div id="topbar"><button id="menuToggle" type="button" aria-label="Menüyü aç"><svg viewBox="0 0 24 24" class="icon"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>

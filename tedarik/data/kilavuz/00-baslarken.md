@@ -9,6 +9,7 @@ Bu platform kurumun yönetişim, risk ve uyum (GRC) işlerini tek yerde toplar: 
 1. Kurumun size verdiği adresi tarayıcıda açın.
 2. **Kurumsal giriş açıksa** "Microsoft ile giriş yap" düğmesine basın; Microsoft hesabınız ve çok adımlı doğrulama (MFA) ile girersiniz. Rolünüz Entra ID'deki uygulama rolünden gelir.
 3. **Yerel hesap kullanılıyorsa** kullanıcı adınızı ve yöneticinin verdiği geçici parolayı girin. İlk girişte yeni parola belirlemeniz zorunludur; geçici parola bir kez kullanılır ve sınırlı süre (varsayılan 72 saat) geçerlidir. Süresi dolduysa yöneticiden yenisini isteyin. Yeni parolanız son 5 parolanızdan biri olamaz.
+4. **İki adımlı doğrulama açıksa** parolanızdan sonra **Doğrulama kodu** sorulur: telefonunuzdaki kimlik doğrulama uygulamasının gösterdiği 6 haneli kodu yazıp **Doğrula ve oturum aç** deyin. Kod 30 saniyede bir değişir ve bir kez kullanılır. Kodu 5 dakika içinde girmezseniz veya 5 kez yanlış girerseniz kullanıcı adı ve parolayla baştan başlarsınız; yanlış kodlar da giriş deneme sınırına sayılır. Telefonunuzun saati otomatik ayarlı olmalıdır.
 
 Çok sayıda giriş denemesi girişi kısa süreliğine durdurur: aynı bilgisayardan aynı kullanıcı adıyla 5 dakikada 8 deneme, tüm bilgisayarlardan aynı kullanıcı adıyla 5 dakikada 30 deneme. Sınır 5 dakika içinde kendiliğinden kalkar; başarılı giriş sayacı sıfırlar. Parolanızı unuttuysanız yöneticiden yeni geçici parola isteyin; yönetici parolanızı göremez, yalnızca yenisini verebilir.
 
@@ -18,6 +19,15 @@ Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tari
 
 **Parolanızı değiştirmek (yerel hesap).** Sol alttaki **Parola** düğmesine basın, mevcut parolanızı ve en az 12 karakterli yeni parolanızı yazın. Yeni parola son kullandığınız parolalardan biri olamaz. Değişiklikten sonra diğer bilgisayarlardaki oturumlarınız kapanır. Kurumsal (Microsoft) girişte parola Microsoft hesabınızdan değiştirilir; bu düğme görünmez.
 
+**İki adımlı doğrulama (yerel hesap).** Parolanız ele geçse bile hesabınıza girilemesin diye girişte telefonunuzdaki uygulamanın kodu da sorulabilir. Kurmak için:
+
+1. Telefonunuza bir kimlik doğrulama uygulaması kurun (ör. Microsoft Authenticator, Google Authenticator).
+2. Sol alttaki **İki adım** düğmesine basın, mevcut parolanızı yazıp **Kurulumu başlat** deyin.
+3. Uygulamada yeni hesap ekleyip ekrandaki QR kodunu okutun ya da dörtlü gruplar hâlindeki anahtarı elle girin. Anahtar yalnızca bu ekranda bir kez gösterilir; kimseyle paylaşmayın, ekran görüntüsünü saklamayın.
+4. Uygulamanın gösterdiği 6 haneli kodu yazıp **Doğrula ve aç** deyin.
+
+Açık olduğunda **İki adım** düğmesinde yeşil nokta görünür. Kurum politikası isteğe bağlıysa aynı sayfada mevcut parolanız ve güncel bir kodla **İki adımlı doğrulamayı kapat** diyebilirsiniz. Kurum zorunlu kıldıysa ilk girişinizde (parola değişikliğinden sonra) bu sayfa kendiliğinden açılır ve kurmadan devam edemezsiniz; kapatılamaz. Telefonunuzu kaybeder veya değiştirirseniz Yöneticiden iki adımlı doğrulamanızı sıfırlamasını isteyin; Yönetici sırrınızı göremez, yalnızca kaydı siler, siz yeniden kurarsınız. Kurumsal (Microsoft) girişte çok adımlı doğrulama Microsoft hesabınızdadır; bu düğme görünmez.
+
 ## Ekranın bölümleri
 
 | Bölüm | Ne işe yarar |
@@ -26,7 +36,7 @@ Hesabınızın bir bitiş tarihi olabilir (ör. dış denetçi hesapları). Tari
 | Üst çubuk | Sayfanın yeri (Genel Bakış / … ), hızlı arama ve sayfaya özel düğmeler. |
 | Kırmızı bant | Herkesin bilmesi gereken acil durum (ör. süresi işleyen kişisel veri ihlali). |
 | Sağ çekmece | Bir kayda tıkladığınızda ayrıntısı sağda açılır; sayfadan ayrılmadan düzenleyebilirsiniz. |
-| Sol alt köşe | Adınız, rolünüz, **Parola** (yerel hesapta kendi parolanızı değiştirme) ve **Çıkış**. |
+| Sol alt köşe | Adınız, rolünüz, **Parola** (yerel hesapta kendi parolanızı değiştirme), **İki adım** (yerel hesapta iki adımlı doğrulamayı kurma veya kapatma) ve **Çıkış**. |
 
 ## Her gün kullanacağınız ekranlar
 

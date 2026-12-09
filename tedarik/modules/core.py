@@ -9,7 +9,7 @@ import re
 from datetime import date, timedelta
 from pathlib import Path
 
-from .. import audit, auth as authz, crud
+from .. import audit, auth as authz, crud, mfa
 from ..db import fold, one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
@@ -640,6 +640,7 @@ def _supplier_statuses_rule(value):
 
 COMPANIES.before_save = _company_core_rules
 POLICY_DB_RULES["core.default_company"] = _default_company_rule
+POLICY_DB_RULES["auth.local_mfa"] = mfa.policy_db_rule      # K-073: required için sır saklama anahtarı gerekir
 POLICY_RULES["engagement.supplier_statuses"] = _supplier_statuses_rule
 ENGAGEMENTS.scope = lambda db, record: {record.get("org_unit_id")}
 firms.attach()
@@ -1060,6 +1061,11 @@ DEFAULT_POLICIES = (
     ("auth.temp_password_hours", 72, "Yöneticinin verdiği geçici parolanın geçerlilik süresi (saat); süresi dolan "
      "geçici parolayla giriş yapılamaz, Yönetici yeni parola verir"),
     ("auth.password_history", 5, "Yeni parola son bu kadar paroladan (şimdiki dahil) biri olamaz"),
+    ("auth.local_mfa", "optional", "Yerel modda iki adımlı doğrulama (TOTP, K-073). off: ikinci etken yok. optional: "
+     "kullanıcı sol alttaki İki adım düğmesiyle kendisi açar; açan kullanıcı girişte kod verir. required: TOTP'si "
+     "olmayan her yerel kullanıcı parola adımından sonra kurulum ekranına yönlenir, kurmadan başka işlem yapamaz "
+     "(önce kendi hesabınızda açın; sır saklama anahtarı gerekir). Entra modunda MFA Entra'dadır; bu parametre "
+     "Entra, MCP ve toplayıcı anahtarlarını etkilemez"),
     ("people.require_user", True, "Kişi alanlarına (sahip, sorumlu, gözden geçiren...) yalnızca platform kullanıcısı "
      "yazılır; değer kullanıcı adına çevrilir. false: eşleşmeyen metin kabul edilir ve sağlık kontrolünde listelenir"),
     ("engagement.review_months", dict(REVIEW_MONTHS), "Kritikliğe göre angajmanın iş sahibi tarafından gözden "
@@ -1222,6 +1228,7 @@ POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklı
                      "platform_access.dormant_days": _positive_int(730, "Gün sayısı"),
                      "auth.temp_password_hours": _positive_int(720, "Süre (saat)"),
                      "auth.password_history": _positive_int(24, "Parola geçmişi"),
+                     "auth.local_mfa": mfa.policy_rule,
                      "jobs.max_age_hours": operations.max_age_rule,
                      "people.require_user": lambda v: _bool_rule(v, "Değer"),
                      "roles.auditor_second_line": lambda v: _bool_rule(v, "Değer"),

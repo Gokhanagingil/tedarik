@@ -261,6 +261,8 @@ const PA_STATE = {ok: ['Güncel', 'good'], due: ['Zamanı geldi', 'warn'], overd
 const PA_FLAG_TONE = {expired_active: 'bad', no_role: 'bad', dormant: 'warn', never_logged_in: 'warn', temp_password: 'warn', unit_user_no_unit: 'warn', expiring: 'warn', privileged: 'purple', external: 'purple'};
 const paFlags = (flags, labels) => flags.length ? h('div', {class: 'chips'}, flags.map(f => pill(labels[f] || f, PA_FLAG_TONE[f] || 'neutral'))) : h('span', {class: 'muted small', text: '—'});
 const paLogin = v => v ? fmt.date(v) : h('span', {class: 'muted', text: 'Hiç'});
+const PA_FACTOR_TONE = {totp: 'good', none: 'neutral', entra: 'purple'};      // K-073: girişteki ikinci etken
+const paFactor = (code, labels) => code ? pill(labels[code] || code, PA_FACTOR_TONE[code] || 'neutral') : h('span', {class: 'muted small', text: '—'});
 DETAILS.platform_access_reviews = id => Router.go('platform-access/' + id);
 PAGES['platform-access'] = async function platformAccessPage(parts) {
   if (parts[1]) return platformReviewPage(Number(parts[1]));
@@ -288,12 +290,13 @@ PAGES['platform-access'] = async function platformAccessPage(parts) {
     fillEl(strip, stat('', 'Etkin hesap', d.users.length, ''), d.flags.filter(f => d.counts[f.code] || ['dormant', 'expired_active', 'privileged'].includes(f.code))
       .map(f => stat(f.code, f.label, d.counts[f.code], ['expired_active', 'no_role'].includes(f.code) ? 'bad' : ['privileged', 'external'].includes(f.code) ? '' : 'warn')));
     const shown = d.users.filter(u => (!state.flag || u.flags.includes(state.flag)) && (!state.q || (u.display_name + ' ' + u.username).toLocaleLowerCase(TR).includes(state.q)));
-    fillEl(tableBox, shown.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kullanıcı', 'Rol', 'Birimler', 'Erişim sonu', 'Son giriş', 'İşaretler'].map(t => h('th', {text: t})))),
+    fillEl(tableBox, shown.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kullanıcı', 'Rol', 'Birimler', 'Erişim sonu', 'Son giriş', 'İkinci etken', 'İşaretler'].map(t => h('th', {text: t})))),
       h('tbody', {}, shown.map(u => h('tr', {class: u.risk >= 4 ? 'pa-risky' : ''},
         h('td', {class: 'cell-primary'}, u.display_name, h('span', {class: 'cell-sub', text: (u.account_kind === 'entra' ? 'Kurumsal · ' : '') + u.username})),
         h('td', {}, u.role_label || h('span', {class: 'muted', text: 'Rol yok'})), h('td', {class: 'small', text: u.units.join(', ') || '—'}),
         h('td', {}, u.expires_on ? h('span', {class: u.flags.includes('expired_active') ? 'late' : '', text: fmt.date(u.expires_on)}) : h('span', {class: 'muted', text: 'Süresiz'})),
-        h('td', {class: u.flags.includes('dormant') ? 'late' : ''}, paLogin(u.last_login_at)), h('td', {}, paFlags(u.flags, labels))))))) : empty('Eşleşen hesap yok', 'Filtreyi değiştirin.'));
+        h('td', {class: u.flags.includes('dormant') ? 'late' : ''}, paLogin(u.last_login_at)), h('td', {}, paFactor(u.second_factor, d.second_factors)),
+        h('td', {}, paFlags(u.flags, labels))))))) : empty('Eşleşen hesap yok', 'Filtreyi değiştirin.'));
   };
   draw();
   const reviewsTab = () => d.reviews.length ? h('div', {class: 'panel'}, h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Başlık', 'Kapsam', 'Gözden geçiren', 'Son tarih', 'İlerleme', 'Durum'].map(t => h('th', {text: t})))),
@@ -410,7 +413,8 @@ async function platformReviewPage(id, keepFilter = null) {
     return h('tr', {class: i.decision === 'pending' && i.flags.some(f => !['privileged', 'external'].includes(f)) ? 'pa-risky' : ''},
       h('td', {class: 'cell-primary'}, i.display_name || i.username, h('span', {class: 'cell-sub', text: i.username}), !i.now_active ? pill('Hesap kapalı', 'neutral') : null, i.changed ? pill('Sonradan değişti', 'purple') : null),
       h('td', {}, roleLabel(i.role) || h('span', {class: 'muted', text: 'Rol yok'}), h('span', {class: 'cell-sub', text: i.units || ''})),
-      h('td', {}, paLogin(i.last_login_at), i.expires_on ? h('span', {class: 'cell-sub', text: 'Erişim sonu ' + fmt.date(i.expires_on)}) : null),
+      h('td', {}, paLogin(i.last_login_at), i.expires_on ? h('span', {class: 'cell-sub', text: 'Erişim sonu ' + fmt.date(i.expires_on)}) : null,
+        i.second_factor ? h('span', {class: 'cell-sub', text: 'İkinci etken: ' + (k.second_factors[i.second_factor] || i.second_factor)}) : null),
       h('td', {}, paFlags(i.flags, k.flag_labels)),
       h('td', {}, pill(dlabel, dtone), i.decided_on_behalf ? pill('Vekâleten', 'purple') : null, i.comment ? h('span', {class: 'cell-sub', text: i.comment}) : null, i.decided_by ? h('span', {class: 'cell-sub', text: `${i.decided_by} · ${fmt.date(i.decided_at)}`}) : null, applied),
       h('td', {}, actions));

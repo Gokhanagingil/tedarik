@@ -5,7 +5,7 @@ Kullanım (uygulamanın ortam değişkenleriyle; Docker kurulumunda `docker exec
     python -m tedarik.dataio import - < veri.json.gz          # yalnızca boş kuruluma
 
 - Döküm kullanıcı hesaplarını ve parolaları içermez: `users` ve oturumlar zaten kaynak tablosu değildir; kullanıcıya bağlı
-  rol, birim, erişim süresi ve dış denetçi atamaları, platform erişim gözden geçirmeleri, tekrar koruma önbelleği (yanıt gövdeleri), entegrasyon sırları,
+  rol, birim, erişim süresi ve dış denetçi atamaları, TOTP sırları, platform erişim gözden geçirmeleri, tekrar koruma önbelleği (yanıt gövdeleri), entegrasyon sırları,
   toplayıcı anahtarları ve bildirim kutusu da dışarıda kalır (`EXCLUDE`). Kayıtlardaki kişi alanları (sahip, oluşturan…)
   metin olarak kalır.
 - Yükleme yalnızca iş verisi olmayan kuruluma yapılır. Kurulumun açılışta eklediği başlangıç kayıtları (politikalar,
@@ -28,7 +28,8 @@ from .schema import RESOURCES
 FORMAT = "tedarik.data.v1"
 EXCLUDE = {"user_roles", "user_units", "user_access", "user_audits", "idempotency", "integrations", "collector_keys",
            "notifications", "platform_access_reviews", "platform_access_items",   # platform hesapları taşınmaz (K-042)
-           "temp_passwords", "password_history", "job_runs"}     # hesap sırları ve kurulumun iş geçmişi taşınmaz (K-049)
+           "temp_passwords", "password_history", "job_runs",     # hesap sırları ve kurulumun iş geçmişi taşınmaz (K-049)
+           "user_totp", "login_challenges"}                      # TOTP sırları ve bekleyen girişler (K-073)
 GUARD = ("suppliers", "supplier_risks", "audits", "controls", "documents", "evidence", "findings", "data_sources",
          "processing_activities", "bias")    # bunlardan birinde kayıt varsa kurulum boş değildir
 SYSTEM = Principal("veri-tasima", "ADMIN", "system", "Veri taşıma")

@@ -5,14 +5,17 @@ Kullanım (yalnızca TEDARIK_AUTH_MODE=local):
     python -m tedarik.bootstrap create [KULLANICI] > .first-login
     python -m tedarik.bootstrap reset KULLANICI --force > .first-login
     printf '%s' "$PAROLA" | python -m tedarik.bootstrap set KULLANICI --password-stdin
+    python -m tedarik.bootstrap reset-mfa KULLANICI --force
 Çıktıyı yalnızca yöneticinin okuyabildiği bir dosyaya yönlendirin, ilk girişten sonra silin. CI günlüğüne yazdırmayın.
 `set`: başlangıç parolasını standart girdiden alır (komut satırına ve çıktıya yazılmaz); hesap yoksa açar, varsa parolasını
 değiştirir; hesap Yönetici olur, etkinleştirilir ve ilk girişte parola değişimi zorunludur. Kurulum işinde GitHub gizli
 değeriyle kullanılır (docs/DAGITIM.md).
+`reset-mfa`: hesabın iki adımlı doğrulama (TOTP) kaydını siler ve açık oturumlarını kapatır; telefonunu kaybeden tek
+Yönetici için sunucudaki kurtarma yoludur (K-073). Parolaya ve role dokunmaz.
 """
 import sys
 
-from . import audit
+from . import audit, mfa
 from .auth import Principal
 from .config import Config
 from .db import utcnow
@@ -35,6 +38,15 @@ def run(app, command, username, password=None):
         exists = db.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
         if exists and command == "create":
             return None
+        if command == "reset-mfa":
+            if not exists:
+                raise SystemExit("Kullanıcı bulunamadı")
+            removed = mfa.remove(db, exists["id"])
+            db.execute("DELETE FROM tdr_login_challenges WHERE user_id=?", (exists["id"],))
+            db.execute("DELETE FROM auth_sessions WHERE user_id=?", (exists["id"],))
+            audit.log(db, SYSTEM, "MFA_RESET", "users", exists["id"], {"username": username, "removed": bool(removed)},
+                      description="İki adımlı doğrulama sunucu komutuyla sıfırlandı; açık oturumlar kapatıldı")
+            return bool(removed)
         if command == "set":
             try:
                 identity.provision(db, username, password, reset=True)
@@ -62,12 +74,13 @@ def run(app, command, username, password=None):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     config = Config()
-    usage = "Kullanım: python -m tedarik.bootstrap create [KULLANICI] | reset KULLANICI --force | set KULLANICI --password-stdin"
-    if not argv or argv[0] not in ("create", "reset", "set") or (argv[0] != "create" and len(argv) < 2):
+    usage = ("Kullanım: python -m tedarik.bootstrap create [KULLANICI] | reset KULLANICI --force | "
+             "set KULLANICI --password-stdin | reset-mfa KULLANICI --force")
+    if not argv or argv[0] not in ("create", "reset", "set", "reset-mfa") or (argv[0] != "create" and len(argv) < 2):
         raise SystemExit(usage)
     command = argv[0]
     username = argv[1] if len(argv) > 1 else config.env.get("TEDARIK_UI_USER", "tdradmin")
-    if command == "reset" and argv[2:] != ["--force"]:
+    if command in ("reset", "reset-mfa") and argv[2:] != ["--force"]:
         raise SystemExit("Sıfırlama için açıkça --force verin")
     if command == "create" and len(argv) > 2:
         raise SystemExit("Geçersiz create argümanları")
@@ -83,6 +96,9 @@ def main(argv=None):
         password = run(app, command, username, secret)
     finally:
         app.close()
+    if command == "reset-mfa":
+        print("Iki adimli dogrulama sifirlandi:" if password else "Iki adimli dogrulama kaydi yoktu:", username)
+        return
     if password is None:
         print("ACCOUNT_ALREADY_EXISTS")
         return

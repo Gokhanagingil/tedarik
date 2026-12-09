@@ -36,8 +36,11 @@ border-radius:8px;padding:7px 10px;margin:1px 0;font-size:13.5px;position:relati
 .avatar{width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px;flex-shrink:0}
 #identity{font-size:12.5px;color:var(--text);min-width:0;flex:1;line-height:1.3}#identity strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #identity .role{display:block;color:var(--muted);font-size:11.5px}
-#signout,#password{border:1px solid var(--stroke2);color:var(--text2);background:#fff;border-radius:8px;padding:6px 9px;font-size:12px;text-decoration:none}
-#signout:hover,#password:hover{border-color:var(--accent);color:var(--accent)}#password.hidden{display:none}
+#signout,#password,#mfa{border:1px solid var(--stroke2);color:var(--text2);background:#fff;border-radius:8px;padding:6px 9px;font-size:12px;text-decoration:none}
+#signout:hover,#password:hover,#mfa:hover{border-color:var(--accent);color:var(--accent)}#password.hidden,#mfa.hidden{display:none}
+.account-actions{display:flex;gap:6px;flex-shrink:0}.account-actions>*{white-space:nowrap}.nav-bottom.local{flex-wrap:wrap;row-gap:8px}
+.nav-bottom.local .account-actions{flex-basis:100%}
+#mfa.on:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#1f9d55;margin-right:5px;vertical-align:1px}
 /* ---------- üst çubuk ve sayfa başlığı */
 #main{margin-left:var(--side);min-height:100vh;transition:padding-right .2s;min-width:0;padding:0 0 60px}
 @media(min-width:1700px){#main.details-open{padding-right:var(--detail-width)}}

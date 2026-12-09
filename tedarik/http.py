@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qsl, quote, urlparse
 
-from . import accounts, audit, auth as authz, crud, migrate  # noqa: F401 (accounts: kaynak kaydı)
+from . import accounts, audit, auth as authz, crud, mfa, migrate  # noqa: F401 (accounts, mfa: kaynak kaydı)
 from .db import Database, IntegrityError, one, utcnow
 from .schema import RESOURCES, Resource
 
@@ -28,18 +28,21 @@ Resource("idempotency", "Tekrar Koruması", {
     "response_json": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL", "principal": "TEXT",
 }, module="core", api=(), search=())
 IDEMPOTENCY_HOURS = 24
-SECRET_KEYS = ("temporary_password", "password", "api_key", "token", "secret")
+SECRET_KEYS = ("temporary_password", "password", "api_key", "token", "secret",
+               "secret_grouped", "otpauth_uri", "qr_svg", "challenge")       # TOTP kurulumu ve bekleyen giriş (K-073)
 
 Resource("sequences", "Kod Sayaçları", {"name": "TEXT NOT NULL UNIQUE", "value": "INTEGER NOT NULL"},
          module="core", api=(), search=())   # K-017: kayıt kodu sayaçları
 
 # Parola değişimi beklenirken yalnızca bu yollar açıktır (KS GRC `authorized`).
 PASSWORD_CHANGE_ROUTES = {"/api/me", "/api/change-password", "/api/logout", "/change-password"}
+# `auth.local_mfa`=required ve TOTP kurulmamışken yalnızca bu yollar açıktır (K-073).
+MFA_SETUP_ROUTES = {"/api/me", "/api/logout", "/mfa", "/api/mfa", "/api/mfa/setup", "/api/mfa/confirm"}
 
 
 # Dış denetçi (K-026): salt okunur; yalnızca atanmış denetimler, bulguları, kanıtları ve standart kütüphanesi.
 EXTERNAL_PATHS = re.compile(
-    r"^(/|/index\.html|/static/[a-z]+\.(js|css)|/change-password|/api/me|/api/logout|/api/change-password"
+    r"^(/|/index\.html|/static/[a-z]+\.(js|css)|/change-password|/api/me|/api/logout|/api/change-password|/mfa|/api/mfa"
     r"|/api/tdr/metadata|/api/tdr/help(/search|/guide)?"     # kullanım kılavuzu (K-036, PLT-AN-46)
     r"|/api/tdr/audits(/\d+(/context|/report|/integrated)?)?"
     r"|/api/tdr/findings(/\d+(/context|/impact)?)?"
@@ -47,7 +50,8 @@ EXTERNAL_PATHS = re.compile(
     r"|/api/tdr/executions/\d+(/context)?"
     r"|/api/tdr/(evidence_requests|workpapers|certifications)(/\d+)?"
     r"|/api/tdr/standards(/\d+(/tree)?)?|/api/tdr/clauses(/\d+)?|/api/tdr/controls(/\d+)?)$")
-EXTERNAL_WRITES = {"/api/logout", "/api/change-password"}
+MFA_SETUP_MESSAGE = "İki adımlı doğrulamayı kurmanız gerekiyor"
+EXTERNAL_WRITES = {"/api/logout", "/api/change-password", "/api/mfa/setup", "/api/mfa/confirm", "/api/mfa/disable"}
 
 
 def external_allowed(method, path):
@@ -140,10 +144,15 @@ class App:
             if url.path.startswith("/api/"):
                 return 401, {"error": "Oturum açılması gerekiyor"}
             return redirect("/login")
-        if principal.must_change_password and url.path not in PASSWORD_CHANGE_ROUTES:
+        if principal.must_change_password:
+            if url.path not in PASSWORD_CHANGE_ROUTES:
+                if url.path.startswith("/api/"):
+                    return 403, {"error": "Parolanızı değiştirmeniz gerekiyor"}
+                return redirect("/change-password")
+        elif principal.mfa_setup_required and url.path not in MFA_SETUP_ROUTES:      # K-073, parola değişiminden sonra
             if url.path.startswith("/api/"):
-                return 403, {"error": "Parolanızı değiştirmeniz gerekiyor"}
-            return redirect("/change-password")
+                return 403, {"error": MFA_SETUP_MESSAGE}
+            return redirect("/mfa")
         if url.path == "/api/health":      # KS GRC gibi kimlik ister; anonim istek 401 alır
             return 200, {"status": "ok"}
         if principal.external and not external_allowed(method, url.path):

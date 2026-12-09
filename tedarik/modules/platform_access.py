@@ -3,7 +3,8 @@
 Bu platformun kendi kullanıcılarının (rol, birim, dış denetçi ve süre sınırı, son giriş) dönemsel gözden geçirilmesi.
 Başka sistemlerin hesap–yetki listeleri Uyum → Erişim Gözden Geçirmeleri'nde kalır (K-027); iki iş birbirinden ayrıdır.
 
-- Güncel erişim görünümü: etkin her hesap için rol, birimler, süre sonu, son giriş ve risk işaretleri (ayrıcalıklı,
+- Güncel erişim görünümü: etkin her hesap için rol, birimler, süre sonu, son giriş, ikinci etken (yerel hesapta TOTP,
+  kurumsal hesapta Entra ID; K-073) ve risk işaretleri (ayrıcalıklı,
   hiç giriş yapmamış, uzun süredir girişsiz, süresi geçmiş ama aktif, süresi yaklaşan, rolsüz, birimsiz Birim
   Kullanıcısı, değiştirilmemiş geçici parola).
 - Gözden geçirme: kapsam (tüm hesaplar, ayrıcalıklı hesaplar, dış ve süreli hesaplar) başlatılınca o anın görüntüsü
@@ -46,6 +47,7 @@ FLAGS = {   # kod: (Türkçe ad, ağırlık: risk sıralaması)
 SCOPES = {"all": "Tüm hesaplar", "privileged": "Ayrıcalıklı hesaplar (Yönetici, Tedarikçi Yöneticisi)",
           "external": "Dış denetçi ve süreli hesaplar"}
 DECISIONS = {"keep": "Uygun", "modify": "Değiştirilsin", "disable": "Devre dışı bırakılsın"}
+SECOND_FACTORS = {"totp": "TOTP", "none": "Yok", "entra": "Entra ID"}     # girişteki ikinci etken (K-073)
 
 REVIEWS = Resource("platform_access_reviews", "Platform Erişim Gözden Geçirmeleri", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "scope": "TEXT NOT NULL DEFAULT 'all'", "reviewer": "TEXT NOT NULL",
@@ -59,13 +61,13 @@ ITEMS = Resource("platform_access_items", "Platform Erişim Gözden Geçirme Kal
     "review_id": fk("platform_access_reviews"), "user_id": "INTEGER NOT NULL REFERENCES users(id)",
     "username": "TEXT NOT NULL", "display_name": "TEXT", "account_kind": "TEXT NOT NULL DEFAULT 'local'", "role": "TEXT",
     "units": "TEXT", "external": "INTEGER NOT NULL DEFAULT 0", "expires_on": "DATE", "last_login_at": "TIMESTAMP",
-    "flags": "TEXT", "decision": "TEXT NOT NULL DEFAULT 'pending'", "comment": "TEXT", "decided_by": "TEXT",
+    "flags": "TEXT", "second_factor": "TEXT", "decision": "TEXT NOT NULL DEFAULT 'pending'", "comment": "TEXT", "decided_by": "TEXT",
     "decided_at": "TIMESTAMP", "decided_on_behalf": "INTEGER NOT NULL DEFAULT 0",
     "applied": "INTEGER NOT NULL DEFAULT 0", "applied_by": "TEXT", "applied_at": "TIMESTAMP",
     "apply_note": "TEXT", "apply_changes": "TEXT", "apply_verified": "INTEGER", "created_at": "TIMESTAMP NOT NULL"},
     module=M, api=("list", "get"), search=("username", "display_name"), write="admin", read_roles=VIEW_ROLES,
     unique=(("review_id", "user_id"),),
-    enums={"decision": ("pending", *DECISIONS), "account_kind": ("local", "entra")})
+    enums={"decision": ("pending", *DECISIONS), "account_kind": ("local", "entra"), "second_factor": tuple(SECOND_FACTORS)})
 
 
 def _policy(db, code, default):
@@ -118,6 +120,8 @@ def platform_users(db, app):
     for r in rows(db, "SELECT user_id, org_unit_id FROM tdr_user_units ORDER BY org_unit_id"):
         units.setdefault(r["user_id"], []).append(unit_names.get(r["org_unit_id"], f"#{r['org_unit_id']}"))
     access = {r["user_id"]: r for r in rows(db, "SELECT user_id, expires_on, external FROM tdr_user_access")}
+    from .. import mfa
+    totp = mfa.active_users(db) if mfa.mode(db) != "off" else {}     # politika kapalıysa kod istenmez
     dormant_days = int(_policy(db, "platform_access.dormant_days", 90))
     days = flag_days(db)
     today = date.today()
@@ -155,6 +159,7 @@ def platform_users(db, app):
                     "account_kind": kind, "role": role, "role_label": authz.ROLES.get(role) if role else None,
                     "units": units.get(u["id"], []), "external": bool(acc and acc["external"]), "expires_on": expires,
                     "last_login_at": last, "created_on": created, "flags": flags,
+                    "second_factor": "entra" if kind == "entra" else "totp" if u["id"] in totp else "none",
                     "risk": sum(FLAGS[f][1] for f in flags if f not in ("privileged", "external"))})
     out.sort(key=lambda x: (-x["risk"], x["display_name"].lower()))
     return out
@@ -209,12 +214,12 @@ def overview(c):
         buffer = io.StringIO()
         writer = SafeCsv(buffer)
         writer.writerow(["Kullanıcı adı", "Ad", "Tür", "Rol", "Birimler", "Dış denetçi", "Erişim sonu", "Son giriş",
-                         "Oluşturulma", "İşaretler"])
+                         "Oluşturulma", "İkinci etken", "İşaretler"])
         for u in users:
             writer.writerow([u["username"], u["display_name"], "Kurumsal" if u["account_kind"] == "entra" else "Yerel",
                              u["role_label"] or "—", ", ".join(u["units"]), "Evet" if u["external"] else "",
                              u["expires_on"] or "", _day(u["last_login_at"]) or "", u["created_on"] or "",
-                             ", ".join(FLAGS[f][0] for f in u["flags"])])
+                             SECOND_FACTORS[u["second_factor"]], ", ".join(FLAGS[f][0] for f in u["flags"])])
         audit.log(c.db, c.principal, "EXPORT", "platform_access_reviews", None, {"users": len(users)})
         return Raw(("﻿" + buffer.getvalue()).encode("utf-8"), "text/csv; charset=utf-8",
                    f"platform-erisimleri-{date.today().isoformat()}.csv")
@@ -232,6 +237,7 @@ def overview(c):
     return {"users": users, "counts": counts, "roles": [{"code": k, "label": authz.ROLES.get(k, "Rol yok"), "users": v}
                                                          for k, v in sorted(roles.items(), key=lambda x: -x[1])],
             "flags": [{"code": k, "label": v[0]} for k, v in FLAGS.items()], "scopes": SCOPES,
+            "second_factors": SECOND_FACTORS,
             "cadence": cadence(c.db), "reviews": reviews, "dormant_days": int(_policy(c.db, "platform_access.dormant_days", 90)),
             "auth_mode": c.app.config.auth_mode, "grc": c.app.enabled("grc")}
 
@@ -284,11 +290,11 @@ def launch(c):
     now = utcnow()
     for u in users:
         c.db.execute("""INSERT INTO tdr_platform_access_items (review_id, user_id, username, display_name, account_kind,
-            role, units, external, expires_on, last_login_at, flags, decision, applied, created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            role, units, external, expires_on, last_login_at, flags, second_factor, decision, applied, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                      (review["id"], u["user_id"], u["username"], u["display_name"], u["account_kind"], u["role"],
                       ", ".join(u["units"]) or None, int(u["external"]), u["expires_on"], u["last_login_at"],
-                      ",".join(u["flags"]) or None, "pending", 0, now))
+                      ",".join(u["flags"]) or None, u["second_factor"], "pending", 0, now))
     c.db.execute("UPDATE tdr_platform_access_reviews SET status='open', launched_at=?, updated_at=? WHERE id=?",
                  (now, now, review["id"]))
     audit.log(c.db, c.principal, "LAUNCH", "platform_access_reviews", review["id"], {"items": len(users)})
@@ -448,13 +454,15 @@ def _access_now(db, app, user_id):
 def _csv(review, items):
     buffer = io.StringIO()
     writer = SafeCsv(buffer)
-    writer.writerow(["Kullanıcı adı", "Ad", "Rol", "Birimler", "Dış denetçi", "Erişim sonu", "Son giriş", "İşaretler",
+    writer.writerow(["Kullanıcı adı", "Ad", "Rol", "Birimler", "Dış denetçi", "Erişim sonu", "Son giriş", "İkinci etken",
+                     "İşaretler",
                      "Karar", "Açıklama", "Karar veren", "Vekâleten", "Karar zamanı", "Uygulandı", "Uygulayan",
                      "Uygulama notu", "Doğrulanan değişiklik"])
     for i in items:
         writer.writerow([i["username"], i["display_name"] or "", authz.ROLES.get(i["role"], i["role"] or "—"),
                          i["units"] or "", "Evet" if i["external"] else "", _day(i["expires_on"]) or "",
-                         _day(i["last_login_at"]) or "", ", ".join(FLAGS[f][0] for f in (i["flags"] or "").split(",") if f in FLAGS),
+                         _day(i["last_login_at"]) or "", SECOND_FACTORS.get(i["second_factor"], ""),
+                         ", ".join(FLAGS[f][0] for f in (i["flags"] or "").split(",") if f in FLAGS),
                          DECISIONS.get(i["decision"], "Bekliyor"), i["comment"] or "", i["decided_by"] or "",
                          "Evet" if i["decided_on_behalf"] else "", str(i["decided_at"] or "")[:16], "Evet" if i["applied"] else "", i["applied_by"] or "",
                          i["apply_note"] or "", i["apply_changes"] or ("Platform dışında yapıldı (doğrulanmadı)"
@@ -518,6 +526,7 @@ def context_data(db, app, review_id):
     review["summary"] = json.loads(review["summary"]) if review["summary"] else None
     review["scope_label"] = SCOPES.get(review["scope"], review["scope"])
     review["flag_labels"] = {k: v[0] for k, v in FLAGS.items()}
+    review["second_factors"] = SECOND_FACTORS
     review["apply_separation"] = _policy(db, "platform_access.apply_separation", True) is not False
     review["on_behalf"] = sum(1 for i in items if i["decided_on_behalf"])
     review["control"] = None
