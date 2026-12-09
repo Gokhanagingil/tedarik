@@ -1862,7 +1862,27 @@ async function campaignInvites(k) {
         toast(`${r.created} davet oluşturuldu${r.skipped ? ', ' + r.skipped + ' zaten vardı' : ''}`); campaignPage(k.id, 'invites');
       })]);
   };
-  return h('div', {}, can ? btn('+ Davet et', inviteModal, 'secondary small') : null, h('br'), h('br'),
+  // PRF-AN-28 (K-077): anketi tedarikçinin şirket içindeki sahibi ve paydaşları yanıtlar; her kişi yalnızca kendi tedarikçisi için davet edilir.
+  const ownersModal = () => {
+    const targetSel = h('select', {multiple: true, size: Math.min(8, k.targets.length + 1), 'aria-label': 'Değerlendirilecekler'},
+      k.targets.map(t => h('option', {value: t.id, text: t.supplier_name + (t.engagement_code ? ' · ' + t.engagement_code : '')})));
+    Modal.open('Sahip ve paydaşları davet et', h('div', {},
+      !k.targets.length ? h('div', {class: 'notice bad', text: 'Önce değerlendirilecek tedarikçileri ekleyin.'}) : null,
+      h('p', {text: 'Her tedarikçi için firma sahibi ve süren angajmanlarının iş sahipleri davet edilir. Kişi yalnızca sahibi veya paydaşı olduğu tedarikçiyi değerlendirir. Angajman anketinde yalnızca o angajmanın iş sahibi gelir.'}),
+      h('div', {class: 'field'}, 'Tedarikçiler (seçilmezse tümü)', h('div', {class: 'control'}, targetSel))), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'),
+      btn('Davet et', async () => {
+        const ids = [...targetSel.selectedOptions].map(o => Number(o.value));
+        const r = await api(`survey_campaigns/${k.id}/invite`, {method: 'POST', body: {respondents: 'owners', target_ids: ids.length ? ids : 'all'}}); Modal.close();
+        const notes = [];
+        if (r.without_owner.length) notes.push(`Sahibi ve paydaşı olmayan: ${r.without_owner.slice(0, 5).join(', ')}${r.without_owner.length > 5 ? '…' : ''}`);
+        if (r.unmatched.length) notes.push(`Kullanıcıya bağlı olmayan: ${r.unmatched.slice(0, 3).join('; ')}${r.unmatched.length > 3 ? '…' : ''}`);
+        toast(`${r.created} davet oluşturuldu${r.skipped ? ', ' + r.skipped + ' zaten vardı' : ''}` + (notes.length ? '. ' + notes.join('. ') : ''), !notes.length);
+        campaignPage(k.id, 'invites');
+      })]);
+  };
+  return h('div', {}, can && k.subject !== 'none' ? btn('Sahip ve paydaşları davet et', ownersModal, 'small') : null, ' ',
+    can ? btn('+ Davet et', inviteModal, 'secondary small') : null, h('br'), h('br'),
     k.anonymous ? h('div', {class: 'notice', text: 'Anonim kampanya: kimin yanıtladığı görünür, ne yanıtladığı hiçbir yerde kişiyle eşleşmez.'}) : null,
     k.invitations.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kişi', k.subject !== 'none' ? 'Değerlendirilen' : null, 'Durum', 'Yanıt zamanı'].filter(Boolean).map(t => h('th', {text: t})))),
       h('tbody', {}, k.invitations.map(i => h('tr', {}, h('td', {class: 'cell-primary', text: i.respondent}), k.subject !== 'none' ? h('td', {text: targets[i.target_id] || ''}) : null,

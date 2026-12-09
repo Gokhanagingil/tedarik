@@ -204,6 +204,41 @@ else
   $COMPOSE exec -T app python -m tedarik.entra_check || echo "UYARI: Entra ön denetimi hata verdi; yukarıdaki maddeleri düzeltin" >&2
 fi
 
+# Depodaki veri dökümü (K-037, K-078): TEDARIK_LOAD_DUMP=1 ise veri-dokumu/hetzner-demo.json.gz (veya verilen dosya
+# yolu) yalnızca iş verisi olmayan kuruluma yüklenir; kurulum doluysa dokunulmaz ve kurulum sürer. Yükleme tek
+# işlemdir. Yerel girişte ardından sentetik demo hesapları açılır; geçici parolalar yalnızca root'un okuyabildiği
+# dosyaya yazılır. Hata ayrıntısı (Python izi) günlüğe değil root'un okuyabildiği dosyaya gider.
+case "${TEDARIK_LOAD_DUMP:-0}" in
+  0|false|"") ;;
+  *)
+    case "$TEDARIK_LOAD_DUMP" in 1|true) DUMP="$SRC/veri-dokumu/hetzner-demo.json.gz" ;; *) DUMP=$TEDARIK_LOAD_DUMP ;; esac
+    [ -s "$DUMP" ] || { echo "Veri dökümü bulunamadı: $DUMP" >&2; exit 1; }
+    if ! loaded=$(umask 077; $COMPOSE exec -T app python -m tedarik.dataio import --if-empty - < "$DUMP" 2>"$BASE/.data-import.err"); then
+      echo "Veri dökümü yüklenemedi; işlem geri alındı. Ayrıntı: $BASE/.data-import.err (yalnızca root okur)" >&2
+      exit 1
+    fi
+    rm -f "$BASE/.data-import.err"
+    case "$loaded" in
+      DATA_PRESENT*) echo "Kurulumda iş verisi var; veri dökümü yüklenmedi (yalnızca boş kuruluma yüklenir)" ;;
+      *) echo "Veri dökümü yüklendi: ${loaded#Yüklendi: }"
+         if [ "${TEDARIK_AUTH_MODE:-local}" = local ]; then
+           if ! accounts=$(umask 077; $COMPOSE exec -T app python -m tedarik.demo accounts 2>"$BASE/.demo-accounts.err"); then
+             echo "Demo hesapları açılamadı; veri yüklü. Ayrıntı: $BASE/.demo-accounts.err (yalnızca root okur)" >&2
+             exit 1
+           fi
+           rm -f "$BASE/.demo-accounts.err"
+           if [ "$accounts" != DEMO_ACCOUNTS_EXIST ] && [ -n "$accounts" ]; then
+             (umask 077; printf '%s\n' "$accounts" >> "$BASE/.demo-users")
+             echo "Demo hesapları açıldı; geçici parolalar: $BASE/.demo-users (yalnızca root okur, ilk girişte değişir)"
+           fi
+           unset accounts
+         else
+           echo "Kurumsal girişte demo hesabı açılmaz; kişiler Entra ID'den gelir"
+         fi ;;
+    esac
+    unset loaded DUMP ;;
+esac
+
 # Standart kütüphanesi (K-023): tam metinli paketler her kurulumda kurulur veya güncellenir; kurumun
 # uygulanabilirlik kararları, kapsam seçimi ve eşlemeleri korunur.
 $COMPOSE exec -T app python -m tedarik.standards_cli install || echo "UYARI: standart kütüphanesi kurulamadı" >&2

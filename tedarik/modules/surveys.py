@@ -619,14 +619,45 @@ def add_targets(c):
     return {"added": len(added), "skipped": skipped}
 
 
+def owner_pairs(db, campaign, target_ids):
+    """PRF-AN-28 (K-077): anketi tedarikçinin şirket içindeki sahibi ve paydaşları yanıtlar. Hedef başına davetliler:
+    firmanın sahibi (`suppliers.owner`) ve süren angajmanlarının iş sahipleri (angajman anketinde yalnızca o angajmanın).
+    Dönüş: ([(kişi, hedef, birim)], [eşleşmeyen değer açıklaması], [sahibi ve paydaşı olmayan hedef adı])."""
+    pairs, unmatched, empty = [], [], []
+    for t in rows(db, f"""SELECT t.id, t.supplier_id, t.engagement_id, s.name, s.owner FROM tdr_survey_targets t
+            JOIN tdr_suppliers s ON s.id=t.supplier_id WHERE t.campaign_id=? AND t.id IN ({",".join("?" * len(target_ids))})
+            ORDER BY s.name, t.id""", (campaign["id"], *target_ids)):
+        engagements = rows(db, "SELECT business_owner, org_unit_id FROM tdr_engagements WHERE id=? ORDER BY id",
+                           (t["engagement_id"],)) if t["engagement_id"] else rows(
+            db, "SELECT business_owner, org_unit_id FROM tdr_engagements WHERE supplier_id=? AND status IN "
+                "('planned','active','ending') ORDER BY id", (t["supplier_id"],))
+        people_here = {}
+        for value, unit in [(t["owner"], None)] + [(e["business_owner"], e["org_unit_id"]) for e in engagements]:
+            if not value:
+                continue
+            username, problem = people.lookup(db, value)
+            if not username:
+                unmatched.append(f"{t['name']}: {problem}")
+            elif people_here.get(username) is None:        # angajman birimi varsa birim kırılımı ona göre
+                people_here[username] = unit
+        if not people_here:
+            empty.append(t["name"])
+        pairs += [(u, t["id"], unit) for u, unit in people_here.items()]
+    return pairs, list(dict.fromkeys(unmatched)), empty
+
+
 def invite(c):
-    """Toplu davet: {"respondents": ["ayse", ...], "target_ids": [..] | "all", "org_unit_id": ...}.
+    """Toplu davet: {"respondents": ["ayse", ...] | "owners", "target_ids": [..] | "all", "org_unit_id": ...}.
     PRF-AN-26 (K-065): davetli etkin bir platform kullanıcısı olmalı (görünen ad kullanıcı adına çevrilir); biri bile
     eşleşmezse hiçbir davet eklenmez. Birim verilmezse kişinin tek birimi yazılır (birim kırılımı için).
+    "owners" (PRF-AN-28, K-077): her hedefe kendi sahibi ve paydaşları davet edilir; eşleşmeyen kişi ve sahipsiz hedef
+    raporlanır, diğer davetler eklenir.
     PRF-AN-24: açık kampanyaya yeni eklenen davetliye `survey.invited` bildirimi gider."""
     _manage(c, INVITES)
     campaign = crud.get(c.db, CAMPAIGNS, c.params["id"])
     given = c.body.get("respondents")
+    if given == "owners":
+        return _invite_owners(c, campaign)
     if not isinstance(given, list) or not given or any(not isinstance(p, str) or not p.strip() for p in given):
         raise crud.Invalid("respondents kullanıcı adları listesi olmalı")
     names, problems = [], []
@@ -662,6 +693,33 @@ def invite(c):
     if campaign["status"] == "open":
         _invited(c.db, campaign, fresh)
     return {"created": created, "skipped": skipped}
+
+
+def _invite_owners(c, campaign):
+    if campaign["subject"] == "none":
+        raise crud.Invalid("Bağımsız ankette tedarikçi olmadığı için sahip ve paydaş daveti yapılamaz; kişileri seçin")
+    all_targets = [r["id"] for r in rows(c.db, "SELECT id FROM tdr_survey_targets WHERE campaign_id=?", (campaign["id"],))]
+    chosen = c.body.get("target_ids", "all")
+    targets = all_targets if chosen == "all" else [t for t in chosen if t in all_targets] if isinstance(chosen, list) else []
+    if not targets:
+        raise crud.Invalid("Önce değerlendirilecek tedarikçileri ekleyin")
+    pairs, unmatched, empty = owner_pairs(c.db, campaign, targets)
+    created, skipped, fresh = 0, 0, []
+    for person, target, unit in pairs:
+        try:
+            with c.db.savepoint():
+                crud.insert(c.db, INVITES, {"campaign_id": campaign["id"], "respondent": person, "target_id": target,
+                                            "org_unit_id": unit}, c.principal)
+                created += 1
+                fresh.append(person)
+        except crud.Conflict:
+            skipped += 1
+    audit.log(c.db, c.principal, "INVITE", CAMPAIGNS.name, campaign["id"],
+              {"mode": "owners", "created": created, "skipped": skipped, "unmatched": unmatched[:20],
+               "without_owner": empty[:20]})
+    if campaign["status"] == "open":
+        _invited(c.db, campaign, fresh)
+    return {"created": created, "skipped": skipped, "unmatched": unmatched, "without_owner": empty}
 
 
 def open_campaign(c):

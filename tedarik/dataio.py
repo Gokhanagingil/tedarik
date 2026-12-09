@@ -2,7 +2,9 @@
 
 Kullanım (uygulamanın ortam değişkenleriyle; Docker kurulumunda `docker exec -i tedarik-app-1 ...`):
     python -m tedarik.dataio export - > veri.json.gz          # döküm standart çıktıya (gzip JSON)
+    python -m tedarik.dataio export --public - > demo.json.gz # depoya konacak döküm: hesap olayları çıkarılır (K-078)
     python -m tedarik.dataio import - < veri.json.gz          # yalnızca boş kuruluma
+    python -m tedarik.dataio import --if-empty - < veri.json.gz   # kurulum doluysa hata vermeden atlar (DATA_PRESENT)
 
 - Döküm kullanıcı hesaplarını ve parolaları içermez: `users` ve oturumlar zaten kaynak tablosu değildir; kullanıcıya bağlı
   rol, birim, erişim süresi ve dış denetçi atamaları, TOTP sırları, platform erişim gözden geçirmeleri, tekrar koruma önbelleği (yanıt gövdeleri), entegrasyon sırları,
@@ -13,6 +15,9 @@ Kullanım (uygulamanın ortam değişkenleriyle; Docker kurulumunda `docker exec
   alanlar (üst süreç, üst madde…) ikinci geçişte yazılır; PostgreSQL kimlik sayaçları en büyük kimliğe getirilir.
   Değiştirilemez bir tabloda başlangıç kaydı varsa (ör. yönetici açılışının denetim izi) ve başka tablo ona başvurmuyorsa
   döküm satırları yeni kimlikle eklenir. Hepsi tek işlemdedir: hata olursa hiçbir şey yazılmaz.
+- `--public` (K-078): depoya (herkese açık) konacak dökümde denetim izinin hesap olayları (`object_type = users`: giriş,
+  başarısız giriş, çıkış, parola, iki adımlı doğrulama, hesap açma) çıkarılır. Bu satırlar istemci IP adresini ve
+  girişte yazılan kullanıcı adını taşır; hesaplar zaten taşınmadığı için hedef kurulumda anlamları yoktur.
 """
 import base64
 import gzip
@@ -33,6 +38,7 @@ EXCLUDE = {"user_roles", "user_units", "user_access", "user_audits", "idempotenc
 GUARD = ("suppliers", "supplier_risks", "audits", "controls", "documents", "evidence", "findings", "data_sources",
          "processing_activities", "bias")    # bunlardan birinde kayıt varsa kurulum boş değildir
 SYSTEM = Principal("veri-tasima", "ADMIN", "system", "Veri taşıma")
+PUBLIC_DROP = {"audit_log": ("object_type", "users")}   # herkese açık dökümde çıkarılan satırlar (K-078)
 
 
 def _tables(app, db):
@@ -55,21 +61,31 @@ def _decode(value):
     return value
 
 
-def dump(app):
-    """Döküm sözlüğü: biçim, zaman, kaynak motoru, dışarıda kalan tablolar ve tablo başına sütun/satırlar."""
-    tables = {}
+def dump(app, public=False):
+    """Döküm sözlüğü: biçim, zaman, kaynak motoru, dışarıda kalan tablolar ve tablo başına sütun/satırlar.
+    public=True: herkese açık döküm; PUBLIC_DROP satırları çıkarılır, çıkarılan sayı `dropped` altında yazılır."""
+    tables, dropped = {}, {}
     with app.database.connect() as db:
         dialect = db.dialect
         for res in _tables(app, db):
             columns = sorted(db.columns(res.table))
             data = rows(db, f"SELECT {', '.join(columns)} FROM {res.table} ORDER BY id")
+            if public and res.name in PUBLIC_DROP:
+                column, value = PUBLIC_DROP[res.name]
+                kept = [r for r in data if r[column] != value]
+                dropped[res.name] = len(data) - len(kept)
+                data = kept
             tables[res.name] = {"columns": columns, "rows": [[_encode(r[c]) for c in columns] for r in data]}
-    return {"format": FORMAT, "created_at": utcnow(), "source_dialect": dialect, "modules": list(app.config.modules),
-            "excluded": sorted(EXCLUDE), "tables": tables}
+    doc = {"format": FORMAT, "created_at": utcnow(), "source_dialect": dialect, "modules": list(app.config.modules),
+           "excluded": sorted(EXCLUDE), "tables": tables}
+    if public:
+        doc["public"] = True
+        doc["dropped"] = dropped
+    return doc
 
 
-def export(app, stream):
-    doc = dump(app)
+def export(app, stream, public=False):
+    doc = dump(app, public)
     raw = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     with gzip.GzipFile(fileobj=stream, mode="wb", mtime=0) as fh:
         fh.write(raw)
@@ -84,6 +100,13 @@ def read(stream):
     if not isinstance(doc, dict) or doc.get("format") != FORMAT or not isinstance(doc.get("tables"), dict):
         raise SystemExit(f"Döküm biçimi '{FORMAT}' değil")
     return doc
+
+
+def busy_tables(app):
+    """İş verisi olan GUARD tabloları (boşsa boş liste)."""
+    with app.database.connect() as db:
+        names = {r.name for r in _tables(app, db)}
+        return [t for t in GUARD if t in names and one(db, f"SELECT 1 AS x FROM {RESOURCES[t].table} LIMIT 1")]
 
 
 def load(app, doc):
@@ -153,21 +176,31 @@ def load(app, doc):
 def main(argv=None):
     from .config import Config
     from .http import build
-    argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2 or argv[0] not in ("export", "import"):
-        raise SystemExit("Kullanım: python -m tedarik.dataio export -|DOSYA  |  import -|DOSYA")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    flags = {a for a in argv if a.startswith("--")}
+    argv = [a for a in argv if not a.startswith("--")]
+    allowed = {"export": {"--public"}, "import": {"--if-empty"}}
+    if len(argv) != 2 or argv[0] not in allowed or flags - allowed[argv[0]]:
+        raise SystemExit("Kullanım: python -m tedarik.dataio export [--public] -|DOSYA  |  import [--if-empty] -|DOSYA")
     command, target = argv
     app = build(Config())
     try:
         if command == "export":
+            public = "--public" in flags
             if target == "-":
-                counts = export(app, sys.stdout.buffer)
+                counts = export(app, sys.stdout.buffer, public)
                 sys.stdout.buffer.flush()
             else:
                 with open(target, "wb") as fh:
-                    counts = export(app, fh)
-            print(f"Döküm: {len(counts)} tablo, {sum(counts.values())} satır (kullanıcılar ve sırlar hariç)", file=sys.stderr)
+                    counts = export(app, fh, public)
+            print(f"Döküm: {len(counts)} tablo, {sum(counts.values())} satır (kullanıcılar ve sırlar hariç"
+                  + ("; hesap olayları çıkarıldı" if public else "") + ")", file=sys.stderr)
         else:
+            if "--if-empty" in flags:
+                busy = busy_tables(app)
+                if busy:
+                    print("DATA_PRESENT: kurulumda iş verisi var (" + ", ".join(busy) + "); döküm yüklenmedi")
+                    return
             if target == "-":
                 doc = read(io.BytesIO(sys.stdin.buffer.read()))
             else:

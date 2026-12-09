@@ -26,6 +26,13 @@ if [ "$1" = compose ]; then
     up) env | grep -E '^(TEDARIK_|COMPOSE_PROFILES=)' | sort > "$FAKE_LOG.up";;
     exec) case "$*" in
             *bootstrap*) echo ACCOUNT_ALREADY_EXISTS;;
+            *tedarik.dataio*) cat > "$FAKE_LOG.import"
+              case "${FAKE_IMPORT:-}" in
+                present) echo 'DATA_PRESENT: kurulumda iş verisi var (suppliers); döküm yüklenmedi';;
+                fail) echo 'Traceback (most recent call last):' >&2; echo 'SystemExit: sentetik iz' >&2; exit 1;;
+                *) echo 'Yüklendi: 3 tablo, 12 satır';;
+              esac;;
+            *"tedarik.demo accounts"*) printf 'ayse.yilmaz\tAyşe Yılmaz\tSUPPLIER_MANAGER\tSENTETIK-HESAP\n';;
             *tedarik.demo*) case "${FAKE_DEMO:-}" in
                 fail) echo 'Traceback (most recent call last):' >&2; echo 'tedarik.crud.Forbidden: sentetik iz' >&2; exit 1;;
                 added) printf 'DEMO_SECTIONS_ADDED a,b\nyeni.kisi\tYeni Kişi\tVIEWER\tSENTETIK-GECICI\n';;
@@ -87,6 +94,40 @@ class DeployScript(unittest.TestCase):
         self.assertIn("yeni bölümler eklendi (a,b)", result.stdout)
         self.assertIn("SENTETIK-GECICI", (self.base / ".demo-users").read_text())
         self.assertFalse(err.exists())                                       # başarılı yüklemede eski hata dosyası kalkar
+
+    def test_depodaki_dokum_bos_kuruluma_tek_adimda_yuklenir(self):
+        """K-078: TEDARIK_LOAD_DUMP=1 depodaki dökümü yükler ve demo hesaplarını açar; parola ve iz günlüğe gitmez."""
+        self.settings("TEDARIK_LOAD_DUMP=1\n")
+        result = self.run_deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Veri dökümü yüklendi: 3 tablo, 12 satır", result.stdout)
+        dump = ROOT / "veri-dokumu" / "hetzner-demo.json.gz"
+        self.assertEqual(Path(str(self.log) + ".import").read_bytes(), dump.read_bytes())   # depodaki döküm stdin'den
+        self.assertNotIn("SENTETIK-HESAP", result.stdout + result.stderr)
+        users = self.base / ".demo-users"
+        self.assertIn("SENTETIK-HESAP", users.read_text())
+        self.assertEqual(users.stat().st_mode & 0o077, 0)
+        calls = Path(str(self.log) + ".compose").read_text()
+        self.assertLess(calls.index("tedarik.dataio import --if-empty -"), calls.index("tedarik.standards_cli install"))
+        self.assertIn("tedarik.demo accounts", calls)
+        for secret in (self.base / "secrets").iterdir():
+            secret.chmod(0o600)
+        Path(str(self.log) + ".compose").unlink()
+        result = self.run_deploy(FAKE_IMPORT="present")                    # dolu kurulum: dokunulmaz, kurulum sürer
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("veri dökümü yüklenmedi", result.stdout)
+        self.assertNotIn("tedarik.demo accounts", Path(str(self.log) + ".compose").read_text())
+        result = self.run_deploy(FAKE_IMPORT="fail")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertIn("Veri dökümü yüklenemedi", result.stderr)
+        err = self.base / ".data-import.err"
+        self.assertIn("Traceback", err.read_text())
+        self.assertEqual(err.stat().st_mode & 0o077, 0)
+        self.settings(f"TEDARIK_LOAD_DUMP={self.tmp / 'yok.json.gz'}\n")       # dosya yolu da verilebilir
+        result = self.run_deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Veri dökümü bulunamadı", result.stderr)
 
     def test_default_listens_only_on_loopback(self):
         out = self.run_deploy()

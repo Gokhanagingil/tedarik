@@ -1266,14 +1266,48 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     - `control_task.person_roles` Uyum Sorumlusu'nu kapsamaz.
     - Erişim düzeltmesindeki ayrılık Yöneticiye de uygulanır.
 
+- **K-077 — kalan kurum kararları (2026-12-09).** Gökhan Bey'in yanıtları:
+  - *PRF-AN-28:* Tedarikçi anketlerini tedarikçinin kendisi değil, şirket içindeki sahibi ve paydaşları yanıtlar.
+    Dış katılımcı modeli kurulmaz. Kampanyanın Davetliler sekmesine **Sahip ve paydaşları davet et** eklendi:
+    - Seçilen (veya tüm) hedef tedarikçiler için firma sahibi (`suppliers.owner`) ile süren angajmanların iş sahibi
+      kendi tedarikçisi adına davet edilir. İlişki hedefli kampanyada yalnızca o ilişkinin iş sahibi davet edilir.
+    - Kullanıcıya bağlı olmayan veya devre dışı kişiler ile sahibi olmayan tedarikçiler atlanır ve iletide listelenir.
+    - Zaten davetli kişi atlanır. Bağımsız ankette düğme yoktur.
+    - Kılavuz: `20-tedarikci-yonetimi.md`.
+  - *BCM-AN-26:* Kriz görevleri ServiceNow'a yazılmaz. ServiceNow'a yazma yalnızca DÖF'te kalır.
+  - *KVY-AN-43:* ISO/IEC 42001 eşlemesi lisanslı metin gelince yapılır. Madde "Karar verildi" notuyla açık kalır. Bölüm 11
+    üreticisi bu notu tanır: kalem açık sayılır ama "kurum kararı bekleyen" tablosundan çıkar.
+  - *Yerel iki adımlı giriş:* `auth.local_mfa` `optional` kalır. Entra bağlantısından sonra `TEDARIK_AUTH_MODE=entra` ile
+    yerel giriş kapanır ve yerel yönetici devre dışı bırakılır. DAGITIM'deki "required önerilir" ifadesi bu kararla
+    değiştirildi.
+  - **Analiz: 450 açık noktadan 449'u giderildi**; yalnızca KVY-AN-43 lisanslı metni bekler.
+  - Test: `tests/test_k077.py`.
+- **K-078 — depodan eksiksiz kurulum (2026-12-09).** Gökhan Bey: "github'dan kodu çektiklerinde demo data ve metadata
+  sistemde yer almayacak; eksiksiz olmalı."
+  - *Herkese açık döküm:* `dataio export --public`, denetim izinin hesap olaylarını (`object_type = users`: giriş, çıkış,
+    parola, TOTP; istemci IP adresi taşır) çıkarır.
+  - *Döküm alma:* Kurulum işinin `data_export` girdisi dökümü `--public` ile ve kabul testi bittikten sonra alır.
+    Dökümü dala eklemeden önce hesap olayı, gizli tablo, parola özeti ve sentetik olmayan e-posta adresi arar.
+  - *Tek adımda yükleme:* `settings.env` dosyasına `TEDARIK_LOAD_DUMP=1` yazılırsa `deploy.sh` depodaki dökümü yalnızca
+    boş kuruluma yükler (`import --if-empty`; doluysa atlar). Yerel girişte `python -m tedarik.demo accounts` ile 10 demo
+    hesabını rolleri ve birimleriyle açar. Geçici parolalar yalnızca root'un okuduğu `.demo-users` dosyasına yazılır.
+    Python izi günlüğe değil `.data-import.err` dosyasına gider.
+  - *Kurulum belgesi:* Depo kökünde **`KURULUM.md`** (teknik ekip için adım adım). Belge erişim biçimi seçimini, demo
+    seçeneklerini, ilk girişi, doğrulama listesini, demodan gerçek kullanıma geçişi (veritabanını yeniden adlandırarak
+    boşaltma), Entra'ya geçişi, güncellemeyi ve sorun gidermeyi anlatır. `docs/DAGITIM.md` başvuru belgesi olarak kaldı;
+    `veri-dokumu/README.md` ve README güncellendi.
+  - *Yerel Docker provası:*
+    - Çalışan kurulumun veritabanı KURULUM 7'deki adımlarla boşaltıldı.
+    - `TEDARIK_LOAD_DUMP=1` ile kuruldu: döküm yüklendi (173 tablo, 16.628 satır) ve 10 demo hesabı açıldı.
+    - Demo yöneticisi ve birim kullanıcısı girip parola değiştirdi. Ekranlar dolu geldi, sağlık puanı 79 oldu, İşlerim doldu.
+    - İkinci kurulum dökümü atladı.
+    - Çalışan kapsayıcıdan alınan `--public` dökümde 1.000 hesap olayı çıkarıldı ve IP adresi yoktu.
+  - Test: `tests/test_k078.py` (3), `tests/test_kurulum.py` (betik akışı; parola ve iz günlüğe gitmez).
+
 ## Bilinen eksikler
 
-- **Kurum kararı veya girdisi bekleyen 3 analiz maddesi** (`docs/analiz/11-acik-noktalar.md` 11.3):
-  - PRF-AN-28: tedarikçinin dış katılımcı olarak anket yanıtlaması. Dış kimlik ve erişim modeli gerektirir;
-    ihtiyaç doğrulanınca ayrı karar yazılır.
-  - BCM-AN-26: kriz görevlerinin ServiceNow görevi olarak izlenmesi. ServiceNow'a yazma bugün yalnızca DÖF'e
-    açıktır (K-027); istenirse yeni karar ve aynı güvence kuralları gerekir.
-  - KVY-AN-43: ISO/IEC 42001 eşlemesi. Lisanslı metin gerekir.
+- **Analizde tek açık madde: KVY-AN-43** (ISO/IEC 42001 eşlemesi). Karar verildi (K-077 md. 3); lisanslı metin
+  gelince yapılır. Diğer 449 madde giderildi.
 - **SAP ve Dynamics başlıkları hâlâ tahmin** (`transfer.py` `ALIASES`); gerçek dışa aktarım bekleniyor. Portalın kendi şablonu bu tahmine bağlı değildir.
 - **Entra akışı gerçek kiracıda denenmedi.** Testler sentetik token ve anahtarla; kurumsal kabul testleri KS GRC `docs/ENTRA_ID.md` tablosundaki gibi kiracıda yapılmalı.
 - **Test adresi sslip.io üzerinde** (üçüncü taraf DNS); kurum ağındaki FortiGuard filtresi sınıflandırılmamış adres olarak
@@ -1327,8 +1361,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 10j. **Şirket içi kurulum (Gökhan Bey, 2026-12-08: geliştirme şirket sunucularına çekilecek, çalışma oradan sürecek):**
      `docs/DAGITIM.md` bölüm 1–9 adım adımdır (K-063). Sırası: gereksinimler ve dış erişim, kaynağı `git clone` ile
      `/opt/tedarik/releases/<ad>` altına alma, erişim biçimi (`settings.env`: kurum sertifikası, Let's Encrypt veya
-     kurumsal ters vekil), `sudo sh deploy/deploy.sh`, ilk giriş, kurulum sonrası parametreler. Üretimde demo verisi
-     yüklenmez; gösterim sunucusunda `TEDARIK_SEED_DEMO=1` veya `veri-dokumu/` dökümü kullanılır. Depo silinecekse bu dal
+     kurumsal ters vekil), `sudo sh deploy/deploy.sh`, ilk giriş, kurulum sonrası parametreler. Teknik ekip için kısa
+     yol depo kökündeki `KURULUM.md` belgesidir (K-078). Test sunucusunun verisi `TEDARIK_LOAD_DUMP=1` ile depodaki
+     dökümden gelir; demo hesapları da açılır. Üretimde demo verisi yüklenmez; demodan gerçek kullanıma geçiş KURULUM 7. Depo silinecekse bu dal
      (`claude/affectionate-dijkstra-e8jhza`) şirket içi depoya alınmalı; `main` dalında bu çalışma yok. Şirket
      sunucusunda geliştirme için: Python 3.12, `pip install --require-hashes -r requirements.txt` (PostgreSQL testleri
      için), testler `CLAUDE.md` komutlarıyla; tarayıcı testi Playwright ve Chromium ister (`scripts/browser_smoke.py`).
@@ -1356,8 +1391,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      [Eksik] maddeleri: ~~Ö17 (Bölüm 01)~~ (K-062) → ~~Ö18–Ö26 (Bölüm 02–10, 199 kalem + 2 kısmen)~~ (K-064 – K-072).
      [Karar bekliyor] maddeleri: ~~Ö27 (TOTP)~~ (K-073) → ~~Ö28 (risk taksonomisi, müşteri riski gizliliği, birim
      hiyerarşisi)~~ (K-075) → ~~Ö29 (SLA eşikleri, kabul süresi, KRİ düzeltmesi vb.)~~ (K-074) → ~~Ö30 (kurum
-     kararları)~~ (K-076). Bölüm 01–10'da 450 açık noktadan 447'si giderildi; kalan 3 madde kurum kararı veya girdisi
-     bekler (PRF-AN-28, BCM-AN-26, KVY-AN-43; "Bilinen eksikler"). Sıradaki karar numarası K-077.
+     kararları)~~ (K-076) → ~~kalan üç madde ve yerel MFA kararı~~ (K-077). Bölüm 01–10'da 450 açık noktadan 449'u
+     giderildi; KVY-AN-43 lisanslı ISO/IEC 42001 metnini bekler. Depodan eksiksiz kurulum ve `KURULUM.md` (K-078).
+     Sıradaki karar numarası K-079.
      Şirket sunucusunda devam: kurulumdan sonra Yönetim → Politika Parametreleri'nde varsayılanlar kurumla gözden
      geçirilir (yukarıdaki Ö18–Ö30 "yeni varsayılanların getirdiği engeller"), ardından gerçek kullanıcı geri
      bildirimi. Kod esastır; kılavuz veya karar metni düzeltilir. Her değişiklik test, kılavuz, analiz notu, Bölüm 11'in
@@ -1368,9 +1404,8 @@ Ayrıntı `docs/KARARLAR.md` içinde.
 
 ## Gökhan Bey'den beklenenler
 
-- Kurum kararları: tedarikçinin anketi kendisinin yanıtlaması gerekiyor mu (PRF-AN-28); kriz görevleri ServiceNow'da
-  izlensin mi (BCM-AN-26). Yeni varsayılan parametrelerin kurumla gözden geçirilmesi (özellikle denetim, DÖF, BİA
-  ve KVKK süreçlerindeki engeller; `auth.local_mfa` zorunlu mu olacak).
+- Yeni varsayılan parametrelerin kurumla gözden geçirilmesi (özellikle denetim, DÖF, BİA ve KVKK süreçlerindeki
+  engeller). Kurum kararları PRF-AN-28, BCM-AN-26 ve yerel MFA 2026-12-09'da verildi (K-077).
 - Veri yönetişimi Faz 1'in gerçek kaynakla denenmesi: SAP (HANA kataloğu veya ABAP sözlüğü sorgusu), ServiceNow sys_dictionary,
   Dynamics EntityDefinitions ve Power BI `INFO.VIEW.COLUMNS()` çıktıları (yalnızca meta veri, veri içeriği yok).
 - Faz 4 için: SQL ayrıştırıcı bağımlılığı (sqlglot, saf Python) onayı — dbt modelleri ve görünümlerden kolon düzeyi soy kütüğü;

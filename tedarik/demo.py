@@ -944,10 +944,46 @@ def seed(app):
         return Seeder(db, app).run()
 
 
+def accounts(app):
+    """Veri dökümünden kurulmuş demo kurulumuna sentetik demo hesaplarını açar (K-078): `USERS` listesindeki kişiler,
+    rolleri ve birimleriyle. Var olan hesaba dokunulmaz. Yalnızca demo verisi olan kurulumda ve yerel girişte çalışır.
+    (kullanıcı adı, ad, rol, geçici parola) listesi döner; parolalar ilk girişte değiştirilir."""
+    if app.config.auth_mode == "entra":
+        raise SystemExit("Kurumsal girişte (Entra ID) yerel demo hesabı açılmaz; kişiler Entra'dan gelir")
+    with app.database.connect() as db:
+        db.lock("demo-seed")
+        if not one(db, "SELECT id FROM tdr_suppliers WHERE description LIKE ? LIMIT 1", (f"%{TAG}%",)):
+            raise SystemExit("Kurulumda demo verisi yok; demo hesapları yalnızca demo verisi olan kuruluma açılır")
+        units = {}
+        for code, name, _, _ in UNITS:
+            row = one(db, "SELECT id FROM tdr_org_units WHERE name=?", (name,))
+            if row:
+                units[code] = row["id"]
+        missing = sorted({code for _, _, _, codes in USERS for code in codes} - set(units))
+        if missing:
+            raise SystemExit("Demo birimleri bulunamadı: " + ", ".join(missing))
+        seeder = Seeder(db, app)
+        seeder.ids["unit"] = units
+        passwords = seeder.users()
+        if passwords:
+            audit.log(db, SYSTEM, "SEED", "demo", None, {"accounts": [p[0] for p in passwords]}, description=TAG)
+        return passwords
+
+
 def main():
     from .http import build
+    argv = sys.argv[1:]
+    if argv not in ([], ["accounts"]):
+        raise SystemExit("Kullanım: python -m tedarik.demo [accounts]")
     app = build(Config())
     try:
+        if argv == ["accounts"]:
+            created = accounts(app)
+            if not created:
+                print("DEMO_ACCOUNTS_EXIST")
+            for username, name, role, password in created:   # dağıtım betiği yalnızca root'un okuduğu dosyaya yazar
+                print(f"{username}\t{name}\t{role}\t{password}")
+            return
         passwords = seed(app)
     finally:
         app.close()

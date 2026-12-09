@@ -16,7 +16,9 @@ Arayüz Türkçedir. Uygulama Python 3.12 ile yazılmıştır. Üretimde Postgre
 | Belge | İçerik |
 | --- | --- |
 | [DURUM.md](DURUM.md) | Yapılanlar, bilinen eksikler, sıradaki adımlar |
-| [docs/DAGITIM.md](docs/DAGITIM.md) | **Kurum sunucusuna kurulum**, güncelleme, yedek, işletim |
+| [KURULUM.md](KURULUM.md) | **Kurum sunucusuna adım adım kurulum** (teknik ekip için; demo verisiyle veya boş) |
+| [docs/DAGITIM.md](docs/DAGITIM.md) | Kurulum ve işletimin ayrıntıları: erişim biçimleri, güncelleme, yedek, geri yükleme |
+| [veri-dokumu/](veri-dokumu/README.md) | Test sunucusunun demo verisi (kurulumda `TEDARIK_LOAD_DUMP=1` ile yüklenir) |
 | [docs/KIMLIK.md](docs/KIMLIK.md) | Yerel giriş ve Entra ID (MFA) |
 | [docs/MIMARI.md](docs/MIMARI.md), [docs/VERI_MODELI.md](docs/VERI_MODELI.md) | Mimari ve veri modeli |
 | [docs/KARARLAR.md](docs/KARARLAR.md) | Tasarım kararları (K-001 …) |
@@ -103,7 +105,7 @@ TEDARIK_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres python -
 
 ## Sunucuya kurulum
 
-Docker Compose ile yalıtılmış kurulum `deploy/deploy.sh` betiğiyle yapılır: PostgreSQL 16, uygulama ve isteğe bağlı Caddy TLS vekili. Kurum sertifikası, kurumsal ters vekil, çıkış vekili, yedek ve güncelleme [docs/DAGITIM.md](docs/DAGITIM.md) içindedir.
+Docker Compose ile yalıtılmış kurulum `deploy/deploy.sh` betiğiyle yapılır: PostgreSQL 16, uygulama ve isteğe bağlı Caddy TLS vekili. Adım adım kurulum [KURULUM.md](KURULUM.md) içindedir; test sunucusundaki demo verisi depodaki dökümden tek ayarla gelir (`TEDARIK_LOAD_DUMP=1`, K-078). Kurum sertifikası, kurumsal ters vekil, çıkış vekili, yedek ve güncelleme ayrıntıları [docs/DAGITIM.md](docs/DAGITIM.md) içindedir.
 
 ## Yapılandırma (ortam değişkenleri)
 

@@ -5,6 +5,8 @@ Bu belge GRC Platformu'nun (depo ve kod adı "tedarik") bir Linux sunucusuna kur
 - **Kurum sunucusuna elle kurulum** (bölüm 1–9): kaynak `git` ile sunucuya alınır, `deploy/deploy.sh` sunucuda çalıştırılır. Kurum sertifikası, kurumsal ters vekil ve çıkış vekili bu yolla ayarlanır (K-063).
 - **GitHub Actions ile kurulum** (bölüm 10): test sunucusu bu yolla kurulur. İş, testleri çalıştırıp kaynağı SSH ile sunucuya kopyalar ve aynı betiği çalıştırır.
 
+Kurulumu ilk kez yapacak teknik ekip için adım adım, kısa yol depo kökündeki [KURULUM.md](../KURULUM.md) belgesindedir; bu belge onun başvuru kaynağıdır.
+
 Her iki yolda da uygulama aynı sunucudaki diğer uygulamalardan yalıtılır (bölüm 9). Kurulum betiği compose dosyasını değiştirmeyi gerektirmez. Kuruma özgü ayarlar `/opt/tedarik/settings.env` ve `/opt/tedarik/secrets/` içinde durur.
 
 ## 1. Gereksinimler
@@ -170,10 +172,11 @@ Docker kurulu değilse ve sunucu Ubuntu ise başa `TEDARIK_INSTALL_DOCKER=1` ekl
 5. Uygulama imajını derler (`TEDARIK_SKIP_BUILD=1`: hazır imaj, bkz. 7.2).
 6. Kapsayıcıları başlatır. Şema değişiklikleri açılışta kilit altında uygulanır.
 7. Yerel girişte ilk yöneticiyi açar.
-8. Standart kütüphanesini kurar veya günceller: NIST SP 800-53, NIST CSF 2.0, KVKK, GDPR. Kurumun eşlemeleri korunur.
-9. Sağlık denetimini dinlenen adres üzerinden yapar; anonim istek 401 almalıdır.
-10. Cron dosyalarını yazar (bölüm 9).
-11. Diğer kapsayıcıların değişmediğini doğrular.
+8. `TEDARIK_LOAD_DUMP=1` ise depodaki veri dökümünü yalnızca boş kuruluma yükler ve yerel girişte demo hesaplarını açar (bölüm 5, K-078). Kurulum doluysa dökümü atlar.
+9. Standart kütüphanesini kurar veya günceller: NIST SP 800-53, NIST CSF 2.0, KVKK, GDPR. Kurumun eşlemeleri korunur.
+10. Sağlık denetimini dinlenen adres üzerinden yapar; anonim istek 401 almalıdır.
+11. Cron dosyalarını yazar (bölüm 9).
+12. Diğer kapsayıcıların değişmediğini doğrular.
 
 Son satır uygulamanın adresini yazar. Betik yeniden çalıştırılabilir; ikinci çalıştırma güncelleme gibi davranır.
 
@@ -193,7 +196,7 @@ sudo docker exec -it tedarik-app-1 python -m tedarik.bootstrap reset <kullanıc�
 
 Entra ID ile girişte yerel yönetici açılmaz; yönetici Entra uygulama rolüyle (`KS.TDR.Admin`) gelir (bölüm 11).
 
-**İki adımlı doğrulama (yerel mod, K-073).** Yerel girişte kullanıcılar parolaya ek olarak telefonlarındaki kimlik doğrulama uygulamasının ürettiği kodu (TOTP) kullanabilir. Kurala Yönetim → Politika Parametreleri'ndeki `auth.local_mfa` karar verir: `optional` (varsayılan, kullanıcı isterse açar), `required` (her yerel hesap ilk girişte kurar) veya `off`. **Üretimde yerel mod kullanılacaksa `required` önerilir**; Entra ID ile girişte MFA Entra'dadır ve bu parametre etkisizdir. TOTP sırları sır anahtarıyla şifrelenir (bölüm 13): anahtar dosyası (`TEDARIK_SECRET_KEY_FILE`) yoksa iki adımlı doğrulama kurulamaz ve `required` kaydedilmez. Kurulum betiği anahtarı kendisi üretir. Sunucu saati NTP ile eşitlenmiş olmalıdır. Telefonunu kaybeden kullanıcının iki adımlı doğrulamasını başka bir Yönetici Kullanıcılar ekranından gerekçeyle sıfırlar. Tek Yönetici kendi telefonunu kaybettiyse sunucuda:
+**İki adımlı doğrulama (yerel mod, K-073).** Yerel girişte kullanıcılar parolaya ek olarak telefonlarındaki kimlik doğrulama uygulamasının ürettiği kodu (TOTP) kullanabilir. Kurala Yönetim → Politika Parametreleri'ndeki `auth.local_mfa` karar verir: `optional` (varsayılan, kullanıcı isterse açar), `required` (her yerel hesap ilk girişte kurar) veya `off`. **Kurum kararı (K-077 md. 4): yerel hesaplarda iki adımlı doğrulama zorunlu değildir, değer `optional` kalır.** Entra ID bağlantısı kurulunca `TEDARIK_AUTH_MODE=entra` yapılır; bu kipte yerel parola ve TOTP yolları kapanır, MFA Entra'dadır ve bu parametre etkisizdir. İlk kurulumda açılan yerel yönetici hesabı geçişten sonra Kullanıcılar ekranından devre dışı bırakılır. Geçiş tamamlanana kadar erişim gözden geçirmesi ikinci etkeni olmayan yerel hesabı işaretler (K-076). TOTP sırları sır anahtarıyla şifrelenir (bölüm 13): anahtar dosyası (`TEDARIK_SECRET_KEY_FILE`) yoksa iki adımlı doğrulama kurulamaz ve `required` kaydedilmez. Kurulum betiği anahtarı kendisi üretir. Sunucu saati NTP ile eşitlenmiş olmalıdır. Telefonunu kaybeden kullanıcının iki adımlı doğrulamasını başka bir Yönetici Kullanıcılar ekranından gerekçeyle sıfırlar. Tek Yönetici kendi telefonunu kaybettiyse sunucuda:
 
 ```bash
 sudo docker exec -it tedarik-app-1 python -m tedarik.bootstrap reset-mfa <kullanıcı> --force
@@ -201,12 +204,15 @@ sudo docker exec -it tedarik-app-1 python -m tedarik.bootstrap reset-mfa <kullan
 
 Komut yalnızca TOTP kaydını siler ve hesabın oturumlarını kapatır; parolaya ve role dokunmaz, denetim izine `MFA_RESET` yazar.
 
-**Demo verisi üretim kurulumuna yüklenmez.** Gösterim veya eğitim sunucusu için iki yol vardır:
+**Demo verisi üretim kurulumuna yüklenmez.** Gösterim, eğitim veya kabul sunucusu için iki yol vardır:
 
-- `sudo env TEDARIK_SEED_DEMO=1 sh deploy/deploy.sh` güncel demo üreticisini çalıştırır. Kurumlar, tedarikçiler, riskler, denetimler, süreklilik ve veri yönetişimi kayıtları ile demo kullanıcıları gelir. Demo kullanıcılarının geçici parolaları `/opt/tedarik/.demo-users` dosyasındadır.
-- `veri-dokumu/` klasöründeki döküm test sunucusunun verisidir (bkz. `veri-dokumu/README.md`).
+- *Test sunucusunun verisi (K-078).* `settings.env` dosyasına `TEDARIK_LOAD_DUMP=1` yazılır. Kurulum, depodaki `veri-dokumu/hetzner-demo.json.gz` dökümünü yükler. Dökümde test sunucusunun bütün iş verisi, kanıt dosyaları, veri kataloğu ve politika parametreleri vardır. Ardından demo kişilerinin hesapları rolleri ve birimleriyle açılır.
+  - Döküm yalnızca iş verisi olmayan kuruluma yüklenir. Kurulum doluysa atlanır, bu yüzden satır dosyada kalabilir.
+  - Değer bir dosya yolu da olabilir.
+  - Hata ayrıntısı `/opt/tedarik/.data-import.err` dosyasına yazılır (yalnızca root).
+- *Demo üreticisi.* `sudo env TEDARIK_SEED_DEMO=1 sh deploy/deploy.sh` güncel demo üreticisini çalıştırır. Kurumlar, tedarikçiler, riskler, denetimler, süreklilik ve veri yönetişimi kayıtları ile demo kullanıcıları gelir.
 
-Her iki yol da yalnızca boş veritabanına uygulanır.
+Her iki yolda da demo kullanıcılarının geçici parolaları `/opt/tedarik/.demo-users` dosyasındadır (yalnızca root) ve ilk girişte değiştirilir. Demo kurulumundan gerçek kullanıma geçiş (veritabanını boşaltma): `KURULUM.md` 7.
 
 ## 6. Kurulumdan sonra gözden geçirilecekler
 
@@ -214,7 +220,7 @@ Yönetici ilk girişten sonra şunları kurumun kararlarına göre ayarlar. Para
 
 | Yer | Ayar |
 | --- | --- |
-| Yönetim → Politika Parametreleri | Yerel modda `auth.local_mfa` (üretimde `required` önerilir; bölüm 5); `session.idle_minutes` (30 dk) ve `session.max_hours` (12 sa) oturum süreleri; `privacy.holidays` resmî tatil listesi (boş gelir; dinî bayramlar her yıl eklenir); KVKK süreleri (`privacy.*`); `policy.dual_control` ikinci onaylı parametreler; `schedule.warning_days`; `platform_access.flag_days`; sağlık kontrolü eşik ve ağırlıkları (`health.*`); CMDB kural eşikleri (`cmdb.rules`) |
+| Yönetim → Politika Parametreleri | Yerel modda `auth.local_mfa` (kurum kararı `optional`, K-077; Entra'ya geçişte yerel hesap kapanır; bölüm 5); `session.idle_minutes` (30 dk) ve `session.max_hours` (12 sa) oturum süreleri; `privacy.holidays` resmî tatil listesi (boş gelir; dinî bayramlar her yıl eklenir); KVKK süreleri (`privacy.*`); `policy.dual_control` ikinci onaylı parametreler; `schedule.warning_days`; `platform_access.flag_days`; sağlık kontrolü eşik ve ağırlıkları (`health.*`); CMDB kural eşikleri (`cmdb.rules`) |
 | Yönetim → Entegrasyonlar | E-posta (SMTP), Teams, ServiceNow, Entra ID; her kartta "Sına" düğmesi |
 | Yönetim → Bildirimler | Olay → kanal eşlemesi |
 | Kurum yapısı | Şirketler, birimler, süreç kataloğu ve kategorileri (ISO/IEC 20000 ile paralel), doküman klasörleri ve kodlama kuralları |
@@ -329,7 +335,7 @@ sudo docker compose -p tedarik start app
 
 Ad değişikliği kalıcıdır; sonraki kurulumlar da geri yüklenen veritabanıyla çalışır. `secrets/database_url` dosyası elle değiştirilmez, çünkü betik onu her kurulumda yeniden yazar. Bu yol 2026-12-08'de, önceki sürümün güncelleme öncesi yedeğiyle denendi.
 
-Uygulama verisini motordan bağımsız bir dosyaya dökmek için `python -m tedarik.dataio export -` kullanılır (K-037). Döküm boş bir kuruluma `import -` ile yüklenir. Kullanıcılar, parolalar ve sırlar dökümde yer almaz.
+Uygulama verisini motordan bağımsız bir dosyaya dökmek için `python -m tedarik.dataio export -` kullanılır (K-037). Döküm boş bir kuruluma `import -` ile yüklenir; `import --if-empty -` dolu kurulumda hata vermeden atlar. Kullanıcılar, parolalar ve sırlar dökümde yer almaz. Herkese açık yere (depo) konacak döküm `export --public -` ile alınır: denetim izinin hesap olayları (giriş, çıkış, parola, iki adımlı doğrulama; istemci IP adresi taşır) da çıkarılır (K-078).
 
 ## 9. Yalıtım güvenceleri ve zamanlanmış işler
 
@@ -399,7 +405,10 @@ Cron dosyaları yalnızca `current` bağlantısı varken yazılır.
   - `kabul.yonetici` hesabı geçici parolayla açılır; parolası iş sonunda yeniden rastgele yapılır.
   - Test "KABUL" işaretli kayıtlar yazar ve açtığı test hesaplarını devre dışı bırakır.
   - Sonuç işin özetinde ve `kabul-<çalıştırma>` eserindedir.
-- *`data_export`:* Test sunucusunun verisi `veri-dokumu/hetzner-demo.json.gz` olarak dala eklenir (K-037). Kullanıcılar, parolalar ve sırlar dökümde yer almaz.
+- *`data_export`:* Test sunucusunun verisi `veri-dokumu/hetzner-demo.json.gz` olarak dala eklenir (K-037, K-078).
+  - Döküm `--public` kipinde alınır: kullanıcılar, parolalar, sırlar ve denetim izinin hesap olayları dökümde yer almaz.
+  - `acceptance` da seçildiyse döküm kabul testi bittikten sonra alınır. Kabul başarısızsa döküm alınmaz.
+  - Dala eklemeden önce denetlenir: hesap ve sır tabloları, parola özeti, hesap olayı ve sentetik olmayan e-posta adresi aranır. Aykırılıkta döküm eklenmez; günlüğe yalnızca sayı yazılır.
 
 Uygulama yerleşik vekil arkasında `TEDARIK_TRUST_PROXY=1` ile çalışır: giriş hız sınırı Caddy'nin yazdığı `X-Forwarded-For` ile uygulanır.
 
@@ -495,6 +504,13 @@ sudo docker compose -p tedarik stop
 Yeniden başlatma: `sudo docker compose -p tedarik start`. `down -v` veriyi siler; kullanmayın. Compose komutları proje adıyla (`-p tedarik`) verilir. `-f compose.yaml` ile verilirse `TEDARIK_SECRETS=/opt/tedarik/secrets` ortam değişkeni de gerekir.
 
 ## 16. Prova
+
+- **2026-12-09 (K-078), yerel Docker'da:**
+  - Çalışan kurulumun veritabanı `KURULUM.md` 7'deki adımlarla boşaltıldı.
+  - Kurulum `TEDARIK_LOAD_DUMP=1` ile hazır imajla çalıştı. Depodaki döküm yüklendi (173 tablo, 16.628 satır) ve 10 demo hesabı açıldı; standart kütüphanesi dökümün üzerine güncellendi.
+  - Demo yöneticisi ve birim kullanıcısı geçici parolayla girip parola değiştirdi. Tedarikçi, risk, denetim, kanıt, veri kataloğu ve süreklilik ekranları dolu geldi, sağlık puanı 79 oldu, birim kullanıcısının İşlerim listesi doldu.
+  - İkinci kurulumda döküm atlandı ("Kurulumda iş verisi var"), veriye dokunulmadı.
+  - Çalışan kapsayıcıdan alınan `--public` döküm 1.000 hesap olayını çıkardı; girişlerde kullanılan IP adresi dökümde yoktu.
 
 - **2026-11-13:** Kurulum, ikinci kurulum (güncelleme), yedek, yedekten boş veritabanına geri yükleme ve Docker yeniden başlatması denendi. Yanda ilgisiz bir kapsayıcı çalışıyordu; kimliği ve başlama zamanı değişmedi.
 - **2026-12-08 (K-063), yerel Docker'da:**

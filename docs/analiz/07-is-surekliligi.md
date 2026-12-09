@@ -1085,7 +1085,7 @@ almayı ("yeniden açıldı") kabul eder; arayüzde bunun düğmesi yoktur.
 - `BCM-AN-26` **[Karar bekliyor]** Kriz görevleri ServiceNow'da izlenmez; ServiceNow'a yazma K-027 (7) ile yalnızca
   DÖF'e açılmıştır. BT kurtarma adımları kurumda ITSM üzerinden yürütülüyorsa kriz görevleri iki yerde elle izlenir.
   Öneri: ihtiyaç varsa kriz görevlerinin isteğe bağlı ServiceNow görevi olması için yeni karar (K-0xx) ve aynı güvence
-  kuralları (yalnızca görev tablosu, açık istek, tekrar denememe).
+  kuralları (yalnızca görev tablosu, açık istek, tekrar denememe). **Giderildi (2026-12-09):** Kurum kararı (K-077 md. 2): kriz görevleri şimdilik ServiceNow'a yazılmaz; ServiceNow'a yazma yalnızca DÖF için açık kalır (K-027 md. 7). Kriz görevleri platformdaki kriz kaydında izlenir. İhtiyaç doğarsa öneri satırındaki güvence kurallarıyla yeni karar yazılır; kod değişikliği yoktur.
 - `BCM-AN-27` **[Risk]** Gerçek olay tatbikatı yalnızca devreye alınan ilk plan için açılır (sıralama tanımsız);
   kapanış penceresi "plan bazında" tatbikat kaydına dönüşeceğini söyler. Diğer planlar sınanmamış görünür. Öneri: her
   devreye alınan plan için ayrı kayıt; ekran metnini kodla eşitleyin. **Giderildi (2026-12-08):** Kriz kapanışında devreye alınan her plan için ayrı "gerçek olay" tatbikatı açılır (plan koduna göre sırayla) ve `bc_incident_plans.exercise_id` ile krize bağlanır; her planın sonucu kendi görevlerinden ve kendi hedefinden (planın kapsadığı BİA'ların en kısa RTO'su) türetilir. Kapanış penceresi ve kriz ekranındaki "Olay sonrası" bölümü plan bazında tatbikatları listeler. Demo verisindeki eski krizler de plan bazında tamamlandı (K-056). Test: `tests/test_bolum07_sureklilik.py` (GercekOlay).

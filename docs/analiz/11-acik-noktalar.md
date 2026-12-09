@@ -1,6 +1,6 @@
 # 11. Açık noktalar özeti ve öncelikler
 
-> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 447 tanesi tamamen giderildi (giderme tarihi kalemin notundadır); 3 tanesi kurumun kararını bekliyor. Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
+> Özet: Bölüm 01–10'da 450 açık nokta kayıtlıdır; 449 tanesi tamamen giderildi (giderme tarihi kalemin notundadır); 1 tanesi karara bağlandı ve dış bir girdiyi bekliyor. Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.
 
 ## 11.1 Dağılım
 
@@ -8,15 +8,15 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [01. Platform ortak işleyişi](01-platform.md) | 17 | 20 | 8 | 2 | 47 | 47 |
 | [02. Firma ve tedarikçi yönetimi](02-firma-ve-tedarikci.md) | 8 | 27 | 8 | 1 | 44 | 44 |
-| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 36 |
+| [03. Tedarikçi performansı ve anketler](03-performans-ve-anket.md) | 11 | 14 | 10 | 2 | 37 | 37 |
 | [04. Kurumsal risk yönetimi](04-risk-yonetimi.md) | 16 | 26 | 8 | 6 | 56 | 56 |
 | [05. Kontrol yönetimi ve uyum çerçevesi](05-kontrol-ve-uyum.md) | 11 | 24 | 7 | 2 | 44 | 44 |
 | [06. Denetim ve güvence](06-denetim-ve-guvence.md) | 16 | 23 | 9 | 2 | 50 | 50 |
-| [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 38 |
+| [07. İş sürekliliği ve kriz yönetimi](07-is-surekliligi.md) | 8 | 24 | 5 | 2 | 39 | 39 |
 | [08. Süreç kataloğu, doküman ve varlık (CMDB) yönetimi](08-surec-dokuman-cmdb.md) | 13 | 23 | 7 | 0 | 43 | 43 |
 | [09. Veri yönetişimi](09-veri-yonetisimi.md) | 10 | 29 | 7 | 1 | 47 | 47 |
 | [10. Kişisel veri (KVKK/GDPR) ve yapay zekâ yönetişimi](10-kisisel-veri-ve-yz.md) | 19 | 13 | 9 | 2 | 43 | 42 |
-| **Toplam** | **129** | **223** | **78** | **20** | **450** | **447** |
+| **Toplam** | **129** | **223** | **78** | **20** | **450** | **449** |
 
 Türler: **Risk** kuralın aşılabildiği veya verinin yanlış kişiye ulaşabildiği durum; **Eksik** iyi pratiğe göre bulunması beklenen ama olmayan işlev; **Çelişki** kılavuz, karar metni veya ekran ile kodun farklı söylediği yer (kod esastır); **Karar bekliyor** kurumun seçmesi gereken tasarım konusu. "Giderildi" sütunu tamamen veya kısmen giderilenleri sayar.
 
@@ -127,11 +127,13 @@ Durum: 4 kalemden 4 tanesi giderildi.
 
 Aşağıdaki konular kod değişikliğinden önce kurum kararı ister. Karar verildiğinde `docs/KARARLAR.md` içine yeni bir K-0xx kaydı yazılır.
 
-| Kimlik | Konu | Öneri |
-| --- | --- | --- |
-| [PRF-AN-28](03-performans-ve-anket.md) | Tedarikçinin kendisinden anket (öz değerlendirme, güvenlik soru formu) toplama ihtiyacı varsayım gereği kapsam dışıdır (PRF-V-11). |  |
-| [BCM-AN-26](07-is-surekliligi.md) | Kriz görevleri ServiceNow'da izlenmez; ServiceNow'a yazma K-027 (7) ile yalnızca DÖF'e açılmıştır. | İhtiyaç varsa kriz görevlerinin isteğe bağlı ServiceNow görevi olması için yeni karar (K-0xx) ve aynı güvence kuralları (yalnızca görev tablosu, açık istek, tekrar denememe). |
-| [KVY-AN-43](10-kisisel-veri-ve-yz.md) | ISO/IEC 42001 eşlemesi lisanslı metin gelince yapılacaktır (DURUM.md bekleyenler); envanter bugün yalnızca Tüzük'e göre değerlendirir. |  |
+Kurum kararı bekleyen konu kalmadı.
+
+Aşağıdaki konular karara bağlandı ama karar dış bir girdiye (ör. lisanslı standart metni) bağlıdır; girdi geldiğinde giderilir. Karar notu ilgili kalemdedir.
+
+| Kimlik | Konu |
+| --- | --- |
+| [KVY-AN-43](10-kisisel-veri-ve-yz.md) | ISO/IEC 42001 eşlemesi lisanslı metin gelince yapılacaktır (DURUM.md bekleyenler); envanter bugün yalnızca Tüzük'e göre değerlendirir. |
 
 ## 11.4 Tam liste
 
@@ -269,7 +271,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [PRF-AN-25](03-performans-ve-anket.md) | Risk | Kapanış tarihi geçen kampanya Açık kalır; bekleyen davetler İşlerim'de ve günlük özette görünmeye devam eder, kullanıcı açınca "Anket şu anda yanıtlamaya açık değil" alır. | Giderildi |
 | [PRF-AN-26](03-performans-ve-anket.md) | Eksik | Davet edilen kullanıcı adının varlığı ve etkinliği denetlenmez; davetteki birim alanı hiçbir sonuçta kullanılmaz; kampanyanın dönem başı ve sonu doğrulanmaz ve yalnızca Firma 360 verisinde döner. | Giderildi |
 | [PRF-AN-27](03-performans-ve-anket.md) | Çelişki | Takvim ve otomatik kontrol amaçtan bağımsız her gönderilmiş yanıtı "anket yapıldı" sayar (risk değerlendirme anketi memnuniyet vadesini de sıfırlar); takvim bu işi "Memnuniyet anketi" olarak adlandırır, politika açıklaması da "memnuniyet anketi sıklığı" der. | Giderildi |
-| [PRF-AN-28](03-performans-ve-anket.md) | Karar bekliyor | Tedarikçinin kendisinden anket (öz değerlendirme, güvenlik soru formu) toplama ihtiyacı varsayım gereği kapsam dışıdır (PRF-V-11). | Açık |
+| [PRF-AN-28](03-performans-ve-anket.md) | Karar bekliyor | Tedarikçinin kendisinden anket (öz değerlendirme, güvenlik soru formu) toplama ihtiyacı varsayım gereği kapsam dışıdır (PRF-V-11). | Giderildi |
 | [PRF-AN-29](03-performans-ve-anket.md) | Risk | Anonim kampanyada en az yanıt eşiği kampanya toplamına uygulanır; tek yanıtı olan bir hedefin puanı, soru dağılımı ve metin yanıtları sonuçta görünür. | Giderildi |
 | [PRF-AN-30](03-performans-ve-anket.md) | Risk | Kampanya tuzu "gizli" olarak tasarlanmıştır ama genel liste ve kayıt okuma uçlarında her okuma yetkilisine, dışa aktarımda Tedarikçi Yöneticisi ve Yöneticiye döner (yalnızca kampanya bağlamı gizler). | Giderildi |
 | [PRF-AN-31](03-performans-ve-anket.md) | Risk | Sinyalden risk açılırken iştah istekte yoksa 9 gönderilir; bu, risk modülünün kategori bazlı risk iştahı beyanını ve `risk.default_appetite` politikasını devre dışı bırakır (bkz. | Giderildi |
@@ -474,7 +476,7 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [BCM-AN-23](07-is-surekliligi.md) | Eksik | İptal gerekçe istemez; iptal edilen tatbikat panodan ve takvimden iz bırakmadan düşer. | Giderildi |
 | [BCM-AN-24](07-is-surekliligi.md) | Eksik | Değerlendirme çıktısı plana geri beslenmiyor (ISO 22301 md. 8.6): Başarısız veya Kısmen başarılı tatbikat ya da alınan dersler planın revizyonunu veya gözden geçirmesini tetiklemez. | Giderildi |
 | [BCM-AN-25](07-is-surekliligi.md) | Eksik | Tatbikat kayıtlarında katılımcılar serbest metindir; çağrı ağacı yanıt oranı gibi ölçümler tutulmaz (yol haritasında "çağrı ağacı yanıt takibi" geçer). | Giderildi |
-| [BCM-AN-26](07-is-surekliligi.md) | Karar bekliyor | Kriz görevleri ServiceNow'da izlenmez; ServiceNow'a yazma K-027 (7) ile yalnızca DÖF'e açılmıştır. | Açık |
+| [BCM-AN-26](07-is-surekliligi.md) | Karar bekliyor | Kriz görevleri ServiceNow'da izlenmez; ServiceNow'a yazma K-027 (7) ile yalnızca DÖF'e açılmıştır. | Giderildi |
 | [BCM-AN-27](07-is-surekliligi.md) | Risk | Gerçek olay tatbikatı yalnızca devreye alınan ilk plan için açılır (sıralama tanımsız); kapanış penceresi "plan bazında" tatbikat kaydına dönüşeceğini söyler. | Giderildi |
 | [BCM-AN-28](07-is-surekliligi.md) | Risk | Gerçekleşen kurtarma süresi ilan ile kapanış arasından ölçülür; Kurtarma zamanı (Normale dönüş) kullanılmaz; olay sonrası raporun yazılma süresi de RTO'ya eklenir. | Giderildi |
 | [BCM-AN-29](07-is-surekliligi.md) | Eksik | Kriz sırasında plan dışı görev eklenemez, görev yeniden atanamaz; kriz lideri, önem ve açıklama değiştirilemez; Normale dönüş'ten Etkin'e dönüşün arayüzde düğmesi yok. | Giderildi |
@@ -635,4 +637,4 @@ Konu sütunu açık noktanın ilk cümlesidir; öneri ve ayrıntı bölümdedir.
 | [KVY-AN-40](10-kisisel-veri-ve-yz.md) | Risk | VKED açığı bağlı VKED'nin Onaylı olmasını, faaliyet açığı faaliyetin Etkin olmasını aramaz. | Giderildi |
 | [KVY-AN-41](10-kisisel-veri-ve-yz.md) | Risk | Yasaklı sınıftaki sistem "Kullanımda" kalabilir (yalnızca kritik açık ve sağlık kontrolü); rol, amaç veya veri değişince sınıf geçersizlenmez. | Giderildi |
 | [KVY-AN-42](10-kisisel-veri-ve-yz.md) | Eksik | Uygulama takvimi kodda sabittir ve açık önemine yansımaz; CLAUDE.md süreç kuralını `policies` tablosunda tutmayı ister. | Giderildi |
-| [KVY-AN-43](10-kisisel-veri-ve-yz.md) | Karar bekliyor | ISO/IEC 42001 eşlemesi lisanslı metin gelince yapılacaktır (DURUM.md bekleyenler); envanter bugün yalnızca Tüzük'e göre değerlendirir. | Açık |
+| [KVY-AN-43](10-kisisel-veri-ve-yz.md) | Karar bekliyor | ISO/IEC 42001 eşlemesi lisanslı metin gelince yapılacaktır (DURUM.md bekleyenler); envanter bugün yalnızca Tüzük'e göre değerlendirir. | Karar verildi |

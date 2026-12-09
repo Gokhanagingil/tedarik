@@ -847,7 +847,8 @@ Geçişi yalnızca sistem yapar.
 
 - `PRF-V-11` Portalı ve anketleri yalnızca iç kullanıcılar yanıtlar (DURUM.md varsayımları). Geçersizse: tedarikçinin
   kendisinden öz değerlendirme veya soru formu toplamak için dış kullanıcı, bağlantıyla yanıt ve kimlik doğrulama
-  gerekir; bugünkü model bunu desteklemez.
+  gerekir; bugünkü model bunu desteklemez. Kurum bu varsayımı 2026-12-09'da doğruladı (K-077 md. 1): anketleri
+  tedarikçinin şirket içindeki sahibi ve paydaşları yanıtlar.
 - `PRF-V-12` Davet edilen kullanıcı adları platform kullanıcı adlarıyla birebir aynıdır (Entra'da dizinden seçilen ad).
   Geçersizse: davetli anketi Anketlerim'de göremez, yanıt oranı yapay olarak düşer ve hata iletisi üretilmez. K-065
   ile davette doğrulanır (PRF-İK-59).
@@ -925,7 +926,7 @@ Geçişi yalnızca sistem yapar.
   yapın. **Giderildi (2026-12-08):** Amaçtan bağımsız sayım korundu ve adlandırma buna uyduruldu: takvimde "Tedarikçi anketi", parametre açıklaması "tedarikçi anketi sıklığı; amacı ne olursa olsun gönderilmiş her anket yanıtı sayılır". Göç 8 açıklamayı yalnızca Yönetici değiştirmediyse günceller (PRF-İK-66, K-060 md. 8). Test: `tests/test_bolum01_05_celiski.py` (SablonKopyasi.test_anket_sikligi_aciklamasi).
 - `PRF-AN-28` **[Karar bekliyor]** Tedarikçinin kendisinden anket (öz değerlendirme, güvenlik soru formu) toplama
   ihtiyacı varsayım gereği kapsam dışıdır (PRF-V-11). Kurum bu ihtiyacı doğrularsa dış katılımcı modeli için karar
-  yazılmalıdır.
+  yazılmalıdır. **Giderildi (2026-12-09):** Kurum kararı (K-077 md. 1): tedarikçi anketlerini tedarikçinin kendisi değil, şirket içindeki sahibi ve paydaşları yanıtlar; dış katılımcı modeli kurulmaz ve PRF-V-11 kalıcı varsayım olur. Kişileri tek tek seçme yükünü kaldırmak için kampanyanın Davetliler sekmesine **Sahip ve paydaşları davet et** eklendi: seçilen (veya tüm) tedarikçiler için tedarikçi kartındaki sahip ile planlanan, aktif veya sona eren ilişkilerin iş sahibi kendi tedarikçisi adına davet edilir; ilişki hedefli kampanyada yalnızca o ilişkinin iş sahibi eklenir. Davetin birimi ilişkinin birimidir; kişi yalnızca firma sahibiyse kişinin tek birimi yazılır. Kullanıcı olarak bulunamayan veya devre dışı kişiler ve sahibi tanımsız tedarikçiler davet edilmez, sonuç iletisinde ad ad listelenir; zaten davetli kişi atlanır. Bağımsız ankette (tedarikçisiz) düğme görünmez. Test: `tests/test_k077.py`.
 
 ---
 

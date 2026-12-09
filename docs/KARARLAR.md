@@ -1959,3 +1959,43 @@ Kurum seçimi gerektiren noktalar, kurumun değiştirebileceği politika paramet
 **Sonuç.**
 - (a) ve (b) davranış değişikliği getirmez; K-075'teki varsayılan kalıcı kurum kararıdır.
 - (c) ile erişim gözden geçirmesi ISO/IEC 27001 A.5.17 ve A.8.5 (güvenli kimlik doğrulama) için kanıt üretir. TOTP'yi herkese zorunlu kılmak için `auth.local_mfa` = `required` seçilir (K-073); o durumda işaret yalnızca henüz kaydolmamış hesaplarda görünür.
+
+## K-077 Kurum kararları: kalan üç madde ve yerel iki adımlı giriş (2026-12-09)
+
+**Bağlam.** Analizin 450 açık noktasından üçü kurumun kararını bekliyordu: tedarikçi anketini kimin yanıtlayacağı (PRF-AN-28), kriz görevlerinin ServiceNow'da izlenip izlenmeyeceği (BCM-AN-26) ve ISO/IEC 42001 eşlemesi (KVY-AN-43). K-073'te yerel iki adımlı girişin zorunlu olup olmayacağı (`auth.local_mfa`) da kuruma bırakılmıştı. Kurum 2026-12-09'da yanıtladı.
+
+**Karar.**
+1. *PRF-AN-28.* Tedarikçi anketlerini (memnuniyet, öz değerlendirme, güvenlik soru formu) tedarikçinin kendisi yanıtlamaz; şirket içindeki sahibi ve paydaşları yanıtlar. Dış katılımcı, bağlantıyla yanıt ve tedarikçi hesabı açılmaz; PRF-V-11 varsayımı kalıcıdır. Kararı ekranda karşılamak için kampanyanın Davetliler sekmesine **Sahip ve paydaşları davet et** eklenir (`POST /survey_campaigns/{id}/invite` gövdesinde `"respondents": "owners"`):
+   - Her hedefe firmanın sahibi (`suppliers.owner`) ve süren (planlı, aktif, sona eriyor) angajmanlarının iş sahipleri (`engagements.business_owner`) davet edilir. Angajman anketinde yalnızca o angajmanın iş sahibi ve firma sahibi davet edilir.
+   - Kişi yalnızca sahibi veya paydaşı olduğu hedef için davet edilir. Davetin birimi angajmanın birimidir; yalnızca firma sahibiyse kişinin tek birimi yazılır (PRF-AN-26).
+   - Kullanıcıya bağlı olmayan, devre dışı veya erişim süresi dolmuş kişi atlanır. Sahibi ve paydaşı olmayan hedef yanıtta ve iletide listelenir. Diğer davetler eklenir (elle davetteki "hepsi veya hiçbiri" kuralı bu kipte uygulanmaz). Zaten davetli olan atlanır. Denetim izine `mode: owners` ile yazılır.
+   - Bağımsız ankette (`subject = none`) tedarikçi olmadığı için bu kip reddedilir.
+2. *BCM-AN-26.* Kriz görevleri şimdilik ServiceNow'a yazılmaz. ServiceNow'a yazma K-027 (7) ile yalnızca DÖF'te kalır. İhtiyaç doğarsa yeni karar yazılır.
+3. *KVY-AN-43.* ISO/IEC 42001 eşlemesi lisanslı metin sağlandığında yapılır. Lisanslı metin dış bağımlılıktır; madde bu bağımlılık giderilene kadar açık kalır. Yapay zekâ envanteri bugün AB Yapay Zekâ Tüzüğü'ne göre değerlendirir.
+4. *Yerel iki adımlı giriş.* `auth.local_mfa` varsayılanı `optional` kalır; yerel hesaplarda TOTP zorunlu değildir. Kurum Entra ID bağlantısı kurulunca girişi `TEDARIK_AUTH_MODE=entra` yapar. Bu kipte yerel parola ve TOTP yolları kapanır; ilk kurulumda açılan yerel yönetici hesabı Kullanıcılar ekranından devre dışı bırakılır. K-076 md. 3 geçerlidir: geçiş tamamlanana kadar erişim gözden geçirmesi ikinci etkeni olmayan yerel hesabı işaretler.
+
+**Sonuç.**
+- Analizde açık nokta: 450'den 449'u giderildi. Yalnızca KVY-AN-43 lisanslı metin beklediği için açık kalır.
+- Analiz bölüm üreticisi (`scripts/analiz_acik_noktalar.py`) yeni bir not türünü tanır: `**Karar verildi (tarih):**`. Bu nottaki kalem açık sayılır ama "kurum kararı bekleyen" tablosundan çıkar ve "karara bağlandı, dış girdi bekliyor" olarak ayrıca listelenir.
+- Kurulum belgeleri `auth.local_mfa` için "üretimde `required` önerilir" yerine bu kararı anlatır.
+- Test: `tests/test_k077.py`.
+
+## K-078 Depodan eksiksiz kurulum: herkese açık veri dökümü, tek adımda yükleme ve demo hesapları (2026-12-09)
+
+**Bağlam.** Test sunucusundaki (Hetzner) verinin bir bölümü yalnızca sunucuda bulunur: önceki sürümlerle yüklenmiş ve sonradan bölüm eklenmiş demo kayıtları, kabul testlerinin kayıtları, veri yönetişimi kataloğu ve kanıt dosyaları. Kurum kodu GitHub'dan çekip kurduğunda bu veri gelmiyordu. K-037 dökümü vardı ama elle yükleniyordu, demo kişileri hesap olarak gelmiyordu ve döküm bir gün eskiydi. Ayrıca depo herkese açıktır. Denetim izindeki giriş, çıkış ve başarısız giriş olayları istemci IP adresini ve girişte yazılan kullanıcı adını taşır (PLT-AN-01, K-048). Bu bilgiler herkese açık dökümde bulunmamalıdır.
+
+**Karar.**
+1. *Herkese açık döküm.* `python -m tedarik.dataio export --public` denetim izinden hesap olaylarını çıkarır. Bunlar `object_type = users` olan satırlardır: giriş, başarısız giriş, çıkış, parola değişimi ve sıfırlama, iki adımlı doğrulama, hesap açma ve güncelleme. Hesaplar zaten taşınmadığı için (K-037, K-042) bu satırların hedef kurulumda anlamı yoktur. Döküm `public: true` ve çıkarılan satır sayısını (`dropped`) taşır. Kurum içi taşıma dökümü (`--public` olmadan) değişmez.
+2. *Kurulum işinin dökümü.* `data_export` girdisi dökümü `--public` ile alır. Kabul testi istendiyse döküm kabul bittikten sonra alınır, böylece kabul kayıtları da dökümde olur. Dala eklemeden önce şunlar denetlenir: döküm herkese açık kipte olmalı, hesap ve sır tabloları ile parola özeti bulunmamalı, denetim izinde hesap olayı kalmamalı. E-posta adresleri yalnızca sentetik test alanlarında (`.test`, `example.*`) veya standart metinlerinin alanlarında (`.gov`) bulunabilir. Aykırılıkta döküm eklenmez; günlüğe değer değil yalnızca sayı yazılır.
+3. *Tek adımda yükleme.* `settings.env` dosyasına (veya ortama) `TEDARIK_LOAD_DUMP=1` yazılırsa `deploy.sh` kapsayıcılar açıldıktan sonra `veri-dokumu/hetzner-demo.json.gz` dosyasını yükler. Değer bir dosya yolu da olabilir. Yükleme standart kütüphanesi kurulmadan önce yapılır, böylece kütüphane dökümün üzerine güncellenir.
+   - Yükleme `import --if-empty` ile yapılır. Kurulumda iş verisi varsa (GUARD tabloları) döküm yüklenmez, kurulum hata vermeden sürer (`DATA_PRESENT`). Ayar kalıcı olabilir ve her güncellemede güvenlidir.
+   - Yükleme tek işlemdir. Hata ayrıntısı (Python izi) günlüğe değil, yalnızca root'un okuyabildiği `/opt/tedarik/.data-import.err` dosyasına yazılır.
+4. *Demo hesapları.* Yerel girişte, döküm yüklendikten hemen sonra `python -m tedarik.demo accounts` çalışır. Bu komut `demo.USERS` listesindeki sentetik kişilerin hesaplarını açar ve her hesaba rolünü ve birimini atar. Birimler dökümdeki birim adlarıyla eşlenir.
+   - Geçici parolalar yalnızca `/opt/tedarik/.demo-users` dosyasına eklenir ve ilk girişte değiştirilir. Var olan hesaba dokunulmaz.
+   - Komut yalnızca demo verisi olan kurulumda çalışır. Kurumsal girişte (Entra ID) çalışmaz, çünkü kişiler Entra'dan gelir.
+   - Gerçek hesap veya kabul hesapları (`kabul.*`) dökümden açılmaz.
+5. *Üretim.* Varsayılan `TEDARIK_LOAD_DUMP=0`'dır. Döküm gösterim, eğitim ve kabul sunucusu içindir. Döküm yüklenmiş kurulum, gerçek veri girilmeden önce sıfırlanmalıdır (`KURULUM.md` 7).
+
+**Sonuç.**
+- Kurulum belgesi: `KURULUM.md` (depo kökünde, adım adım; `docs/DAGITIM.md` başvuru belgesi olarak kalır).
+- Testler: `tests/test_k078.py` (herkese açık döküm, `--if-empty`, demo hesapları) ve `tests/test_kurulum.py` (betik akışı; parola ve hata izi günlüğe gitmez).
