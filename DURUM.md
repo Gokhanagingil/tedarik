@@ -1217,6 +1217,9 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     denetim evreni risk sinyaline uygulandı; kabul betiği ve demo bulguyu kök nedenle kapatır; Bölüm 05 testi denetimi
     başlatıp sonuç yazar. CI'ın SQLite işi yalnızca standart kütüphaneyle çalışır; TOTP bütünleşik testleri
     (`IkiAdim`) `cryptography` yoksa atlanır (sır şifreli saklandığı için).
+    CI'ın PostgreSQL turu tek işte yavaş koşucuda 45 dk sınırını aştı (749 test, hata yoktu). Tur artık üç paralel
+    işte koşar: `scripts/run_tests.py --shard N/3` modülleri test sayısına göre dengeler (her parça ~250 test);
+    yerelde `python scripts/run_tests.py` bütün takımı çalıştırır. Test: `tests/test_ci_parcalar.py`.
   - Yeni varsayılanların getirdiği engeller (kurum istemezse parametreyi değiştirir):
     - Bulgu kök nedensiz kapanmaz.
     - Devam eden denetim iptal edilmez; başlamamış denetime test sonucu yazılmaz.

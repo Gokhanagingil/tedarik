@@ -6,12 +6,19 @@ permissions:
   contents: read
 jobs:
   test:
+    name: test (${{ matrix.engine }} ${{ matrix.shard }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45          # PostgreSQL turu genelde 15 dk; yavaş koşucuda 30 dk'ya çıktı (2026-12-08), sınır payı
+    timeout-minutes: 45
+    # PostgreSQL turu tek işte yavaş koşucuda 45 dk'yı aştı (2026-12-09, 749 test); üç paralel parçaya bölünür.
+    # Parçalar test yöntemi sayısına göre dengelenir (scripts/run_tests.py).
     strategy:
       fail-fast: false
       matrix:
-        engine: [sqlite, postgres]
+        include:
+          - {engine: sqlite, shard: "1/1"}
+          - {engine: postgres, shard: "1/3"}
+          - {engine: postgres, shard: "2/3"}
+          - {engine: postgres, shard: "3/3"}
     services:
       postgres:
         image: postgres:16-alpine@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663   # compose ile aynı özet
@@ -35,8 +42,8 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r requirements.txt
       - name: Compile
         run: python -m compileall -q app.py tedarik tests
-      - name: Tests (${{ matrix.engine }})
-        run: python -m unittest discover -s tests -v
+      - name: Tests (${{ matrix.engine }} ${{ matrix.shard }})
+        run: python scripts/run_tests.py --shard ${{ matrix.shard }}
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
