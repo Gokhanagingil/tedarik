@@ -1,6 +1,6 @@
 # Durum
 
-Son güncelleme: 2026-12-08 · Aşama: uygulama tedarikçi portalından **GRC platformuna** dönüştü (K-016 – K-020; adı sonra belirlenecek, `TEDARIK_APP_NAME`). Test sunucusu: https://tedarik.204-168-247-101.sslip.io (sentetik demo verisi). KS GRC artık kullanılmıyor (K-016).
+Son güncelleme: 2026-12-09 · Aşama: uygulama tedarikçi portalından **GRC platformuna** dönüştü (K-016 – K-020; adı sonra belirlenecek, `TEDARIK_APP_NAME`). Test sunucusu: https://tedarik.204-168-247-101.sslip.io (sentetik demo verisi). KS GRC artık kullanılmıyor (K-016).
 Bu dosya her çalışma oturumunun sonunda güncellenir: kararlar, yapılanlar, sıradaki adımlar.
 
 ## Kararlar (özet)
@@ -1166,8 +1166,82 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     Yeniden çalıştırmada iş 29,5 dk sürdü; sınır 45 dk yapıldı. Kurulum dosyalarındaki eski "Tedarik Portalı" adı
     "GRC Platformu" oldu.
 
+- **Ö18–Ö26 — Bölüm 02–10 [Eksik] açık noktaları (2026-12-09, K-064 – K-072).** Bölüm 02–10'daki 199 [Eksik] kalem ve
+  2 "kısmen giderildi" kalemi kapandı. Yeni bağımlılık yok. Her bölüm kendi kararı, testi, kılavuz güncellemesi, demo
+  bölümü ve analiz notlarıyla geldi. Kurum seçimi gerektiren yerler doğrulayıcılı politika parametresidir.
+  - *Ö18 Bölüm 02, K-064*: firma yaşam döngüsü (gerekçe, kim, ne zaman), ilişki dönemleri (değiştirilemez), çıkış
+    kontrol listesi, kademe ve kritiklik dayanağı, firma birleştirme, kaynak kaydı taşıma, sözleşme bitişi ve fesih
+    ihbarı (`contract.ending`), kaynak bulmada teklif kuralları. Test: `tests/test_bolum02_eksik.py` (26).
+  - *Ö19 Bölüm 03, K-065*: değerlendirme sonuç kararı ve onayı, SLA kaçırma olayı, anket daveti ve hatırlatması, risk
+    sinyali bağları. Test: `tests/test_bolum03_eksik.py` (26).
+  - *Ö20 Bölüm 04, K-066*: iştah beyanı sürümleri, risk gözden geçirmesi ve raporu (değiştirilemez), azaltma ağırlıkları,
+    tolerans üstü kabul, KRİ ek süresi, RCSA sapma eşiği ve bulgusu, kayıp bildirim eşiği ve analiz süresi.
+    Test: `tests/test_bolum04_eksik.py` (28).
+  - *Ö21 Bölüm 05, K-067*: kontrol görevinde kişi rolleri, not zorunlu sonuçlar, olay tetikleyicisi ve devir; örneklem
+    büyüklüğü; yükümlülük gözden geçirmesi; istisna bitiş takibi; okundu beyanı hatırlatma ve kendiliğinden kapanma;
+    erişim gözden geçirmesinde gözden geçiren rolleri ve uygulama ayrılığı; dış denetçi için süzülmüş uyum görünümü
+    (`external.compliance_view`, varsayılan kapalı). Test: `tests/test_bolum05_eksik.py` (30).
+  - *Ö22 Bölüm 06, K-068*: plan kapasitesi, evren sinyalleri, puan ağırlıkları ve seçim eşikleri, program hedefi ve
+    gözden geçirmesi, denetçi yetkinliği, ekip tarafsızlığı, durum geçiş tablosu, kâğıdın test sonucuna bağı, kök neden,
+    yanıt süresi ve katılmama kararı, DÖF iadesi, türü ve etkinlik tarihi, rapor yayımı (değiştirilemez dağıtım kaydı),
+    SoA onayı ve sürümü, sertifika süresinin kendiliğinden dolması, dış denetçi okuma izi, kısıtlı kanıtın dış denetçiye
+    gerekçeyle açılması. Test: `tests/test_bolum06_eksik.py` (23).
+  - *Ö23 Bölüm 07, K-069*: BİA ve planın dört gözle onayı ve sürüm görüntüsü, BİA kaynakları, kriz görevi ataması ve
+    gecikme bildirimi, başarısız tatbikatın plan sahibine bildirimi. Test: `tests/test_bolum07_eksik.py` (26).
+  - *Ö24 Bölüm 08, K-070*: süreç gözden geçirmesi, dış taraf türü, dış kaynaklı doküman, akış süresi, revizyon nedeni,
+    imha kararı, yeni revizyonda okundu beyanı yenileme, elle CMDB ilişkisi, CMDB senkron tazeliği.
+    Test: `tests/test_bolum08_eksik.py` (25).
+  - *Ö25 Bölüm 09, K-071*: yeniden adlandırılan tablonun iş tanımının korunması, katalog ve soy kütüğü tazeliği, sahiplik
+    teyidi, terim sürümü, kalite bulgusu termini, ölçüm kayıtlarının arşivlenmesi, elle kalite sonucunda kanıt ve dört
+    göz. Test: `tests/test_bolum09_eksik.py` (26).
+  - *Ö26 Bölüm 10, K-072*: keşif, DPA, imha, veri talebi, başvuru, ihlal ve VKED süreçlerinde ikinci kişi, bitiş ve
+    yeniden değerlendirme adımları; AB Yapay Zekâ Tüzüğü takvimi parametresi. Test: `tests/test_bolum10_eksik.py` (20).
+- **Ö27–Ö30 — [Karar bekliyor] maddeleri ve kurum kararları (2026-12-09, K-073 – K-076).**
+  - *Ö27, K-073*: yerel modda isteğe bağlı TOTP ikinci etkeni (`auth.local_mfa`: off / optional / required; varsayılan
+    optional). Sır şifreli saklanır ve bir kez gösterilir; Yönetici sıfırlar ama sırrı göremez. Test: `tests/test_mfa.py` (20).
+  - *Ö28, K-075*: düzenlenebilir risk taksonomisi (`risk.categories`), müşteri riski gizliliği
+    (`risk.confidential_companies`; liste, sayı, arama, takvim, bağlam, hata iletisi ve iz kaydında gizlenir; bağlı
+    doküman revizyonunda da), hiyerarşik birim kapsamı (`unit_scope.descendants`). Varsayılanlarla davranış değişmez.
+    Test: `tests/test_karar_bekliyor_gorunurluk.py` (17), `tests/test_karar_bekliyor_risk.py` (9).
+  - *Ö29, K-074*: SLA eşikleri, dış kayıt numarası, risk kabul süresinin dolması (varsayılan `flag`: süresi dolan kabul
+    işaretlenir), KRİ ölçüm düzeltmesi (değiştirilemez düzeltme kaydı), önizleme modülleri.
+  - *Ö30, K-076*: Gökhan Bey'in kararları: Denetçi gizli müşteri risklerini görmez; yetki çemberi dışındaki faaliyet
+    veya KRİ sahibi gizli riskteki kendi kaydını görmez; erişim gözden geçirmesi TOTP'si olmayan yerel hesabı "İkinci
+    etken yok (yerel hesap)" diye işaretler ve toplu onaya katmaz. Parametre ekranında JSON değerler `\uXXXX` kaçışı
+    olmadan okunur.
+  - Analiz: Bölüm 01'in parametre tablosu 165 kodun tamamını, bildirim olayları satırı 79 olayı listeler. Bölüm 11
+    üreticisi kalemin en son durum notunu esas alır. **450 açık noktadan 447'si giderildi**; kalan 3 madde kurum kararı
+    veya girdisi bekler (aşağıda "Bilinen eksikler").
+  - Birleştirme: dokuz bölüm paralel geliştirildi ve tek dala birleştirildi. Birleştirmede bulunan uyumsuzluklar
+    düzeltildi: gizli risk süzgeci KRİ düzeltmelerine, sağlık kontrolüne, süreç bağlamına, doküman revizyon nedenine ve
+    denetim evreni risk sinyaline uygulandı; kabul betiği ve demo bulguyu kök nedenle kapatır; Bölüm 05 testi denetimi
+    başlatıp sonuç yazar. CI'ın SQLite işi yalnızca standart kütüphaneyle çalışır; TOTP bütünleşik testleri
+    (`IkiAdim`) `cryptography` yoksa atlanır (sır şifreli saklandığı için).
+  - Yeni varsayılanların getirdiği engeller (kurum istemezse parametreyi değiştirir):
+    - Bulgu kök nedensiz kapanmaz.
+    - Devam eden denetim iptal edilmez; başlamamış denetime test sonucu yazılmaz.
+    - Kapasiteyi aşan plan gerekçesiz onaylanmaz.
+    - Doğrulamadaki DÖF yalnızca gerekçeli "İade et" ile geri döner.
+    - BİA ve plan dört gözle onaylanır.
+    - Firma sona erdirme çıkış sürecinden geçer ve Yönetici işidir.
+    - Değerlendirme sonuç kararı ister.
+    - Aktif süreci olan kategori pasifleşmez.
+    - Periyodik imhayı kaydın sorumlusu kapatamaz.
+    - İhlal, ilgili kişi kararı olmadan kapanmaz.
+
+    Ayrıca:
+    - `access_review.reviewer_roles` varsayılanı bütün iç rollerdir (Görüntüleyici dahil).
+    - `control_task.person_roles` Uyum Sorumlusu'nu kapsamaz.
+    - Erişim düzeltmesindeki ayrılık Yöneticiye de uygulanır.
+
 ## Bilinen eksikler
 
+- **Kurum kararı veya girdisi bekleyen 3 analiz maddesi** (`docs/analiz/11-acik-noktalar.md` 11.3):
+  - PRF-AN-28: tedarikçinin dış katılımcı olarak anket yanıtlaması. Dış kimlik ve erişim modeli gerektirir;
+    ihtiyaç doğrulanınca ayrı karar yazılır.
+  - BCM-AN-26: kriz görevlerinin ServiceNow görevi olarak izlenmesi. ServiceNow'a yazma bugün yalnızca DÖF'e
+    açıktır (K-027); istenirse yeni karar ve aynı güvence kuralları gerekir.
+  - KVY-AN-43: ISO/IEC 42001 eşlemesi. Lisanslı metin gerekir.
 - **SAP ve Dynamics başlıkları hâlâ tahmin** (`transfer.py` `ALIASES`); gerçek dışa aktarım bekleniyor. Portalın kendi şablonu bu tahmine bağlı değildir.
 - **Entra akışı gerçek kiracıda denenmedi.** Testler sentetik token ve anahtarla; kurumsal kabul testleri KS GRC `docs/ENTRA_ID.md` tablosundaki gibi kiracıda yapılmalı.
 - **Test adresi sslip.io üzerinde** (üçüncü taraf DNS); kurum ağındaki FortiGuard filtresi sınıflandırılmamış adres olarak
@@ -1247,21 +1321,24 @@ Ayrıntı `docs/KARARLAR.md` içinde.
      → ~~Ö14 (Bölüm 10 riskleri)~~ (K-059). Bölüm 01–10'da açık [Risk] kalmadı.
      [Çelişki] maddeleri (69 kalem; kılavuz, karar metni veya ekranın kodla farklı söylediği yerler):
      ~~Ö15 (Bölüm 01–05, 33 kalem)~~ (K-060) → ~~Ö16 (Bölüm 06–10, 36 kalem)~~ (K-061). Açık [Çelişki] kalmadı.
-     [Eksik] maddeleri (219 açık + 2 kısmen; en kalabalık tür; bölüm başına 01: 20, 02: 24, 03: 14, 04: 26, 05: 24,
-     06: 23, 07: 24, 08: 22, 09: 29, 10: 13). [Karar bekliyor] 19 madde 11.3'te kurum kararını bekler.
-     ~~Ö17 (Bölüm 01 [Eksik], 20 kalem)~~ (K-062). Sırada (şirket sunucusundan devam edilecek): Ö18 — Bölüm 02 [Eksik]
-     (24 kalem), ardından Bölüm 03–10 sırasıyla (bölüm başına yaklaşık 4–6 saat). Her madde ayıklanır: en küçük güvenli tasarımla yapılabilenler yapılır;
-     kurum seçimi gerektirenler 11.3'e taşınır; yeni bağımlılık veya büyük modül gerektirenler gerekçesiyle
-     "Ertelendi" notu alır (kullanıcıya sorulur). Yeni kural gerekirse K-064. Kod esastır; kılavuz veya karar metni düzeltilir, kodun yanlış olduğu yerde kod düzeltilir
-     ve gerekirse karar yazılır. 11.3'teki konular kurum kararı bekler, karar gelmeden kod değişmez. Her grup
-     test, kılavuz, analiz bölümündeki "Giderildi" notu, Bölüm 11'in yeniden üretilmesi
-     (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
+     [Eksik] maddeleri: ~~Ö17 (Bölüm 01)~~ (K-062) → ~~Ö18–Ö26 (Bölüm 02–10, 199 kalem + 2 kısmen)~~ (K-064 – K-072).
+     [Karar bekliyor] maddeleri: ~~Ö27 (TOTP)~~ (K-073) → ~~Ö28 (risk taksonomisi, müşteri riski gizliliği, birim
+     hiyerarşisi)~~ (K-075) → ~~Ö29 (SLA eşikleri, kabul süresi, KRİ düzeltmesi vb.)~~ (K-074) → ~~Ö30 (kurum
+     kararları)~~ (K-076). Bölüm 01–10'da 450 açık noktadan 447'si giderildi; kalan 3 madde kurum kararı veya girdisi
+     bekler (PRF-AN-28, BCM-AN-26, KVY-AN-43; "Bilinen eksikler"). Sıradaki karar numarası K-077.
+     Şirket sunucusunda devam: kurulumdan sonra Yönetim → Politika Parametreleri'nde varsayılanlar kurumla gözden
+     geçirilir (yukarıdaki Ö18–Ö30 "yeni varsayılanların getirdiği engeller"), ardından gerçek kullanıcı geri
+     bildirimi. Kod esastır; kılavuz veya karar metni düzeltilir. Her değişiklik test, kılavuz, analiz notu, Bölüm 11'in
+     yeniden üretilmesi (`python scripts/analiz_acik_noktalar.py`) ve dağıtımla kapanır.
      Gökhan Bey (2026-12-07): test sunucusuna dağıtım onaylandı; demo verisi bol olsun. 7. adımdan sonra kılavuz değil analiz
      niteliğinde bir doküman istendi (her süreç için süreç akışı, kabuller, varsayımlar ve analizde olması gereken bölümler).
 12. **Kaynak bulma.** Süreç tasarımı onaylanınca `workflow,sourcing` modüllerini aç, ekranlarını yap.
 
 ## Gökhan Bey'den beklenenler
 
+- Kurum kararları: tedarikçinin anketi kendisinin yanıtlaması gerekiyor mu (PRF-AN-28); kriz görevleri ServiceNow'da
+  izlensin mi (BCM-AN-26). Yeni varsayılan parametrelerin kurumla gözden geçirilmesi (özellikle denetim, DÖF, BİA
+  ve KVKK süreçlerindeki engeller; `auth.local_mfa` zorunlu mu olacak).
 - Veri yönetişimi Faz 1'in gerçek kaynakla denenmesi: SAP (HANA kataloğu veya ABAP sözlüğü sorgusu), ServiceNow sys_dictionary,
   Dynamics EntityDefinitions ve Power BI `INFO.VIEW.COLUMNS()` çıktıları (yalnızca meta veri, veri içeriği yok).
 - Faz 4 için: SQL ayrıştırıcı bağımlılığı (sqlglot, saf Python) onayı — dbt modelleri ve görünümlerden kolon düzeyi soy kütüğü;

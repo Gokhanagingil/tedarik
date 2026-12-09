@@ -20,6 +20,12 @@ from tedarik import bootstrap, dataio, mfa, qr
 from tedarik.http import MFA_SETUP_MESSAGE
 from tedarik.secretbox import generate_key
 
+try:
+    import cryptography  # noqa: F401
+    HAS_CRYPTO = True
+except ImportError:                     # SQLite CI işi yalnızca standart kütüphaneyle çalışır
+    HAS_CRYPTO = False
+
 RFC_SEED = b"12345678901234567890"                 # RFC 4226 / 6238 test sırrı
 T0 = 1_900_000_005                                # bir 30 saniyelik adımın 5. saniyesi
 REASON = "Telefon değişti; sentetik test gerekçesi"
@@ -258,6 +264,7 @@ class QrKodu(unittest.TestCase):
 
 # ------------------------------------------------------------------ uygulama
 
+@unittest.skipUnless(HAS_CRYPTO, "cryptography paketi gerekli (sır şifreli saklanır)")
 class IkiAdim(Base):
     def setUp(self):
         super().setUp()
