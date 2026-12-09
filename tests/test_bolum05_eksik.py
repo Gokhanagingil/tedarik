@@ -872,6 +872,8 @@ class DisDenetciUyumGorunumu(Yardim, Base):
                                                 "planned_start": day(-2), "planned_end": day(10)})["id"]
         self.other = self.ok("POST", "/audits", {"name": "Başka denetim", "standard_ids": [self.sa, self.sb],
                                                  "clause_ids": [self.a2, self.b1]})["id"]
+        for audit in (self.mine, self.other):                    # K-068: başlamamış denetime sonuç yazılmaz
+            self.ok("PATCH", f"/audits/{audit}", {"status": "in_progress", "actual_start": day(-1)})
         auditor = self.make(role="AUDITOR", user="denetci")
         run = lambda k, status, audit=None: self.ok("POST", "/executions", {
             "control_id": k, "status": status, "details": "Sentetik test", **({"audit_id": audit} if audit else {})},

@@ -422,10 +422,13 @@ def main():
         expect_status(unit_user, "PATCH", f"grc_actions/{action}", 403, {"status": "completed", "verification_note": "kendim"})
         done = auditor.ok("PATCH", f"grc_actions/{action}", {"status": "completed", "verification_note": "Yeniden test: istisna yok"})
         assert done["verified_by"] == "kabul.denetci"
-        closed = auditor.ok("PATCH", f"findings/{finding}", {"status": "closed", "closure_note": "DÖF etkinliği doğrulandı (kabul testi)"})
+        expect_status(auditor, "PATCH", f"findings/{finding}", 400, {"status": "closed", "closure_note": "kök nedensiz"})   # K-068
+        closed = auditor.ok("PATCH", f"findings/{finding}", {"status": "closed", "closure_note": "DÖF etkinliği doğrulandı (kabul testi)",
+                                                             "root_cause": "Örneklem kontrolünde ikinci göz adımı atlanmış"})
         assert closed["status"] == "closed" and closed["closed_at"]
         expect_status(auditor, "PATCH", f"findings/{finding}", 403, {"status": "accepted", "closure_note": "x"})
-        return "açık DÖF ile kapanmaz → sahibi doğrulamaya gönderir → kendisi doğrulayamaz → denetçi doğrular → bulgu kapanır"
+        return ("açık DÖF ile kapanmaz → sahibi doğrulamaya gönderir → kendisi doğrulayamaz → denetçi doğrular → "
+                "kök nedensiz kapanmaz → bulgu kapanır")
     check("DÖF: görevler ayrılığı ve bulgu kapanışı", capa_flow)
 
     def audit_closure_rules():

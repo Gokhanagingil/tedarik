@@ -559,54 +559,108 @@ flowchart TD
 | PLT-İK-52 | Parametre kaydı yoksa modül koddaki varsayılanı kullanır | Sistem otomatik yapar |
 | PLT-İK-53 | Bildirim olay–kanal eşlemesi (`notify.events`) açılışta yazılmaz; Bildirimler ekranında ilk kayıtta oluşur | Sistem otomatik yapar |
 
-Parametre kodları (81): açılışta etkin modüllerin varsayılanları yazılır; `notify.events` Bildirimler ekranında ilk kayıtta oluşur. Her kodun doğrulayıcısı vardır (PLT-İK-51); "Doğrulama" sütunu doğrulayıcının kabul ettiği yapıyı özetler.
+Parametre kodları (165): açılışta etkin modüllerin varsayılanları yazılır; `notify.events` Bildirimler ekranında ilk kayıtta oluşur. Her kodun doğrulayıcısı vardır (PLT-İK-51); "Doğrulama" sütunu doğrulayıcının kabul ettiği yapıyı özetler. Bölüm 02–10'daki işlevlerle gelen kodlarda "Anlamı" sütunu parametre ekranındaki açıklamadır; aralık ve izinli değerler kodu kullanan bölümde anlatılır.
 
 | Kod | Anlamı | Varsayılan | Doğrulama | Kullanan |
 | --- | --- | --- | --- | --- |
+| `access_review.remediation_separation` | true: kaldırma/değiştirme kararını veren kişi 'Uygulandı' işaretini koyamaz; uygulamayı başka bir ikinci hat kullanıcısı teyit eder (KNT-AN-36). | `true` | Mantıksal | Bölüm 05 |
+| `access_review.reminder_days` | Erişim gözden geçirmesinin son tarihinden bu kadar gün önce gözden geçirene hatırlatma gider; son tarih geçince haftada bir gözden geçirene ve açana g… | `3` | Tamsayı (aralık kuralda) | Bölüm 05 |
+| `access_review.reviewer_roles` | Erişim gözden geçireni olabilecek roller. Gözden geçiren etkin bir iç kullanıcı olmalıdır; dış denetçi hiçbir zaman olamaz (KNT-AN-35). | `["ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "CO…` | Liste (bilinen değerler) | Bölüm 05 |
+| `action.verification_requires_test` | Bu öncelikteki düzeltici faaliyetin etkinliği yalnızca başarılı yeniden test sonucu seçilerek doğrulanır (DNT-AN-32). Boş liste: test bağı isteğe bağl… | `[]` | Liste (bilinen değerler) | Bölüm 06 |
+| `ai.act_timeline` | AB Yapay Zekâ Tüzüğü uygulama takvimi (md. 113): {date, scope, text} listesi. scope: prohibited (yasaklı uygulamalar), gpai (genel amaçlı modeller), a… | `[{"date": "2025-02-02", "scope": "prohibited", "text": "Y…` | Liste (bilinen değerler) | Bölüm 10 |
 | `ai.classification_approval` | Yapay zekâ sınıflandırmasının uyum onayına gideceği durum: derogation (Ek III alanı veya md. 6(3) istisnası seçilip yüksek risk dışı çıkan sonuç), all… | `"derogation"` | derogation, all veya none | Bölüm 10 |
+| `attestation.auto_close_days` | Okundu beyanı kampanyası son tarihten bu kadar gün sonra kendiliğinden kapanır ve sonuç kanıtı üretilir. 0: kendiliğinden kapanmaz (KNT-AN-31). | `30` | Tamsayı (aralık kuralda) | Bölüm 05 |
+| `attestation.reminder_days` | Okundu beyanı son tarihinden bu kadar gün önce beyan vermeyenlere hatırlatma gider; son tarih geçince kişiye ve birim yöneticisine üst bildirim gider… | `3` | Tamsayı (aralık kuralda) | Bölüm 05 |
+| `audit.external_read_log` | Dış denetçinin her başarılı okuması (liste, kayıt, bağlam, rapor) iz kaydına yazılır; indirme ayrıca kaydedilir (DNT-AN-48). | `true` | Mantıksal | Bölüm 06 |
+| `audit.external_soa` | Dış denetçi, atandığı denetimin kapsamındaki standartların SoA'sını salt okunur görür (DNT-AN-41). Varsayılan kapalı. | `false` | Mantıksal | Bölüm 06 |
+| `audit.independence` | Denetim ekibinde tarafsızlık çakışması (denetlenen sürecin sahibi, birimi, kapsamdaki kontrolün sahibi veya uygulayıcısı) bulunursa: warn uyarır, bloc… | `"warn"` | Seçenek | Bölüm 06 |
 | `audit.require_workpaper_review` | Gözden geçirilmemiş çalışma kâğıdı varken denetim tamamlanamaz | `true` | Mantıksal | Bölüm 06 |
+| `audit.results_require_start` | Test sonucu yalnızca başlatılmış (Devam ediyor) denetime kaydedilir; Planlandı durumundaki denetime sonuç yazılmaz (DNT-AN-14). | `true` | Mantıksal | Bölüm 06 |
+| `audit.transitions` | Denetim durum geçiş tablosu: her durumdan geçilebilecek durumlar. Tabloda olmayan geçiş reddedilir; sonuçlandırılmış denetim yeniden açılmaz (DNT-AN-1… | `{"planned": ["in_progress", "cancelled"], "in_progress": …` | Anahtarlı değerler | Bölüm 06 |
 | `audit.untested_requires_reason` | Planlanan kontrollerden bu denetimde test edilmeyenler varsa denetim ancak test edilmeme gerekçesiyle (en az 20 karakter) tamamlanır; gerekçe raporda … | `true` | Mantıksal | Bölüm 05, 06 |
+| `audit_plan.selection` | Plan önerisi: denetimi gelmemiş öğenin plana girmesi için en düşük puan, bir öneride en çok kalem ve süresi yazılmamış kalemin varsayılan adam-günü (D… | `{"min_score": 45, "max_items": 12, "default_days": 10}` | Anahtarlı değerler | Bölüm 06 |
+| `audit_plan.weights` | Denetim önceliği puanı ağırlıkları: doğal risk derecesi başına puan, en yüksek açık riskin (25 üzerinden) en çok puanı, açık bulgu başına puan ve üst… | `{"inherent": 8, "risk": 30, "finding": 3, "finding_max": …` | Anahtarlı değerler | Bölüm 06 |
 | `auth.local_mfa` | Yerel modda ikinci etken (TOTP): off kapalı, optional kullanıcı isterse açar ve açan kullanıcı girişte kod verir, required TOTP'si olmayan yerel hesap kurmadan çalışamaz; Entra, dev ve makine anahtarları etkilenmez | `"optional"` | off, optional veya required; required için sır saklama anahtarı gerekir | 1.1 |
 | `auth.password_history` | Yeni parola son bu kadar paroladan (şimdiki dahil) biri olamaz | `5` | 1–24 tamsayı | 1.1 |
 | `auth.temp_password_hours` | Yöneticinin verdiği geçici parolanın geçerlilik süresi (saat); süresi dolan geçici parolayla giriş yapılamaz, Yönetici yeni parola verir | `72` | 1–720 tamsayı | 1.1 |
 | `bcm.criticality_hours` | Azami kabul edilebilir kesinti süresine göre kritiklik sınırları (saat) | `{"critical":4,"high":24,"medium":72}` | critical, high, medium → saat, tamsayı | Bölüm 07 |
+| `bcm.exercise_finding_roles` | Tatbikattan GRC bulgusu açabilen roller. Bulgu uyum modülünde açılır ve DÖF akışına girer; DÖF doğrulamasını yine Yönetici veya Denetçi yapar (K-069) | `["ADMIN", "AUDITOR", "SUPPLIER_MANAGER"]` | Liste (bilinen değerler) | Bölüm 07 |
 | `bcm.exercise_months` | Planın en geç tatbik aralığı (ay) | `12` | 1–36 tamsayı | Bölüm 07, 1.7 |
 | `bcm.intolerable_level` | BİA'da tolere edilemez etki seviyesi (1–5) | `4` | 1–5 tamsayı | Bölüm 07 |
 | `bcm.offline_copy_days` | Kriz el kitabının (onaylı planların çevrimdışı kopyası) en geç kaç günde bir yenilenmesi gerektiği; sonra onaylanan plan varsa da yenileme uyarısı ver… | `90` | 1–365 tamsayı | Bölüm 07 |
+| `bcm.plan_bia_required_types` | Kapsamında en az bir onaylı BİA bulunması gereken plan türleri; bu türlerde BİA uygulamaları ile planın kurtarılacak uygulamaları da karşılaştırılır (… | `["bcp", "drp", "pandemic"]` | Liste (bilinen değerler) | Bölüm 07 |
+| `bcm.plan_required_fields` | Süreklilik planı onaya gönderilmeden önce dolu olması gereken alanlar (ISO 22301 8.4). Seçenekler: scope, activation_criteria, strategy, team, communi… | `["scope", "activation_criteria", "strategy", "team", "com…` | Liste (bilinen değerler) | Bölüm 07 |
 | `bcm.review_months` | Onaylı BİA ve planın gözden geçirme aralığı (ay, 1–36) | `12` | 1–36 tamsayı | Bölüm 07 |
+| `bcm.single_valid_bia` | Aynı süreç ve şirket için tek geçerli BİA: yeni BİA onaylanınca önceki onaylı BİA "Yerini aldı" olur ve yenisine bağlanır; süreç haritası ve raporlar… | `true` | Mantıksal | Bölüm 07 |
 | `certification.warning_days` | Sertifika bitişinden önce hatırlatma (gün) | `90` | 1–365 tamsayı | Bölüm 06 |
 | `cmdb.full_sync_days` | Gece CMDB senkronu artımlıdır; son başarılı tam senkron bu kadar günden eskiyse tam senkron yapılır ve ServiceNow'da görülmeyen (emekliye ayrılan) CI'… | `7` | 1–90 tamsayı | Bölüm 08 |
 | `cmdb.mcp` | ServiceNow MCP aracı ve argüman şablonu | Araç `query_table`, sayfa 200 | Yapı denetimli sözlük | Bölüm 08 |
 | `cmdb.rules` | CI risk kuralları (ortam, sınıf, gün, olasılık, risk sahibi) | Kural nesnesi | Kural yapısı ve değer aralıkları (ortam, sınıf, gün, olasılık) | Bölüm 08 |
 | `cmdb.servicenow` | ServiceNow CMDB tablo ve alan eşlemesi | Eşleme nesnesi | Yapı denetimli sözlük | Bölüm 08 |
+| `cmdb.sync_max_age_days` | Son başarılı CMDB senkronu (Table API, MCP aracı veya MCP itmesi) bu kadar günden eskiyse ya da son çalıştırma kısmen başarılı / başarısızsa sağlık ko… | `3` | Tamsayı (aralık kuralda) | Bölüm 08 |
+| `company.end_relation_on_change` | Şirketin firma bağı veya türü değişince eski firmadaki Müşteri / Grup şirketi ilişkisi sona erdirilir (önceki dönem geçmişte kalır). false: ilişki ell… | `true` | Mantıksal | Bölüm 02 |
+| `contract.auto_status` | Günlük iş sözleşme durumunu tarihe göre günceller: Aktif → Süresi doluyor (uyarı penceresi) → Süresi doldu (bitiş geçti). false: durum elle değişir, u… | `true` | Mantıksal | Bölüm 02 |
+| `contract.warning_days` | Sözleşme uyarı ufku (gün): ihbar son gününden (bitiş − fesih ihbar süresi) bu kadar gün önce sözleşme Süresi doluyor olur; sorumlulara bildirim ve İşl… | `90` | Tamsayı (aralık kuralda) | Bölüm 02 |
 | `control_task.event_due_days` | Olaya bağlı kontrol görevinin süresi (gün) | `5` | 1–90 tamsayı | Bölüm 05 |
+| `control_task.event_requires_trigger` | true: olaya bağlı görev yalnızca görev üretimi 'Olaya bağlı' veya 'Sıklığa göre dönemsel' olan kontrolde başlatılır; false: görev üretimi kapalı manue… | `true` | Mantıksal | Bölüm 05 |
 | `control_task.four_eyes_criticality` | Bu kritiklikteki kontrollerde icra her zaman ikinci kişinin onayına gider: kontrol sahibi kendi icrasını tek başına tamamlamaz, onaylayan yoksa Yöneti… | `["critical","high"]` | İzinli değerlerden liste | Bölüm 05 |
+| `control_task.note_required_results` | Bu icra sonuçlarında icra notu (gerekçe) zorunludur (KNT-AN-13). not_applicable: dönemde işlem yoksa nedeni kısaca yazılır. | `["exceptions", "not_performed", "not_applicable"]` | Liste (bilinen değerler) | Bölüm 05 |
+| `control_task.person_roles` | Kontrol sahibi, uygulayıcı ve görev devralacak kişi bu rollerden birinde etkin kullanıcı olmalı (KNT-AN-06, KNT-AN-14). Boş liste rol denetimini kapat… | `["ADMIN", "AUDITOR", "SUPPLIER_MANAGER", "UNIT_USER"]` | Liste (bilinen değerler) | Bölüm 05 |
+| `control_task.reassign_on_change` | true: kontrolün sahibi veya uygulayıcısı değişince açık görevler yeni kişiye, onay bekleyen icralar yeni sahibe geçer ve görev geçmişine yazılır. Elle… | `true` | Mantıksal | Bölüm 05 |
 | `control_task.review_days` | İcranın kontrol sahibince onay süresi (gün) | `5` | 1–90 tamsayı | Bölüm 05 |
 | `control_test.independence` | Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi o kontrolün testini (kontrol sonucu) elle kaydedemez; üçüncü hat ba… | `true` | Mantıksal | Bölüm 05, 06 |
+| `control_test.sample_sizes` | Denetçi testinde kontrol sıklığına göre önerilen örnek büyüklüğü (icra kaydı sayısı); popülasyondan büyükse popülasyon kadar önerilir. on_demand: ihti… | `{"daily": 25, "weekly": 10, "monthly": 2, "quarterly": 2,…` | Anahtarlı değerler | Bölüm 05 |
 | `core.default_company` | Şirketsiz açılan kaydın bağlanacağı kendi şirketimizin kodu | `"SRK-0001"` | Etkin kendi şirketimizin kodu | Çekirdek, risk (bkz. Bölüm 02, 04) |
 | `datagov.catalog_ci_classes` | Katalog kapsamasında sayılan CMDB sınıfları | `["business_app","application","database"]` | İzinli değerlerden liste | Bölüm 09 |
+| `datagov.catalog_stale_days` | Etkin toplayıcısı olmayan (elle içe aktarılan) kaynağın kataloğu bu kadar gün yenilenmezse sağlık kontrolünde 'Kataloğu eskimiş veri kaynakları' altın… | `90` | Tamsayı (aralık kuralda) | Bölüm 09 |
+| `datagov.collector_key_max_days` | Toplayıcı anahtarının en uzun kullanım süresi (gün). Daha eski anahtar sağlık kontrolünde ve toplayıcı ekranında yenilenmesi gereken anahtar olarak gö… | `365` | Tamsayı (aralık kuralda) | Bölüm 09 |
 | `datagov.collector_max_removal_pct` | Toplayıcı gönderiminde en yüksek kaldırma oranı (%) | `30` | 0–100 sayı | Bölüm 09 |
 | `datagov.collector_overdue_factor` | Toplayıcı gecikme katsayısı | `1.5` | 1–10 sayı | Bölüm 09 |
+| `datagov.dq_finding_due_days` | Veri kalitesi bulgusu ve düzeltici faaliyetinin termin süresi (gün), kuralın önemine göre: kritik, yüksek, orta, düşük. | `{"critical": 15, "high": 30, "medium": 60, "low": 90}` | Anahtarlı değerler | Bölüm 09, Bölüm 11 |
+| `datagov.dq_manual_evidence` | Elle girilen kalite sonucu için kanıt kaydı (KNT-) zorunlu mu. | `true` | Mantıksal | Bölüm 09 |
+| `datagov.dq_manual_four_eyes` | Kontrole bağlı kuralın elle girilen sonucunu giren dışında ikinci bir kişi teyit etmeden sonuç yazılmaz (dört göz). | `true` | Mantıksal | Bölüm 09 |
 | `datagov.dq_stale_days` | Çalışmayan kalite kuralı eşiği (gün) | `7` | 1–365 tamsayı | Bölüm 09 |
 | `datagov.dq_volume_change_pct` | Hacim anomalisi eşiği (%) | `50` | 1–1000 sayı | Bölüm 09 |
+| `datagov.impact_followup_days` | Etki bildirimindeki planlanan tarihten bu kadar gün sonra katalogda şema değişikliği görülmezse bildirim 'değişiklik görülmedi' olur ve gönderene ilet… | `7` | Tamsayı (aralık kuralda) | Bölüm 09 |
+| `datagov.kpi_alert_users` | Gösterge hedefin altına (kırmızı) düştüğünde bildirim alacak kullanıcı adları. Boş liste: Yönetici rolündeki kullanıcılar. Veri alanı göstergesi düşün… | `[]` | Liste (bilinen değerler) | Bölüm 09 |
+| `datagov.kpi_domain_targets` | Veri alanına özel gösterge hedefleri (%): {"alan kodu": {"gösterge": hedef}}. Tanımlanmayan alan ve gösterge genel hedefi (datagov.kpi_targets) kullan… | `{}` | Anahtarlı değerler | Bölüm 09 |
 | `datagov.kpi_targets` | Veri yönetişimi gösterge hedefleri (%) | 8 hedef (ör. katalog kapsaması 90) | Gösterge → 0–100 | Bölüm 09 |
+| `datagov.lineage_stale_days` | OpenLineage veya dbt ile gelen bağlantı bu kadar gündür yeniden görülmediyse sağlık kontrolünde 'eskimiş bağlantı' olarak listelenir (K-071). | `90` | Tamsayı (aralık kuralda) | Bölüm 09 |
+| `datagov.ownership_attest_months` | Veri alanı sahibinin sahipliğini teyit etme sıklığı (ay). Süre dolmadan 30 gün önce İşlerim'de ve GRC Takvimi'nde görünür; geçince sağlık kontrolüne d… | `12` | Tamsayı (aralık kuralda) | Bölüm 09 |
+| `datagov.telemetry_retention_days` | Değiştirilemez ölçüm kayıtlarının saklama süresi (gün, 90–3650): toplayıcı çalıştırmaları, kalite sonuçları, kolon profilleri, tablo hacim ölçümleri,… | `{"collector_events": 365, "dq_results": 730, "dq_profiles…` | Anahtarlı değerler | Bölüm 09 |
 | `documents.archive_retention_years` | Arşiv saklama süresi (yıl) | `10` | 0–100 yıl, tamsayı | Bölüm 08 |
+| `documents.attestation_renewal` | Okundu beyanı istenmiş dokümanın yeni revizyonu yayımlanınca: ask onaylayana sorulur (varsayılan: evet), auto taslak kampanya kendiliğinden açılır, of… | `"ask"` | Seçenek | Bölüm 08 |
 | `documents.check_step` | Onaydan önce kontrol eden zorunlu | `true` | Mantıksal | Bölüm 08 |
 | `documents.code_format` | Doküman kodu kalıbı | `{"pattern":"{type}-{process}-{seq}","digits":3,"no_process":"GNL"}` | Kalıp, 2–6 hane | Bölüm 08 |
+| `documents.flow_days` | Onay akışında hedef bekleme süresi (gün, 1–90): in_check kontrolde, in_review onayda. Süre aşılınca bekleyen kişiye bir kez bildirim gider, İşlerim'de… | `{"in_check": 5, "in_review": 5}` | Anahtarlı değerler | Bölüm 08 |
 | `documents.protected_levels` | Süreç bazlı erişimin uygulandığı gizlilik düzeyleri | `["confidential","restricted"]` | İzinli değerlerden liste | Bölüm 08 |
+| `documents.retention_start` | Arşiv dokümanının saklama süresinin başlangıcı: archive arşivlendiği gün, effective son revizyonun yürürlük tarihi (yoksa arşiv günü). Süre dolunca im… | `"archive"` | Seçenek | Bölüm 08 |
 | `documents.types` | Doküman türleri, kısaltmaları ve üst türleri | 10 tür (POL, SUR, PR, TL, FR, PL, STD, RH, SZ, KY) | Tür yapısı (kısaltma, üst türler) | Bölüm 08 |
+| `engagement.customer_company_required` | Müşteriye sunulan hizmette Müşteri türündeki şirket kaydı seçilmelidir; müşteri adı şirketten gelir. false: müşteri adı yazmak yeterlidir (FRM-AN-24) | `true` | Mantıksal | Bölüm 02 |
 | `engagement.review_months` | Kritikliğe göre angajmanın iş sahibi tarafından gözden geçirilme sıklığı (ay); tarih yaklaşınca İşlerim'de görünür | `{"critical":6,"high":12,"medium":12,"low":24}` | Kritiklik → 1–60 ay | Bölüm 02 |
 | `engagement.supplier_statuses` | Yeni angajman açılabilecek tedarikçi durumları (prospect: Aday, active: Aktif, suspended: Askıda); Sona erdi ve Çıkış sürecindeki tedarikçiye açılmaz | `["prospect","active","suspended"]` | İzinli değerlerden liste | Bölüm 02 |
 | `evidence_request.default_days` | Kanıt talebi varsayılan teslim süresi (gün) | `10` | 1–365 tamsayı | Bölüm 06 |
+| `exceptions.expiry_followup` | Süresi dolan ve yenilenmeyen istisnada sahipten kapanış teyidi istenir; konu görev üreten manuel bir kontrolse ayrıca olaya bağlı kontrol görevi açılı… | `true` | Mantıksal | Bölüm 05 |
 | `exceptions.max_days` | İstisnanın en uzun süresi (gün) | `365` | 1–1095 tamsayı | Bölüm 05 |
 | `exceptions.max_renewals` | En çok yenileme sayısı | `2` | 0–10 tamsayı | Bölüm 05 |
 | `exceptions.warning_days` | İstisna bitiş hatırlatması (gün) | `14` | 1–180 tamsayı | Bölüm 05 |
+| `external.compliance_view` | true: dış denetçi izlenebilirliği ve Uyum Panosunu yalnızca atandığı denetimlerin standartları, maddeleri ve kontrolleriyle süzülmüş görür; risk, dokü… | `false` | Mantıksal | Bölüm 05 |
 | `finding.closure_requires_action` | Bu önemdeki bulgu, doğrulanmış (tamamlanmış) en az bir düzeltici faaliyet olmadan kapatılamaz; DÖF'süz kapanışta gerekçe (en az 20 karakter) zorunludu… | `["high","critical"]` | İzinli değerlerden liste | Bölüm 05, 06 |
+| `finding.closure_requires_root_cause` | Bu önemdeki bulgu kök neden yazılmadan kapatılamaz (ISO 9001 md. 10.2.1, DNT-AN-25). Boş liste kuralı kapatır. | `["low", "medium", "high", "critical"]` | Liste (bilinen değerler) | Bölüm 06 |
+| `finding.disagreement_escalation` | Bulgu sahibi "Katılmıyor" yanıtı verince bulgu Yöneticinin kararına yükselir: bulgu sürdürülür veya risk kabul edilir (DNT-AN-27). | `true` | Mantıksal | Bölüm 06 |
+| `finding.due_days` | Başarısız testin açtığı bulgunun önem derecesine göre hedef süresi (gün) (DNT-AN-27). | `{"critical": 15, "high": 30, "medium": 60, "low": 90}` | Anahtarlı değerler | Bölüm 06 |
+| `finding.response_days` | Yönetim yanıtı istenirken varsayılan yanıt süresi (gün); süre geçince bulgu sahibine her gün hatırlatılır (DNT-AN-27). | `14` | Tamsayı (aralık kuralda) | Bölüm 06 |
+| `firm.tax_id_check` | Türkiye'deki firmada (ülke boş veya Türkiye) VKN 10, şahıs firmasında TCKN 11 haneli sayı olmalı. false: biçim denetlenmez (FRM-AN-12) | `true` | Mantıksal | Bölüm 02 |
 | `grc.evidence_warning_days` | Kanıt geçerlilik sonu uyarısı (gün) | `30` | 1–365 tamsayı | Bölüm 05, 06 |
 | `health.thresholds` | Sağlık kontrolü eşikleri: finding_no_action_days düzeltici faaliyeti olmayan açık bulgu (gün), core_process_audit_months denetlenmemiş ana süreç (ay) | `{"finding_no_action_days":14,"core_process_audit_months":12}` | finding_no_action_days 1–365 gün, core_process_audit_months 1–60 ay | 1.7 |
 | `health.weights` | Sağlık puanında madde önemine göre ağırlık (0–10; 0: o önemdeki maddeler puana katılmaz) | `{"critical":4,"high":3,"medium":2,"low":1}` | critical, high, medium, low → 0–10 tamsayı | 1.7 |
 | `jobs.max_age_hours` | Zamanlanmış işin en geç kaç saatte bir başarıyla çalışması beklenir (iş adı → saat; 0: izlenmez) | Sözlük (7 anahtar) | Bilinen iş → saat | 1.8 |
+| `kri.grace_days` | KRİ ölçüm dönemi bittikten sonra ölçüm için tanınan süre (gün, 0–60); aşılınca ölçüm gecikmiş sayılır | `10` | Tamsayı (aralık kuralda) | Bölüm 04 |
+| `loss.analysis_days` | Kök nedeni yazılmadan açık kalan kayıp olayı bu kadar günden sonra sağlık kontrolünde listelenir (1–365). | `30` | Tamsayı (aralık kuralda) | Bölüm 04 |
+| `loss.notify_threshold` | Bu tutarın (TL karşılığı net kayıp) üstündeki kayıp olayı Yöneticilere ve bağlı riskin sahibine bildirilir (0: her kayıp). | `1000000` | Tamsayı (aralık kuralda) | Bölüm 04 |
 | `notify.events` | Olay başına e-posta ve Teams açık/kapalı | İlk kayıtta oluşur | Olay → e-posta / Teams açık-kapalı | 1.5 |
+| `obligation.review_warning_days` | Yükümlülüğün gözden geçirme tarihinden bu kadar gün önce ve tarih geçince sahibine günlük hatırlatma gider (KNT-AN-24). | `14` | Tamsayı (aralık kuralda) | Bölüm 05 |
+| `obligation.stale_test_unassessed` | true: testi sıklığına göre gecikmiş kontrolün eski sonucu yükümlülüğün uyum durumunda sayılmaz (değerlendirilmedi gibi) (KNT-AN-25). | `true` | Mantıksal | Bölüm 05 |
 | `people.require_user` | Kişi alanlarına (sahip, sorumlu, gözden geçiren...) yalnızca platform kullanıcısı yazılır; değer kullanıcı adına çevrilir. false: eşleşmeyen metin kab… | `true` | Mantıksal | 1.3 |
 | `platform_access.apply_separation` | Platform erişim gözden geçirmesinde "Değiştirilsin" kararını veren kişi o kararı uygulayamaz; başka bir Yönetici uygular (K-054) | `true` | Mantıksal | 1.2 |
 | `platform_access.dormant_days` | "Uzun süredir giriş yok" eşiği (gün) | `90` | 1–730 tamsayı | 1.2 |
@@ -614,36 +668,66 @@ Parametre kodları (81): açılışta etkin modüllerin varsayılanları yazıl�
 | `platform_access.privileged_review_months` | Ayrıcalıklı hesap gözden geçirme sıklığı (ay) | `3` | 1–24 tamsayı | 1.2 |
 | `platform_access.review_months` | Tüm hesaplar gözden geçirme sıklığı (ay) | `6` | 1–24 tamsayı | 1.2 |
 | `policy.dual_control` | Değeri ikinci bir Yönetici onayıyla değişen parametreler (varsayılan: mevzuat süreleri) | Liste (4 öğe) | Bilinen parametre kodlarından liste (en çok 50) | 1.4 |
+| `privacy.discovery_on_import` | Katalog içe aktarımı veya toplayıcı gönderimi bitince o kaynakta kişisel veri keşfi kendiliğinden çalışır (yalnızca öneri üretir; karar veri yöneticis… | `true` | Mantıksal | Bölüm 10 |
+| `privacy.disposal_completion_control` | Periyodik imhayı tamamlama denetimi: four_eyes (tamamlayan, imha kaydının sorumlusu ve kalem sonuçlarını giren kişilerden farklıdır), evidence (imha t… | `"four_eyes"` | Seçenek | Bölüm 10 |
 | `privacy.disposal_failed_action_days` | Yapılamayan imha kalemi için açılan düzeltici faaliyetin süresi (gün, 1–180) | `30` | 1–180 tamsayı | Bölüm 10 |
 | `privacy.disposal_interval_months` | Periyodik imha aralığı (ay) | `6` | 1–6 tamsayı; yasal üst sınır (imha yönetmeliği md. 11) | Bölüm 10 |
+| `privacy.dpia_residual_risk` | Artık riski bu düzeylerde olan VKED onaylanınca kurumsal risk kaydı açılır; değer açılacak riskin olasılık ve etkisidir (1–5). Boş sözlük risk kaydını… | `{"high": {"likelihood": 3, "impact": 4}, "critical": {"li…` | Anahtarlı değerler | Bölüm 10 |
+| `privacy.dpia_review_months` | Onaylanan VKED'nin gözden geçirme aralığı (ay, 1–36). Onayda gözden geçirme tarihi bu aralıkla hesaplanır (KVY-AN-30). | `12` | Tamsayı (aralık kuralda) | Bölüm 10 |
 | `privacy.holidays` | İş günü hesabında atlanan resmî tatil günleri (YYYY-AA-GG listesi; ör. ["2027-01-01", "2027-04-23"]) | `[]` | YYYY-AA-GG tarih listesi (en çok 400) | Bölüm 10 |
 | `privacy.min_class_personal` | Kişisel veri kolonunun en düşük gizlilik sınıfı | `"confidential"` | İzinli değerlerden biri | Bölüm 10 |
 | `privacy.min_class_special` | Özel nitelikli verinin en düşük sınıfı | `"restricted"` | İzinli değerlerden biri | Bölüm 10 |
 | `privacy.notification_hours` | Kişisel veri ihlali bildirim süresi (saat) | `72` | 1–72 tamsayı; yasal üst sınır (Kurul kararı) | Bölüm 04, 10 |
+| `privacy.own_record_retention_months` | Platformun kendi kişisel veri kayıtlarının (ilgili kişi başvurusu ve kişisel veri ihlali) kapanıştan sonra saklama süresi (ay, 0–600). 0: anonimleştir… | `0` | Tamsayı (aralık kuralda) | Bölüm 10 |
+| `privacy.request_end_kinds` | Bitiş tarihi zorunlu veri talebi türleri. Bitişte teknik sorumluya erişimi geri alma (veya kopyayı silme) görevi düşer (KVY-AN-18). | `["access", "extract"]` | Liste (bilinen değerler) | Bölüm 10 |
+| `privacy.request_methods` | Veri talebi türü başına yeterli sayılan uygulama yöntemleri. Talep uygulanırken yöntem bu listeden seçilir; listede olmayan yöntem (ör. anonimleştirme… | `{"access": ["role_grant"], "extract": ["secure_copy"], "m…` | Anahtarlı değerler | Bölüm 10 |
 | `privacy.risk_volume_buckets` | Satır sayısına göre hacim puanı sınırları | `[1000,100000,1000000,10000000]` | Artan 4 pozitif tamsayı | Bölüm 10 |
 | `privacy.sample_threshold` | Örnek doğrulamada öneri oranı | `0.6` | 0.05–1 sayı | Bölüm 10 |
 | `privacy.subject_request_days` | İlgili kişi başvurusu yanıt süresi (gün) | `30` | 1–30 tamsayı; yasal üst sınır (KVKK md. 13) | Bölüm 10 |
 | `privacy.subject_text_checks` | İlgili kişi başvurusunun içerik, kişi referansı ve yanıt özetinde engellenen kişisel veri türleri (tckn, iban, card, email, phone, ipv4) | `["tckn","iban","card","email","phone"]` | İzinli değerlerden liste | Bölüm 10 |
 | `privacy.transfer_notice_business_days` | Standart sözleşme bildirim süresi (iş günü) | `5` | 1–5 tamsayı; yasal üst sınır (yönetmelik) | Bölüm 10 |
+| `process.review_months` | Süreç tanımının dönemsel gözden geçirme sıklığı (ay, 1–60). Yeni süreçte ve "Gözden geçirildi" kaydında sonraki tarih bu kadar ay ileri alınır; tarih… | `12` | Tamsayı (aralık kuralda) | Bölüm 08 |
 | `quant.iterations` | Nicel risk benzetim sayısı | `10000` | 1.000–50.000 tamsayı | Bölüm 04 |
 | `quant.portfolio_max` | Risk Panosu portföy benzetimine giren en çok risk (beklenen yıllık kayba göre en yüksekler, 1–100); dışarıda kalan risk sayısı ve kaybı panoda gösteri… | `25` | 1–100 tamsayı | Bölüm 04, 10 |
+| `rcsa.divergence_threshold` | Öz değerlendirmede olasılık × etki puanının resmî değerlendirmeden bu kadar ya da daha çok sapması 'sapma' sayılır; risk yeniden değerlendirilmeli işa… | `6` | Tamsayı (aralık kuralda) | Bölüm 04 |
+| `rcsa.finding_due_days` | Öz değerlendirmede etkin olmadığı belirtilen kontrol için açılan bulgunun hedef süresi (gün, 1–365). | `60` | Tamsayı (aralık kuralda) | Bölüm 04 |
+| `rcsa.reminder_days` | Öz değerlendirme son tarihinden kaç gün önce yanıtlamayanlara hatırlatma gider (1–30). | `3` | Tamsayı (aralık kuralda) | Bölüm 04 |
 | `regulation.reassess_months` | Mevzuat maddesi değerlendirmesinin geçerlilik süresi (ay, 1–60); süre geçince 'yeniden değerlendirme gerekli' işareti çıkar | `12` | 1–60 tamsayı | Bölüm 05 |
 | `review.approval_outcomes` | Hangi sonuç kararında tamamlanan performans değerlendirmesi dört göz onayı bekler (continue, improve, warning, exit); boş liste onay adımını kaldırır | `["improve","warning","exit"]` | İzinli değerlerden liste | Bölüm 03 |
 | `review.cadence_months` | Kritikliğe göre performans değerlendirme sıklığı (ay) | `{"critical":6,"important":12,"standard":24}` | Kritiklik seviyesi → 1–60 ay | Bölüm 03 |
 | `review.require_all_criteria` | Performans değerlendirmesi tüm etkin kriterler puanlanmadan tamamlanamaz; false: en az bir puan yeter | `true` | Mantıksal | Bölüm 03 |
+| `risk.above_tolerance_acceptance` | Artık riski kategorinin toleransını aşan riskin kabulü: block (kabul edilemez, risk işlenir) veya senior_approval (değerlendirmeyi yapandan farklı Yön… | `"block"` | Seçenek | Bölüm 04 |
+| `risk.acceptance_expiry` | Kabul edilmiş riskin gözden geçirme tarihi geçince (RSK-AN-26, K-074): remind (yalnızca gözden geçirme hatırlatması; risk kabul edilmiş kalır), flag (… | `"flag"` | Seçenek | Bölüm 04 |
+| `risk.categories` | Risk kategorileri (sıralı liste): code kod, label ekrandaki ad, active etkin mi. Yerleşik ve bir kez kaydedilmiş kod çıkarılamaz, pasif yapılır; pasif… | `[{"code": "strategic", "label": "Stratejik", "active": tr…` | Liste (bilinen değerler) | Bölüm 04 |
+| `risk.confidential_companies` | Riskleri gizli tutulan şirketlerin kodları (ör. müşteri şirketleri). Bu şirketlerin riskleri ve alt kayıtları yalnızca Yönetici, Tedarikçi Yöneticisi,… | `[]` | Liste (bilinen değerler) | Bölüm 04 |
 | `risk.default_appetite` | İştah beyanı olmayan kategoride iştah eşiği | `9` | 1–25 tamsayı | Bölüm 04 |
 | `risk.levels` | Risk seviyesi üst sınırları (olasılık × etki) | `{"low":4,"medium":9,"high":15,"critical":25}` | Dört seviyenin artan üst sınırı (1–25) | Bölüm 04 |
 | `risk.max_mitigation_pct` | Değerlendirmede azaltıcı önlemlerin toplam katkısının üst sınırı (%, 1–100): artık risk önlem beyanıyla bu orandan fazla düşürülemez | `80` | 1–100 tamsayı | Bölüm 04 |
+| `risk.mitigation_weights` | Değerlendirmede azaltıcı önlem katkıları (%): düşük, orta, yüksek katkılı önlem ve kısmen etkili önlemin aldığı oran (partial_pct). 1–100, düşük ≤ ort… | `{"low": 20, "medium": 40, "high": 60, "partial_pct": 50}` | Anahtarlı değerler | Bölüm 04 |
+| `risk.review_months` | Risk seviyesine göre en uzun gözden geçirme aralığı (ay, 1–36; kritik ≤ yüksek ≤ orta ≤ düşük). Yeni riskin varsayılan gözden geçirme tarihi ve 'değiş… | `{"low": 12, "medium": 12, "high": 6, "critical": 3}` | Anahtarlı değerler | Bölüm 04 |
+| `risk.review_notice_days` | Risk gözden geçirme tarihinden kaç gün önce sahibine bildirim gider (1–90) | `14` | Tamsayı (aralık kuralda) | Bölüm 04 |
 | `roles.auditor_second_line` | Denetçi ikinci hat kayıtlarını (yükümlülük envanteri, uygulama erişim gözden geçirmesi) yazabilir mi. false (önerilen): bu işleri Uyum Sorumlusu ve Yö… | `false` | Mantıksal | Bölüm 05 |
 | `schedule.warning_days` | "Yaklaşan iş" sayılan gün | `30` | 1–365 tamsayı | Değerlendirme takvimi (bkz. Bölüm 03) |
 | `servicenow.tasks` | DÖF'ün ServiceNow görevi olarak açılması | `{"enabled":false,"table":"task","assignment_group":"","short_description_prefix":"[GRC]"}` | Yapı denetimli sözlük | Bölüm 06, 1.5 |
 | `session.idle_minutes` | Hareketsiz oturumun kapanacağı süre (dakika, 5–480) | `30` | 5–480 tamsayı | 1.1 |
 | `session.max_hours` | Oturumun en uzun süresi (saat, 1–12) | `12` | 1–12 tamsayı | 1.1 |
 | `sla.missed_event` | Hedefi tutmayan SLA ölçümü olay günlüğüne kendiliğinden "SLA ihlali" olayı yazar; false: yalnızca bildirim gider | `true` | Mantıksal | Bölüm 03 |
+| `sla.rate_thresholds` | SLA başarı oranının renk eşikleri (%): good ve üstü yeşil, warn ve üstü sarı, altı kırmızı. Firma 360 "Son 12 ay" göstergesi ve Genel Bakış SLA kartı… | `{"good": 95, "warn": 85}` | Anahtarlı değerler | Bölüm 03, Bölüm 11 |
+| `soa.stale_tests_partial` | SoA'da test sıklığı geçmiş (gecikmiş) kontrolün son başarılı sonucu yeterli sayılmaz; madde "Kısmen" olur (DNT-AN-40). | `true` | Mantıksal | Bölüm 06 |
+| `source_refs.stale_days` | Bu kadar gündür kaynak sistem aktarımında görülmeyen eşleme sağlık kontrolünde listelenir (FRM-AN-39) | `365` | Tamsayı (aralık kuralda) | Bölüm 02 |
+| `sourcing.currencies` | Teklifte kabul edilen para birimleri (ISO 4217 kodları; FRM-AN-42) | `["TRY", "USD", "EUR", "GBP"]` | Liste (bilinen değerler) | Bölüm 02 |
 | `sourcing.min_quotes` | En az teklif sayısı (kaynak bulma modülü kapalı) | `3` | 1–10 tamsayı | Bölüm 02 |
+| `supplier.activation_requirements` | Aday veya Sona erdi durumundan Aktif'e geçişin ön koşulları: owner ilişki sahibi, tier_basis kritiklik dayanağı, risk değerlendirilmiş risk kaydı, con… | `["owner", "tier_basis"]` | Liste (bilinen değerler) | Bölüm 02 |
+| `supplier.offboarding_block` | true: kontrol listesi tamamlanmadan veya açık angajman / sözleşme varken tedarikçi Sona erdi durumuna geçirilemez. false (varsayılan): açık maddeler u… | `false` | Mantıksal | Bölüm 02 |
+| `supplier.offboarding_checklist` | Çıkış sürecinde işaretlenecek maddeler (anahtar, ad). Açık angajman, sözleşme, SLA, risk ve kişisel veri işleme bağları ayrıca kendiliğinden listeleni… | `[{"key": "access_revoked", "label": "Sistem, tesis ve uza…` | Liste (bilinen değerler) | Bölüm 02 |
+| `supplier.status_approval` | Bu durumlara geçişi yalnızca Yönetici yapar (ör. terminated: tedarikçi ilişkisinin sona erdirilmesi). Boş liste: Tedarikçi Yöneticisi tüm geçişleri ya… | `["terminated"]` | Liste (bilinen değerler) | Bölüm 02 |
+| `supplier.status_reason_statuses` | Bu durumlara geçişte en az 10 karakter gerekçe istenir; gerekçe firmada ve denetim izinde saklanır (FRM-AN-18) | `["suspended", "offboarding", "terminated"]` | Liste (bilinen değerler) | Bölüm 02 |
+| `supplier.status_transitions` | Tedarikçi durumu → geçilebilecek durumlar (prospect Aday, active Aktif, suspended Askıda, offboarding Çıkış sürecinde, terminated Sona erdi). Sona erm… | `{"prospect": ["active", "terminated"], "active": ["suspen…` | Anahtarlı değerler | Bölüm 02 |
+| `supplier.tier_criteria` | Kritiklik seviyesi ölçütleri (anahtar, ad, puan), seviye eşikleri (critical, important: en az puan) ve angajman kritikliğinin gerektirdiği en düşük se… | `{"criteria": [{"key": "critical_service", "label": "Kriti…` | Anahtarlı değerler | Bölüm 02 |
 | `survey.cadence_months` | Kritikliğe göre anket sıklığı (ay) | `{"critical":12,"important":12,"standard":24}` | Kritiklik seviyesi → 1–60 ay | Bölüm 03 |
 | `survey.reminder_days` | Açık anket kampanyasında yanıtlamamış davetliye kapanıştan kaç gün önce hatırlatma gideceği (0 hatırlatmayı kapatır) | `3` | 0–30 tamsayı | Bölüm 03 |
 | `survey.signal_min_responses` | Bir tedarikçide risk sinyali oluşması ve sinyalden risk açılabilmesi için gereken en az gönderilmiş yanıt sayısı (1–100); anonim kampanyada kampanyanı… | `3` | 1–100 tamsayı | Bölüm 03 |
+| `unit_scope.descendants` | true: Birim Kullanıcısı kendi birimlerinin bütün alt birimlerinin (Birimler ekranındaki Üst birim zinciri) kayıtlarını da değiştirebilir. false (varsa… | `false` | Mantıksal | 1.1 |
 
 ### Kabuller
 - `PLT-KB-18` Süreç kuralının sayısal değerleri `policies` tablosunda tutulur. Kural mantığı kodda, değeri veridedir (K-006).
@@ -767,7 +851,7 @@ stateDiagram-v2
 | PLT-İK-64 | Platform MCP sunucusu değildir. Dış MCP uygulaması REST API'ye MCP anahtarıyla yazar (K-008). Platform yalnızca ServiceNow MCP sunucusuna istemci olarak bağlanır (K-021) | Sistem otomatik yapar |
 | PLT-İK-65 | ServiceNow'a yazma tek durumda yapılır: `servicenow.tasks` etkinse DÖF görev olarak açılır (K-027) | Politika parametresi (`servicenow.tasks`, kapalı; Yönetici açar) |
 
-Bildirim olayları (48): sabah özeti; kanıt talebi; kontrol görevi; doküman gözden geçirme; bulgu ve DÖF (sahibi atandı / değişti, yönetim yanıtı verildi, doğrulama); çalışma kâğıdı; istisna; okundu beyanı; erişim gözden geçirme; platform erişim gözden geçirmesi ve erişim sonu yaklaşan hesap; parametre değişikliği onayı; RCSA; sertifika; kişisel veri ihlali; kriz; sözlük; veri talebi; ilgili kişi başvurusu; katalog değişikliği ve etkisi; toplayıcı; veri kalitesi; SLA hedefi tutmadı ve performans değerlendirmesi onayı; anket daveti, hatırlatması ve kendiliğinden kapanma. Olayların iş kuralı ilgili bölümdedir.
+Bildirim olayları (79): sabah özeti; kanıt talebi; kontrol görevi; doküman gözden geçirme, hedef süre aşımı, imha kararı ve yeni revizyonun okundu beyanı; CMDB maruziyeti ve gecikmiş senkron; bulgu ve DÖF (sahibi atandı / değişti, yönetim yanıtı istendi / verildi / gecikti, katılmama nedeniyle Yönetici kararı, doğrulamadan iade); denetim raporu yayımı; çalışma kâğıdı; istisna; okundu beyanı; mevzuat değişikliği incelemesi; erişim gözden geçirme; platform erişim gözden geçirmesi ve erişim sonu yaklaşan hesap; ayrıcalıklı rol verilmesi; parametre değişikliği onayı; sözleşme bitişi ve fesih ihbarı; RCSA; risk (KRİ kırmızı eşiği, iştah uygulaması ve onayı, yeniden değerlendirme, gözden geçirme zamanı, aksiyon ataması ve gecikmesi, önemli kayıp, kapanmış riskin sinyali); sertifika; kişisel veri ihlali; kriz, kriz görevi ve BİA / plan onayı, başarısız tatbikat; sözlük; veri talebi, başvurudan açılan görev ve süreli erişimin bitişi; işleme faaliyeti gözden geçirmesi; ilgili kişi başvurusu; katalog değişikliği ve etkisi; toplayıcı; veri kalitesi; veri yönetişimi göstergesi; yapay zekâ sınıflandırması, yasaklı uygulama ve VKED kararı; zamanlanmış iş hatası; SLA hedefi tutmadı ve performans değerlendirmesi onayı; anket daveti, hatırlatması ve kendiliğinden kapanma. Olayların iş kuralı ilgili bölümdedir.
 
 ### Kabuller
 - `PLT-KB-21` Bildirimler kuyrukla gider; dış sistem yavaşlığı kullanıcı isteğini bekletmez (K-024).

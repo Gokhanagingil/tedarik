@@ -62,11 +62,8 @@ def load():
         titles[name] = body.split("\n", 1)[0].lstrip("# ").strip()
         for ident, tag, text in ITEM.findall(body):
             text = " ".join(text.split())
-            state = "Açık"
-            for mark in ("Kısmen giderildi", "Giderildi"):
-                if f"**{mark} (" in text:
-                    state = mark
-                    break
+            marks = re.findall(r"\*\*(Kısmen giderildi|Giderildi) \(", text)
+            state = marks[-1] if marks else "Açık"          # en son not geçerlidir (önce kısmen, sonra tamamen)
             main = re.split(r"\*\*(?:Kısmen giderildi|Giderildi) \(", text)[0].strip()
             problem, _, advice = main.partition(" Öneri:")
             items.append({"id": ident, "tag": tag, "file": name, "problem": problem.strip(),
@@ -87,8 +84,13 @@ def main():
     w("# 11. Açık noktalar özeti ve öncelikler")
     w("")
     partial = sum(1 for i in items if i["state"] == "Kısmen giderildi")
-    w(f"> Özet: Bölüm 01–10'da {total} açık nokta kayıtlıdır; {total - len(open_items)} tanesi tamamen, {partial} "
-      "tanesi kısmen giderildi (giderme tarihi kalemin notundadır). Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen "
+    waiting = sum(1 for i in open_items if i["state"] == "Açık" and i["tag"] == "Karar bekliyor")
+    left = len(open_items) - partial - waiting
+    done = f"{total - len(open_items)} tanesi tamamen" + (f", {partial} tanesi kısmen" if partial else "") + " giderildi"
+    rest = "; ".join(x for x in (f"{waiting} tanesi kurumun kararını bekliyor" if waiting else "",
+                                  f"{left} tanesi açık" if left else "") if x)
+    w(f"> Özet: Bölüm 01–10'da {total} açık nokta kayıtlıdır; {done} (giderme tarihi kalemin notundadır)"
+      f"{'; ' + rest if rest else ''}. Bu bölüm açık noktaları türe ve bölüme göre sayar, giderilmesi önerilen "
       "sırayı verir ve tam listeyi tek tabloda toplar. Ayrıntı, kabul ve öneri metni ilgili bölümdedir.")
     w("")
     w("## 11.1 Dağılım")

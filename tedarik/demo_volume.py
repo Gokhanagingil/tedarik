@@ -2514,7 +2514,8 @@ class VolumeSections:
                 crud.update(db, G.ACTIONS, first, {"status": "completed", "verification_note":
                             "Kasım raporu incelendi; aşım satırı ve yönetim imzası mevcut."}, auditor)
                 crud.update(db, G.FINDINGS, finding_id, {"status": "closed", "closure_note":
-                            "DÖF doğrulandı; süre aşımları aylık raporda yönetime sunuluyor."}, auditor)
+                            "DÖF doğrulandı; süre aşımları aylık raporda yönetime sunuluyor.", "root_cause":
+                            "Geri yükleme süresi hizmet raporunda izlenmiyordu; aşım yönetime ulaşmıyordu."}, auditor)
                 crud.update(db, G.FINDINGS, finding_id, {"status": "in_progress", "reopen_reason":
                             "Aralık takip testinde iki hizmette aşım yine raporlanmadı; kök neden giderilmemiş."}, auditor)
                 for owner, title, step in (
