@@ -197,12 +197,29 @@ def _identity_ddl(dialect):
     ]
 
 
-def _immutable_ddl(dialect, table):
+def _immutable_ddl(dialect, table, retention=None):
+    """Değişmez tablo tetikleyicisi. `retention` (zaman sütunu) verilmişse yalnızca saklama işinin aynı işlem içinde açtığı
+    pencerede (`tdr_purge_windows`) sınırdan eski satırın silinmesine izin verilir; güncelleme her zaman reddedilir
+    (K-071, VY-AN-32). Pencere satırı işlem bitmeden silinir; başka bağlantı onu hiç görmez."""
+    window = (f"EXISTS (SELECT 1 FROM tdr_purge_windows w WHERE w.table_name='{table}' AND OLD.{retention} < w.cutoff)"
+              if retention else None)
     if dialect == "postgres":
-        return [f"""CREATE OR REPLACE TRIGGER {table}_immutable BEFORE UPDATE OR DELETE ON {table}
-            FOR EACH ROW EXECUTE FUNCTION tdr_immutable()"""]
-    return [f"""CREATE TRIGGER IF NOT EXISTS {table}_immutable_{op.lower()} BEFORE {op} ON {table}
-            BEGIN SELECT RAISE(ABORT, '{IMMUTABLE_MESSAGE}'); END""" for op in ("UPDATE", "DELETE")]
+        if not window:
+            return [f"""CREATE OR REPLACE TRIGGER {table}_immutable BEFORE UPDATE OR DELETE ON {table}
+                FOR EACH ROW EXECUTE FUNCTION tdr_immutable()"""]
+        return [f"""CREATE OR REPLACE FUNCTION {table}_retained() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN IF TG_OP = 'DELETE' AND {window} THEN RETURN OLD; END IF;
+                RAISE EXCEPTION '{IMMUTABLE_MESSAGE}' USING ERRCODE = '23000'; END $$""",
+                f"""CREATE OR REPLACE TRIGGER {table}_immutable BEFORE UPDATE OR DELETE ON {table}
+                FOR EACH ROW EXECUTE FUNCTION {table}_retained()"""]
+    out = [f"""CREATE TRIGGER IF NOT EXISTS {table}_immutable_update BEFORE UPDATE ON {table}
+            BEGIN SELECT RAISE(ABORT, '{IMMUTABLE_MESSAGE}'); END"""]
+    if not window:
+        return out + [f"""CREATE TRIGGER IF NOT EXISTS {table}_immutable_delete BEFORE DELETE ON {table}
+            BEGIN SELECT RAISE(ABORT, '{IMMUTABLE_MESSAGE}'); END"""]
+    return out + [f"DROP TRIGGER IF EXISTS {table}_immutable_delete",
+                  f"""CREATE TRIGGER {table}_immutable_delete BEFORE DELETE ON {table} WHEN NOT {window}
+            BEGIN SELECT RAISE(ABORT, '{IMMUTABLE_MESSAGE}'); END"""]
 
 
 def _locked_ddl(dialect, table, condition, unlock=None):
@@ -262,6 +279,12 @@ STATE_TABLE = ("CREATE TABLE IF NOT EXISTS tdr_schema_state (modules TEXT PRIMAR
                "updated_at TEXT NOT NULL)")
 
 
+def _purge_ddl(dialect):
+    """Saklama penceresi (K-071): satır yalnızca saklama işinin işlemi içinde vardır; tetikleyici sınırı buradan okur."""
+    kind = "TIMESTAMPTZ" if dialect == "postgres" else "TEXT"
+    return f"CREATE TABLE IF NOT EXISTS tdr_purge_windows (table_name TEXT PRIMARY KEY, cutoff {kind} NOT NULL)"
+
+
 def _index_ddl(res, cols):
     return f"CREATE INDEX IF NOT EXISTS {res.table}_{'_'.join(cols)}_idx ON {res.table} ({', '.join(cols)})"
 
@@ -269,12 +292,12 @@ def _index_ddl(res, cols):
 def fingerprint(dialect, active):
     """Eşitlemenin çalıştıracağı tüm DDL ve göç listesinin özeti. Alan, dizin, tetikleyici veya göç değişince
     değişir; tablo tanımı sütunları içerdiği için yeni alan da parmak izini değiştirir."""
-    parts = _functions_ddl(dialect) + _identity_ddl(dialect) + [MIGRATIONS_TABLE, STATE_TABLE]
+    parts = _functions_ddl(dialect) + _identity_ddl(dialect) + [MIGRATIONS_TABLE, STATE_TABLE, _purge_ddl(dialect)]
     for res in active:
         parts.append(res.ddl(dialect))
         parts += [_index_ddl(res, cols) for cols in res.index_columns()]
         if res.immutable:
-            parts += _immutable_ddl(dialect, res.table)
+            parts += _immutable_ddl(dialect, res.table, res.retention)
         if res.locked_when:
             parts += _locked_ddl(dialect, res.table, res.locked_when, res.unlock_when)
     parts += [f"{version}:{description}" for version, description, _ in MIGRATIONS]
@@ -306,7 +329,8 @@ def sync(database, modules):
         db.lock("schema")
         if _stored(db, key) == mark:              # başka bir süreç kilidi beklerken eşitlemeyi bitirdi
             return
-        for statement in _functions_ddl(db.dialect) + _identity_ddl(db.dialect) + [MIGRATIONS_TABLE, STATE_TABLE]:
+        for statement in (_functions_ddl(db.dialect) + _identity_ddl(db.dialect) +
+                          [MIGRATIONS_TABLE, STATE_TABLE, _purge_ddl(db.dialect)]):
             db.execute(statement)
         for res in active:
             db.execute(res.ddl(db.dialect))
@@ -321,7 +345,7 @@ def sync(database, modules):
             for cols in res.index_columns():
                 db.execute(_index_ddl(res, cols))
             if res.immutable:
-                for statement in _immutable_ddl(db.dialect, res.table):
+                for statement in _immutable_ddl(db.dialect, res.table, res.retention):
                     db.execute(statement)
             if res.locked_when:
                 for statement in _locked_ddl(db.dialect, res.table, res.locked_when, res.unlock_when):

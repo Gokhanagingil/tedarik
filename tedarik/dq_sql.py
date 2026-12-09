@@ -133,6 +133,50 @@ def population_sql(rule, dialect):
     return f"SELECT COUNT({quote(rule.get('column') or '', dialect)}) AS population FROM {t}"
 
 
+def _like(value):
+    return re.sub(r"([!%_])", r"!\1", value) + "%"
+
+
+def condition_sql(conditions, dialect):
+    """Kayıt kümesi koşulları (kolon adı, işleç, değerler) VE ile bağlanmış SQL koşuluna çevrilir (K-041)."""
+    text = TEXT.get(dialect, TEXT["ansi"])
+    parts = []
+    for c in conditions:
+        col = quote(c.get("column") or "?", dialect)
+        v, op = [literal(x) for x in c["values"]], c["operator"]
+        as_text = text.format(c=col)
+        if op == "in":
+            parts.append(f"{col} = {v[0]}" if len(v) == 1 else f"{col} IN ({', '.join(v)})")
+        elif op == "not_in":
+            parts.append(f"{col} <> {v[0]}" if len(v) == 1 else f"{col} NOT IN ({', '.join(v)})")
+        elif op == "between":
+            parts.append(f"{col} BETWEEN {v[0]} AND {v[1]}")
+        elif op == "prefix":
+            if dialect == "bigquery":
+                checks = [f"STARTS_WITH({as_text}, {x})" for x in v]
+            else:
+                checks = [f"{as_text} LIKE {literal(_like(raw))} ESCAPE '!'" for raw in c["values"]]
+            parts.append(checks[0] if len(checks) == 1 else "(" + " OR ".join(checks) + ")")
+        elif op == "empty":
+            parts.append(f"({col} IS NULL OR {as_text} = '')")
+        elif op == "not_empty":
+            parts.append(f"({col} IS NOT NULL AND {as_text} <> '')")
+        else:
+            raise RuleError("Bilinmeyen koşul işleci")
+    return " AND ".join(parts)
+
+
+def record_counts_sql(schema, table, sets, dialect):
+    """K-071 (VY-AN-22, VY-AN-23): tablodaki toplam kayıt, her kayıt kümesine uyan kayıt (`s0`, `s1` …) ve herhangi bir
+    kümeye uyan kayıt (`covered`) sayısı tek sorguda. Yalnızca sayı döner; değer okunmaz."""
+    if not sets:
+        raise RuleError("Kayıt kümesi yok")
+    conds = [f"({condition_sql(s['conditions'], dialect)})" for s in sets]
+    sums = [f"SUM(CASE WHEN {cond} THEN 1 ELSE 0 END) AS s{i}" for i, cond in enumerate(conds)]
+    covered = f"SUM(CASE WHEN {' OR '.join(conds)} THEN 1 ELSE 0 END) AS covered"
+    return f"SELECT COUNT(*) AS total, {', '.join(sums)}, {covered} FROM {table_ref(schema, table, dialect)}"
+
+
 def is_vkn(value):
     """Vergi kimlik numarası (10 hane, GİB algoritması)."""
     s = str(value).strip()

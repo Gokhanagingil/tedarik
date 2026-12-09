@@ -260,13 +260,16 @@ PAGES.impact = async function impactPage(parts, params) {
   const notify = () => {
     const note = h('textarea', {id: 'impNote', placeholder: 'Ör. KUNNR alanı 10 haneden 12 haneye çıkıyor; geçiş hafta sonu yapılacak.'});
     const date = h('input', {type: 'date', id: 'impDate'});
+    const ref = h('input', {type: 'text', id: 'impRef', placeholder: 'Ör. değişiklik talebi CHG0012345 veya iş numarası'});
     Modal.open('Planlanan değişikliği bildir', h('div', {},
-      h('p', {class: 'intro', text: `${target} üzerindeki planlanan değişiklik, aşağı akıştaki ${r.people.length} kişiye (veri sahibi, veri yöneticisi, teknik sorumlu, kontrol sahibi) etkilenen nesnelerin listesiyle e-posta/Teams kanalından bildirilir.`}),
+      h('p', {class: 'intro', text: `${target} üzerindeki planlanan değişiklik ${r.people.length} kişiye (değişen tablonun sorumluları, aşağı akıştaki veri sahibi, veri yöneticisi ve teknik sorumlular, terim ve kontrol sahipleri) etkilenen nesnelerin listesiyle bildirilir. Bildirim kayıt olur: alıcılar "Bilgi alındı" veya "İtiraz" ile yanıtlar; planlanan tarihten sonra katalogda değişikliğin görülüp görülmediği izlenir.`}),
       h('label', {class: 'field', for: 'impNote'}, h('span', {text: 'Değişiklik'}), h('div', {class: 'control'}, note)),
-      h('label', {class: 'field', for: 'impDate'}, h('span', {text: 'Planlanan tarih'}), h('div', {class: 'control'}, date))),
+      h('label', {class: 'field', for: 'impDate'}, h('span', {text: 'Planlanan tarih'}), h('div', {class: 'control'}, date)),
+      h('label', {class: 'field', for: 'impRef'}, h('span', {text: 'Değişiklik kaydı (isteğe bağlı)'}), h('div', {class: 'control'}, ref))),
     [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Bildir', async () => {
-      const res = await api(`data_tables/${tid}/impact/notify`, {method: 'POST', body: {note: note.value, planned_on: date.value || null, column_id: Number(col) || null}});
-      Modal.close(); toast(res.queued ? `${res.queued} bildirim kuyruğa alındı (${res.people} kişi)` : 'Bildirim kuyruğa alınmadı: e-posta/Teams kanalı kapalı veya kişilerin e-posta adresi yok', !!res.queued);
+      const res = await api(`data_tables/${tid}/impact/notify`, {method: 'POST', body: {note: note.value, planned_on: date.value || null, change_ref: ref.value || null, column_id: Number(col) || null}});
+      Modal.close(); toast(`${res.notice.code}: ` + (res.queued ? `${res.queued} bildirim kuyruğa alındı (${res.people} kişi)` : 'kayıt açıldı; bildirim kuyruğa alınmadı (e-posta/Teams kanalı kapalı veya kişilerin e-posta adresi yok)'), !!res.queued);
+      render();
     })]);
   };
   setPage(`Etki analizi: ${target}`, `${f.source} · bu ${f.column ? 'kolon' : 'tablo'} değişirse aşağı akışta etkilenenler`, [
@@ -278,8 +281,9 @@ PAGES.impact = async function impactPage(parts, params) {
   const pick = h('div', {class: 'toolbar flow-tools'}, h('label', {class: 'field inline', for: 'impCol'}, h('span', {text: 'Değişecek nesne'}), colSel),
     h('span', {class: 'small muted', text: r.upstream ? `Bu nesneyi besleyen ${r.upstream} tablo var (akış şemasında).` : ''}));
   const sm = r.summary;
+  const notices = noticePanel(r.notices || []);
   if (!r.affected.length) {
-    content(pick, empty('Aşağı akışta etkilenen nesne bulunamadı', 'Bu nesneden beslenen tablo, rapor veya sistem tanımlı değil. Soy kütüğü eksikse bağlantı ekleyin; tablo düzeyindeki bağlantılar tüm kolonları taşır.',
+    content(pick, notices, empty('Aşağı akışta etkilenen nesne bulunamadı', 'Bu nesneden beslenen tablo, rapor veya sistem tanımlı değil. Soy kütüğü eksikse bağlantı ekleyin; tablo düzeyindeki bağlantılar tüm kolonları taşır.',
       META.can('write') ? btn('+ Bağlantı', () => edgeDialog({source: {...t, source_name: t.source.name}}, () => render())) : null));
     return;
   }
@@ -305,12 +309,42 @@ PAGES.impact = async function impactPage(parts, params) {
       panel('Kontroller', simple(r.controls, k => h('li', {class: 'link', onclick: () => openRecord('controls', k.id)}, h('strong', {text: `${k.code} ${k.name}`}), h('span', {class: 'cell-sub', text: [k.owner, k.via].filter(Boolean).join(' · ')})), 'Etkilenen nesnelere veya süreçlerine bağlı kontrol yok.'))),
     h('div', {class: 'grid two'},
       panel('İşleme faaliyetleri (KVKK)', simple(r.activities, a => h('li', {class: 'link', onclick: () => Router.go('activity/' + a.id)}, h('strong', {text: `${a.code} ${a.name}`})), 'Bağlı işleme faaliyeti yok.')),
-      panel('Sözlük terimleri ve riskler', h('div', {}, simple(r.terms, g => h('li', {class: 'link', onclick: () => Router.go('glossary/' + g.id)}, h('strong', {text: g.name}), h('span', {class: 'cell-sub', text: [g.code, g.owner].filter(Boolean).join(' · ')})), 'Bağlı terim yok.'),
+      panel('Sözlük terimleri ve riskler', h('div', {}, simple(r.terms, g => h('li', {class: 'link', onclick: () => Router.go('glossary/' + g.id)}, h('strong', {text: g.name}), h('span', {class: 'cell-sub', text: [g.code, g.owner, g.via_label].filter(Boolean).join(' · ')})), 'Bağlı terim yok.'),
         r.risks.length ? section('Açık riskler', simple(r.risks, x => h('li', {class: 'link', onclick: () => openRecord('supplier_risks', x.id)}, h('strong', {text: `${x.code} ${x.title}`})), '')) : null))),
     (r.ai_systems || []).length ? panel('Yapay zekâ sistemleri', simple(r.ai_systems, x => h('li', {class: 'link', onclick: () => Router.go('aisystem/' + x.id)},
       h('div', {class: 'chips'}, h('strong', {text: `${x.code} ${x.name}`}), pill(META.option('ai_systems', 'risk_class', x.risk_class), x.risk_class === 'high' || x.risk_class === 'prohibited' ? 'bad' : 'neutral')),
-      h('span', {class: 'cell-sub', text: x.owner ? 'Sahip: ' + personName(x.owner) : 'Sahip atanmamış'})), ''), null, 'Etkilenen veriyle eğitilen veya çalışan modeller') : null);
+      h('span', {class: 'cell-sub', text: x.owner ? 'Sahip: ' + personName(x.owner) : 'Sahip atanmamış'})), ''), null, 'Etkilenen veriyle eğitilen veya çalışan modeller') : null,
+    notices);
 };
+// K-071 (VY-AN-36): etki bildirimleri, alıcı yanıtları ve planlanan tarihteki sonuç
+const NOTICE_TONE = {planned: 'neutral', realized: 'good', not_observed: 'warn', cancelled: 'neutral'};
+function noticePanel(items) {
+  if (!items.length) return null;
+  const row = n => h('li', {id: 'notice-' + n.id},
+    h('div', {class: 'chips'}, h('strong', {text: n.code}), pill(META.option('impact_notices', 'status', n.status), NOTICE_TONE[n.status]),
+      n.counts.objection ? pill(`${n.counts.objection} itiraz`, 'bad') : null, n.counts.ack ? pill(`${n.counts.ack} bilgi alındı`, 'good') : null,
+      n.counts.waiting ? pill(`${n.counts.waiting} yanıt bekleniyor`, 'neutral') : null),
+    h('p', {class: 'small', text: n.note}),
+    h('span', {class: 'cell-sub', text: [n.column_name ? 'Kolon: ' + n.column_name : 'Tablonun tamamı', n.planned_on ? 'Planlanan: ' + fmt.date(n.planned_on) : 'Tarih yok',
+      n.change_ref ? 'Kayıt: ' + n.change_ref : null, `Gönderen: ${personName(n.created_by)} · ${fmt.datetime(n.created_at)}`].filter(Boolean).join(' · ')}),
+    n.outcome_note ? h('p', {class: 'small muted', text: n.outcome_note}) : null,
+    h('details', {}, h('summary', {class: 'small', text: `Alıcılar (${n.people.length})`}), h('ul', {class: 'mini small'}, n.people.map(p => h('li', {},
+      h('strong', {text: personName(p.person)}), ' ', p.response ? pill(META.option('impact_notice_responses', 'response', p.response), p.response === 'objection' ? 'bad' : 'good') : h('span', {class: 'muted', text: 'yanıt yok'}),
+      p.comment ? h('span', {class: 'cell-sub', text: p.comment}) : null)))),
+    n.can_respond && n.status === 'planned' ? h('div', {class: 'toolbar'},
+      btn(n.my_response === 'ack' ? 'Bilgi alındı ✓' : 'Bilgi alındı', () => noticeRespond(n, 'ack'), 'secondary small'),
+      btn('İtiraz et', () => noticeRespond(n, 'objection'), 'ghost small')) : null);
+  return panel('Etki bildirimleri', h('ul', {class: 'mini notices'}, items.map(row)), null, 'Gönderilen bildirimler, alıcı yanıtları ve planlanan tarihte değişikliğin katalogda görülüp görülmediği');
+}
+function noticeRespond(n, response) {
+  if (response === 'ack') return api(`impact_notices/${n.id}/respond`, {method: 'POST', body: {response}}).then(() => { toast('Yanıtınız kaydedildi'); render(); });
+  const comment = h('textarea', {id: 'noticeComment', rows: 4, placeholder: 'Hangi rapor, süreç veya sistem nasıl etkilenir; ne zaman uygun olur?'});
+  Modal.open('İtiraz et: ' + n.code, h('div', {}, h('p', {class: 'intro', text: 'İtirazınız gerekçesiyle bildirimi gönderene iletilir.'}),
+    h('label', {class: 'field wide', for: 'noticeComment'}, h('span', {text: 'Gerekçe'}), h('div', {class: 'control'}, comment))),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('İtiraz et', async () => {
+    await api(`impact_notices/${n.id}/respond`, {method: 'POST', body: {response, comment: comment.value}}); Modal.close(); toast('İtirazınız gönderene iletildi'); render();
+  })]);
+}
 
 // ------------------------------------------------------------------ tablo sayfası ve kolon paneli
 TABLE_EXTRAS.push((t, reload) => {

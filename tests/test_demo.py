@@ -102,6 +102,18 @@ class Demo(Base):
         kpis = {k["key"]: k for k in self.ok("GET", "/datagov/overview")["kpis"]["items"]}
         self.assertGreaterEqual(len(kpis["linked_tables"]["history"]), 13)
         self.assertIsNotNone(kpis["linked_tables"]["delta_30"])
+        # K-071: veri alanı gösterge geçmişi, sahiplik teyidi, etki bildirimi yanıtları, kayıt kümesi sayımı, dört göz
+        domain_kpis = self.ok("GET", "/datagov/overview")["domain_kpis"]["domains"]
+        self.assertTrue(any(i["delta_30"] is not None for d in domain_kpis for i in d["items"].values()))
+        attest = {d["name"]: d for d in self.ok("GET", "/datagov/stewardship")["domains"]}
+        self.assertTrue(attest["Müşteri"]["ownership_confirmed_at"])
+        health = {c["key"]: c for c in self.ok("GET", "/health-check")["checks"]}
+        self.assertEqual([x["title"] for x in health["ownership_attest_overdue"]["items"]], ["BT Hizmet Yönetimi"])
+        self.assertEqual(health["collector_host_changed"]["count"], 1)
+        notices = self.ok("GET", "/impact_notices?limit=10")
+        self.assertEqual(sorted(n["status"] for n in notices), ["planned", "realized"])
+        self.assertTrue(any(r["matched_count"] for r in self.ok("GET", "/term_record_sets?limit=100")))
+        self.assertEqual(len(self.ok("GET", "/dq_rules?limit=200&pending_by=deniz.koc")), 1)
         # politika istisnası (K-042): tek gereksinim; yüksek düzey risk kaydıyla izlenir; uyarılar ve yenileme görünür
         summary = self.ok("GET", "/policy_exceptions/summary")
         self.assertTrue(all(summary["by_subject"][k] for k in ("control", "obligation", "document")))

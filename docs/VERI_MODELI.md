@@ -245,6 +245,25 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `data_collectors.profile_rows` | Toplayıcının profil örnek büyüklüğü | 0: kapalı |
 | `findings.source = data_quality` | Kontrole bağlı olmayan kuralın bulgusu | Tekrar eden başarısızlık sayacı artırır |
 
+## Veri yönetişimi açık noktaları (K-071)
+
+| Tablo / alan | Amaç | Kural |
+| --- | --- | --- |
+| `impact_notices` | Etki bildirimi (ETB-): değişen tablo[.kolon], not, planlanan tarih, değişiklik kaydı (`change_ref`), alıcılar (`people_json`), etkilenen nesne sayısı, durum (planlandı, gerçekleşti, değişiklik görülmedi, iptal), sonuç notu | Yalnızca `POST /data_tables/{id}/impact/notify` oluşturur; durum ve sonucu günlük görev yazar (katalog değişiklikleriyle karşılaştırma); sonuçlanan bildirimin tarihi değişmez; silinmez |
+| `impact_notice_responses` | Alıcının yanıtı: bilgi alındı (`ack`) veya gerekçeli itiraz (`objection`) | Değiştirilemez; kişi başına en yeni yanıt geçerli; itiraz gönderene bildirilir |
+| `telemetry_archives` | Süresi dolan ölçüm kayıtlarının özeti: tür, kesim zamanı, satır sayısı, ilk/son zaman, anahtar başına özet (`summary_json`) | Değiştirilemez; günlük görev yazar; silme ve arşiv aynı işlemde |
+| `purge_windows` | Saklama penceresi: tablo ve kesim zamanı | Yalnızca saklama görevi aynı işlem içinde açıp kapatır; değiştirilemez kayıtta silme yalnızca açık pencerede ve kesimden eski satırda geçer |
+| `datagov_domain_kpi_snapshots` | Veri alanı gösterge geçmişi: gün, veri alanı, gösterge (katalog, sözlük bağı, sahip, veri yöneticisi), pay, payda, değer | Değiştirilemez; (gün, alan, gösterge) tekil; günlük görev yazar |
+| `data_domains.ownership_confirmed_at`, `ownership_confirmed_by` | Veri sahibinin son sahiplik teyidi | Salt okunur; yalnızca alanın sahibi `POST /data_domains/{id}/confirm-ownership` ile yazar |
+| `data_tables.unmapped_count`, `unmapped_total`, `unmapped_at` | Toplayıcının saydığı, hiçbir kayıt kümesine girmeyen kayıt ve toplam kayıt | Salt okunur; yalnızca sayı |
+| `term_record_sets.matched_count`, `matched_at` | Toplayıcının saydığı, koşula uyan kayıt | Salt okunur; 0 ise sağlık kontrolünde |
+| `data_criticality_levels.questions` | Seviye seçim soruları (satır başına bir) | Boşsa önerilen seviye adlarında öneri soruları |
+| `data_collectors.expected_host`, `unexpected_host`, `unexpected_host_at` | İlk gönderimde sabitlenen sunucu ve farklı sunucudan gelen gönderim | `connector` oluşturulduktan sonra değişmez; beklenen sunucuyu yönetici değiştirir, işaret kalkar |
+| `dq_rules.pass_streak`, `status_reason`, `pending_result_json`, `pending_by`, `pending_at` | Son başarısızlıktan beri art arda geçen sonuç, son durum değişikliğinin gerekçesi, teyit bekleyen elle sonuç | Durum değişikliği gerekçe ister; CDE terimine bağlı etkin kuralı terimin sahibi veya yönetici kapatır |
+| `dq_results.evidence_id`, `confirmed_by` | Elle sonucun kanıtı (KNT-) ve dört göz teyidi | Kanıt politikayla zorunlu; kontrole bağlı kuralda giren teyit edemez |
+
+Uç noktalar: `POST /data_tables/{id}/carry-over`, `POST /data_domains/{id}/confirm-ownership`, `POST /glossary_terms/{id}/reviewed`, `POST /glossary_terms/{id}/move-links`, `POST /datagov/criticality-suggest`, `POST /impact_notices/{id}/respond`, `POST /dq_rules/{id}/results/confirm`, `GET /data_tables/{id}/upstream-quality`, `GET /datagov/telemetry`. Değiştirilemez ölçüm kayıtları (`collector_events`, `dq_results`, `dq_profiles`, `dq_table_stats`, `lineage_events`) `datagov.telemetry_retention_days` süresinden sonra özetlenip silinir; her anahtarın en yeni kaydı korunur.
+
 ## Mevzuat boşluk analizi ve yapay zekâ envanteri (K-033, K-034)
 
 | Tablo | Amaç | Notlar |

@@ -64,6 +64,8 @@ def seed(base):
     # platform erişim gözden geçirmesi (K-042): gözden geçiren denetçi ve birimsiz bir Birim Kullanıcısı (geçici parola kullanılmaz)
     call(base, "POST", "users", {"username": "denetci.duman", "display_name": "Duman Denetçi", "role": "AUDITOR"})
     call(base, "POST", "users", {"username": "birimsiz.duman", "display_name": "Birimsiz Kullanıcı", "role": "UNIT_USER"})
+    # elle girilen kalite sonucunun kanıtı (K-071, datagov.dq_manual_evidence)
+    call(base, "POST", "evidence", {"title": "KNA1 boş müşteri numarası sorgu çıktısı"})
 
 
 def go(page, key, title):
@@ -563,6 +565,7 @@ def exercise(page, out, base, errors):
     page.locator("#topActions button", has_text="Sonuç gir").click()
     page.locator("#dqChecked").fill("100")
     page.locator("#dqFailed").fill("3")
+    page.locator("#dqEvidence").select_option(index=1)
     page.locator("#modalFooter button", has_text="Kaydet").click()
     expect(page.locator("#toast")).to_contain_text("bulgu ve DÖF açıldı")
     expect(page.locator("#content")).to_contain_text("BLG-")
@@ -591,7 +594,7 @@ def exercise(page, out, base, errors):
     page.screenshot(path=str(out / "09e-kayit-duzeyi.png"), full_page=True)
     go(page, "datagov", "Veri Yönetişimi")
     expect(page.locator("#content")).to_contain_text("Yönetişim göstergeleri")
-    expect(page.locator(".kpi-table tbody tr")).to_have_count(8)
+    expect(page.locator(".kpi-table tbody tr")).to_have_count(9)  # K-071: veri yöneticisi atanmış veri kümeleri
     checks.append("veri_tanimlari")
     # Politika istisnası (K-042): tek gereksinim, yüksek düzeyde risk bağı ve telafi zorunlu → talep, yaşam döngüsü
     page.goto(base + "#/r/policy_exceptions")

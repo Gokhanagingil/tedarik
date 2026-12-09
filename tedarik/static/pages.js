@@ -212,7 +212,10 @@ const WORK_GROUPS = [
   ['disposals', 'Periyodik imha işlerim', 'disposal_runs', () => [], 'due_date'],
   ['pii_suggestions', 'Kişisel veri keşfi', 'pii_suggestions', () => [pill('Karar bekliyor', 'warn')], null],
   ['dq_failing', 'Başarısız veri kalitesi kurallarım', 'dq_rules', r => [pill(r.last_result === 'error' ? 'Çalışmadı' : 'Başarısız', 'bad'), r.last_message ? h('span', {class: 'chip', text: String(r.last_message).slice(0, 80)}) : null], null],
-  ['collectors_attention', 'İlgilenmem gereken toplayıcılar', 'data_collectors', r => [pill(r.state === 'error' ? 'Hata' : 'Gecikti', r.state === 'error' ? 'bad' : 'warn')], null],
+  ['collectors_attention', 'İlgilenmem gereken toplayıcılar', 'data_collectors', r => [pill(r.state === 'error' ? 'Hata' : r.state === 'overdue' ? 'Gecikti' : 'Uyarı', r.state === 'error' ? 'bad' : 'warn')], null],
+  ['dq_to_confirm', 'Teyidimi bekleyen kalite sonuçları', 'dq_rules', r => [pill('Dört göz', 'purple'), h('span', {class: 'chip', text: 'Giren: ' + personName((r.entered_by || '—'))})], null],
+  ['ownership_attest', 'Sahipliğini teyit etmem gereken veri alanları', 'data_domains', () => [pill('Dönemsel teyit', 'neutral')], 'due_date'],
+  ['impact_responses', 'Yanıtımı bekleyen etki bildirimleri', 'impact_notices', () => [pill('Planlanan veri değişikliği', 'warn')], 'due_date'],
   ['ai_systems', 'Yapay zekâ sistemlerim', 'ai_systems', r => [h('span', {class: 'chip', text: String(r.detail || '').slice(0, 90)})], null],
   ['ai_classifications_to_review', 'Onayımı bekleyen yapay zekâ sınıflandırmaları', 'ai_systems', r => [display('ai_systems', 'risk_class', r.risk_class), h('span', {class: 'chip', text: 'Sınıflandıran: ' + personName((r.classified_by || '—'))})], null],
   ['exercises', 'Yöneteceğim tatbikatlar', 'bc_exercises', () => [], 'planned_date'],
@@ -229,7 +232,7 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
     ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
@@ -238,7 +241,8 @@ PAGES['my-work'] = async function myWork() {
       h('strong', {text: [r.code, r.title || r.name].filter(Boolean).join(' · ')}), h('div', {class: 'chips'}, chips(r)));
     const go = () => (res === 'survey_campaigns' ? Router.go('my-surveys') : res === 'attestations' && typeof acknowledgeDialog === 'function' ? acknowledgeDialog(r)
       : res === 'rcsa_items' && typeof rcsaRespond === 'function' ? rcsaRespond(r, render) : res === 'bc_incident_tasks' ? Router.go('crisis/' + r.incident_id)
-      : res === 'pii_suggestions' ? Router.go('discovery') : res === 'data_criticality_levels' ? Router.go('glossary/levels') : openRecord(res, r.id));
+      : res === 'pii_suggestions' ? Router.go('discovery') : res === 'data_criticality_levels' ? Router.go('glossary/levels')
+      : res === 'data_domains' ? Router.go('stewardship') : res === 'impact_notices' ? Router.go('impact/' + r.table_id) : openRecord(res, r.id));
     li.addEventListener('click', go); li.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     return li;
   })), null, String(w[key].length)))));

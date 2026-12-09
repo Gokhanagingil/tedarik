@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import secrets
+import sys
 import zipfile
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -47,7 +48,25 @@ DEFAULT_POLICIES = {
                                               "tablo ve kolon oranı. Aşan toplayıcı gönderimi reddedilir (toplayıcı kaydında "
                                               "ayrıca belirlenebilir); elle içe aktarım onay ister. 100 denetimi kapatır."),
     "datagov.collector_overdue_factor": (1.5, "Toplayıcı, beklenen sıklığın bu katı kadar süre veri göndermezse gecikmiş sayılır."),
+    "datagov.collector_key_max_days": (365, "Toplayıcı anahtarının en uzun kullanım süresi (gün). Daha eski anahtar sağlık "
+                                            "kontrolünde ve toplayıcı ekranında yenilenmesi gereken anahtar olarak görünür "
+                                            "(K-071)."),
+    "datagov.telemetry_retention_days": ({"collector_events": 365, "dq_results": 730, "dq_profiles": 365,
+                                          "dq_table_stats": 730, "lineage_events": 365},
+                                         "Değiştirilemez ölçüm kayıtlarının saklama süresi (gün, 90–3650): toplayıcı "
+                                         "çalıştırmaları, kalite sonuçları, kolon profilleri, tablo hacim ölçümleri, "
+                                         "OpenLineage olayları. Süresi dolan kayıtlar günlük görevde özetlenip arşiv "
+                                         "kaydına yazılır, sonra silinir; her anahtarın en yeni kaydı korunur (K-071)."),
 }
+# K-071 (VY-AN-32): tür → (tablo, zaman sütunu, gruplama sütunu, gruptaki korunan en yeni kayıt sayısı)
+RETENTION = {
+    "collector_events": ("tdr_collector_events", "created_at", "collector_id", 1),
+    "dq_results": ("tdr_dq_results", "created_at", "rule_id", 1),
+    "dq_profiles": ("tdr_dq_profiles", "profiled_at", "column_id", 1),
+    "dq_table_stats": ("tdr_dq_table_stats", "measured_at", "table_id", 11),   # hacim anomalisi son 10 ölçüme bakar
+    "lineage_events": ("tdr_lineage_events", "created_at", "collector_id", 1),
+}
+PURGE_BATCH = 5000
 
 COLLECTORS = Resource("data_collectors", "Toplayıcılar", {
     "code": "TEXT UNIQUE", "name": "TEXT NOT NULL", "source_id": fk("data_sources"),
@@ -57,11 +76,14 @@ COLLECTORS = Resource("data_collectors", "Toplayıcılar", {
     "description": "TEXT", "status": "TEXT NOT NULL DEFAULT 'active'", "key_hint": "TEXT", "key_created_at": "TIMESTAMP",
     "last_seen_at": "TIMESTAMP", "last_push_at": "TIMESTAMP", "last_result": "TEXT", "last_message": "TEXT",
     "client_version": "TEXT", "client_host": "TEXT", "overdue_notified_at": "TIMESTAMP", "revoked_at": "TIMESTAMP",
-    "revoked_by": "TEXT", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "revoked_by": "TEXT", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP",
+    # K-071 (VY-AN-31): ilk gönderimin sunucusu sabitlenir; farklı sunucudan gelen gönderim işaretlenir
+    "expected_host": "TEXT", "unexpected_host": "TEXT", "unexpected_host_at": "TIMESTAMP"},
     module=M, code_prefix="TPL", write="manage", api=("list", "get", "update"), search=("code", "name", "client_host"),
-    readonly=("source_id", "status", "key_hint", "key_created_at", "last_seen_at", "last_push_at", "last_result",
+    # K-071 (VY-AN-30): bağlayıcı oluşturulduktan sonra değişmez (OpenLineage alıcısıyla katalog toplayıcısı karışmaz)
+    readonly=("source_id", "connector", "status", "key_hint", "key_created_at", "last_seen_at", "last_push_at", "last_result",
               "last_message", "client_version", "client_host", "overdue_notified_at", "revoked_at", "revoked_by",
-              "created_by"),
+              "created_by", "unexpected_host", "unexpected_host_at"),
     enums={"connector": CONNECTORS, "scope": SCOPES, "schedule": tuple(SCHEDULES), "status": ("active", "revoked"),
            "last_result": ("ok", "error", "rejected")})
 Resource("collector_keys", "Toplayıcı anahtarları", {
@@ -71,7 +93,11 @@ EVENTS = Resource("collector_events", "Toplayıcı çalıştırmaları", {
     "collector_id": fk("data_collectors"), "kind": "TEXT NOT NULL", "message": "TEXT", "import_id": fk("catalog_imports", False),
     "counts_json": "TEXT", "connector": "TEXT", "client_version": "TEXT", "client_host": "TEXT",
     "created_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list",), immutable=True, search=("message",), enums={"kind": EVENT_KINDS})
+    module=M, api=("list",), immutable=True, search=("message",), enums={"kind": EVENT_KINDS}, retention="created_at")
+ARCHIVES = Resource("telemetry_archives", "Ölçüm Kaydı Arşivi", {
+    "kind": "TEXT NOT NULL", "cutoff": "TIMESTAMP NOT NULL", "row_count": "INTEGER NOT NULL", "first_at": "TIMESTAMP",
+    "last_at": "TIMESTAMP", "summary_json": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, api=("list", "get"), immutable=True, search=("kind",), enums={"kind": tuple(RETENTION)})
 
 
 def _collector_rules(db, data, current, principal):
@@ -83,6 +109,10 @@ def _collector_rules(db, data, current, principal):
         raise crud.Invalid("Profil satır sayısı 0 ile 100.000 arasında olmalı")
     if current and current["status"] == "revoked":
         raise crud.Conflict("İptal edilmiş toplayıcı değiştirilemez; yeni toplayıcı ekleyin")
+    if current and "expected_host" in data:
+        # beklenen sunucuyu yönetici belirler (yeni sunucuyu kabul eder veya eskisini teyit eder); işaret kalkar
+        data["expected_host"] = str(data["expected_host"] or "").strip()[:100] or None
+        data.update(unexpected_host=None, unexpected_host_at=None)
 
 
 COLLECTORS.before_save = _collector_rules
@@ -152,11 +182,20 @@ def due_at(db, col):
     return base + timedelta(hours=max(hours * factor, hours + 1)) if base else None
 
 
+def key_age(db, col, now=None):
+    """K-071 (VY-AN-28): anahtarın yaşı (gün) ve politika sınırı; sınırı aşan anahtar yenilenmeli."""
+    created = _ts(col.get("key_created_at"))
+    limit = int(policy(db, "datagov.collector_key_max_days", 365))
+    days = ((now or datetime.now(timezone.utc)) - created).days if created else None
+    return {"days": days, "limit": limit, "old": col.get("status") == "active" and days is not None and days > limit}
+
+
 def state(db, col, now=None):
     """Toplayıcının görünen durumu: iptal, hata, gecikmiş, bekleniyor (hiç göndermedi), çalışıyor."""
     now = now or datetime.now(timezone.utc)
     due = due_at(db, col)
-    out = {"due_at": due.isoformat(timespec="seconds") if due else None, "overdue": bool(due and due < now)}
+    out = {"due_at": due.isoformat(timespec="seconds") if due else None, "overdue": bool(due and due < now),
+           "key": key_age(db, col, now), "host_changed": bool(col.get("unexpected_host"))}
     if col["status"] == "revoked":
         out.update(state="revoked", label="İptal edildi", tone="neutral")
     elif col["last_result"] in ("error", "rejected"):
@@ -178,6 +217,8 @@ def _recipients(db, col):
 def _event(db, col, kind, message=None, client=None, import_id=None, counts=None):
     client = client or {}
     now = utcnow()
+    if client.get("host") and col.get("expected_host") and client["host"] != col["expected_host"]:
+        message = f"{message or ''} [Beklenmeyen sunucu: {client['host']}; beklenen {col['expected_host']}]".strip()
     db.execute("""INSERT INTO tdr_collector_events (collector_id, kind, message, import_id, counts_json, connector,
         client_version, client_host, created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
                (col["id"], kind, (message or "")[:1000] or None, import_id,
@@ -185,6 +226,17 @@ def _event(db, col, kind, message=None, client=None, import_id=None, counts=None
                 client.get("version"), client.get("host"), now))
     sets = {"last_seen_at": now, "client_version": client.get("version") or col["client_version"],
             "client_host": client.get("host") or col["client_host"]}
+    host = client.get("host")
+    if host and not col.get("expected_host"):
+        sets["expected_host"] = host                  # K-071 (VY-AN-31): ilk bildirilen sunucu sabitlenir
+    elif host and host != col.get("expected_host") and host != col.get("unexpected_host"):
+        sets.update(unexpected_host=host, unexpected_host_at=now)
+        _notify(db, "collector.host_changed", f"Toplayıcı beklenmeyen sunucudan bağlandı: {col['code']} {col['name']}",
+                f"Beklenen sunucu: {col['expected_host']}. Bu gönderimin sunucusu: {host}. Toplayıcı başka bir makineye "
+                "taşındıysa toplayıcı kaydında 'Beklenen sunucu' alanını güncelleyin; taşınmadıysa anahtar başka bir "
+                "makinede kullanılıyor olabilir: anahtarı yenileyin.", users=_recipients(db, col),
+                link=f"#/collector/{col['id']}", object_type="data_collectors", object_id=col["id"],
+                dedupe=f"tpl-host:{col['id']}:{host}:{now[:10]}")
     if kind == "push":
         sets.update(last_push_at=now, last_result="ok", last_message=(message or "")[:500] or None, overdue_notified_at=None)
     elif kind in ("error", "rejected"):
@@ -246,7 +298,9 @@ def collector_whoami(c):
         AND r.status='active'""", (col["source_id"],))["n"]
     return {"collector": {"code": col["code"], "name": col["name"], "connector": col["connector"], "scope": col["scope"],
                           "schedule": col["schedule"], "sample_rows": col["sample_rows"], "profile_rows": col["profile_rows"]},
-            "quality": {"rules": rules, "profile_rows": col["profile_rows"]},
+            "quality": {"rules": rules, "profile_rows": col["profile_rows"], "record_sets": one(c.db, """SELECT COUNT(*) AS n
+                FROM tdr_term_record_sets r JOIN tdr_data_tables t ON t.id=r.table_id WHERE t.source_id=? AND r.status='active'
+                AND t.status<>'removed'""", (col["source_id"],))["n"]},
             "source": source, "format": "tedarik.catalog.v1", "max_upload_bytes": MAX_UPLOAD_BODY,
             "queries": [{"key": q["key"], "title": q["title"], "text": q["text"]} for q in QUERIES.get(source["platform"], [])
                         if q["kind"] == "sql"],
@@ -444,7 +498,7 @@ def collector_context(c):
     col["source"] = one(c.db, "SELECT id, code, name, platform, steward, custodian FROM tdr_data_sources WHERE id=?",
                         (col["source_id"],))
     col["state"] = state(c.db, col)
-    col["events"] = rows(c.db, "SELECT * FROM tdr_collector_events WHERE collector_id=? ORDER BY id DESC LIMIT 50", (col["id"],))
+    col["events"] = rows(c.db, "SELECT * FROM tdr_collector_events WHERE collector_id=? ORDER BY created_at DESC, id DESC LIMIT 50", (col["id"],))
     for e in col["events"]:
         e["counts"] = json.loads(e.pop("counts_json") or "null")
     col["setup"] = setup(col, _origin(c))
@@ -466,6 +520,20 @@ def collectors_summary(db):
     states = Counter(state(db, col)["state"] for col in items)
     return {"active": len(items), "ok": states["ok"], "overdue": states["overdue"], "error": states["error"],
             "waiting": states["waiting"]}
+
+
+def telemetry(c):
+    """K-071 (VY-AN-32): ölçüm kayıtlarının saklama süresi, güncel boyutu ve son arşivleri."""
+    authz.check(c.principal, COLLECTORS, "read")
+    days = {**DEFAULT_POLICIES["datagov.telemetry_retention_days"][0],
+            **(policy(c.db, "datagov.telemetry_retention_days", {}) or {})}
+    kinds = [{"kind": kind, "label": CHOICES.get("telemetry_archives.kind", {}).get(kind, kind), "days": days[kind],
+              "keep": keep, "rows": one(c.db, f"SELECT COUNT(*) AS n FROM {table}")["n"],
+              "oldest": (one(c.db, f"SELECT MIN({tcol}) AS t FROM {table}") or {}).get("t")}
+             for kind, (table, tcol, _key, keep) in RETENTION.items()]
+    archives = rows(c.db, """SELECT id, kind, cutoff, row_count, first_at, last_at, created_at FROM tdr_telemetry_archives
+        ORDER BY id DESC LIMIT 30""")
+    return {"kinds": kinds, "archives": archives}
 
 
 def collector_list(c):
@@ -613,9 +681,23 @@ def health_checks(db, check, count, readable=lambda name: True):
         ON s.id=c.source_id WHERE c.status='active' ORDER BY c.code""")
     bad = [{"id": col["id"], "code": col["code"], "title": f"{col['source_name']} — {st['label']}"}
            for col in items for st in (state(db, col),) if st["state"] in ("overdue", "error")]
+    limit = int(policy(db, "datagov.collector_key_max_days", 365))
     return [check("collectors_attention", "Gecikmiş veya hata veren toplayıcılar",
                   "Toplayıcı çalışmazsa katalog eskir; şema değişiklikleri ve yeni kişisel veri kolonları görünmez.",
-                  "medium", bad, "data_collectors", population=len(items))]
+                  "medium", bad, "data_collectors", population=len(items)),
+            # K-071 (VY-AN-28)
+            check("collector_keys_old", "Anahtarı yenilenmemiş toplayıcılar",
+                  f"Toplayıcı anahtarı {limit} günden (datagov.collector_key_max_days) eski; sızmış veya eski bir makinede "
+                  "kalmış anahtar fark edilmeden kullanılabilir. Toplayıcı ekranında 'Anahtarı yenile' ile yenileyin.",
+                  "low", [{"id": col["id"], "code": col["code"], "title": f"{col['source_name']} — {col['name']}"}
+                          for col in items if key_age(db, col)["old"]], "data_collectors", population=len(items)),
+            # K-071 (VY-AN-31)
+            check("collector_host_changed", "Beklenmeyen sunucudan bağlanan toplayıcılar",
+                  "Toplayıcının gönderimi sabitlenen sunucudan farklı bir makineden geldi; anahtar başka yerde kullanılıyor "
+                  "olabilir. Taşıma bilinçliyse toplayıcı kaydında beklenen sunucuyu güncelleyin, değilse anahtarı yenileyin.",
+                  "medium", [{"id": col["id"], "code": col["code"],
+                              "title": f"{col['source_name']} — {col['unexpected_host']} (beklenen {col['expected_host']})"}
+                             for col in items if col["unexpected_host"]], "data_collectors", population=len(items))]
 
 
 def my_work_items(db, principal, names):
@@ -623,9 +705,76 @@ def my_work_items(db, principal, names):
     items = rows(db, f"""SELECT c.*, s.name AS source_name FROM tdr_data_collectors c JOIN tdr_data_sources s ON s.id=c.source_id
         WHERE c.status='active' AND (s.custodian IN ({marks}) OR s.steward IN ({marks}) OR c.created_by IN ({marks}))""",
                  (*names, *names, *names))
-    return {"collectors_attention": [{"id": col["id"], "code": col["code"], "title": f"{col['source_name']}: {st['label']}",
-                                      "state": st["state"]}
-                                     for col in items for st in (state(db, col),) if st["state"] in ("overdue", "error")]}
+    return {"collectors_attention": [
+        {"id": col["id"], "code": col["code"], "state": st["state"],
+         "title": f"{col['source_name']}: " + "; ".join(x for x in (
+             st["label"] if st["state"] in ("overdue", "error") else None,
+             f"beklenmeyen sunucu {col['unexpected_host']}" if col["unexpected_host"] else None,
+             f"anahtar {st['key']['days']} günlük" if st["key"]["old"] else None) if x)}
+        for col in items for st in (state(db, col),)
+        if st["state"] in ("overdue", "error") or col["unexpected_host"] or st["key"]["old"]]}
+
+
+# ------------------------------------------------------------------ saklama ve arşiv (K-071, VY-AN-32)
+
+def _summary(db, kind, table, tcol, key, ids):
+    marks = ",".join("?" * len(ids))
+    extra = (", SUM(CASE WHEN result='pass' THEN 1 ELSE 0 END) AS pass, SUM(CASE WHEN result='fail' THEN 1 ELSE 0 END) "
+             "AS fail, SUM(CASE WHEN result='error' THEN 1 ELSE 0 END) AS error") if kind == "dq_results" else ""
+    groups = rows(db, f"""SELECT {key} AS k, COUNT(*) AS n, MIN({tcol}) AS first_at, MAX({tcol}) AS last_at{extra}
+        FROM {table} WHERE id IN ({marks}) GROUP BY {key} ORDER BY COUNT(*) DESC""", ids)
+    return [{key: g["k"], "rows": g["n"], "first_at": str(g["first_at"]), "last_at": str(g["last_at"]),
+             **({k: int(g[k] or 0) for k in ("pass", "fail", "error")} if extra else {})} for g in groups[:500]]
+
+
+def purge(db, kind, days, now=None):
+    """Süresi dolan değiştirilemez ölçüm kayıtlarını özetleyip siler. Silme, tetikleyicinin izin verdiği tek yoldan, aynı
+    işlem içinde açılıp kapanan saklama penceresiyle yapılır; her anahtarın en yeni kayıtları korunur."""
+    from .quality import SYSTEM
+    table, tcol, key, keep = RETENTION[kind]
+    cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=int(days))).isoformat(timespec="seconds")
+    ids = [r["id"] for r in rows(db, f"""SELECT x.id FROM {table} x WHERE x.{tcol} < ? AND (x.{key} IS NULL OR
+        (SELECT COUNT(*) FROM {table} y WHERE y.{key}=x.{key} AND y.id > x.id) >= ?) ORDER BY x.id LIMIT {PURGE_BATCH}""",
+                                   (cutoff, keep))]
+    if not ids:
+        return None
+    summary, span = [], {"first": None, "last": None, "rows": 0}
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        summary += _summary(db, kind, table, tcol, key, part)
+        got = one(db, f"SELECT MIN({tcol}) AS a, MAX({tcol}) AS b FROM {table} WHERE id IN ({','.join('?' * len(part))})", part)
+        span["first"] = min(x for x in (span["first"], str(got["a"])) if x)
+        span["last"] = max(x for x in (span["last"], str(got["b"])) if x)
+    db.execute("INSERT INTO tdr_purge_windows (table_name, cutoff) VALUES (?,?)", (table, cutoff))
+    try:
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            span["rows"] += db.execute(f"DELETE FROM {table} WHERE id IN ({','.join('?' * len(part))})", part).rowcount
+    finally:
+        db.execute("DELETE FROM tdr_purge_windows WHERE table_name=?", (table,))
+    archive_id = db.execute("""INSERT INTO tdr_telemetry_archives (kind, cutoff, row_count, first_at, last_at, summary_json,
+        created_at) VALUES (?,?,?,?,?,?,?)""", (kind, cutoff, span["rows"], span["first"], span["last"],
+                                                json.dumps(summary, ensure_ascii=False, default=str)[:500000],
+                                                utcnow())).lastrowid
+    audit.log(db, SYSTEM, "PURGE", "telemetry_archives", archive_id,
+              {"kind": kind, "cutoff": cutoff, "rows": span["rows"], "retention_days": int(days)})
+    return {"kind": kind, "rows": span["rows"], "archive_id": archive_id}
+
+
+@reminder
+def telemetry_retention(db, app):
+    """Günlük görev: saklama süresi dolan ölçüm kayıtları özetlenip arşivlenir (bildirim göndermez)."""
+    if not app.enabled("datagov"):
+        return 0
+    days = {**DEFAULT_POLICIES["datagov.telemetry_retention_days"][0],
+            **(policy(db, "datagov.telemetry_retention_days", {}) or {})}
+    for kind in RETENTION:
+        try:
+            with db.savepoint():
+                purge(db, kind, days[kind])
+        except Exception as exc:   # noqa: BLE001 - bir türün hatası diğer hatırlatmaları durdurmaz; ertesi gün yeniden dener
+            print(f"Ölçüm kaydı saklama ({kind}) çalışmadı: {exc}", file=sys.stderr)
+    return 0
 
 
 def seed(db):
@@ -644,12 +793,17 @@ def register(app):
     app.route("GET", API + "/data_collectors/{id}/context", collector_context)
     app.route("POST", API + "/data_collectors/{id}/rotate-key", collector_rotate)
     app.route("POST", API + "/data_collectors/{id}/revoke", collector_revoke)
+    app.route("GET", API + "/datagov/telemetry", telemetry)                               # K-071 (VY-AN-32)
 
 
 def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
     from .core import POLICY_RULES, number_rule
+    from .core import int_rule, keyed_ints_rule
     POLICY_RULES.update({"datagov.collector_max_removal_pct": number_rule(0, 100, "Toplu kaldırma eşiği (%)"),
-                         "datagov.collector_overdue_factor": number_rule(1, 10, "Gecikme katsayısı")})
+                         "datagov.collector_overdue_factor": number_rule(1, 10, "Gecikme katsayısı"),
+                         "datagov.collector_key_max_days": int_rule(30, 1825, "Anahtar süresi (gün)"),
+                         "datagov.telemetry_retention_days": keyed_ints_rule(tuple(RETENTION), 90, 3650,
+                                                                             "Saklama süreleri (gün)")})
 
 
 _register_policy_rules()

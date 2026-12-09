@@ -50,12 +50,21 @@ SCOPES = ("tables", "schemas", "full")
 MAX_RAW = 120 * 1024 * 1024        # açılmış dosya üst sınırı (gzip ile gelen dosya dahil)
 MAX_COLUMNS = 300_000
 MAX_TABLES = 50_000
+# K-071: kurumun değiştirebileceği süreler (Bölüm 09)
+DEFAULT_POLICIES = {
+    "datagov.catalog_stale_days": (90, "Etkin toplayıcısı olmayan (elle içe aktarılan) kaynağın kataloğu bu kadar gün "
+                                       "yenilenmezse sağlık kontrolünde 'Kataloğu eskimiş veri kaynakları' altında listelenir."),
+    "datagov.ownership_attest_months": (12, "Veri alanı sahibinin sahipliğini teyit etme sıklığı (ay). Süre dolmadan 30 gün "
+                                            "önce İşlerim'de ve GRC Takvimi'nde görünür; geçince sağlık kontrolüne düşer."),
+}
 
 DOMAINS = Resource("data_domains", "Veri Alanları", {
     "code": "TEXT UNIQUE", "name": "TEXT NOT NULL UNIQUE", "description": "TEXT", "parent_id": fk("data_domains", False),
     "org_unit_id": fk("org_units", False), "owner": "TEXT", "steward": "TEXT", "active": "INTEGER NOT NULL DEFAULT 1",
+    "ownership_confirmed_at": "TIMESTAMP", "ownership_confirmed_by": "TEXT",       # K-071 (VY-AN-10): sahiplik teyidi
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
-    module=M, code_prefix="VA", write="manage", search=("code", "name", "description"))
+    module=M, code_prefix="VA", write="manage", search=("code", "name", "description"),
+    readonly=("ownership_confirmed_at", "ownership_confirmed_by"))
 
 SOURCES = Resource("data_sources", "Veri Kaynakları", {
     "code": "TEXT UNIQUE", "name": "TEXT NOT NULL UNIQUE", "platform": "TEXT NOT NULL DEFAULT 'other'",
@@ -74,10 +83,13 @@ TABLES = Resource("data_tables", "Veri Tabloları", {
     "description": "TEXT", "domain_id": fk("data_domains", False), "owner": "TEXT", "steward": "TEXT", "custodian": "TEXT",
     "classification": "TEXT", "certified": "INTEGER NOT NULL DEFAULT 0", "status": "TEXT NOT NULL DEFAULT 'active'",
     "row_count": "INTEGER", "retention_rule_id": fk("retention_rules", False), "first_seen_at": "TIMESTAMP",
-    "last_seen_at": "TIMESTAMP", "removed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "last_seen_at": "TIMESTAMP", "removed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP",
+    # K-071 (VY-AN-23): toplayıcının saydığı, hiçbir kayıt kümesine girmeyen kayıt sayısı (yalnızca sayı)
+    "unmapped_count": "INTEGER", "unmapped_total": "INTEGER", "unmapped_at": "TIMESTAMP"},
     module=M, write="write", api=("list", "get", "update"),          # oluşturma yalnızca içe aktarımla (K-058)
     unique=(("source_id", "schema_name", "name"),), search=("name", "business_name"),
-    readonly=("technical_description", "first_seen_at", "last_seen_at", "removed_at"),
+    readonly=("technical_description", "first_seen_at", "last_seen_at", "removed_at", "unmapped_count", "unmapped_total",
+              "unmapped_at"),
     enums={"object_type": OBJECT_TYPES, "classification": CLASSES, "status": ("active", "deprecated", "removed")})
 
 COLUMNS = Resource("data_columns", "Veri Kolonları", {
@@ -290,6 +302,10 @@ def _table_rules(db, data, current, principal):
             raise crud.Invalid("Tablonun kaynağı değiştirilemez")
         if data.get("status") == "removed" and current["status"] != "removed":
             raise crud.Invalid("'Kaldırıldı' durumunu içe aktarım belirler; kullanılmayan tablo için 'Kullanım dışı' seçin")
+        # K-071 (VY-AN-05): kaldırılmış tablodan çıkış da yalnızca içe aktarımla olur (tablo kaynakta yeniden görülünce)
+        if current["status"] == "removed" and data.get("status") not in (None, "removed"):
+            raise crud.Invalid("'Kaynakta kaldırıldı' durumundan çıkışı içe aktarım belirler: tablo kaynakta yeniden "
+                               "görülünce 'Kullanımda' olur")
 
 
 DOMAINS.before_save = _domain_rules
@@ -717,6 +733,7 @@ def apply_structure(db, source, catalog, *, scope="tables", dry_run=False, princ
                 is_primary_key, references_to, technical_description, status, first_seen_at, created_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""", values)
 
+    added_keys, removed_ids = {}, set()
     for key, t in catalog.tables.items():
         cur = existing.get(key)
         obj = _qualified(t["schema"], t["name"])
@@ -727,6 +744,7 @@ def apply_structure(db, source, catalog, *, scope="tables", dry_run=False, princ
                     technical_description, row_count, status, first_seen_at, last_seen_at, created_at)
                     VALUES (?,?,?,?,?,?,?,?,?,?)""", (sid, t["schema"], t["name"], t["object_type"], t["comment"],
                                                       t["row_count"], "active", now, now, now)).lastrowid
+            added_keys[key] = table_id
             note("table_added", obj, f"{len(t['columns'])} kolon", table_id)
             counts["column_added"] += len(t["columns"])
             insert_columns(table_id, t, t["columns"].values())
@@ -794,11 +812,28 @@ def apply_structure(db, source, catalog, *, scope="tables", dry_run=False, princ
             continue
         if scope == "full" or (scope == "schemas" and key[0] in schemas):
             note("table_removed", _qualified(cur["schema_name"], cur["name"]), None, cur["id"])
+            removed_ids.add(cur["id"])
             if not dry_run:
                 db.execute("UPDATE tdr_data_tables SET status='removed', removed_at=?, updated_at=? WHERE id=?",
                            (now, now, cur["id"]))
+    # K-071 (VY-AN-03): aynı kolon kümesiyle kaldırılan ve eklenen tablo çifti "yeniden adlandırma olabilir"
+    gone = [cur for key, cur in existing.items() if key not in catalog.tables and
+            (cur["status"] == "removed" or cur["id"] in removed_ids)]
+    renames = []
+    for key, new_id in added_keys.items():
+        mine = set(catalog.tables[key]["columns"])
+        for cur in gone:
+            theirs = {k for k, col in columns.get(cur["id"], {}).items() if col["status"] == "active"}
+            if _same_columns(mine, theirs):
+                renames.append({"from_id": cur["id"], "from": _qualified(cur["schema_name"], cur["name"]), "to_id": new_id,
+                                "to": _qualified(catalog.tables[key]["schema"], catalog.tables[key]["name"]),
+                                "columns": len(mine)})
+                break
+        if len(renames) >= 50:
+            break
     summary = {"format": catalog.format, "tables_in_file": len(catalog.tables), "columns_in_file": catalog.columns,
-               "counts": dict(counts), "samples": samples, "initial": initial, "scope": scope, "dry_run": dry_run}
+               "counts": dict(counts), "samples": samples, "initial": initial, "scope": scope, "dry_run": dry_run,
+               "renames": renames}
     if dry_run:
         return summary
     import_id = db.execute("""INSERT INTO tdr_catalog_imports (source_id, kind, format, filename, scope, summary_json,
@@ -815,6 +850,95 @@ def apply_structure(db, source, catalog, *, scope="tables", dry_run=False, princ
     summary["notified"] = collection.notify_changes(db, source, import_id, changes) if changes else 0
     quality.record_volumes(db, sid)
     return summary
+
+
+def _same_columns(a, b):
+    """Yeniden adlandırma adayı: en az iki kolonlu aynı kolon adı kümesi (büyük/küçük harf duyarsız)."""
+    return len(a) >= 2 and a == b
+
+
+def rename_sources(db, table):
+    """Bu tabloyla aynı kolon kümesine sahip, aynı kaynakta kaldırılmış tablolar (yeniden adlandırılmış olabilir)."""
+    if table["status"] == "removed":
+        return []
+    mine = {r["name"].lower() for r in rows(db, "SELECT name FROM tdr_data_columns WHERE table_id=? AND status='active'",
+                                            (table["id"],))}
+    if len(mine) < 2:
+        return []
+    sets, info = {}, {}
+    for r in rows(db, """SELECT t.id, t.schema_name, t.name AS table_name, t.removed_at, c.name FROM tdr_data_tables t
+            JOIN tdr_data_columns c ON c.table_id=t.id WHERE t.source_id=? AND t.status='removed' AND t.id<>?
+            AND c.status='active'""", (table["source_id"], table["id"])):
+        sets.setdefault(r["id"], set()).add(r["name"].lower())
+        info[r["id"]] = {"id": r["id"], "name": _qualified(r["schema_name"], r["table_name"]), "removed_at": r["removed_at"]}
+    out = [info[tid] for tid, names in sets.items() if _same_columns(mine, names)]
+    return sorted(out, key=lambda x: str(x["removed_at"] or ""), reverse=True)[:5]
+
+
+CARRY_TABLE = ("business_name", "description", "domain_id", "owner", "steward", "custodian", "classification",
+               "retention_rule_id", "certified")
+CARRY_COLUMN = ("business_name", "description", "classification", "personal_data", "is_critical")
+
+
+def _empty(value):
+    return value in (None, "", 0)
+
+
+def carry_over(c):
+    """K-071 (VY-AN-03): yeniden adlandırılan tablonun iş alanları, terim bağları, kayıt kümeleri ve kalite kuralları
+    kaynakta kaldırılan eski kayıttan yeni kayda taşınır. Yalnızca yeni kayıtta boş olan alanlar doldurulur."""
+    authz.require_human(c.principal)
+    db = c.db
+    target = crud.get(db, TABLES, c.params["id"])
+    _writable(c, TABLES, target)
+    try:
+        old = crud.get(db, TABLES, int(c.body.get("from_table_id")))
+    except (TypeError, ValueError):
+        raise crud.Invalid("Taşınacak eski tabloyu seçin") from None
+    _writable(c, TABLES, old)
+    if old["id"] == target["id"] or old["source_id"] != target["source_id"]:
+        raise crud.Invalid("İş alanları aynı veri kaynağındaki başka bir tablodan taşınır")
+    if old["status"] != "removed" or target["status"] == "removed":
+        raise crud.Invalid("Yalnızca 'Kaynakta kaldırıldı' durumundaki eski tablodan kullanımdaki yeni tabloya taşınır")
+    now, moved = utcnow(), Counter()
+    sets = {k: old[k] for k in CARRY_TABLE if not _empty(old.get(k)) and _empty(target.get(k))}
+    if sets:
+        crud.update(db, TABLES, target["id"], sets, c.principal)
+        moved["table_fields"] = len(sets)
+    new_cols = {r["name"].lower(): r for r in rows(db, "SELECT * FROM tdr_data_columns WHERE table_id=? AND status='active'",
+                                                   (target["id"],))}
+    col_map = {}
+    for oc in rows(db, "SELECT * FROM tdr_data_columns WHERE table_id=?", (old["id"],)):
+        nc = new_cols.get(oc["name"].lower())
+        if not nc:
+            continue
+        col_map[oc["id"]] = nc["id"]
+        cs = {k: oc[k] for k in CARRY_COLUMN if not _empty(oc.get(k)) and _empty(nc.get(k))}
+        if cs:
+            crud.update(db, COLUMNS, nc["id"], cs, c.principal)
+            moved["columns"] += 1
+        for m in rows(db, "SELECT term_id FROM tdr_term_columns WHERE column_id=?", (oc["id"],)):
+            moved["column_terms"] += db.execute("""INSERT INTO tdr_term_columns (term_id, column_id, created_by, created_at)
+                VALUES (?,?,?,?) ON CONFLICT DO NOTHING""", (m["term_id"], nc["id"], c.principal.username, now)).rowcount
+    for m in rows(db, "SELECT term_id FROM tdr_term_tables WHERE table_id=?", (old["id"],)):
+        moved["table_terms"] += db.execute("""INSERT INTO tdr_term_tables (term_id, table_id, created_by, created_at)
+            VALUES (?,?,?,?) ON CONFLICT DO NOTHING""", (m["term_id"], target["id"], c.principal.username, now)).rowcount
+    for r in rows(db, "SELECT id, conditions_json FROM tdr_term_record_sets WHERE table_id=? AND status='active'", (old["id"],)):
+        conditions = json.loads(r["conditions_json"] or "[]")
+        if all(x.get("column_id") in col_map for x in conditions):
+            for x in conditions:
+                x["column_id"] = col_map[x["column_id"]]
+            db.execute("UPDATE tdr_term_record_sets SET table_id=?, conditions_json=?, updated_at=? WHERE id=?",
+                       (target["id"], json.dumps(conditions, ensure_ascii=False), now, r["id"]))
+            moved["record_sets"] += 1
+    for r in rows(db, "SELECT id, column_id FROM tdr_dq_rules WHERE table_id=? AND status<>'retired'", (old["id"],)):
+        if r["column_id"] is None or r["column_id"] in col_map:
+            db.execute("UPDATE tdr_dq_rules SET table_id=?, column_id=?, updated_at=? WHERE id=?",
+                       (target["id"], col_map.get(r["column_id"]), now, r["id"]))
+            moved["dq_rules"] += 1
+    audit.log(db, c.principal, "CARRY_OVER", "data_tables", target["id"],
+              {"from_table_id": old["id"], "from": _qualified(old["schema_name"], old["name"]), **moved})
+    return {"moved": dict(moved)}
 
 
 def import_structure(c):
@@ -1305,6 +1429,68 @@ def _version(db, term, note, proposer, approver):
                 proposer, approver, utcnow()))
 
 
+RESPONSIBILITY = {"owner": "Sahip", "steward": "Veri yöneticisi", "review_date": "Gözden geçirme tarihi"}
+
+
+def _bump_version(db, term_id, note, principal):
+    """Onaylı terimde tanım dışı değişiklik (sorumluluk, gözden geçirme) sürüm geçmişine yeni sürüm olarak yazılır."""
+    db.execute("UPDATE tdr_glossary_terms SET version=version+1 WHERE id=?", (term_id,))
+    _version(db, one(db, "SELECT * FROM tdr_glossary_terms WHERE id=?", (term_id,)), note[:2000], principal.username,
+             principal.username)
+
+
+def _term_after_update(db, term_id, data, current, principal):
+    """K-071 (VY-AN-15): onaylı terimde sahip, veri yöneticisi veya gözden geçirme tarihi değişince sürüm kaydı oluşur;
+    değişikliği yapan (yetkisi `_term_rules` ile denetlenen) kişi kaydı onaylayan olarak yazılır."""
+    if principal is None or current["status"] != "approved":
+        return
+    changed = [k for k in RESPONSIBILITY if k in data and not _same(data[k], current.get(k))]
+    if changed:
+        _bump_version(db, term_id, "Sorumluluk değişikliği: " + "; ".join(
+            f"{RESPONSIBILITY[k]} {current.get(k) or '—'} → {data.get(k) or '—'}" for k in changed), principal)
+
+
+TERMS.after_update = _term_after_update
+
+
+def _months_ahead(months, start=None):
+    start = start or date.today()
+    month = start.month - 1 + int(months)
+    return date(start.year + month // 12, month % 12 + 1, min(start.day, 28))
+
+
+def term_reviewed(c):
+    """K-071 (VY-AN-16): "Gözden geçirildi, değişiklik yok". Sonraki gözden geçirme tarihi (seviyenin sıklığından veya
+    girilen tarih) ileri alınır; kayıt sürüm geçmişine ve denetim izine yazılır."""
+    term = _term_action(c, ("approved",))
+    authz.require_human(c.principal)
+    authz.check(c.principal, TERMS, "update")
+    if not c.principal.can("write") or not (c.principal.can("manage") or _me(c.principal) & {term["owner"], term["steward"]}):
+        raise crud.Forbidden("Terimi sahibi, veri yöneticisi veya veri yönetişimi yöneticisi gözden geçirir")
+    if term["pending_json"]:
+        raise crud.Conflict("Bu terimde onay bekleyen bir değişiklik önerisi var; önce o sonuçlanmalı")
+    note = str(c.body.get("note") or "").strip()
+    if len(note) < 5:
+        raise crud.Invalid("Gözden geçirme notunu yazın (ör. tanım ve bağlar güncel, değişiklik gerekmiyor)")
+    nxt = str(c.body.get("next_review_date") or "").strip()[:10]
+    if nxt:
+        try:
+            when = date.fromisoformat(nxt)
+        except ValueError:
+            raise crud.Invalid("Sonraki gözden geçirme tarihi YYYY-AA-GG olmalı") from None
+        if when <= date.today():
+            raise crud.Invalid("Sonraki gözden geçirme tarihi bugünden sonra olmalı")
+    else:
+        level = one(c.db, "SELECT review_months FROM tdr_data_criticality_levels WHERE id=?", (term["criticality_id"],)) \
+            if term["criticality_id"] else None
+        when = _months_ahead(level["review_months"] if level and level["review_months"] else 12)
+    c.db.execute("UPDATE tdr_glossary_terms SET review_date=?, updated_at=? WHERE id=?", (when.isoformat(), utcnow(), term["id"]))
+    _bump_version(c.db, term["id"], f"Gözden geçirildi, değişiklik yok: {note}", c.principal)
+    audit.log(c.db, c.principal, "REVIEWED", "glossary_terms", term["id"],
+              {"note": note[:500], "review_date": [str(term["review_date"] or "") or None, when.isoformat()]})
+    return term_context(c)
+
+
 def term_submit(c):
     term = _term_action(c, ("draft",))
     _writable(c, TERMS, term)
@@ -1379,11 +1565,8 @@ def _default_review_date(db, term):
         return
     level = one(db, "SELECT review_months FROM tdr_data_criticality_levels WHERE id=?", (term["criticality_id"],))
     if level and level["review_months"]:
-        today = date.today()
-        month = today.month - 1 + int(level["review_months"])
-        year, month = today.year + month // 12, month % 12 + 1
-        day = min(today.day, 28)
-        db.execute("UPDATE tdr_glossary_terms SET review_date=? WHERE id=?", (date(year, month, day).isoformat(), term["id"]))
+        db.execute("UPDATE tdr_glossary_terms SET review_date=? WHERE id=?",
+                   (_months_ahead(level["review_months"]).isoformat(), term["id"]))
 
 
 def term_reject(c):
@@ -1463,6 +1646,70 @@ def term_retire(c):
                  (replaced or None, note[:2000], utcnow(), term["id"]))
     audit.log(c.db, c.principal, "RETIRE", "glossary_terms", term["id"], {"note": note, "replaced_by_id": replaced})
     return term_context(c)
+
+
+RETIRED_LINKS = {
+    "columns": """SELECT COUNT(*) AS n FROM tdr_term_columns m JOIN tdr_data_columns c ON c.id=m.column_id
+        JOIN tdr_data_tables t ON t.id=c.table_id WHERE m.term_id=? AND c.status='active' AND t.status<>'removed'""",
+    "tables": """SELECT COUNT(*) AS n FROM tdr_term_tables m JOIN tdr_data_tables t ON t.id=m.table_id WHERE m.term_id=?
+        AND t.status<>'removed'""",
+    "record_sets": "SELECT COUNT(*) AS n FROM tdr_term_record_sets WHERE term_id=? AND status='active'",
+    "dq_rules": "SELECT COUNT(*) AS n FROM tdr_dq_rules WHERE term_id=? AND status<>'retired'",
+}
+
+
+def active_links(db, term_id):
+    """Terimin etkin bağları: kolon, tablo, kayıt kümesi ve kalite kuralı sayıları."""
+    return {k: one(db, sql, (term_id,))["n"] for k, sql in RETIRED_LINKS.items()}
+
+
+def term_move_links(c):
+    """K-071 (VY-AN-17, VY-AN-24): kullanım dışı terimin etkin bağları yerine geçen (onaylı) terime toplu taşınır.
+    Kolon ve tablo bağı hedefe eklenip eskisinden kaldırılır; kayıt kümesi ve kalite kuralı hedef terime geçer. Hedefte
+    aynı koşullu etkin küme varsa eski küme kullanım dışı bırakılır."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, TERMS, "update")
+    db = c.db
+    term = crud.get(db, TERMS, c.params["id"])
+    if term["status"] != "retired":
+        raise crud.Conflict("Yalnızca kullanım dışı terimin bağları taşınır")
+    target_id = c.body.get("target_id") or term["replaced_by_id"]
+    if not target_id:
+        raise crud.Invalid("Bağların taşınacağı (yerine geçen) terimi seçin")
+    target = crud.get(db, TERMS, int(target_id))
+    if target["id"] == term["id"] or target["status"] != "approved":
+        raise crud.Invalid("Bağlar onaylı başka bir terime taşınır")
+    if not c.principal.can("write") or not (
+            c.principal.can("manage") or _me(c.principal) & (_approvers(db, term) | _approvers(db, target))):
+        raise crud.Forbidden("Bağları terimin veya yerine geçen terimin sahibi ya da veri yönetişimi yöneticisi taşır")
+    kinds = c.body.get("kinds") or list(RETIRED_LINKS)
+    if not isinstance(kinds, list) or set(kinds) - set(RETIRED_LINKS):
+        raise crud.Invalid("Taşınacak bağ türleri: " + ", ".join(RETIRED_LINKS))
+    now, user, moved = utcnow(), c.principal.username, Counter()
+    for table, col in (("tdr_term_columns", "column_id"), ("tdr_term_tables", "table_id")):
+        if ("columns" if col == "column_id" else "tables") not in kinds:
+            continue
+        for m in rows(db, f"SELECT {col} AS target FROM {table} WHERE term_id=?", (term["id"],)):
+            db.execute(f"INSERT INTO {table} (term_id, {col}, created_by, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                       (target["id"], m["target"], user, now))
+            db.execute(f"DELETE FROM {table} WHERE term_id=? AND {col}=?", (term["id"], m["target"]))
+            moved["columns" if col == "column_id" else "tables"] += 1
+    if "record_sets" in kinds:
+        for r in rows(db, "SELECT id, table_id, conditions_json FROM tdr_term_record_sets WHERE term_id=? AND status='active'",
+                      (term["id"],)):
+            twin = one(db, """SELECT id FROM tdr_term_record_sets WHERE term_id=? AND table_id=? AND conditions_json=?
+                AND status='active'""", (target["id"], r["table_id"], r["conditions_json"]))
+            if twin:
+                db.execute("UPDATE tdr_term_record_sets SET status='retired', updated_at=? WHERE id=?", (now, r["id"]))
+            else:
+                db.execute("UPDATE tdr_term_record_sets SET term_id=?, updated_at=? WHERE id=?", (target["id"], now, r["id"]))
+            moved["record_sets"] += 1
+    if "dq_rules" in kinds:
+        moved["dq_rules"] = db.execute("UPDATE tdr_dq_rules SET term_id=?, updated_at=? WHERE term_id=? AND status<>'retired'",
+                                       (target["id"], now, term["id"])).rowcount
+    audit.log(db, c.principal, "MOVE_LINKS", "glossary_terms", term["id"],
+              {"target_id": target["id"], "target": target["code"], **moved})
+    return {"moved": dict(moved), "target": {"id": target["id"], "code": target["code"], "name": target["name"]}}
 
 
 def _ids(value, label):
@@ -1580,6 +1827,7 @@ def term_context(c):
         FROM tdr_data_criticality_levels l LEFT JOIN tdr_documents d ON d.id=l.document_id WHERE l.id=?""",
                               (term["criticality_id"],)) if term.get("criticality_id") else None
     term["record_sets"] = data_policy.record_sets(db, "r.term_id=?", (term["id"],))
+    term["active_links"] = active_links(db, term["id"]) if term["status"] == "retired" else None
     p = c.principal
     writable = authz.can_write(p, TERMS) and p.auth_type != "api_key"
     in_scope = True
@@ -1599,6 +1847,10 @@ def term_context(c):
             p.can("manage") or bool(_me(p) & _approvers(db, term))),
         "link": writable and term["status"] != "retired",
         "manage_people": term["status"] == "approved" and (p.can("manage") or bool(_me(p) & {term["owner"], term["steward"]})),
+        "review": term["status"] == "approved" and writable and not term["pending_json"] and (
+            p.can("manage") or bool(_me(p) & {term["owner"], term["steward"]})),
+        "move_links": term["status"] == "retired" and writable and p.auth_type != "collector" and (
+            p.can("manage") or bool(_me(p) & _approvers(db, term))),
     }
     term["approvers"] = sorted(_approvers(db, term)) or ["Veri yönetişimi yöneticisi"]
     return term
@@ -1675,6 +1927,7 @@ def table_context(c):
     t["changes"] = rows(db, "SELECT * FROM tdr_catalog_changes WHERE table_id=? ORDER BY id DESC LIMIT 100", (t["id"],))
     t["referenced_by"] = _referenced_by(db, source["id"], t["schema_name"], t["name"])
     t["record_sets"] = data_policy.record_sets(db, "r.table_id=?", (t["id"],))
+    t["rename_from"] = rename_sources(db, t)                       # K-071 (VY-AN-03)
     try:
         crud.check_scope(db, TABLES, c.principal, t)
         t["can_edit"] = authz.can_write(c.principal, TABLES)
@@ -1790,7 +2043,24 @@ def source_context(c):
     s["queries"] = QUERIES.get(s["platform"], []) + [GENERIC_QUERY]
     s["can_import"] = c.principal.can("manage") and c.principal.auth_type != "api_key"
     s["collectors"] = collection.source_collectors(db, s["id"])
+    s["freshness"] = catalog_freshness(db, s)                     # K-071 (VY-AN-06)
     return s
+
+
+def _collected(db, source_id):
+    """Kaynağın beklenen sıklığı olan etkin katalog toplayıcısı var mı (gecikmesini toplayıcı izler)."""
+    return bool(one(db, """SELECT 1 AS x FROM tdr_data_collectors WHERE source_id=? AND status='active'
+        AND connector<>'openlineage' AND schedule<>'manual'""", (source_id,)))
+
+
+def catalog_freshness(db, source):
+    """K-071 (VY-AN-06): son içe aktarımdan bu yana geçen gün ve politika eşiği (`datagov.catalog_stale_days`)."""
+    limit = int(policy(db, "datagov.catalog_stale_days", 90))
+    last = str(source.get("last_import_at") or "")[:10]
+    days = (date.today() - date.fromisoformat(last)).days if last else None
+    collected = _collected(db, source["id"])
+    return {"days": days, "limit": limit, "collected": collected,
+            "stale": source["status"] == "active" and not collected and (days is None or days > limit)}
 
 
 # ------------------------------------------------------------------ listeler, arama, panolar
@@ -1799,6 +2069,7 @@ FILTERS = {
     "undocumented": f"""(EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active'
         AND NOT {DOC_X}) OR (COALESCE(t.business_name,'')='' AND COALESCE(t.description,'')=''))""",
     "unowned": f"{EFF_OWNER} IS NULL",
+    "nosteward": f"{EFF_STEWARD} IS NULL",                         # K-071 (VY-AN-45)
     "personal": "EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active' AND "
                 "c.personal_data IN ('personal','special'))",
     "critical": "EXISTS (SELECT 1 FROM tdr_data_columns c WHERE c.table_id=t.id AND c.status='active' AND (c.is_critical=1 OR "
@@ -2023,7 +2294,79 @@ def overview(c):
             ORDER BY i.id DESC LIMIT 8"""),
         "collectors": collection.collectors_summary(db),
         "kpis": data_policy.kpis(db),
+        "domain_kpis": data_policy.domain_kpis(db),                 # K-071 (VY-AN-46)
     }
+
+
+# K-071 (VY-AN-11): rol açıklamasındaki her görevin karşılandığı ekran; ekranı olmayan görev kurum prosedürüne bırakılır.
+ROLE_DUTIES = [
+    {"key": "owner", "name": "Veri sahibi", "raci": "A · hesap verir",
+     "who": "Verinin ait olduğu iş biriminin yöneticisi (ör. Satış Direktörü).",
+     "duties": [
+         {"text": "Veri kümesinin gizlilik sınıfına ve kritikliğine karar verir.",
+          "where": "Veri Kataloğu › tablo › Düzenle (gizlilik sınıfı); İş Sözlüğü › terim › kritiklik seviyesi",
+          "link": "catalog"},
+         {"text": "Kişisel veri içeren tabloya erişim ve veri çıkarma taleplerini onaylar.",
+          "where": "Veri talepleri › Onayla (İşlerim: onayımı bekleyen veri talepleri)", "link": "r/data_requests"},
+         {"text": "Erişim gözden geçirmesini onaylar.", "where": "Erişim gözden geçirmeleri (İşlerim)",
+          "link": "r/access_reviews"},
+         {"text": "Sorumlu olduğu sözlük terimlerini onaylar; değişiklik önerisini kabul veya ret eder.",
+          "where": "İş Sözlüğü › terim › Onayla / İade et (İşlerim)", "link": "glossary"},
+         {"text": "Veri alanındaki sahipliğini dönemsel olarak (varsayılan yılda bir) teyit eder.",
+          "where": "Sahiplik Matrisi › Veri alanları › Sahipliği teyit et (İşlerim, GRC Takvimi)", "link": "stewardship"},
+         {"text": "Kritik veri öğesine bağlı kalite kuralının kapatılmasına karar verir.",
+          "where": "Veri Kalitesi › kural › Düzenle (durum ve gerekçe)", "link": "quality"},
+         {"text": "Kalite eşiklerini ve kabul edilebilir hata düzeyini belirler.", "where": None, "link": None,
+          "procedure": "Sistemde ayrı onay adımı yoktur: eşik kararı kurumun veri kalitesi prosedüründe kayda alınır, veri "
+                       "yöneticisi kural ekranına girer; değişiklik denetim izinde görünür."}]},
+    {"key": "steward", "name": "Veri yöneticisi", "raci": "R · yapar",
+     "who": "İş biriminde veriyi en iyi bilen uzman (ör. Satış Operasyon Uzmanı).",
+     "duties": [
+         {"text": "Tablo ve kolonların iş adını ve açıklamasını yazar, sözlük terimine bağlar.",
+          "where": "Veri Kataloğu › tablo › Düzenle; terim › Kolon bağla", "link": "catalog"},
+         {"text": "Terim tanımı önerir ve günceller; sahibine onaya gönderir; gözden geçirme zamanı gelen terimi "
+                  "'Gözden geçirildi' ile kaydeder.", "where": "İş Sözlüğü › terim (İşlerim)", "link": "glossary"},
+         {"text": "Kalite kurallarını tanımlar, ihlalleri izler ve düzeltmeyi takip eder.",
+          "where": "Veri Kalitesi › kurallar, bulgu ve düzeltici faaliyet (İşlerim)", "link": "quality"},
+         {"text": "Kişisel veri ve kritik veri öğesi işaretlerini güncel tutar.",
+          "where": "Kişisel veri keşfi; kolon paneli › Düzenle", "link": "discovery"}]},
+    {"key": "custodian", "name": "Teknik sorumlu", "raci": "R · işletir",
+     "who": "Sistemi işleten BT ekibi veya veritabanı yöneticisi.",
+     "duties": [
+         {"text": "Şema değişikliklerini katalog taramasına yansıtır.",
+          "where": "Veri kaynağı › İçe aktar veya Toplayıcılar", "link": "collectors"},
+         {"text": "Soy ağacındaki veri akış işlerini ve kalite ölçümlerinin teknik tarafını yürütür.",
+          "where": "Soy Kütüğü; Toplayıcılar (kalite planı)", "link": "lineage"},
+         {"text": "Sistemi, yedeği ve teknik erişim tanımlarını işletir; sahibin kararlarını uygular.", "where": None,
+          "link": None, "procedure": "Platform dışı işletim görevidir: BT işletim prosedüründe ve CMDB öğesinin "
+                                     "sorumluluğunda izlenir; veri talebinin uygulanması Veri talepleri ekranındadır."}]},
+]
+
+
+def ownership_due(db, domain, months=None):
+    """K-071 (VY-AN-10): sahiplik teyidinin sonraki tarihi (son teyitten, hiç yoksa kayıttan itibaren)."""
+    months = months or int(policy(db, "datagov.ownership_attest_months", 12))
+    base = str(domain.get("ownership_confirmed_at") or domain.get("created_at") or "")[:10]
+    return _months_ahead(months, date.fromisoformat(base)).isoformat() if base else None
+
+
+def confirm_ownership(c):
+    """K-071 (VY-AN-10): veri alanının sahibi sahipliğini ve atanmış veri yöneticisini teyit eder (DAMA-DMBOK2 bl. 3)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, DOMAINS, "read")
+    d = crud.get(c.db, DOMAINS, c.params["id"])
+    if not d["owner"]:
+        raise crud.Conflict("Veri alanının sahibi atanmamış; önce veri sahibini atayın")
+    if d["owner"] not in _me(c.principal):
+        raise crud.Forbidden("Sahipliği veri alanının sahibi teyit eder; sahip değiştiyse veri alanında yeni sahibi atayın")
+    note = str(c.body.get("note") or "").strip()[:1000] or None
+    now = utcnow()
+    c.db.execute("UPDATE tdr_data_domains SET ownership_confirmed_at=?, ownership_confirmed_by=?, updated_at=? WHERE id=?",
+                 (now, c.principal.username, now, d["id"]))
+    audit.log(c.db, c.principal, "CONFIRM_OWNERSHIP", "data_domains", d["id"],
+              {"owner": d["owner"], "steward": d["steward"], "note": note})
+    fresh = crud.get(c.db, DOMAINS, d["id"])
+    return {"ownership_confirmed_at": now, "next_due": ownership_due(c.db, fresh)}
 
 
 def stewardship(c):
@@ -2054,9 +2397,14 @@ def stewardship(c):
             add(r["person"], role, "terms", r["n"])
     matrix = sorted(({**p, **{k: dict(p[k]) for k in ("owner", "steward", "custodian")}} for p in people.values()),
                     key=lambda p: fold(p["person"]))
-    domains = rows(db, """SELECT d.id, d.code, d.name, d.owner, d.steward, d.parent_id, u.name AS org_unit,
+    domains = rows(db, """SELECT d.id, d.code, d.name, d.owner, d.steward, d.parent_id, d.created_at,
+        d.ownership_confirmed_at, d.ownership_confirmed_by, u.name AS org_unit,
         (SELECT name FROM tdr_data_domains x WHERE x.id=d.parent_id) AS parent_name FROM tdr_data_domains d
         LEFT JOIN tdr_org_units u ON u.id=d.org_unit_id WHERE d.active=1 ORDER BY d.name""")
+    months, me = int(policy(db, "datagov.ownership_attest_months", 12)), _me(c.principal)
+    for d in domains:
+        d["attest_due"] = ownership_due(db, d, months) if d["owner"] else None
+        d["can_confirm"] = bool(d["owner"] and d["owner"] in me and c.principal.auth_type not in ("api_key", "collector"))
     sources = rows(db, """SELECT s.id, s.code, s.name, s.platform, s.owner, s.steward, s.custodian, d.name AS domain_name
         FROM tdr_data_sources s LEFT JOIN tdr_data_domains d ON d.id=s.domain_id WHERE s.status='active' ORDER BY s.name""")
     unowned = one(db, f"""SELECT COUNT(*) AS n FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id {EFFECTIVE}
@@ -2064,7 +2412,7 @@ def stewardship(c):
     no_steward = one(db, f"""SELECT COUNT(*) AS n FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id
         {EFFECTIVE} WHERE t.status<>'removed' AND {EFF_STEWARD} IS NULL""")["n"]
     return {"people": matrix, "domains": domains, "sources": sources, "unowned_tables": unowned,
-            "tables_without_steward": no_steward}
+            "tables_without_steward": no_steward, "roles": ROLE_DUTIES, "attest_months": months}
 
 
 BULK_TABLE = {"owner", "steward", "custodian", "classification", "domain_id", "certified", "status"}
@@ -2136,9 +2484,15 @@ def my_work_items(db, principal):
     out["glossary_review"] = rows(db, f"""SELECT id, code, name AS title, review_date FROM tdr_glossary_terms WHERE
         status='approved' AND owner IN ({marks}) AND review_date <= ? ORDER BY review_date""", (*names, soon))
     out["levels_to_approve"] = data_policy.level_work_items(db, principal)         # K-058
+    months = int(policy(db, "datagov.ownership_attest_months", 12))                 # K-071 (VY-AN-10)
+    out["ownership_attest"] = [
+        {"id": d["id"], "code": d["code"], "title": d["name"], "due_date": due}
+        for d in rows(db, f"SELECT * FROM tdr_data_domains WHERE active=1 AND owner IN ({marks}) ORDER BY name", names)
+        for due in [ownership_due(db, d, months)] if due and due <= soon]
     out.update(privacy.my_work_items(db, principal))
     out.update(collection.my_work_items(db, principal, names))
     out.update(quality.my_work_items(db, principal, names))
+    out.update(lineage.my_work_items(db, principal, names))                         # K-071 (VY-AN-36)
     out.update(ai_inventory.my_work_items(db, principal, names))
     return out
 
@@ -2147,11 +2501,54 @@ def calendar_events(db):
     return rows(db, "SELECT id, code, name, review_date FROM tdr_glossary_terms WHERE status='approved' AND review_date IS NOT NULL")
 
 
+def calendar_extra(db, add, readable):
+    """K-071: GRC Takvimi'ne sahiplik teyidi (VY-AN-10) ve planlanan veri değişikliği (VY-AN-36) olayları."""
+    if readable("data_domains"):
+        months = int(policy(db, "datagov.ownership_attest_months", 12))
+        for d in rows(db, "SELECT * FROM tdr_data_domains WHERE active=1 AND owner IS NOT NULL AND owner<>''"):
+            add("ownership_attest", f"{d['code']} {d['name']} — sahiplik teyidi", ownership_due(db, d, months), None,
+                "data_domains", d["id"], "active")
+    lineage.calendar_events(db, add, readable)
+
+
 def health_checks(db, check, count, readable=lambda name: True):
     population = count(db, "SELECT COUNT(*) AS n FROM tdr_data_tables WHERE status<>'removed'")
     personal = count(db, "SELECT COUNT(*) AS n FROM tdr_data_columns WHERE status='active' AND personal_data IN ('personal','special')")
     stale = (date.today() - timedelta(days=14)).isoformat()
+    catalog_limit = (date.today() - timedelta(days=int(policy(db, "datagov.catalog_stale_days", 90)))).isoformat()
+    months = int(policy(db, "datagov.ownership_attest_months", 12))
+    today = _today()
     return [
+        # K-071 (VY-AN-06): elle içe aktarılan kaynakların katalog tazeliği
+        check("catalog_stale", "Kataloğu eskimiş veri kaynakları",
+              "Etkin toplayıcısı olmayan kaynağın kataloğu politikadaki süreden (datagov.catalog_stale_days) uzun süredir "
+              "yenilenmedi veya hiç içe aktarılmadı; katalog kaynaktaki yapıyı yansıtmıyor olabilir.", "low",
+              [s for s in rows(db, """SELECT s.id, s.code, s.name AS title, s.last_import_at FROM tdr_data_sources s
+              WHERE s.status='active' AND (s.last_import_at IS NULL OR s.last_import_at < ?) AND NOT EXISTS (SELECT 1 FROM
+              tdr_data_collectors x WHERE x.source_id=s.id AND x.status='active' AND x.connector<>'openlineage'
+              AND x.schedule<>'manual') ORDER BY s.name""", (catalog_limit,))][:200], "data_sources",
+              population=count(db, "SELECT COUNT(*) AS n FROM tdr_data_sources WHERE status='active'")),
+        # K-071 (VY-AN-10): sahiplik teyidi süresi geçen veri alanları
+        check("ownership_attest_overdue", "Sahiplik teyidi gecikmiş veri alanları",
+              "Veri sahibi sahipliğini ve veri yöneticisini politikadaki sıklıkta (datagov.ownership_attest_months) teyit "
+              "etmeli; teyitsiz sahiplik ayrılan veya görev değiştiren kişiyi sorumlu gösterebilir (DAMA-DMBOK2 bl. 3).",
+              "low", [{"id": d["id"], "code": d["code"], "title": d["name"]} for d in rows(db, """SELECT * FROM
+              tdr_data_domains WHERE active=1 AND owner IS NOT NULL AND owner<>'' ORDER BY name""")
+                      if (ownership_due(db, d, months) or today) < today][:200], "data_domains", link="stewardship",
+              population=count(db, "SELECT COUNT(*) AS n FROM tdr_data_domains WHERE active=1 AND owner IS NOT NULL")),
+        # K-071 (VY-AN-17, VY-AN-24): kullanım dışı terime bağlı etkin nesneler
+        check("retired_terms_in_use", "Kullanım dışı terime bağlı etkin kolon, tablo, kayıt kümesi veya kalite kuralı",
+              "Kullanım dışı bırakılan terim hâlâ etkin nesnelere anlam veriyor; terim sayfasında 'Bağları taşı' ile yerine "
+              "geçen terime taşıyın veya bağları kaldırın.", "medium",
+              rows(db, """SELECT g.id, g.code, g.name AS title FROM tdr_glossary_terms g WHERE g.status='retired' AND (
+              EXISTS (SELECT 1 FROM tdr_term_columns m JOIN tdr_data_columns c ON c.id=m.column_id JOIN tdr_data_tables t
+                      ON t.id=c.table_id WHERE m.term_id=g.id AND c.status='active' AND t.status<>'removed')
+              OR EXISTS (SELECT 1 FROM tdr_term_tables m JOIN tdr_data_tables t ON t.id=m.table_id WHERE m.term_id=g.id
+                      AND t.status<>'removed')
+              OR EXISTS (SELECT 1 FROM tdr_term_record_sets r WHERE r.term_id=g.id AND r.status='active')
+              OR EXISTS (SELECT 1 FROM tdr_dq_rules r WHERE r.term_id=g.id AND r.status<>'retired')) ORDER BY g.code
+              LIMIT 200"""), "glossary_terms", link="glossary",
+              population=count(db, "SELECT COUNT(*) AS n FROM tdr_glossary_terms WHERE status='retired'")),
         check("data_tables_no_owner", "Sahibi olmayan veri tabloları",
               "Veri sahibi olmayan tabloda tanım, sınıf ve erişim kararını verecek kişi belirsizdir (DAMA-DMBOK: veri sahipliği).",
               "medium", rows(db, f"""SELECT t.id, s.code, CASE WHEN t.schema_name='' THEN t.name ELSE t.schema_name || '.' || t.name END AS title
@@ -2202,6 +2599,10 @@ def register(app):
     app.route("POST", API + "/glossary_terms/{id}/retire", term_retire)
     app.route("POST", API + "/glossary_terms/{id}/links", term_links)
     app.route("POST", API + "/glossary_terms/{id}/related", term_related)
+    app.route("POST", API + "/glossary_terms/{id}/reviewed", term_reviewed)                 # K-071
+    app.route("POST", API + "/glossary_terms/{id}/move-links", term_move_links)
+    app.route("POST", API + "/data_tables/{id}/carry-over", carry_over)
+    app.route("POST", API + "/data_domains/{id}/confirm-ownership", confirm_ownership)
     data_policy.register(app)
     privacy.register(app)
     collection.register(app)
@@ -2212,9 +2613,13 @@ def register(app):
 
 
 def seed(db):
+    for code, (value, description) in DEFAULT_POLICIES.items():
+        db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                   (code, json.dumps(value), description))
     data_policy.seed(db)
     privacy.seed(db)
     collection.seed(db)
+    lineage.seed(db)
     quality.seed(db)
     regulation.seed(db)
     ai_inventory.seed(db)
@@ -2230,3 +2635,12 @@ from . import lineage  # noqa: E402
 from . import quality  # noqa: E402
 from . import regulation  # noqa: E402
 from . import ai_inventory  # noqa: E402
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import POLICY_RULES, int_rule
+    POLICY_RULES.update({"datagov.catalog_stale_days": int_rule(1, 3650, "Gün sayısı"),
+                         "datagov.ownership_attest_months": int_rule(1, 60, "Sıklık (ay)")})
+
+
+_register_policy_rules()

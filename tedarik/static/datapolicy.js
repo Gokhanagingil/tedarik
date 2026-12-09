@@ -10,7 +10,7 @@ function critPill(level) {
 
 // ------------------------------------------------------------------ göstergeler (veri yönetişimi paneli)
 const KPI_LINKS = {catalog_coverage: 'r/cmdb_cis', cataloged_tables: 'catalog?f=uncataloged', linked_tables: 'catalog?f=unlinked',
-  linked_columns: 'catalog?f=undocumented', documented_columns: 'catalog?f=undocumented', owned_tables: 'catalog?f=unowned',
+  linked_columns: 'catalog?f=undocumented', documented_columns: 'catalog?f=undocumented', owned_tables: 'catalog?f=unowned', stewarded_tables: 'catalog?f=nosteward',
   critical_dq: 'health', approved_terms: 'glossary?s=draft'};
 function kpiTrend(history, target) {
   const pts = history.filter(x => x.value !== null && x.value !== undefined);
@@ -24,7 +24,7 @@ function kpiTrend(history, target) {
     s('circle', {cx: x(pts.length - 1), cy: y(pts[pts.length - 1].value), r: 2.6, class: 'kpi-dot'}));
   return svg;
 }
-function kpiPanel(k, {stewarded} = {}) {
+function kpiPanel(k) {
   if (!k || !k.items) return null;
   const by = Object.fromEntries(k.items.map(x => [x.key, x]));
   const g = key => { const x = by[key]; const t = x.target ?? 75; return gauge(x.value, x.label, {suffix: '%', good: t, mid: t - 10, sub: x.denominator ? `${fmt.num(x.numerator)} / ${fmt.num(x.denominator)} · hedef %${fmt.num(x.target)}` : 'ölçülecek kayıt yok'}); };
@@ -38,12 +38,26 @@ function kpiPanel(k, {stewarded} = {}) {
   return h('div', {class: 'panel'},
     h('div', {class: 'panel-title'}, h('h3', {text: 'Yönetişim göstergeleri'}),
       h('span', {class: 'muted small', text: `Veri kümesi: katalogdaki tablo, görünüm veya varlık. Hedefler: Yönetim → Politikalar (datagov.kpi_targets). Katalog kapsamasında sayılan CMDB sınıfları: ${(k.ci_classes || []).map(c => META.option('cmdb_cis', 'ci_class', c)).join(', ')}.`})),
-    h('div', {class: stewarded ? 'gauges five' : 'gauges'}, g('catalog_coverage'), g('cataloged_tables'), g('linked_tables'), g('linked_columns'),
-      stewarded ? gauge(dgPct(stewarded[0], stewarded[1]), 'Veri yöneticisi atanmış', {suffix: '%', sub: `${fmt.num(stewarded[0])} / ${fmt.num(stewarded[1])}`}) : null),
+    h('div', {class: 'gauges five'}, g('catalog_coverage'), g('cataloged_tables'), g('linked_tables'), g('linked_columns'), g('stewarded_tables')),
     h('details', {class: 'kpi-details', open: true}, h('summary', {text: 'Tüm göstergeler, hedefler ve son 6 ayın eğilimi'}),
       h('div', {class: 'tablewrap plain'}, h('table', {class: 'kpi-table'},
         h('thead', {}, h('tr', {}, ['Gösterge', 'Değer', 'Hedef', 'Durum', '30 günde', 'Eğilim'].map(x => h('th', {text: x})))), h('tbody', {}, rowsEl))),
       h('p', {class: 'small muted', text: 'Değer güncel ölçümdür. Geçmiş ve eğilim, günlük zamanlanmış görevin her sabah aynı saatte yazdığı değiştirilemez ölçümlerden çizilir; panelin açılması geçmişe yazmaz. Satıra tıklayınca eksik kayıtların listesi açılır.'})));
+}
+
+// K-071 (VY-AN-46): veri alanı kırılımı; alan hedefi yoksa genel hedef kullanılır
+function domainKpiPanel(k) {
+  if (!k || !k.domains || !k.domains.length) return null;
+  const keys = Object.keys(k.labels);
+  const cell = x => h('td', {class: 'num'}, x.value === null ? h('span', {class: 'muted', text: '—'}) : pill(`%${fmt.num(x.value)}`, x.status),
+    h('div', {class: 'cell-sub', text: `hedef %${fmt.num(x.target)}${x.delta_30 !== null && x.delta_30 !== undefined ? ` · 30 günde ${x.delta_30 > 0 ? '+' : ''}${fmt.num(x.delta_30)}` : ''}`}));
+  return h('details', {class: 'panel kpi-details domain-kpis'}, h('summary', {text: `Veri alanı bazında göstergeler (${k.domains.length} alan)`}),
+    h('p', {class: 'small muted', text: 'Veri kümesi göstergelerinin sorumlu veri alanına göre kırılımı. Alan hedefi Yönetim → Politikalar: datagov.kpi_domain_targets ile verilir; verilmezse genel hedef geçerlidir. Gösterge hedefin 10 puandan fazla altına düşünce alanın sahibi ve veri yöneticisi bildirim alır.'}),
+    h('div', {class: 'tablewrap plain'}, h('table', {class: 'kpi-table'},
+      h('thead', {}, h('tr', {}, h('th', {text: 'Veri alanı'}), h('th', {class: 'num', text: 'Veri kümesi'}), keys.map(key => h('th', {class: 'num', text: k.labels[key]})))),
+      h('tbody', {}, k.domains.map(x => h('tr', {class: 'link', onclick: () => openRecord('data_domains', x.id)},
+        h('td', {}, h('strong', {text: x.name}), h('div', {class: 'cell-sub', text: [x.code, x.org_unit, x.owner ? 'sahip: ' + personName(x.owner) : null].filter(Boolean).join(' · ')})),
+        h('td', {class: 'num', text: fmt.num(x.tables)}), keys.map(key => cell(x.items[key]))))))));
 }
 
 // ------------------------------------------------------------------ kritiklik ve gizlilik tanımları
@@ -61,6 +75,7 @@ async function dgDefinitionsPage() {
     h('p', {class: 'def-text', text: l.definition}),
     l.criteria ? h('div', {class: 'def-block'}, h('span', {class: 'def-label', text: 'Ne zaman seçilir'}), h('p', {text: l.criteria})) : null,
     l.requirements ? h('div', {class: 'def-block'}, h('span', {class: 'def-label', text: 'Gerektirdikleri'}), h('p', {text: l.requirements})) : null,
+    l.question_list && l.question_list.length ? h('div', {class: 'def-block'}, h('span', {class: 'def-label', text: 'Seçim soruları'}), h('ul', {class: 'mini small'}, l.question_list.map(q => h('li', {text: q})))) : null,
     h('div', {class: 'def-basis small'}, h('span', {class: 'def-label', text: 'Dayanak'}), docLink(l)),
     l.pending ? levelPending(l, reload) : null,
     h('div', {class: 'def-foot'},
@@ -68,7 +83,7 @@ async function dgDefinitionsPage() {
       d.can_manage ? h('div', {class: 'chips'},
         l.terms && !l.pending ? btn('Değişiklik öner', () => levelProposal(l, reload), 'ghost small', {title: 'CDE işareti, kalite kuralı zorunluluğu ve gözden geçirme sıklığı terimi olan seviyede dört gözle değişir'}) : null,
         btn('Düzenle', () => recordForm('data_criticality_levels', l, {title: 'Kritiklik seviyesi: ' + l.name, onsaved: reload,
-          ...(l.terms ? {only: ['name', 'position', 'definition', 'criteria', 'requirements', 'document_id', 'active']} : {})}), 'ghost small')) : null));
+          ...(l.terms ? {only: ['name', 'position', 'definition', 'criteria', 'requirements', 'questions', 'document_id', 'active']} : {})}), 'ghost small')) : null));
   const classCard = c => h('article', {class: 'def-card cls-' + c.classification},
     h('div', {class: 'def-head'}, h('h3', {}, pill(c.label, tone(c.classification))),
       h('span', {class: 'muted small', text: `${fmt.num(c.tables)} veri kümesi · ${fmt.num(c.columns)} kolon · ${fmt.num(c.terms)} terim`})),
@@ -149,6 +164,8 @@ function recordSetList(items, {reload, canEdit, show}) {
         show === 'term' ? h('a', {href: '#/glossary/' + r.term_id, class: 'strong', text: r.term_name}) : h('a', {href: '#/catalog/table/' + r.table_id, class: 'strong', text: `${r.source_name} / ${dgPath(r.schema_name, r.table_name)}`}),
         r.status !== 'active' ? pill('Kullanım dışı', 'neutral') : null, broken && r.status === 'active' ? pill('Koşuldaki kolon kaynakta yok', 'bad') : null),
       h('div', {class: 'record-cond', text: r.summary}), r.description ? h('div', {class: 'cell-sub', text: r.description}) : null,
+      r.matched_at ? h('div', {class: 'cell-sub' + (r.matched_count === 0 && r.status === 'active' ? ' warn-text' : ''),
+        text: `Toplayıcının son sayımı (${fmt.datetime(r.matched_at)}): ${fmt.num(r.matched_count)} kayıt${r.matched_count === 0 ? ' — hiçbir kayda uymuyor; kod değerleri değişmiş olabilir.' : ''}`}) : null,
       h('details', {}, h('summary', {class: 'small', text: 'Kaynakta doğrulama sorgusu'}), codeBlock(r.sql, `${r.source_name} (${META.option('data_sources', 'platform', r.platform)})`)),
       canEdit ? h('div', {class: 'toolbar'}, r.status === 'active' ? btn('Düzenle', () => recordSetDialog({record: r, reload}), 'ghost small') : null,
         btn(r.status === 'active' ? 'Kullanım dışı bırak' : 'Yeniden etkinleştir', async () => {

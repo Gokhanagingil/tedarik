@@ -29,15 +29,23 @@ from ..http import API, MAX_UPLOAD_BODY
 from ..labels import CHOICES
 from ..schema import Resource, fk
 from .core import policy
-from .datagov import COLUMNS, EFF_COLS, EFFECTIVE, M, TABLES, TERMS, _notify, _qualified, _table_units, _writable
+from .datagov import (COLUMNS, EFF_COLS, EFFECTIVE, M, TABLES, TERMS, _approvers, _me, _notify, _qualified, _table_units,
+                      _writable)
 
 SEVERITY_WEIGHT = {"low": 1, "medium": 2, "high": 3, "critical": 4}
-DUE_DAYS = {"critical": 15, "high": 30, "medium": 60, "low": 90}
+DUE_DAYS = {"critical": 15, "high": 30, "medium": 60, "low": 90}      # varsayılan; kurum politikadan değiştirir (VY-AN-39)
 DIMENSIONS = ("completeness", "validity", "uniqueness", "consistency", "timeliness")
 SYSTEM = Principal("veri-kalitesi", "ADMIN", "system", "Veri kalitesi motoru")
 DEFAULT_POLICIES = {
     "datagov.dq_volume_change_pct": (50, "Satır sayısı geçmiş ortancadan bu orandan (%) fazla saparsa hacim anomalisi."),
     "datagov.dq_stale_days": (7, "Bu kadar gündür çalışmayan etkin kalite kuralı sağlık kontrolünde listelenir."),
+    # K-071 (VY-AN-39): bulgu ve düzeltici faaliyet termini kodda sabit değil, kurumun politikasıdır
+    "datagov.dq_finding_due_days": (DUE_DAYS, "Veri kalitesi bulgusu ve düzeltici faaliyetinin termin süresi (gün), kuralın "
+                                              "önemine göre: kritik, yüksek, orta, düşük."),
+    # K-071 (VY-AN-42): elle girilen sonuç kanıt ister; kontrole bağlı kuralda ikinci kişi teyit eder
+    "datagov.dq_manual_evidence": (True, "Elle girilen kalite sonucu için kanıt kaydı (KNT-) zorunlu mu."),
+    "datagov.dq_manual_four_eyes": (True, "Kontrole bağlı kuralın elle girilen sonucunu giren dışında ikinci bir kişi teyit "
+                                          "etmeden sonuç yazılmaz (dört göz)."),
 }
 
 RULES = Resource("dq_rules", "Veri Kalitesi Kuralları", {
@@ -47,9 +55,13 @@ RULES = Resource("dq_rules", "Veri Kalitesi Kuralları", {
     "control_id": fk("controls", False), "auto_finding": "INTEGER NOT NULL DEFAULT 1", "term_id": fk("glossary_terms", False),
     "status": "TEXT NOT NULL DEFAULT 'active'", "description": "TEXT", "last_run_at": "TIMESTAMP", "last_result": "TEXT",
     "last_pass_rate": "REAL", "last_message": "TEXT", "finding_id": fk("findings", False), "created_by": "TEXT",
+    "pass_streak": "INTEGER NOT NULL DEFAULT 0",            # K-071 (VY-AN-41): son başarısızlıktan beri art arda geçen sonuç
+    "status_reason": "TEXT",                                # K-071 (VY-AN-43): son durum değişikliğinin gerekçesi
+    "pending_result_json": "TEXT", "pending_by": "TEXT", "pending_at": "TIMESTAMP",   # K-071 (VY-AN-42): teyit bekleyen sonuç
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="VKK", write="write", search=("code", "name"),
-    readonly=("last_run_at", "last_result", "last_pass_rate", "last_message", "finding_id", "created_by"),
+    readonly=("last_run_at", "last_result", "last_pass_rate", "last_message", "finding_id", "created_by", "pass_streak",
+              "pending_result_json", "pending_by", "pending_at"),
     enums={"rule_type": dq_sql.TYPES, "dimension": DIMENSIONS, "severity": tuple(SEVERITY_WEIGHT),
            "status": ("draft", "active", "retired"), "last_result": ("pass", "fail", "error")})
 RESULTS = Resource("dq_results", "Kalite Kuralı Sonuçları", {
@@ -57,19 +69,20 @@ RESULTS = Resource("dq_results", "Kalite Kuralı Sonuçları", {
     "sampled": "INTEGER", "population": "INTEGER",          # K-058: okuma sınırına ulaşan sonuç örneklemedir
     "result": "TEXT NOT NULL", "message": "TEXT", "source": "TEXT NOT NULL", "collector_id": fk("data_collectors", False),
     "execution_id": fk("executions", False), "run_at": "TIMESTAMP NOT NULL", "created_by": "TEXT",
+    "evidence_id": fk("evidence", False), "confirmed_by": "TEXT",      # K-071 (VY-AN-42): elle sonucun kanıtı ve teyidi
     "created_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list",), immutable=True, search=("message",), indexes=(("rule_id", "run_at"),),
+    module=M, api=("list",), immutable=True, search=("message",), indexes=(("rule_id", "run_at"),), retention="created_at",
     enums={"result": ("pass", "fail", "error"), "source": ("collector", "manual")})
 PROFILES = Resource("dq_profiles", "Kolon Profilleri", {
     "table_id": fk("data_tables"), "column_id": fk("data_columns"), "sample_size": "INTEGER NOT NULL",
     "null_count": "INTEGER", "distinct_count": "INTEGER", "min_length": "INTEGER", "max_length": "INTEGER",
     "min_value": "TEXT", "max_value": "TEXT", "collector_id": fk("data_collectors", False),
     "profiled_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list",), immutable=True, search=(), indexes=(("column_id", "profiled_at"),))
+    module=M, api=("list",), immutable=True, search=(), indexes=(("column_id", "profiled_at"),), retention="profiled_at")
 STATS = Resource("dq_table_stats", "Tablo Hacim Ölçümleri", {
     "table_id": fk("data_tables"), "row_count": "INTEGER NOT NULL", "source": "TEXT NOT NULL",
     "measured_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list",), immutable=True, search=(), indexes=(("table_id", "measured_at"),),
+    module=M, api=("list",), immutable=True, search=(), indexes=(("table_id", "measured_at"),), retention="measured_at",
     enums={"source": ("catalog", "rule")})
 ANOMALIES = Resource("dq_anomalies", "Veri Anomalileri", {
     "table_id": fk("data_tables"), "kind": "TEXT NOT NULL DEFAULT 'volume'", "measured": "REAL", "expected": "REAL",
@@ -114,7 +127,43 @@ AUTO_NAMES = {"not_null": "{c} boş olmamalı", "unique": "{c} benzersiz olmalı
               "custom_sql": "{t} özel kural"}
 
 
+def due_days(db, severity):
+    """Bulgu ve DÖF termini (gün): politika `datagov.dq_finding_due_days` (K-071, VY-AN-39)."""
+    days = {**DUE_DAYS, **(policy(db, "datagov.dq_finding_due_days", DUE_DAYS) or {})}
+    return int(days.get(severity) or DUE_DAYS["medium"])
+
+
+def _cde_term(db, rule):
+    """Kuralın bağlı olduğu kritik veri öğesi (CDE) terimi: kuralın terimi veya kolonunun onaylı CDE terimi."""
+    if rule.get("term_id"):
+        term = one(db, "SELECT * FROM tdr_glossary_terms WHERE id=? AND is_critical=1 AND status<>'retired'", (rule["term_id"],))
+        if term:
+            return term
+    if rule.get("column_id"):
+        return one(db, """SELECT g.* FROM tdr_term_columns m JOIN tdr_glossary_terms g ON g.id=m.term_id WHERE m.column_id=?
+            AND g.is_critical=1 AND g.status='approved' ORDER BY g.code LIMIT 1""", (rule["column_id"],))
+    return None
+
+
+def _status_rules(db, data, current, principal):
+    """K-071 (VY-AN-43): durum değişikliği gerekçe ister; CDE terimine bağlı etkin kuralı terimin sahibi (onaylayıcısı) veya
+    veri yönetişimi yöneticisi kapatır."""
+    if not current or principal is None or "status" not in data or data["status"] == current["status"]:
+        return
+    reason = str(data.get("status_reason") or "").strip()
+    if len(reason) < 10:
+        raise crud.Invalid("Kural durumunu değiştirmenin gerekçesini yazın (en az 10 karakter)")
+    data["status_reason"] = reason[:1000]
+    if current["status"] == "active" and data["status"] in ("draft", "retired"):
+        term = _cde_term(db, {**current, **data})
+        if term and not (principal.can("manage") or _me(principal) & _approvers(db, term)):
+            owners = ", ".join(sorted(_approvers(db, term))) or "atanmamış"
+            raise crud.Forbidden(f"Kural kritik veri öğesi terimine bağlı ({term['code']} {term['name']}); kuralı kapatmayı "
+                                 f"terimin sahibi ({owners}) veya veri yönetişimi yöneticisi onaylar ve yapar")
+
+
 def _rule_rules(db, data, current, principal):
+    _status_rules(db, data, current, principal)
     merged = {**(current or {}), **data}
     table = one(db, "SELECT * FROM tdr_data_tables WHERE id=?", (merged.get("table_id"),))
     if not table:
@@ -244,7 +293,7 @@ def _open_finding(db, rule, message, checked, failed, now):
                        (now, message, now, f["id"]))
             return f["id"], False
     table = one(db, "SELECT schema_name, name FROM tdr_data_tables WHERE id=?", (rule["table_id"],))
-    due = (date.today() + timedelta(days=DUE_DAYS[rule["severity"]])).isoformat()
+    due = (date.today() + timedelta(days=due_days(db, rule["severity"]))).isoformat()
     fid = db.execute("""INSERT INTO tdr_findings (code, title, description, severity, status, owner, due_date, recurrence,
         last_seen_at, created_by, created_at, source) VALUES (?,?,?,?,'open',?,?,1,?,'system',?,'data_quality')""",
                      (crud.next_code(db, FINDINGS), f"Veri kalitesi: {rule['name']}"[:300],
@@ -258,13 +307,34 @@ def _action(db, rule, finding_id, now):
     owner = rule["owner"] or (rule["created_by"] if rule["created_by"] not in (None, "system") else None)
     if not owner:
         return None
-    due = (date.today() + timedelta(days=DUE_DAYS[rule["severity"]])).isoformat()
+    due = (date.today() + timedelta(days=due_days(db, rule["severity"]))).isoformat()
     return db.execute("""INSERT INTO tdr_grc_actions (code, title, finding_id, control_id, description, owner, due_date, priority,
         status, created_at) VALUES (?,?,?,?,?,?,?,?,'open',?)""",
                       (crud.next_code(db, ACTIONS), f"Veri düzeltme: {rule['name']}"[:300], finding_id, rule["control_id"],
                        "Hatalı kayıtları kaynakta düzeltin ve hatanın kök nedenini (giriş doğrulaması, arayüz, dönüşüm) giderin; "
                        "kural yeniden çalışıp geçince faaliyeti doğrulamaya gönderin.", owner, due, rule["severity"],
                       now)).lastrowid
+
+
+RECOVERY_MARK = "Düzelme sinyali:"
+
+
+def _recovery_note(db, rule, streak, now):
+    """K-071 (VY-AN-41): açık bulgunun açıklamasına ardışık geçen sonuç sayısı not düşülür; başarısızlıkta not kalkar.
+    Bulgu kendiliğinden kapanmaz; kapanış DÖF sürecindedir."""
+    if not rule.get("finding_id"):
+        return
+    f = one(db, "SELECT id, status, description FROM tdr_findings WHERE id=?", (rule["finding_id"],))
+    if not f or f["status"] not in ("open", "in_progress"):
+        return
+    base = (f["description"] or "").split(RECOVERY_MARK)[0].rstrip()
+    text = base
+    if streak:
+        text = (base + "\n\n" if base else "") + (
+            f"{RECOVERY_MARK} {rule['code']} son başarısızlıktan bu yana art arda {streak} kez geçti (son: {now[:10]}). "
+            "Bulgu kendiliğinden kapanmaz; düzeltici faaliyeti doğrulayıp bulguyu DÖF sürecinde kapatın.")
+    if text != (f["description"] or ""):
+        db.execute("UPDATE tdr_findings SET description=?, updated_at=? WHERE id=?", (text, now, f["id"]))
 
 
 def _sampling(sampled, sample_size, population, checked):
@@ -293,7 +363,8 @@ def _sampling(sampled, sample_size, population, checked):
 
 
 def record_result(db, rule, *, checked=None, failed=None, measured=None, source, principal, collector_id=None, error=None,
-                  run_at=None, sampled=None, sample_size=None, population=None):
+                  run_at=None, sampled=None, sample_size=None, population=None, evidence_id=None, confirmed_by=None,
+                  entered_by=None):
     """Sonucu yazar; başarısızlıkta GRC bağlantısını ve bildirimi işletir. Dönüş: sonuç sözlüğü."""
     now = utcnow()
     run_at = run_at or now
@@ -315,7 +386,9 @@ def record_result(db, rule, *, checked=None, failed=None, measured=None, source,
                 "sample_size": checked, "exceptions": failed,
                 "provenance": {"source": "data_quality", "rule": rule["code"], "collection_status": "complete",
                                "measured": str(measured)[:100] if measured is not None else None,
-                               "sampled": bool(sampled), "population": population}}, source="system")
+                               "sampled": bool(sampled), "population": population,
+                               "entered_by": entered_by, "confirmed_by": confirmed_by,
+                               "evidence_id": evidence_id}}, source="system")
             execution_id, finding_id = r["execution_id"], r["finding_id"]
             if finding_id and not r["finding_repeated"]:
                 action_id = _action(db, rule, finding_id, now)
@@ -324,13 +397,18 @@ def record_result(db, rule, *, checked=None, failed=None, measured=None, source,
         if new:
             action_id = _action(db, rule, finding_id, now)
     db.execute("""INSERT INTO tdr_dq_results (rule_id, checked, failed, measured, pass_rate, sampled, population, result,
-        message, source, collector_id, execution_id, run_at, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        message, source, collector_id, execution_id, run_at, created_by, evidence_id, confirmed_by, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                (rule["id"], checked, failed, None if measured is None else str(measured)[:100], rate, sampled, population,
-                result, message, source, collector_id, execution_id, run_at, principal.username if principal else "system",
-                now))
-    sets = {"last_run_at": run_at, "last_result": result, "last_pass_rate": rate, "last_message": message}
+                result, message, source, collector_id, execution_id, run_at,
+                entered_by or (principal.username if principal else "system"), evidence_id, confirmed_by, now))
+    streak = (rule.get("pass_streak") or 0) + 1 if result == "pass" else 0 if result == "fail" else rule.get("pass_streak") or 0
+    sets = {"last_run_at": run_at, "last_result": result, "last_pass_rate": rate, "last_message": message,
+            "pass_streak": streak}
     if finding_id:
         sets["finding_id"] = finding_id
+    if result in ("pass", "fail"):
+        _recovery_note(db, {**rule, "finding_id": finding_id or rule.get("finding_id")}, streak if result == "pass" else 0, now)
     db.execute(f"UPDATE tdr_dq_rules SET {', '.join(f'{k}=?' for k in sets)}, updated_at=? WHERE id=?",
                (*sets.values(), now, rule["id"]))
     if rule["rule_type"] == "row_count" and result != "error":
@@ -514,7 +592,16 @@ def rule_context(c):
     r["ref"] = {"schema": s["ref_schema"], "table": s["ref_table"], "column": s["ref_column"]} if s["ref_table"] else None
     r["source"] = source
     r["sql"], r["mode"], r["dialect"] = sql, mode, dialect
-    r["results"] = rows(db, "SELECT * FROM tdr_dq_results WHERE rule_id=? ORDER BY run_at DESC, id DESC LIMIT 60", (r["id"],))
+    r["results"] = rows(db, """SELECT x.*, e.code AS evidence_code FROM tdr_dq_results x LEFT JOIN tdr_evidence e
+        ON e.id=x.evidence_id WHERE x.rule_id=? ORDER BY x.run_at DESC, x.id DESC LIMIT 60""", (r["id"],))
+    r["pending_result"] = json.loads(r["pending_result_json"]) if r["pending_result_json"] else None
+    if r["pending_result"] and r["pending_result"].get("evidence_id"):
+        ev = one(db, "SELECT code FROM tdr_evidence WHERE id=?", (r["pending_result"]["evidence_id"],))
+        r["pending_result"]["evidence_code"] = ev["code"] if ev else None
+    r["manual_evidence"] = bool(policy(db, "datagov.dq_manual_evidence", True))
+    r["four_eyes"] = bool(r["control_id"] and policy(db, "datagov.dq_manual_four_eyes", True))
+    cde = _cde_term(db, r)
+    r["cde_term"] = {"id": cde["id"], "code": cde["code"], "name": cde["name"]} if cde else None
     r["control"] = one(db, "SELECT id, code, name FROM tdr_controls WHERE id=?", (r["control_id"],)) if r["control_id"] else None
     r["term"] = one(db, "SELECT id, code, name, status FROM tdr_glossary_terms WHERE id=?", (r["term_id"],)) if r["term_id"] else None
     r["finding"] = one(db, "SELECT id, code, title, status, recurrence FROM tdr_findings WHERE id=?", (r["finding_id"],)) \
@@ -527,19 +614,128 @@ def rule_context(c):
     if can and c.principal.role == "UNIT_USER":
         can = bool(_rule_units(db, r) & c.principal.units)
     r["can_edit"] = can
+    r["can_confirm"] = bool(can and r["pending_result"] and r["pending_by"] not in _me(c.principal))
     return r
+
+
+def _manual_evidence(c, value):
+    """K-071 (VY-AN-42): elle sonucun kanıtı Kanıtlar kaydıdır (KNT-); politika kapatılmadıkça zorunludur."""
+    if value in (None, ""):
+        if policy(c.db, "datagov.dq_manual_evidence", True):
+            raise crud.Invalid("Elle girilen sonuç için kanıt seçin (Kanıtlar kaydı, KNT-): sorgu çıktısı veya ekran görüntüsü")
+        return None
+    from .grc import evidence_visible
+    try:
+        evidence = one(c.db, "SELECT * FROM tdr_evidence WHERE id=?", (int(value),))
+    except (TypeError, ValueError):
+        evidence = None
+    if not evidence or not evidence_visible(c.principal, evidence, c.db):
+        raise crud.Invalid("Kanıt bulunamadı")
+    if evidence["status"] != "current":
+        raise crud.Invalid("Kanıt geçerli olmalı (süresi geçmiş veya arşivlenmiş kanıt kullanılamaz)")
+    return evidence["id"]
 
 
 def manual_result(c):
     rule = crud.get(c.db, RULES, c.params["id"])
     _writable(c, RULES, rule)
+    authz.require_human(c.principal)
     if rule["status"] != "active":
         raise crud.Conflict("Yalnızca etkin kuralın sonucu girilir")
+    if rule["pending_result_json"]:
+        raise crud.Conflict("Bu kuralın teyit bekleyen bir elle sonucu var; önce o teyit edilmeli veya geri çevrilmeli")
     b = c.body
+    evaluate(rule, b.get("checked"), b.get("failed"), b.get("measured"))      # girdiyi şimdi doğrular
+    evidence_id = _manual_evidence(c, b.get("evidence_id"))
+    entry = {"checked": b.get("checked"), "failed": b.get("failed"), "measured": b.get("measured"), "evidence_id": evidence_id}
+    if rule["control_id"] and policy(c.db, "datagov.dq_manual_four_eyes", True):
+        # dört göz: kontrole bağlı kuralın elle sonucu ikinci kişi teyit edince kontrol sonucu olur
+        now = utcnow()
+        c.db.execute("UPDATE tdr_dq_rules SET pending_result_json=?, pending_by=?, pending_at=?, updated_at=? WHERE id=?",
+                     (json.dumps(entry, ensure_ascii=False), c.principal.username, now, now, rule["id"]))
+        audit.log(c.db, c.principal, "DQ_RESULT_SUBMIT", "dq_rules", rule["id"], entry)
+        others = [u for u in _people(c.db, rule) if u not in _me(c.principal)]
+        _notify(c.db, "dq.confirm", f"Veri kalitesi sonucu teyidinizi bekliyor: {rule['code']} {rule['name']}",
+                f"{c.principal.username} kontrole bağlı kural için elle sonuç girdi; sonuç teyit edilince kontrol sonucu olur.",
+                users=others, link=f"#/dqrule/{rule['id']}", object_type="dq_rules", object_id=rule["id"],
+                dedupe=f"dqc:{rule['id']}:{now}")
+        return {"rule": rule["code"], "pending": True}
     out = record_result(c.db, rule, checked=b.get("checked"), failed=b.get("failed"), measured=b.get("measured"),
-                        source="manual", principal=c.principal)
-    audit.log(c.db, c.principal, "DQ_RESULT", "dq_rules", rule["id"], {k: b.get(k) for k in ("checked", "failed", "measured")} | out)
+                        source="manual", principal=c.principal, evidence_id=evidence_id)
+    audit.log(c.db, c.principal, "DQ_RESULT", "dq_rules", rule["id"], entry | out)
     return out
+
+
+def confirm_result(c):
+    """K-071 (VY-AN-42): teyit bekleyen elle sonucu giren dışında bir kişi onaylar; giren veya başkası geri çevirir."""
+    rule = crud.get(c.db, RULES, c.params["id"])
+    _writable(c, RULES, rule)
+    authz.require_human(c.principal)
+    if not rule["pending_result_json"]:
+        raise crud.Conflict("Teyit bekleyen elle sonuç yok")
+    decision = c.body.get("decision")
+    if decision not in ("approve", "reject"):
+        raise crud.Invalid("Karar approve veya reject olmalı")
+    if decision == "approve" and rule["pending_by"] in _me(c.principal):
+        raise crud.Forbidden("Kendi girdiğiniz sonucu teyit edemezsiniz; ikinci bir kişi teyit eder (dört göz)")
+    if decision == "approve" and rule["status"] != "active":
+        raise crud.Conflict("Kural etkin değil; sonucu geri çevirin")
+    note = str(c.body.get("note") or "").strip()
+    if decision == "reject" and len(note) < 5 and rule["pending_by"] not in _me(c.principal):
+        raise crud.Invalid("Geri çevirme gerekçesini yazın")
+    entry, now = json.loads(rule["pending_result_json"]), utcnow()
+    c.db.execute("UPDATE tdr_dq_rules SET pending_result_json=NULL, pending_by=NULL, pending_at=NULL, updated_at=? WHERE id=?",
+                 (now, rule["id"]))
+    if decision == "reject":
+        audit.log(c.db, c.principal, "DQ_RESULT_REJECT", "dq_rules", rule["id"],
+                  {**entry, "note": note[:500], "entered_by": rule["pending_by"]})
+        if rule["pending_by"] not in _me(c.principal):
+            _notify(c.db, "dq.confirm", f"Elle girdiğiniz kalite sonucu geri çevrildi: {rule['code']} {rule['name']}", note,
+                    users=[rule["pending_by"]], link=f"#/dqrule/{rule['id']}", object_type="dq_rules", object_id=rule["id"],
+                    dedupe=f"dqr:{rule['id']}:{now}")
+        return {"rule": rule["code"], "rejected": True}
+    out = record_result(c.db, {**rule, "pending_result_json": None}, checked=entry.get("checked"), failed=entry.get("failed"),
+                        measured=entry.get("measured"), source="manual", principal=c.principal,
+                        evidence_id=entry.get("evidence_id"), confirmed_by=c.principal.username, entered_by=rule["pending_by"])
+    audit.log(c.db, c.principal, "DQ_RESULT_CONFIRM", "dq_rules", rule["id"], {**entry, "entered_by": rule["pending_by"]} | out)
+    return out
+
+
+def upstream_quality(c):
+    """K-071 (VY-AN-37): kök neden görünümü. Yukarı akıştaki (besleyen) tabloların son kalite durumu; kalite hatasında
+    hatanın kaynağa yakın bir tabloda başlayıp başlamadığını gösterir (BCBS 239 ilke 3)."""
+    from .lineage import _adjacency, _walk
+    authz.check(c.principal, RULES, "read")
+    t = crud.get(c.db, TABLES, c.params["id"])
+    _, _, up = _adjacency(c.db)
+    walk = _walk(t["id"], None, lambda x: [(e, e["source_table_id"], e["target_column_id"], e["source_column_id"])
+                                           for e in up.get(x, [])], 300, 10)
+    ids = [tid for tid in walk if tid != t["id"]]
+    if not ids:
+        return {"items": [], "failing": 0}
+    marks = ",".join("?" * len(ids))
+    stats = {r["table_id"]: r for r in rows(c.db, f"""SELECT r.table_id, COUNT(*) AS rules,
+        SUM(CASE WHEN r.last_result='fail' THEN 1 ELSE 0 END) AS failing,
+        SUM(CASE WHEN r.last_result='error' THEN 1 ELSE 0 END) AS errors, MAX(r.last_run_at) AS last_run_at
+        FROM tdr_dq_rules r WHERE r.status='active' AND r.table_id IN ({marks}) GROUP BY r.table_id""", ids)}
+    failing = {}
+    for r in rows(c.db, f"""SELECT id, code, name, table_id, last_message, last_run_at FROM tdr_dq_rules WHERE status='active'
+            AND last_result='fail' AND table_id IN ({marks}) ORDER BY code""", ids):
+        failing.setdefault(r["table_id"], []).append(r)
+    anomalies = {r["table_id"]: r["n"] for r in rows(c.db, f"""SELECT table_id, COUNT(*) AS n FROM tdr_dq_anomalies
+        WHERE status='open' AND table_id IN ({marks}) GROUP BY table_id""", ids)}
+    items = []
+    for x in rows(c.db, f"""SELECT t.id, t.name, t.schema_name, s.name AS source_name FROM tdr_data_tables t
+            JOIN tdr_data_sources s ON s.id=t.source_id WHERE t.id IN ({marks})""", ids):
+        st = stats.get(x["id"]) or {}
+        state = ("fail" if st.get("failing") or anomalies.get(x["id"]) else "error" if st.get("errors")
+                 else "pass" if st.get("rules") else "none")
+        items.append({**x, "depth": walk[x["id"]][0], "rules": st.get("rules") or 0, "failing": st.get("failing") or 0,
+                      "errors": st.get("errors") or 0, "last_run_at": st.get("last_run_at"), "anomalies": anomalies.get(x["id"], 0),
+                      "failing_rules": failing.get(x["id"], [])[:5], "state": state})
+    order = {"fail": 0, "error": 1, "none": 2, "pass": 3}
+    items.sort(key=lambda i: (i["depth"], order[i["state"]], i["source_name"], i["name"]))
+    return {"items": items, "failing": sum(1 for i in items if i["state"] == "fail")}
 
 
 def _latest_profiles(db, table_id):
@@ -739,8 +935,10 @@ def collector_plan(c):
         tables = [{"schema": t["schema_name"], "table": t["name"]} for t in rows(db, """SELECT t.schema_name, t.name FROM
             tdr_data_tables t WHERE t.source_id=? AND t.status<>'removed' AND t.object_type<>'view' ORDER BY t.certified DESC,
             (SELECT COUNT(*) FROM tdr_dq_rules r WHERE r.table_id=t.id) DESC, t.name LIMIT 300""", (source["id"],))]
+    from .data_policy import collector_record_plan
     return {"dialect": dq_sql.dialect_of(source["platform"]), "rules": rules,
-            "profile": {"rows": col["profile_rows"], "tables": tables}, "sensitive": sensitive}
+            "profile": {"rows": col["profile_rows"], "tables": tables}, "sensitive": sensitive,
+            "record_sets": collector_record_plan(db, source["id"])}             # K-071 (VY-AN-22, VY-AN-23)
 
 
 def collector_results(c):
@@ -794,6 +992,9 @@ def collector_results(c):
                         None if st.get("min") is None else str(st["min"])[:100], None if st.get("max") is None else str(st["max"])[:100],
                         col["id"], now))
         out["profiles"] += 1
+    if c.body.get("record_counts"):
+        from .data_policy import collector_record_counts
+        out["record_counts"] = collector_record_counts(db, col["source_id"], c.body.get("record_counts"))
     db.execute("UPDATE tdr_data_collectors SET last_seen_at=?, client_version=COALESCE(?, client_version), updated_at=? WHERE id=?",
                (now, client.get("version"), now, col["id"]))
     audit.log(db, c.principal, "COLLECT_QUALITY", "data_sources", col["source_id"], {"collector": col["code"], **out})
@@ -804,8 +1005,13 @@ def collector_results(c):
 
 def my_work_items(db, principal, names):
     marks = ",".join("?" * len(names))
+    me = set(names)
+    confirm = [{"id": r["id"], "code": r["code"], "title": r["name"], "entered_by": r["pending_by"], "pending_at": r["pending_at"]}
+               for r in rows(db, "SELECT * FROM tdr_dq_rules WHERE pending_result_json IS NOT NULL ORDER BY pending_at")
+               if r["pending_by"] not in me and me & set(_people(db, r))]
     return {"dq_failing": rows(db, f"""SELECT r.id, r.code, r.name AS title, r.last_result, r.last_message FROM tdr_dq_rules r
-        WHERE r.status='active' AND r.last_result IN ('fail','error') AND r.owner IN ({marks}) ORDER BY r.code""", names)}
+        WHERE r.status='active' AND r.last_result IN ('fail','error') AND r.owner IN ({marks}) ORDER BY r.code""", names),
+            "dq_to_confirm": confirm}
 
 
 def health_checks(db, check, count, readable=lambda name: True):
@@ -838,6 +1044,8 @@ def register(app):
     app.route("GET", API + "/datagov/quality/rules", rule_list)
     app.route("GET", API + "/dq_rules/{id}/context", rule_context)
     app.route("POST", API + "/dq_rules/{id}/results", manual_result)
+    app.route("POST", API + "/dq_rules/{id}/results/confirm", confirm_result)
+    app.route("GET", API + "/data_tables/{id}/upstream-quality", upstream_quality)
     app.route("POST", API + "/dq_anomalies/{id}/acknowledge", acknowledge)
     app.route("GET", API + "/data_tables/{id}/quality", table_quality)
     app.route("GET", API + "/data_columns/{id}/quality", column_quality)
@@ -846,9 +1054,12 @@ def register(app):
 
 
 def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
-    from .core import POLICY_RULES, int_rule, number_rule
+    from .core import POLICY_RULES, bool_rule, int_rule, keyed_ints_rule, number_rule
     POLICY_RULES.update({"datagov.dq_stale_days": int_rule(1, 365, "Gün sayısı"),
-                         "datagov.dq_volume_change_pct": number_rule(1, 1000, "Sapma oranı (%)")})
+                         "datagov.dq_volume_change_pct": number_rule(1, 1000, "Sapma oranı (%)"),
+                         "datagov.dq_finding_due_days": keyed_ints_rule(tuple(DUE_DAYS), 1, 365, "Termin süreleri (gün)",
+                                                                        ascending=True),
+                         "datagov.dq_manual_evidence": bool_rule(), "datagov.dq_manual_four_eyes": bool_rule()})
 
 
 _register_policy_rules()

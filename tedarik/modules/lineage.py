@@ -20,15 +20,18 @@ import io
 import json
 import re
 from collections import Counter, OrderedDict, deque
+from datetime import date, timedelta
 
 from .. import audit, auth as authz, crud
+from . import reminder
+from .core import policy
 from ..db import fold, one, rows, utcnow
 from ..files import SafeCsv
 from ..http import API, MAX_UPLOAD_BODY, Raw
 from ..labels import CHOICES
 from ..schema import Resource, fk
-from .datagov import (COLUMNS, EFF_COLS, EFFECTIVE, M, SOURCES, TABLES, _ids, _notify, _payload, _processes, _qualified,
-                      _read_any, _table_units, _text, _writable, norm_header)
+from .datagov import (COLUMNS, EFF_COLS, EFFECTIVE, M, SOURCES, TABLES, _ids, _me, _notify, _payload, _processes,
+                      _qualified, _read_any, _table_units, _text, _today, _writable, norm_header)
 
 KINDS = ("direct", "transform", "aggregate", "indirect", "other")
 METHODS = ("manual", "excel", "openlineage", "dbt")
@@ -36,6 +39,13 @@ SYSTEMS = ("airflow", "spark", "dbt", "flink", "ssis", "adf", "sap_ds", "informa
 RUN_STATES = ("START", "RUNNING", "COMPLETE", "FAIL", "ABORT", "OTHER")
 MAX_NODES = 150
 MAX_IMPACT = 2000
+DEFAULT_POLICIES = {
+    "datagov.lineage_stale_days": (90, "OpenLineage veya dbt ile gelen bağlantı bu kadar gündür yeniden görülmediyse sağlık "
+                                       "kontrolünde 'eskimiş bağlantı' olarak listelenir (K-071)."),
+    "datagov.impact_followup_days": (7, "Etki bildirimindeki planlanan tarihten bu kadar gün sonra katalogda şema değişikliği "
+                                        "görülmezse bildirim 'değişiklik görülmedi' olur ve gönderene iletilir (K-071)."),
+}
+NOTICE_STATES = ("planned", "realized", "not_observed", "cancelled")
 
 JOBS = Resource("lineage_jobs", "Veri Akış İşleri", {
     "code": "TEXT UNIQUE", "name": "TEXT NOT NULL", "system": "TEXT NOT NULL DEFAULT 'other'", "namespace": "TEXT",
@@ -60,7 +70,41 @@ EVENTS = Resource("lineage_events", "OpenLineage Olayları", {
     "job_id": fk("lineage_jobs", False), "job_namespace": "TEXT", "job_name": "TEXT", "producer": "TEXT",
     "datasets_json": "TEXT", "edges_new": "INTEGER NOT NULL DEFAULT 0", "edges_seen": "INTEGER NOT NULL DEFAULT 0",
     "unresolved_json": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list",), immutable=True, search=("job_name", "job_namespace"))
+    module=M, api=("list",), immutable=True, search=("job_name", "job_namespace"), retention="created_at")
+
+# K-071 (VY-AN-36): etki bildirimi kayıttır; alıcıların yanıtı (bilgi alındı, itiraz) ve planlanan tarihte değişikliğin
+# katalogda görülüp görülmediği izlenir.
+NOTICES = Resource("impact_notices", "Etki Bildirimleri", {
+    "code": "TEXT UNIQUE", "table_id": fk("data_tables"), "column_id": fk("data_columns", False), "note": "TEXT NOT NULL",
+    "planned_on": "DATE", "change_ref": "TEXT", "people_json": "TEXT", "affected": "INTEGER NOT NULL DEFAULT 0",
+    "status": "TEXT NOT NULL DEFAULT 'planned'", "outcome_note": "TEXT", "realized_at": "TIMESTAMP", "checked_at": "TIMESTAMP",
+    "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    module=M, code_prefix="ETB", write="write", api=("list", "get", "update"), search=("code", "note", "change_ref"),
+    readonly=("table_id", "column_id", "note", "people_json", "affected", "status", "outcome_note", "realized_at",
+              "checked_at", "created_by"),
+    enums={"status": NOTICE_STATES}, indexes=(("table_id",),))
+RESPONSES = Resource("impact_notice_responses", "Etki Bildirimi Yanıtları", {
+    "notice_id": fk("impact_notices"), "person": "TEXT NOT NULL", "response": "TEXT NOT NULL", "comment": "TEXT",
+    "created_at": "TIMESTAMP NOT NULL"},
+    module=M, api=("list",), immutable=True, search=("person", "comment"), enums={"response": ("ack", "objection")},
+    indexes=(("notice_id",),))
+
+
+def _notice_units(db, record):
+    table = one(db, "SELECT source_id, domain_id FROM tdr_data_tables WHERE id=?", (record.get("table_id"),))
+    return _table_units(db, table) if table else set()
+
+
+def _notice_rules(db, data, current, principal):
+    if current is not None and "planned_on" in data and str(data["planned_on"] or "") != str(current["planned_on"] or ""):
+        if current["status"] != "planned":
+            raise crud.Conflict("Sonuçlanmış etki bildiriminin tarihi değiştirilemez; yeni bildirim gönderin")
+    if current is not None and "change_ref" in data:
+        data["change_ref"] = str(data["change_ref"] or "").strip()[:200] or None
+
+
+NOTICES.scope = _notice_units
+NOTICES.before_save = _notice_rules
 Resource("data_table_controls", "Veri varlığı kontrolleri", {
     "table_id": fk("data_tables"), "control_id": fk("controls"), "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
     module=M, unique=(("table_id", "control_id"),), api=(), search=())
@@ -311,8 +355,11 @@ def openlineage_receive(c):
     c.db.execute("UPDATE tdr_data_collectors SET last_seen_at=?, last_push_at=?, last_result='ok', last_message=?, "
                  "overdue_notified_at=NULL, updated_at=? WHERE id=?",
                  (now, now, f"OpenLineage: {out['accepted']} olay, {out['edges_new']} yeni bağlantı", now, col["id"]))
-    if out["edges_new"]:
-        audit.log(c.db, c.principal, "LINEAGE", "lineage_edges", 0, {"collector": col["code"], **out})
+    # K-071 (VY-AN-34): her alım özet sayılarla denetim izine yazılır (yalnızca güncellenen veya eşlenemeyen olaylar da)
+    audit.log(c.db, c.principal, "LINEAGE", "lineage_edges", 0,
+              {"collector": col["code"], "accepted": out["accepted"], "edges_new": out["edges_new"],
+               "edges_seen": out["edges_seen"], "unresolved": len(out["unresolved"]),
+               "unresolved_sample": out["unresolved"][:10]})
     return out
 
 
@@ -731,9 +778,23 @@ def _impact(db, app, table, column_id):
                 JOIN tdr_controls k ON k.id=p.control_id WHERE p.process_id IN ({','.join('?' * len(pids))}) AND k.active=1""", pids):
             controls.setdefault(k["id"], {**{x: k[x] for x in ("id", "code", "name", "owner")},
                                           "via": f"Süreç {processes[k['process_id']]['name']}"})
-    terms = rows(db, f"""SELECT DISTINCT g.id, g.code, g.name, g.owner FROM tdr_glossary_terms g WHERE g.status<>'retired' AND
-        (g.id IN (SELECT term_id FROM tdr_term_tables WHERE table_id IN ({marks})) OR g.id IN (SELECT m.term_id FROM tdr_term_columns m
-         JOIN tdr_data_columns dc ON dc.id=m.column_id WHERE dc.table_id IN ({marks}))) ORDER BY g.name""", (*all_ids, *all_ids))
+    terms = rows(db, f"""SELECT g.id, g.code, g.name, g.owner, g.steward, MIN(x.via) AS via FROM tdr_glossary_terms g JOIN (
+        SELECT term_id, 'tablo' AS via FROM tdr_term_tables WHERE table_id IN ({marks})
+        UNION ALL SELECT m.term_id, 'kolon' FROM tdr_term_columns m JOIN tdr_data_columns dc ON dc.id=m.column_id
+            WHERE dc.table_id IN ({marks})
+        UNION ALL SELECT term_id, 'kayıt kümesi' FROM tdr_term_record_sets WHERE status='active' AND table_id IN ({marks})
+        ) x ON x.term_id=g.id WHERE g.status<>'retired' GROUP BY g.id, g.code, g.name, g.owner, g.steward ORDER BY g.name""",
+                 (*all_ids, *all_ids, *all_ids))
+    # K-071 (VY-AN-25): kolon odaklı etkide, odak tablodaki kayıt kümesi yalnızca koşulu o kolonu kullanıyorsa sayılır
+    if column_id:
+        focus_sets = {r["term_id"] for r in rows(db, """SELECT term_id, conditions_json FROM tdr_term_record_sets
+            WHERE status='active' AND table_id=?""", (table["id"],))
+                      if any(c.get("column_id") == column_id for c in json.loads(r["conditions_json"] or "[]"))}
+        for t in terms:
+            if t["id"] in focus_sets:
+                t["via"] = "kayıt kümesi (kolon koşulu)"
+    for t in terms:
+        t["via_label"] = {"tablo": "Tablo bağı", "kolon": "Kolon bağı", "kayıt kümesi": "Kayıt kümesi"}.get(t["via"], t["via"])
     risks = rows(db, f"""SELECT DISTINCT r.id, r.code, r.title, r.status FROM tdr_risk_data_tables m JOIN tdr_supplier_risks r
         ON r.id=m.risk_id WHERE m.table_id IN ({marks}) AND r.status IN ('open','in_treatment') ORDER BY r.code""", all_ids)
     from .ai_inventory import impact_systems
@@ -745,6 +806,14 @@ def _impact(db, app, table, column_id):
                 p = people.setdefault(a[role], {"person": a[role], "roles": set(), "tables": 0})
                 p["roles"].add(label)
                 p["tables"] += 1
+    for role, label in (("eff_owner", "Değişen tablonun veri sahibi"), ("eff_steward", "Değişen tablonun veri yöneticisi"),
+                        ("eff_custodian", "Değişen tablonun teknik sorumlusu")):     # K-071 (VY-AN-35)
+        if focus.get(role):
+            people.setdefault(focus[role], {"person": focus[role], "roles": set(), "tables": 0})["roles"].add(label)
+    for t in terms:
+        for role, label in (("owner", "Terim sahibi"), ("steward", "Terim veri yöneticisi")):
+            if t.get(role):
+                people.setdefault(t[role], {"person": t[role], "roles": set(), "tables": 0})["roles"].add(label)
     for k in controls.values():
         if k["owner"]:
             people.setdefault(k["owner"], {"person": k["owner"], "roles": set(), "tables": 0})["roles"].add("Kontrol sahibi")
@@ -775,7 +844,56 @@ def impact(c):
         raise crud.Invalid("Kolon bu tabloya ait değil")
     out = _impact(c.db, c.app, table, column_id)
     out["can_notify"] = authz.can_write(c.principal, TABLES) and c.principal.auth_type not in ("api_key", "collector")
+    out["notices"] = notices_for(c.db, c.principal, table["id"])
     return out
+
+
+def notices_for(db, principal, table_id=None, notice_id=None):
+    """Etki bildirimleri ve alıcıların son yanıtları (kişi başına en yeni yanıt geçerlidir)."""
+    where, args = ("n.id=?", (notice_id,)) if notice_id else ("n.table_id=?", (table_id,))
+    items = rows(db, f"""SELECT n.*, t.name AS table_name, t.schema_name, c.name AS column_name FROM tdr_impact_notices n
+        JOIN tdr_data_tables t ON t.id=n.table_id LEFT JOIN tdr_data_columns c ON c.id=n.column_id WHERE {where}
+        ORDER BY n.id DESC LIMIT 20""", args)
+    me = _me(principal) if principal else set()
+    for n in items:
+        people = json.loads(n.pop("people_json") or "[]")
+        latest = {}
+        for r in rows(db, "SELECT * FROM tdr_impact_notice_responses WHERE notice_id=? ORDER BY id", (n["id"],)):
+            latest[r["person"]] = r
+        n["people"] = [{"person": p, "response": (latest.get(p) or {}).get("response"),
+                        "comment": (latest.get(p) or {}).get("comment"), "at": (latest.get(p) or {}).get("created_at")}
+                       for p in people]
+        n["counts"] = dict(Counter(p["response"] or "waiting" for p in n["people"]))
+        n["can_respond"] = bool(me & set(people)) and principal.auth_type not in ("api_key", "collector")
+        n["my_response"] = next(((latest.get(u) or {}).get("response") for u in me if latest.get(u)), None)
+    return items
+
+
+def notice_respond(c):
+    """K-071 (VY-AN-36): alıcı bildirimi "bilgi alındı" veya gerekçeli "itiraz" ile yanıtlar; itiraz gönderene iletilir."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, NOTICES, "read")
+    n = crud.get(c.db, NOTICES, c.params["id"])
+    people = json.loads(n["people_json"] or "[]")
+    mine = sorted(_me(c.principal) & set(people))
+    if not mine:
+        raise crud.Forbidden("Bu etki bildirimini yalnızca alıcıları yanıtlar")
+    response = c.body.get("response")
+    if response not in ("ack", "objection"):
+        raise crud.Invalid("Yanıt 'ack' (bilgi alındı) veya 'objection' (itiraz) olmalı")
+    comment = str(c.body.get("comment") or "").strip()[:2000] or None
+    if response == "objection" and len(comment or "") < 10:
+        raise crud.Invalid("İtirazın gerekçesini yazın (en az 10 karakter): hangi rapor, süreç veya sistem nasıl etkilenir")
+    now = utcnow()
+    c.db.execute("""INSERT INTO tdr_impact_notice_responses (notice_id, person, response, comment, created_at)
+        VALUES (?,?,?,?,?)""", (n["id"], mine[0], response, comment, now))
+    audit.log(c.db, c.principal, "IMPACT_RESPONSE", "impact_notices", n["id"], {"response": response, "comment": comment})
+    if response == "objection" and n["created_by"]:
+        _notify(c.db, "catalog.impact_followup", f"Etki bildirimine itiraz: {n['code']}",
+                f"{mine[0]} planlanan değişikliğe itiraz etti:\n{comment}\n\nPlanlanan değişiklik: {n['note']}",
+                users=[n["created_by"]], link=f"#/impact/{n['table_id']}", object_type="impact_notices", object_id=n["id"],
+                dedupe=f"impact-objection:{n['id']}:{mine[0]}:{now[:16]}")
+    return notices_for(c.db, c.principal, notice_id=n["id"])[0]
 
 
 def impact_export(c):
@@ -817,20 +935,110 @@ def impact_notify(c):
     r = _impact(c.db, c.app, table, column_id)
     target = _qualified(r["focus"]["schema"], r["focus"]["name"], r["focus"]["column"])
     when = str(c.body.get("planned_on") or "").strip()[:10]
+    if when:
+        try:
+            date.fromisoformat(when)
+        except ValueError:
+            raise crud.Invalid("Planlanan tarih YYYY-AA-GG olmalı") from None
     lines = [f"• {_qualified(a['schema'], a['name'])} ({a['source']})" + (" — rapor/model" if a["report"] else "")
              for a in r["affected"][:40]]
+    me = _me(c.principal)
+    people = [p for p in r["people"] if p["person"] not in me]      # gönderen kendine bildirim almaz
+    # K-071 (VY-AN-36): bildirim kayıt olur; alıcılar yanıtlar, planlanan tarihte katalogla karşılaştırılır
+    notice_id = crud.insert(c.db, NOTICES, {
+        "table_id": table["id"], "column_id": column_id, "note": note[:4000], "planned_on": when or None,
+        "change_ref": str(c.body.get("change_ref") or "").strip()[:200] or None,
+        "people_json": json.dumps([p["person"] for p in people], ensure_ascii=False), "affected": len(r["affected"]),
+        "status": "planned", "created_by": c.principal.username}, c.principal)
+    notice = crud.get(c.db, NOTICES, notice_id)
     sent = 0
-    for p in r["people"]:
-        sent += _notify(c.db, "catalog.impact", f"Planlanan veri değişikliği: {target}",
+    for p in people:
+        sent += _notify(c.db, "catalog.impact", f"Planlanan veri değişikliği: {target} ({notice['code']})",
                         f"{target} ({r['focus']['source']}) üzerinde planlanan değişiklik" + (f" ({when})" if when else "") +
                         f":\n{note}\n\nAşağı akışta etkilenebilecek {len(r['affected'])} nesne var; sizin sorumluluğunuzdaki "
-                        f"rollere göre ({', '.join(p['roles'])}) gözden geçirin:\n" + "\n".join(lines),
+                        f"rollere göre ({', '.join(p['roles'])}) gözden geçirin:\n" + "\n".join(lines) +
+                        "\n\nEtki ekranında 'Bilgi alındı' veya 'İtiraz et' ile yanıtlayın (İşlerim'de de görünür).",
                         users=[p["person"]], link=f"#/impact/{table['id']}" + (f"?c={column_id}" if column_id else ""),
-                        object_type="data_tables", object_id=table["id"],
-                        dedupe=f"impact:{table['id']}:{column_id or 0}:{fold(note)[:40]}")
-    audit.log(c.db, c.principal, "IMPACT_NOTICE", "data_tables", table["id"],
-              {"column_id": column_id, "note": note[:500], "people": [p["person"] for p in r["people"]], "queued": sent})
-    return {"people": len(r["people"]), "queued": sent}
+                        object_type="impact_notices", object_id=notice_id, dedupe=f"impact:{notice_id}")
+    audit.log(c.db, c.principal, "IMPACT_NOTICE", "impact_notices", notice_id,
+              {"table_id": table["id"], "column_id": column_id, "note": note[:500], "planned_on": when or None,
+               "people": [p["person"] for p in people], "queued": sent})
+    return {"people": len(people), "queued": sent, "notice": {"id": notice_id, "code": notice["code"]}}
+
+
+def _changes_since(db, notice):
+    """Bildirimden sonra odak tabloda (kolon odaklıysa o kolonda) katalogda görülen şema değişiklikleri."""
+    found = rows(db, """SELECT id, change, column_id, created_at FROM tdr_catalog_changes WHERE table_id=? AND created_at >= ?
+        ORDER BY id LIMIT 50""", (notice["table_id"], notice["created_at"]))
+    if notice["column_id"]:
+        found = [x for x in found if x["column_id"] in (None, notice["column_id"])]
+    return found
+
+
+@reminder
+def impact_followup(db, app):
+    """K-071 (VY-AN-36): planlanan tarihi geçen etki bildirimi katalog değişiklikleriyle karşılaştırılır. Değişiklik
+    görüldüyse "gerçekleşti", tarihten politika süresi sonra hâlâ görülmediyse "değişiklik görülmedi" olur; sonuç
+    gönderene bildirilir."""
+    if not app.enabled("datagov"):
+        return 0
+    grace = int(policy(db, "datagov.impact_followup_days", 7))
+    today, n, now = date.today(), 0, utcnow()
+    for notice in rows(db, "SELECT * FROM tdr_impact_notices WHERE status='planned' AND planned_on IS NOT NULL"):
+        planned = date.fromisoformat(str(notice["planned_on"])[:10])
+        if planned > today:
+            continue
+        changes = _changes_since(db, notice)
+        if changes:
+            status, outcome = "realized", f"Katalogda {len(changes)} şema değişikliği görüldü (ilki {str(changes[0]['created_at'])[:10]})."
+        elif (today - planned).days >= grace:
+            status, outcome = "not_observed", (f"Planlanan tarihten {grace} gün sonra katalogda bu nesnede şema değişikliği "
+                                               "görülmedi: değişiklik ertelendiyse yeni tarih girin, yapıldıysa kataloğu yenileyin.")
+        else:
+            db.execute("UPDATE tdr_impact_notices SET checked_at=? WHERE id=?", (now, notice["id"]))
+            continue
+        db.execute("""UPDATE tdr_impact_notices SET status=?, outcome_note=?, realized_at=?, checked_at=?, updated_at=?
+            WHERE id=?""", (status, outcome, now if status == "realized" else None, now, now, notice["id"]))
+        audit.log(db, _engine(), "IMPACT_FOLLOWUP", "impact_notices", notice["id"], {"status": status, "changes": len(changes)})
+        if notice["created_by"]:
+            n += _notify(db, "catalog.impact_followup", f"Etki bildirimi sonuçlandı: {notice['code']} — "
+                         + CHOICES.get("impact_notices.status", {}).get(status, status), outcome + f"\n\nBildirim: {notice['note']}",
+                         users=[notice["created_by"]], link=f"#/impact/{notice['table_id']}", object_type="impact_notices",
+                         object_id=notice["id"], dedupe=f"impact-followup:{notice['id']}:{status}")
+    return n
+
+
+def _engine():
+    from .quality import SYSTEM
+    return SYSTEM
+
+
+def my_work_items(db, principal, names):
+    """K-071 (VY-AN-36): yanıt bekleyen etki bildirimleri (planlı ve son 60 gün)."""
+    since = (date.today() - timedelta(days=60)).isoformat()
+    me, out = set(names), []
+    for n in rows(db, """SELECT n.*, t.name AS table_name FROM tdr_impact_notices n JOIN tdr_data_tables t ON t.id=n.table_id
+            WHERE n.status='planned' AND n.created_at >= ? ORDER BY n.id DESC LIMIT 200""", (since,)):
+        people = set(json.loads(n["people_json"] or "[]")) & me
+        if not people:
+            continue
+        marks = ",".join("?" * len(people))
+        if one(db, f"SELECT 1 AS x FROM tdr_impact_notice_responses WHERE notice_id=? AND person IN ({marks})",
+               (n["id"], *people)):
+            continue
+        out.append({"id": n["id"], "code": n["code"], "title": f"{n['table_name']}: {n['note'][:80]}",
+                    "due_date": str(n["planned_on"])[:10] if n["planned_on"] else None, "table_id": n["table_id"]})
+    return {"impact_responses": out}
+
+
+def calendar_events(db, add, readable):
+    """GRC Takvimi: planlanan veri değişiklikleri (etki bildirimleri)."""
+    if not readable("impact_notices"):
+        return
+    for n in rows(db, """SELECT n.id, n.code, n.planned_on, n.status, n.table_id, t.name AS table_name FROM tdr_impact_notices n
+            JOIN tdr_data_tables t ON t.id=n.table_id WHERE n.planned_on IS NOT NULL AND n.status<>'cancelled'"""):
+        add("impact_planned", f"{n['code']} {n['table_name']} — planlanan değişiklik", n["planned_on"], None,
+            "impact_notices", n["id"], n["status"])
 
 
 # ------------------------------------------------------------------ tablo ve kolon ekranları
@@ -959,10 +1167,39 @@ def health_checks(db, check, count, readable=lambda name: True):
         LEFT JOIN tdr_data_columns sc ON sc.id=e.source_column_id LEFT JOIN tdr_data_columns tc ON tc.id=e.target_column_id
         WHERE e.status='active' AND (st.status='removed' OR tt.status='removed' OR sc.status='removed' OR tc.status='removed')
         ORDER BY e.id LIMIT 200""")
+    days = int(policy(db, "datagov.lineage_stale_days", 90))
+    limit = (date.today() - timedelta(days=days)).isoformat()
+    stale = rows(db, """SELECT e.id, st.name || ' → ' || tt.name AS code, COALESCE(j.name, '') AS title, e.last_seen_at
+        FROM tdr_lineage_edges e JOIN tdr_data_tables st ON st.id=e.source_table_id JOIN tdr_data_tables tt ON tt.id=e.target_table_id
+        LEFT JOIN tdr_lineage_jobs j ON j.id=e.job_id WHERE e.status='active' AND e.method='openlineage'
+        AND COALESCE(e.last_seen_at, e.created_at) < ? ORDER BY e.last_seen_at LIMIT 200""", (limit,))
+    for s in stale:
+        s["title"] = (s["title"] + " · " if s["title"] else "") + "son görülme " + str(s["last_seen_at"] or "—")[:10]
     return [check("lineage_broken", "Kaynakta kaldırılmış nesneye bağlı soy kütüğü bağlantıları",
                   "Kaldırılan tablo veya kolon aşağı akıştaki rapor ve sistemleri besliyordu; akış ya güncellenmeli ya da "
                   "bağlantı kaldırılmalı.", "medium", broken, "lineage_edges", link="lineage",
-                  population=count(db, "SELECT COUNT(*) AS n FROM tdr_lineage_edges WHERE status='active'"))]
+                  population=count(db, "SELECT COUNT(*) AS n FROM tdr_lineage_edges WHERE status='active'")),
+            # K-071 (VY-AN-33)
+            check("lineage_stale", "Uzun süredir görülmeyen OpenLineage bağlantıları",
+                  f"Bağlantı {days} gündür (datagov.lineage_stale_days) OpenLineage olaylarında görülmedi; iş kaldırılmış "
+                  "veya değişmiş olabilir. Akış hâlâ varsa iş yeniden çalışınca güncellenir; yoksa bağlantıyı 'Kaldırıldı' yapın.",
+                  "low", stale, "lineage_edges", link="lineage",
+                  population=count(db, "SELECT COUNT(*) AS n FROM tdr_lineage_edges WHERE status='active' AND method='openlineage'"))]
+
+
+def seed(db):
+    for code, (value, description) in DEFAULT_POLICIES.items():
+        db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                   (code, json.dumps(value), description))
+
+
+def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
+    from .core import POLICY_RULES, int_rule
+    POLICY_RULES.update({"datagov.lineage_stale_days": int_rule(7, 3650, "Gün sayısı"),
+                         "datagov.impact_followup_days": int_rule(1, 90, "Gün sayısı")})
+
+
+_register_policy_rules()
 
 
 def register(app):
@@ -978,5 +1215,6 @@ def register(app):
     app.route("GET", API + "/data_tables/{id}/impact", impact)
     app.route("GET", API + "/data_tables/{id}/impact/export", impact_export)
     app.route("POST", API + "/data_tables/{id}/impact/notify", impact_notify)
+    app.route("POST", API + "/impact_notices/{id}/respond", notice_respond)                   # K-071
     app.route("POST", API + "/data_tables/{id}/controls", table_controls)
     app.route("GET", API + "/data_columns/{id}/lineage", column_lineage)

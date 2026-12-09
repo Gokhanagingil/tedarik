@@ -68,6 +68,11 @@ class SqlUretimi(unittest.TestCase):
 class KaliteBase(Base):
     def setUp(self):
         super().setUp()
+        # Bu dosya kural mekaniğini sınar; elle sonuçta kanıt zorunluluğu ve kontrole bağlı kuralda dört göz (K-071,
+        # varsayılan açık) test_bolum09_eksik.py içinde ayrıca sınanır.
+        with self.db() as db:
+            db.execute("UPDATE tdr_policies SET value_json='false' WHERE code IN "
+                       "('datagov.dq_manual_evidence', 'datagov.dq_manual_four_eyes')")
         self.sid = self.ok("POST", "/data_sources", {"name": "Müşteri Uygulaması", "platform": "postgresql",
                                                      "steward": "veri.yoneticisi", "custodian": "uygulama.ekibi"})["id"]
         self.ok("POST", f"/data_sources/{self.sid}/import", {"filename": "k.json", "content_base64": b64(json.dumps(CATALOG))})

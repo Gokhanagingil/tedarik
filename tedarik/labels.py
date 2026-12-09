@@ -839,3 +839,35 @@ CHOICES.update({
                                     "exit": "Çıkış önerisi"},
     "risk_signal_links.source": {"survey": "Anket sinyali"},
 })
+
+# K-071: Bölüm 09 veri yönetişimi açık noktaları
+FIELDS.update({
+    "ownership_confirmed_at": "Sahiplik teyidi", "ownership_confirmed_by": "Sahipliği teyit eden",
+    "unmapped_count": "Kümeye girmeyen kayıt", "unmapped_total": "Sayılan kayıt (toplam)", "unmapped_at": "Kayıt sayımı",
+    "matched_count": "Eşleşen kayıt", "matched_at": "Kayıt sayımı",
+    "data_criticality_levels.questions": "Seçim soruları (satır başına bir soru; 'evet' denen en kritik seviye önerilir)",
+    "pass_streak": "Art arda geçen ölçüm", "status_reason": "Durum değişikliği gerekçesi",
+    "pending_result_json": "Teyit bekleyen sonuç", "dq_results.evidence_id": "Kanıt kaydı",
+    "confirmed_by": "Teyit eden (dört göz)",
+    "expected_host": "Beklenen sunucu", "unexpected_host": "Beklenmeyen sunucu", "unexpected_host_at": "Beklenmeyen bağlantı",
+    "telemetry_archives.kind": "Kayıt türü", "cutoff": "Saklama sınırı", "telemetry_archives.row_count": "Silinen kayıt",
+    "first_at": "En eski kayıt", "last_at": "En yeni kayıt",
+    "impact_notices.table_id": "Değişen tablo", "impact_notices.column_id": "Değişen kolon",
+    "impact_notices.note": "Planlanan değişiklik", "planned_on": "Planlanan tarih",
+    "change_ref": "Değişiklik kaydı (talep / iş numarası)", "people_json": "Alıcılar", "affected": "Etkilenen nesne",
+    "impact_notices.status": "Durum", "outcome_note": "Sonuç", "realized_at": "Gerçekleşme",
+    "impact_notice_responses.notice_id": "Etki bildirimi", "impact_notice_responses.response": "Yanıt",
+    "questions": "Seçim soruları", "notice_id": "Etki bildirimi", "response": "Yanıt",
+    "datagov_domain_kpi_snapshots.domain_id": "Veri alanı", "datagov_domain_kpi_snapshots.value": "Değer (%)",
+})
+CHOICES.update({
+    "telemetry_archives.kind": {"collector_events": "Toplayıcı çalıştırmaları", "dq_results": "Kalite sonuçları",
+                                "dq_profiles": "Kolon profilleri", "dq_table_stats": "Tablo hacim ölçümleri",
+                                "lineage_events": "OpenLineage olayları"},
+    "impact_notices.status": {"planned": "Planlandı", "realized": "Gerçekleşti", "not_observed": "Değişiklik görülmedi",
+                              "cancelled": "İptal edildi"},
+    "impact_notice_responses.response": {"ack": "Bilgi alındı", "objection": "İtiraz"},
+})
+CHOICES["kpi"]["stewarded_tables"] = "Veri yöneticisi atanmış veri kümeleri"
+CHOICES["datagov_domain_kpi_snapshots.kpi"] = {k: CHOICES["kpi"][k] for k in
+                                               ("cataloged_tables", "linked_tables", "owned_tables", "stewarded_tables")}

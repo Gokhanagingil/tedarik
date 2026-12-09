@@ -203,6 +203,7 @@ EVENT_TYPES = {
     "rcsa": ("Öz değerlendirme", "risks"), "breach_deadline": ("KVKK bildirim süresi", "risks"),
     "glossary_review": ("Sözlük terimi gözden geçirme", "datagov"), "disposal": ("Periyodik imha", "datagov"),
     "control_task": ("Kontrol görevi (icra)", "grc"), "subject_request": ("İlgili kişi başvurusu (30 gün)", "datagov"), "activity_review": ("İşleme faaliyeti gözden geçirme", "datagov"),
+    "ownership_attest": ("Veri sahipliği teyidi", "datagov"), "impact_planned": ("Planlanan veri değişikliği", "datagov"),
 }
 
 
@@ -340,6 +341,8 @@ def calendar(c):
     if c.app.enabled("datagov"):
         from .privacy import calendar_events as privacy_events
         privacy_events(db, lambda kind, *a: add(kind, *a) if on(kind) else None, lambda name: _readable(c, name))
+        from .datagov import calendar_extra                                         # K-071
+        calendar_extra(db, lambda kind, *a: add(kind, *a) if on(kind) else None, lambda name: _readable(c, name))
     events.sort(key=lambda e: (e["start"], e["type"]))
     return {"from": lo, "to": hi, "types": [{"key": k, "label": v[0]} for k, v in EVENT_TYPES.items()
                                             if c.app.enabled(v[1])], "events": events}

@@ -113,8 +113,12 @@ async function addSuggestion(t, sgt, reload) {
 }
 
 // ------------------------------------------------------------------ sonuç girişi ve anomali
-function resultDialog(r, reload) {
+async function resultDialog(r, reload) {
   const measured = ['freshness', 'row_count'].includes(r.rule_type);
+  // K-071 (VY-AN-42): elle sonucun kanıtı Kanıtlar kaydıdır; kontrole bağlı kuralda sonuç ikinci kişinin teyidiyle yazılır
+  const evidences = (await list('evidence', true).catch(() => [])).filter(e => e.status === 'current');
+  const ev = h('select', {id: 'dqEvidence'}, h('option', {value: '', text: r.manual_evidence ? '— Kanıt seçin —' : '— Kanıt yok —'}),
+    evidences.map(e => h('option', {value: e.id, text: `${e.code} ${e.title || e.name || ''}`})));
   const checked = h('input', {type: 'number', id: 'dqChecked', min: 0}); const failed = h('input', {type: 'number', id: 'dqFailed', min: 0});
   const value = r.rule_type === 'freshness' ? h('input', {type: 'datetime-local', id: 'dqMeasured'}) : h('input', {type: 'number', id: 'dqMeasured', min: 0});
   Modal.open('Sonuç gir: ' + r.name, h('div', {},
@@ -122,12 +126,33 @@ function resultDialog(r, reload) {
       'Sorguyu kaynakta çalıştırın; döndürdüğü kontrol edilen (checked) ve hatalı (failed) satır sayısını girin. Değerleri değil yalnızca sayıları yazın.'}),
     measured ? h('label', {class: 'field', for: 'dqMeasured'}, h('span', {text: r.rule_type === 'freshness' ? 'En yeni kayıt zamanı' : 'Satır sayısı'}), h('div', {class: 'control'}, value)) :
       h('div', {class: 'formgrid'}, h('label', {class: 'field', for: 'dqChecked'}, h('span', {text: 'Kontrol edilen satır'}), h('div', {class: 'control'}, checked)),
-        h('label', {class: 'field', for: 'dqFailed'}, h('span', {text: 'Hatalı satır'}), h('div', {class: 'control'}, failed)))),
+        h('label', {class: 'field', for: 'dqFailed'}, h('span', {text: 'Hatalı satır'}), h('div', {class: 'control'}, failed))),
+    h('label', {class: 'field', for: 'dqEvidence'}, h('span', {text: r.manual_evidence ? 'Kanıt (zorunlu)' : 'Kanıt'}), h('div', {class: 'control'}, ev)),
+    h('p', {class: 'small muted', text: 'Kanıt, sorgu çıktısının veya ekran görüntüsünün yüklendiği Kanıtlar kaydıdır (KNT-). Yoksa önce Uyum ve Denetim → Kanıtlar ekranında ekleyin.'}),
+    r.four_eyes ? h('div', {class: 'notice small'}, h('strong', {text: 'Dört göz: '}), 'Bu kural bir GRC kontrolüne bağlı; girdiğiniz sonuç kural sahibi veya veri yöneticisi gibi ikinci bir kişi teyit edince kaydedilir.') : null),
   [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => {
     const body = measured ? {measured: r.rule_type === 'freshness' ? (value.value ? new Date(value.value).toISOString() : null) : Number(value.value)} : {checked: Number(checked.value), failed: Number(failed.value)};
+    if (ev.value) body.evidence_id = Number(ev.value);
     const res = await api(`dq_rules/${r.id}/results`, {method: 'POST', body});
-    Modal.close(); toast(`${META.option('dq_rules', 'last_result', res.result)}: ${res.message}${res.action_id ? ' · bulgu ve DÖF açıldı' : res.finding_id ? ' · açık bulgu güncellendi' : ''}`, res.result === 'pass'); reload();
+    Modal.close();
+    if (res.pending) { toast('Sonuç ikinci kişinin teyidine gönderildi'); reload(); return; }
+    toast(`${META.option('dq_rules', 'last_result', res.result)}: ${res.message}${res.action_id ? ' · bulgu ve DÖF açıldı' : res.finding_id ? ' · açık bulgu güncellendi' : ''}`, res.result === 'pass'); reload();
   })]);
+}
+function confirmDialog4(r, reload) {
+  const p = r.pending_result || {};
+  const note = h('textarea', {id: 'dqConfNote', rows: 3, placeholder: 'Ret gerekçesi (reddederken zorunlu)'});
+  const decide = async decision => {
+    const res = await api(`dq_rules/${r.id}/results/confirm`, {method: 'POST', body: {decision, note: note.value}});
+    Modal.close(); toast(decision === 'approve' ? `Teyit edildi: ${META.option('dq_rules', 'last_result', res.result)}` : 'Sonuç reddedildi; giren kişiye bildirildi', decision === 'approve'); reload();
+  };
+  Modal.open('Sonucu teyit et: ' + r.name, h('div', {},
+    h('p', {class: 'intro', text: 'Kontrole bağlı kuralın elle girilen sonucu ikinci kişinin teyidiyle kaydedilir. Sayıları kanıtla karşılaştırın.'}),
+    kv([['Giren', personText(r.pending_by)], ['Zaman', fmt.datetime(r.pending_at)],
+      p.measured !== undefined && p.measured !== null ? ['Ölçüm', String(p.measured)] : ['Kontrol edilen / hatalı', `${fmt.num(p.checked)} / ${fmt.num(p.failed)}`],
+      ['Kanıt', p.evidence_id ? h('a', {href: '#/r/evidence/' + p.evidence_id, text: p.evidence_code || 'Kanıtı aç'}) : 'Yok']]),
+    h('label', {class: 'field wide', for: 'dqConfNote'}, h('span', {text: 'Not'}), h('div', {class: 'control'}, note))),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Reddet', () => decide('reject'), 'secondary'), btn('Teyit et', () => decide('approve'))]);
 }
 function anomalyDialog(a, reload) {
   const note = h('textarea', {id: 'dqNote', placeholder: 'Ör. yıl sonu arşivleme işi eski kayıtları taşıdı; beklenen değişiklik.'});
@@ -187,18 +212,25 @@ PAGES.dqrule = async function dqRulePage(parts) {
   const r = await api(`dq_rules/${Number(parts[1])}/context`); const reload = () => render();
   const target = `${dgPath(r.table.schema_name, r.table.name)}${r.column ? '.' + r.column.name : ''}`;
   setPage(r.name, `${r.code} · ${r.source.name} / ${target} · ${META.option('dq_rules', 'rule_type', r.rule_type)}`, [
-    r.can_edit && r.status === 'active' ? btn('Sonuç gir', () => resultDialog(r, reload)) : null,
-    r.can_edit ? btn('Düzenle', () => recordForm('dq_rules', r, {only: ['name', 'threshold_pct', 'severity', 'owner', 'dimension', 'term_id', 'control_id', 'auto_finding', 'status', 'description'], onsaved: reload}), 'secondary') : null,
+    r.can_confirm ? btn('Sonucu teyit et', () => confirmDialog4(r, reload)) : null,
+    r.can_edit && r.status === 'active' && !r.pending_result ? btn('Sonuç gir', () => resultDialog(r, reload)) : null,
+    r.can_edit ? btn('Düzenle', () => recordForm('dq_rules', r, {only: ['name', 'threshold_pct', 'severity', 'owner', 'dimension', 'term_id', 'control_id', 'auto_finding', 'description'], onsaved: reload}), 'secondary') : null,
+    r.can_edit ? btn(r.status === 'active' ? 'Durumu değiştir' : 'Etkinleştir', () => ruleStatusDialog(r, reload), 'ghost') : null,
     btn('Tabloya git', () => Router.go('catalog/table/' + r.table.id), 'ghost')], [['Veri Kalitesi', 'quality'], [r.table.name, 'catalog/table/' + r.table.id]]);
   const status = kv([['Son sonuç', dqPill(r)], ['Son çalışma', r.last_run_at ? `${fmt.datetime(r.last_run_at)} (${agoText(r.last_run_at)})` : 'Henüz çalışmadı'], r.last_message ? ['Son ileti', r.last_message] : null,
     ['Boyut', dqDim(r.dimension)], ['Eşik', `%${fmt.num(r.threshold_pct)} geçme`], ['Önem', META.option('dq_rules', 'severity', r.severity)], ['Kural sahibi', personText(r.owner)],
-    ['Durum', META.option('dq_rules', 'status', r.status)],
+    ['Durum', h('span', {}, META.option('dq_rules', 'status', r.status), r.status_reason ? h('span', {class: 'muted small', text: ' · ' + r.status_reason}) : null)],
+    r.pass_streak ? ['Art arda geçen', `${fmt.num(r.pass_streak)} ölçüm${r.finding && r.finding.status !== 'closed' ? ' · açık bulguya "düzelme sinyali" notu yazıldı; kapanış DÖF sürecinde' : ''}`] : null,
     r.control ? ['GRC kontrolü', h('a', {href: '#/r/controls/' + r.control.id, text: `${r.control.code} ${r.control.name}`})] : ['Başarısızlıkta', r.auto_finding ? 'Bulgu ve DÖF açılır' : 'Yalnızca bildirim'],
     r.finding ? ['Bulgu', h('span', {}, h('a', {href: '#/r/findings/' + r.finding.id, text: `${r.finding.code} ${r.finding.title}`}), h('span', {class: 'muted small', text: ` · ${META.option('findings', 'status', r.finding.status)} · ${r.finding.recurrence}. kez`}))] : null,
     r.actions.length ? ['Düzeltici faaliyet', h('span', {class: 'chips'}, r.actions.map(a => h('a', {class: 'chip', href: '#/r/grc_actions/' + a.id, text: `${a.code} · ${META.option('grc_actions', 'status', a.status)}`})))] : null]);
+  const pending = r.pending_result ? h('div', {class: 'notice warn'}, h('strong', {text: 'Teyit bekleyen sonuç. '}),
+    `${personName(r.pending_by)} ${fmt.datetime(r.pending_at)} tarihinde sonuç girdi; ikinci kişi teyit edince kaydedilir.`,
+    r.can_confirm ? btn('Teyit et', () => confirmDialog4(r, reload), 'small') : null) : null;
   const definition = kv([['Tablo', h('a', {href: '#/catalog/table/' + r.table.id, text: dgPath(r.table.schema_name, r.table.name)})], r.column ? ['Kolon', `${r.column.name}${r.column.data_type ? ' (' + r.column.data_type + ')' : ''}`] : null,
     ['Kural', META.option('dq_rules', 'rule_type', r.rule_type)], ['Tanım', dqParams(r)],
     ['Sözlük terimi', r.term ? h('a', {href: '#/glossary/' + r.term.id, text: `${r.term.code} ${r.term.name}`}) : h('span', {class: 'muted', text: 'Bağlı değil'})],
+    r.cde_term ? ['Kritik veri öğesi', h('span', {}, h('a', {href: '#/glossary/' + r.cde_term.id, text: `${r.cde_term.code} ${r.cde_term.name}`}), h('span', {class: 'muted small', text: ' · kuralı kapatmak terim sahibinin veya veri yönetişimi yöneticisinin kararıdır'}))] : null,
     r.description ? ['Açıklama', r.description] : null]);
   const how = h('div', {},
     r.collectors.length ? h('div', {class: 'notice success small'}, h('strong', {text: 'Toplayıcı var: '}), `${r.collectors.map(c => c.code).join(', ')} her çalışmada bu kuralı kurum ağında çalıştırır ve yalnızca sayıları gönderir.`) :
@@ -210,11 +242,44 @@ PAGES.dqrule = async function dqRulePage(parts) {
   const history = r.results.length ? h('div', {}, dqSparkline(r.results.slice().reverse().map(x => x.pass_rate)), h('ul', {class: 'mini'}, r.results.map(x => h('li', {},
     h('div', {class: 'chips'}, pill(META.option('dq_results', 'result', x.result), DQ.tone[x.result]),
       x.sampled ? pill('Örnekleme', 'warn') : null, h('strong', {text: x.message || ''})),
-    h('span', {class: 'cell-sub', text: [fmt.datetime(x.run_at), META.option('dq_results', 'source', x.source), x.created_by].filter(Boolean).join(' · ')}))))) :
+    h('span', {class: 'cell-sub', text: [fmt.datetime(x.run_at), META.option('dq_results', 'source', x.source), x.created_by,
+      x.confirmed_by ? 'teyit: ' + x.confirmed_by : null, x.evidence_code ? 'kanıt ' + x.evidence_code : null].filter(Boolean).join(' · ')}))))) :
     h('div', {class: 'muted small', text: 'Henüz sonuç yok.'});
-  content(h('div', {class: 'grid two'}, panel('Durum', status), panel('Tanım', definition)),
-    tabs([{key: 'how', label: 'Nasıl çalışır', render: () => how}, {key: 'history', label: 'Sonuç geçmişi', count: r.results.length, render: () => history}], r.results.length ? 'history' : 'how'));
+  const upstream = () => {
+    const host = h('div', {class: 'muted small', text: 'Yukarı akış yükleniyor…'});
+    api(`data_tables/${r.table.id}/upstream-quality`).then(u => fillEl(host, upstreamView(u))).catch(() => fillEl(host, h('div', {class: 'muted small', text: 'Yukarı akış okunamadı.'})));
+    return host;
+  };
+  content(pending, h('div', {class: 'grid two'}, panel('Durum', status), panel('Tanım', definition)),
+    tabs([{key: 'how', label: 'Nasıl çalışır', render: () => how}, {key: 'history', label: 'Sonuç geçmişi', count: r.results.length, render: () => history},
+      {key: 'upstream', label: 'Kök neden (yukarı akış)', render: upstream}], r.last_result === 'fail' ? 'upstream' : r.results.length ? 'history' : 'how'));
 };
+// K-071 (VY-AN-37): besleyen tabloların son kalite durumu; hata kaynağa yakın bir tabloda başlamış olabilir
+function upstreamView(u) {
+  if (!u.items.length) return h('div', {class: 'muted small', text: 'Soy kütüğünde bu tabloyu besleyen tablo yok. Yukarı akış belgelenince besleyen tabloların kalite durumu burada görünür.'});
+  const label = {fail: ['Başarısız kural veya anomali', 'bad'], error: ['Çalışmayan kural', 'warn'], none: ['Kural yok', 'neutral'], pass: ['Geçiyor', 'good']};
+  return h('div', {},
+    h('p', {class: 'small muted', text: `Bu tabloyu besleyen ${u.items.length} tablo (yakından uzağa). ${u.failing ? `${u.failing} tabloda başarısız kural veya açık hacim anomalisi var; hata orada başlamış olabilir.` : 'Besleyen tablolarda başarısız kural görünmüyor; hata bu tablonun dönüşümünde başlamış olabilir.'}`}),
+    h('div', {class: 'tablewrap plain'}, h('table', {}, h('thead', {}, h('tr', {}, ['Derinlik', 'Tablo', 'Kalite', 'Başarısız kurallar', 'Son ölçüm'].map(x => h('th', {text: x})))),
+      h('tbody', {}, u.items.map(x => h('tr', {class: 'link', onclick: () => Router.go('catalog/table/' + x.id)},
+        h('td', {class: 'num', text: x.depth}), h('td', {}, h('strong', {text: dgPath(x.schema_name, x.name)}), h('div', {class: 'cell-sub', text: x.source_name})),
+        h('td', {}, pill(label[x.state][0], label[x.state][1]), h('div', {class: 'cell-sub', text: `${fmt.num(x.rules)} kural${x.anomalies ? ` · ${x.anomalies} anomali` : ''}`})),
+        h('td', {class: 'small'}, x.failing_rules.length ? x.failing_rules.map(f => h('div', {}, h('a', {href: '#/dqrule/' + f.id, text: f.code, onclick: ev => ev.stopPropagation()}), ' ', f.name)) : '—'),
+        h('td', {class: 'small', text: x.last_run_at ? fmt.datetime(x.last_run_at) : '—'})))))));
+}
+// K-071 (VY-AN-43): durum değişikliği gerekçelidir; kritik veri öğesine bağlı kuralı kapatmak terim sahibinin kararıdır
+function ruleStatusDialog(r, reload) {
+  const sel = h('select', {id: 'dqStatus'}, ['active', 'draft', 'retired'].filter(s => s !== r.status).map(s => h('option', {value: s, text: META.option('dq_rules', 'status', s)})));
+  const reason = h('textarea', {id: 'dqReason', rows: 3, placeholder: 'Gerekçe (en az 10 karakter): ör. kolon kaynakta kaldırıldı, kural yeni kuralla değiştirildi'});
+  Modal.open('Kural durumu: ' + r.name, h('div', {},
+    r.cde_term && r.status === 'active' ? h('div', {class: 'notice warn small'}, h('strong', {text: 'Kritik veri öğesi: '}), `Kural ${r.cde_term.code} ${r.cde_term.name} terimine bağlı. Kapatmayı terimin sahibi veya veri yönetişimi yöneticisi yapar.`) : null,
+    h('label', {class: 'field', for: 'dqStatus'}, h('span', {text: 'Yeni durum'}), h('div', {class: 'control'}, sel)),
+    h('label', {class: 'field wide', for: 'dqReason'}, h('span', {text: 'Gerekçe'}), h('div', {class: 'control'}, reason))),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => {
+    await api(`dq_rules/${r.id}`, {method: 'PATCH', body: {status: sel.value, status_reason: reason.value}});
+    Modal.close(); toast('Kural durumu değişti'); reload();
+  })]);
+}
 
 // ------------------------------------------------------------------ tablo sayfası ve kolon paneli
 TABLE_EXTRAS.push((t, reload) => {

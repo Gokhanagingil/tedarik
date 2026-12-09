@@ -312,7 +312,7 @@ def pbi_columns():
 
 DATAGOV_SECTIONS = (("datagov", "datagov"), ("privacy", "datagov"), ("collection", "datagov"), ("lineage", "datagov"),
                     ("quality", "datagov"), ("regulation", "datagov"), ("ai_inventory", "datagov"),
-                    ("data_standards", "datagov"))
+                    ("data_standards", "datagov"), ("data_followups", "datagov"))
 
 # Faz 6 — yapay zekâ sistemleri (sentetik): ad, amaç, rol, kaynak, tedarikçi, model, genel amaçlı, kurulum, yaşam döngüsü,
 # sahip, teknik sorumlu, birim, kişisel veri, otomatik karar, insan gözetimi, bildirim, log ayı, faaliyet adı, VKED başlığı,
@@ -1135,6 +1135,99 @@ class DatagovSections:
                 drop = KPI_DRIFT.get(key, 0.3) * back / 91
                 past[key] = (max(0, min(den, round((num or 0) * (1 - drop)))), den)
             P.snapshot(db, past, day=(today - timedelta(days=back)).isoformat())
+
+    # -------------------------------------------------------------- sahiplik teyidi, etki bildirimi, sayımlar (K-071)
+    def data_followups(self):
+        """Sahiplik teyitleri (biri yaklaşan, biri gecikmiş), toplayıcıların beklenen sunucusu ve bir beklenmeyen sunucu,
+        yanıtlanmış ve sonuçlanmış etki bildirimleri, toplayıcının saydığı kayıt kümesi sayıları, veri alanı gösterge geçmişi
+        ve kontrole bağlı kuralda teyit bekleyen elle sonuç. Sayılar ve kişiler sentetiktir."""
+        from datetime import date, datetime, timedelta, timezone
+        from . import crud
+        from .db import rows
+        from .modules import data_policy as P, lineage as L
+        db = self.db
+        if one(db, "SELECT id FROM tdr_impact_notices LIMIT 1"):
+            return
+        L.seed(db)
+        now = datetime.now(timezone.utc)
+
+        def ago(days=0, hours=0):
+            return (now - timedelta(days=days, hours=hours)).isoformat(timespec="seconds")
+        # sahiplik teyidi: Müşteri yakın zamanda teyit edildi; Satış ve Sipariş yaklaşıyor; BT Hizmet Yönetimi gecikti
+        for name, days in (("Müşteri", 40), ("Satış ve Sipariş", 350), ("BT Hizmet Yönetimi", 400)):
+            d = one(db, "SELECT id, owner FROM tdr_data_domains WHERE name=?", (name,))
+            if d and d["owner"]:
+                db.execute("UPDATE tdr_data_domains SET ownership_confirmed_at=?, ownership_confirmed_by=? WHERE id=?",
+                           (ago(days), d["owner"], d["id"]))
+        # toplayıcılar: ilk gönderimin sunucusu sabitlenmiş; CRM toplayıcısı bir kez başka makineden bağlandı
+        db.execute("UPDATE tdr_data_collectors SET expected_host=client_host WHERE expected_host IS NULL AND client_host IS NOT NULL")
+        crm = one(db, """SELECT c.id, c.expected_host, c.connector FROM tdr_data_collectors c JOIN tdr_data_sources s ON s.id=c.source_id
+            WHERE s.name=? AND c.connector<>'openlineage'""", ("Dynamics 365 CRM",))
+        if crm:
+            at = ago(hours=20)
+            db.execute("""INSERT INTO tdr_collector_events (collector_id, kind, message, counts_json, connector, client_version,
+                client_host, created_at) VALUES (?,?,?,?,?,?,?,?)""",
+                       (crm["id"], "push", f"Katalog gönderildi; değişiklik yok [Beklenmeyen sunucu: dg-toplayici-02; beklenen "
+                        f"{crm['expected_host']}]", "{}", crm["connector"], "1.0", "dg-toplayici-02", at))
+            db.execute("UPDATE tdr_data_collectors SET last_push_at=?, unexpected_host=?, unexpected_host_at=? WHERE id=?",
+                       (at, "dg-toplayici-02", at, crm["id"]))
+
+        def table(source, name):
+            return one(db, """SELECT t.id, t.row_count FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id
+                WHERE s.name=? AND t.name=?""", (source, name))
+        # kayıt kümesi sayımları (yalnızca sayı): S/4HANA toplayıcısının son kalite çalıştırması
+        kna1 = table("SAP S/4HANA Üretim", "KNA1")
+        if kna1:
+            counts = {"Bireysel müşteri": 31250, "Kurumsal müşteri": 16420, "Yurt dışı müşteri": 1180}
+            for r in rows(db, """SELECT r.id, g.name FROM tdr_term_record_sets r JOIN tdr_glossary_terms g ON g.id=r.term_id
+                    WHERE r.table_id=? AND r.status='active'""", (kna1["id"],)):
+                if r["name"] in counts:
+                    db.execute("UPDATE tdr_term_record_sets SET matched_count=?, matched_at=? WHERE id=?",
+                               (counts[r["name"]], ago(hours=5), r["id"]))
+            db.execute("UPDATE tdr_data_tables SET unmapped_count=?, unmapped_total=?, unmapped_at=? WHERE id=?",
+                       (530, 48200, ago(hours=5), kna1["id"]))
+        # etki bildirimleri: biri planlı (yanıtlar bekleniyor), biri katalogda gerçekleşmiş
+        kunnr = one(db, "SELECT id FROM tdr_data_columns WHERE table_id=? AND name='KUNNR'", (kna1["id"],)) if kna1 else None
+        if kna1 and kunnr:
+            nid = crud.insert(db, L.NOTICES, {
+                "table_id": kna1["id"], "column_id": kunnr["id"], "planned_on": (date.today() + timedelta(days=10)).isoformat(),
+                "note": "Müşteri numarası (KUNNR) 10 haneden 12 haneye çıkıyor; sıfır dolgusu kaldırılacak.",
+                "change_ref": "DEG-2026-0412", "affected": 6, "status": "planned", "created_by": "deniz.koc",
+                "people_json": json.dumps(["kerem.aksoy", "zeynep.demir", "selin.aydin"])}, None)
+            db.execute("UPDATE tdr_impact_notices SET created_at=? WHERE id=?", (ago(2), nid))
+            for person, response, comment, back in (
+                    ("kerem.aksoy", "ack", None, 1),
+                    ("zeynep.demir", "objection", "Müşteri portalındaki kimlik eşleştirmesi 10 haneli numarayla çalışıyor; "
+                                                  "portal sürümü 15 gün sonra çıkıyor, tarih ertelenmeli.", 1)):
+                db.execute("""INSERT INTO tdr_impact_notice_responses (notice_id, person, response, comment, created_at)
+                    VALUES (?,?,?,?,?)""", (nid, person, response, comment, ago(back)))
+        vbak = table("SAP S/4HANA Üretim", "VBAK")
+        if vbak:
+            nid = crud.insert(db, L.NOTICES, {
+                "table_id": vbak["id"], "planned_on": (date.today() - timedelta(days=12)).isoformat(),
+                "note": "VBAK'a teslimat önceliği alanı ekleniyor (ZZPRIO).", "change_ref": "DEG-2026-0377", "affected": 4,
+                "status": "realized", "created_by": "deniz.koc", "realized_at": ago(11), "checked_at": ago(11),
+                "outcome_note": "Katalogda 1 şema değişikliği görüldü.", "people_json": json.dumps(["kerem.aksoy"])}, None)
+            db.execute("UPDATE tdr_impact_notices SET created_at=? WHERE id=?", (ago(20), nid))
+            db.execute("""INSERT INTO tdr_impact_notice_responses (notice_id, person, response, comment, created_at)
+                VALUES (?,?,?,?,?)""", (nid, "kerem.aksoy", "ack", None, ago(19)))
+        # veri alanı göstergeleri: 13 haftalık geçmiş, bugünkü değerden geriye düzenli iyileşme (sentetik)
+        values, today = P.measure_domains(db), date.today()
+        for week in range(13, 0, -1):
+            back = week * 7
+            past = {d: {k: (max(0, round((num or 0) * (1 - KPI_DRIFT.get(k, 0.3) * back / 91))), den)
+                        for k, (num, den) in kpis.items()} for d, kpis in values.items()}
+            P.snapshot_domains(db, past, day=(today - timedelta(days=back)).isoformat())
+        # kontrole bağlı kuralda elle girilmiş, ikinci kişinin teyidini bekleyen sonuç (dört göz)
+        rule = one(db, """SELECT r.id FROM tdr_dq_rules r JOIN tdr_data_tables t ON t.id=r.table_id
+            WHERE t.name='fct_satis' AND r.control_id IS NOT NULL AND r.status='active'""")
+        if rule and self.enabled("grc"):
+            evidence = self.add("evidence", {"title": "fct_satis negatif net tutar sorgusu çıktısı (Kasım)",
+                                             "description": "Sentetik: aylık mutabakat sorgusunun ekran görüntüsü.",
+                                             "status": "current", "created_by": "deniz.koc"}, created_days_ago=1)
+            db.execute("""UPDATE tdr_dq_rules SET pending_result_json=?, pending_by=?, pending_at=? WHERE id=?""",
+                       (json.dumps({"checked": 3100000, "failed": 0, "measured": None, "evidence_id": evidence}),
+                        "deniz.koc", ago(hours=20), rule["id"]))
 
 
 # K-041 — terimlerin kritiklik seviyesi (seviye adı; kurum adları değiştirdiyse sıradaki seviye kullanılır)

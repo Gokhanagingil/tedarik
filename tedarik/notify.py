@@ -60,6 +60,11 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "catalog.impact": ("Planlanan veri değişikliği: aşağı akıştaki sahiplere etki bildirimi", True, False),
     "dq.failed": ("Veri kalitesi kuralı başarısız / çalışmadı", True, False),
     "dq.anomaly": ("Veri hacmi anomalisi", True, False),
+    # K-071 (Bölüm 09)
+    "dq.confirm": ("Elle girilen veri kalitesi sonucu teyit bekliyor / geri çevrildi (dört göz)", True, False),
+    "catalog.impact_followup": ("Etki bildirimine itiraz geldi veya planlanan değişiklik tarihinde gözlenmedi", True, False),
+    "collector.host_changed": ("Toplayıcı gönderimi beklenen sunucudan gelmedi", True, True),
+    "datagov.kpi_bad": ("Veri yönetişimi göstergesi hedefin altına düştü (kötü)", True, False),
     "user.privileged_role": ("Ayrıcalıklı rol verildi (diğer Yöneticilere)", True, True),
     "ai.classification_review": ("Yapay zekâ sınıflandırması onay bekliyor / onaylandı / iade edildi", True, False),
     "ai.prohibited": ("Yapay zekâ sistemi yasaklı uygulama olarak sınıflandı (K-059)", True, True),

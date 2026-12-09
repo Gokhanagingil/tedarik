@@ -109,7 +109,7 @@ PAGES.collector = async function collectorPage(parts) {
   };
   setPage(c.name, `${c.code} · ${c.source.name} · ${META.option('data_collectors', 'connector', c.connector)}`, [
     c.connector !== 'openlineage' ? btn('Toplayıcıyı indir (.pyz)', downloadCollector, 'secondary') : null,
-    c.can_manage && active ? btn('Düzenle', () => recordForm('data_collectors', c, {only: ['name', 'schedule', 'scope', 'sample_rows', 'profile_rows', 'max_removal_pct', 'connector', 'description'], onsaved: reload}), 'ghost') : null,
+    c.can_manage && active ? btn('Düzenle', () => recordForm('data_collectors', c, {only: ['name', 'schedule', 'scope', 'sample_rows', 'profile_rows', 'max_removal_pct', 'expected_host', 'description'], onsaved: reload}), 'ghost') : null,
     c.can_manage && active ? btn('Anahtarı yenile', rotate, 'ghost') : null,
     c.can_manage && active ? btn('İptal et', revoke, 'ghost') : null], [['Veri Yönetişimi', 'datagov'], ['Toplayıcılar', 'collectors'], [c.source.name, 'datasource/' + c.source.id]]);
   const st = c.state;
@@ -117,8 +117,14 @@ PAGES.collector = async function collectorPage(parts) {
     st.state === 'error' ? h('div', {class: 'notice bad'}, h('strong', {text: `${st.label}: `}), c.last_message || 'Toplayıcının çalıştığı makinedeki çıktıyı inceleyin.') :
     st.state === 'overdue' ? h('div', {class: 'notice warn'}, h('strong', {text: 'Toplayıcı gecikti. '}), `Beklenen son gönderim ${fmt.datetime(st.due_at)} idi. Zamanlanmış görevi ve toplayıcı çıktısını denetleyin.`) :
     st.state === 'waiting' ? h('div', {class: 'notice'}, h('strong', {text: 'İlk gönderim bekleniyor. '}), 'Aşağıdaki kurulum adımlarını toplayıcının çalışacağı makinede uygulayın.') : null;
+  // K-071 (VY-AN-28, VY-AN-31): beklenmeyen sunucu ve eski anahtar uyarıları
+  const hostBox = active && c.unexpected_host ? h('div', {class: 'notice bad'}, h('strong', {text: 'Beklenmeyen sunucu. '}),
+    `${fmt.datetime(c.unexpected_host_at)} tarihinde gönderim ${c.unexpected_host} sunucusundan geldi; beklenen ${c.expected_host}. Toplayıcıyı bilerek taşıdıysanız yeni sunucuyu kabul edin; taşımadıysanız anahtar başka bir makinede kullanılıyor olabilir: anahtarı yenileyin.`,
+    c.can_manage ? h('div', {class: 'toolbar'}, btn(`${c.unexpected_host} sunucusunu kabul et`, async () => { await api(`data_collectors/${c.id}`, {method: 'PATCH', body: {expected_host: c.unexpected_host}}); toast('Beklenen sunucu güncellendi'); reload(); }, 'small')) : null) : null;
+  const keyBox = active && st.key && st.key.old ? h('div', {class: 'notice warn'}, h('strong', {text: 'Anahtar yenilenmeli. '}),
+    `Anahtar ${fmt.num(st.key.days)} günlük; en uzun kullanım süresi ${st.key.limit} gün (Yönetim → Politikalar: datagov.collector_key_max_days). "Anahtarı yenile" ile yeni anahtar üretip toplayıcı makinesindeki dosyayı değiştirin.`) : null;
   const status = kv([['Durum', collectorPill(st)], ['Son gönderim', whenText(c.last_push_at, 'Hiç göndermedi')], st.due_at ? ['Sonraki beklenen (en geç)', fmt.datetime(st.due_at)] : null,
-    ['Son bağlantı', whenText(c.last_seen_at)], ['Çalıştığı makine', c.client_host || '—'], ['Toplayıcı sürümü', c.client_version || '—'],
+    ['Son bağlantı', whenText(c.last_seen_at)], ['Çalıştığı makine', c.client_host || '—'], ['Beklenen sunucu', c.expected_host || 'İlk gönderimde sabitlenir'], ['Toplayıcı sürümü', c.client_version || '—'],
     c.last_message && st.state !== 'error' ? ['Son ileti', c.last_message] : null]);
   const settings = kv([['Kaynak', h('a', {href: '#/datasource/' + c.source.id, text: `${c.source.code} ${c.source.name}`})],
     ['Bağlayıcı', META.option('data_collectors', 'connector', c.connector)], ['Beklenen sıklık', META.option('data_collectors', 'schedule', c.schedule)],
@@ -126,7 +132,7 @@ PAGES.collector = async function collectorPage(parts) {
     ['Örnek doğrulama', c.sample_rows ? `Tablo başına ${fmt.num(c.sample_rows)} satır yerelde; yalnızca sayılar gönderilir` : 'Kapalı'],
     ['Kalite profili', c.profile_rows ? `Tablo başına ${fmt.num(c.profile_rows)} satırlık örnek; yalnızca istatistik` : 'Kapalı'],
     ['Kaldırma eşiği', c.max_removal_pct === null || c.max_removal_pct === undefined ? `%${c.removal_default} (politika)` : `%${c.max_removal_pct}`],
-    ['Anahtar', `${c.key_hint || '—'} · ${fmt.datetime(c.key_created_at)}`], ['Teknik sorumlu', personText(c.source.custodian)]]);
+    ['Anahtar', `${c.key_hint || '—'} · ${fmt.datetime(c.key_created_at)}${st.key && st.key.days !== null ? ` (${fmt.num(st.key.days)} gün; sınır ${st.key.limit})` : ''}`], ['Teknik sorumlu', personText(c.source.custodian)]]);
   const su = c.setup;
   const step = (n, title, ...body) => h('div', {class: 'wiz-step'}, h('span', {class: 'dg-num', text: String(n)}), h('div', {}, h('strong', {text: title}), ...body));
   const setup = c.connector === 'openlineage' ? h('div', {class: 'wizard'},
@@ -148,7 +154,7 @@ PAGES.collector = async function collectorPage(parts) {
     h('div', {class: 'chips'}, pill(META.option('collector_events', 'kind', e.kind), COLLECT.event[e.kind] || 'neutral'), h('strong', {text: e.message || ''})),
     h('span', {class: 'cell-sub', text: [fmt.datetime(e.created_at), e.counts ? countText(e.counts) : null, e.client_host, e.client_version ? 'sürüm ' + e.client_version : null].filter(Boolean).join(' · ')})))) :
     h('div', {class: 'muted small', text: 'Toplayıcı henüz çalışmadı. Gönderim, ön izleme ve hata bildirimleri burada görünür.'});
-  content(alertBox,
+  content(alertBox, hostBox, keyBox,
     h('div', {class: 'grid two'}, panel('Durum', status), panel('Ayarlar', settings)),
     tabs([{key: 'setup', label: 'Kurulum ve zamanlama', render: () => setup}, {key: 'events', label: 'Çalıştırma geçmişi', count: c.events.length, render: () => events}],
       c.last_push_at ? 'events' : 'setup'));
@@ -173,5 +179,19 @@ PAGES.collectors = async function collectorsPage() {
         h('td', {}, h('strong', {text: c.name}), h('div', {class: 'cell-sub', text: [c.code, c.client_host].filter(Boolean).join(' · ')})),
         h('td', {}, h('span', {text: c.source_name}), h('div', {class: 'cell-sub', text: META.option('data_sources', 'platform', c.platform)})),
         h('td', {text: META.option('data_collectors', 'connector', c.connector)}), h('td', {text: META.option('data_collectors', 'schedule', c.schedule)}),
-        h('td', {text: whenText(c.last_push_at, 'Hiç göndermedi')}), h('td', {}, collectorPill(c.state)))))))));
+        h('td', {text: whenText(c.last_push_at, 'Hiç göndermedi')}), h('td', {}, collectorPill(c.state)))))))),
+    telemetryPanel());
 };
+// K-071 (VY-AN-32): değiştirilemez ölçüm kayıtlarının saklama süresi ve arşivi
+function telemetryPanel() {
+  const host = h('div', {class: 'muted small', text: 'Saklama bilgisi yükleniyor…'});
+  api('datagov/telemetry').then(t => fillEl(host, h('div', {},
+    h('p', {class: 'small muted', text: 'Saklama süresi dolan kayıtlar her gün özetlenip arşiv kaydına yazılır, sonra silinir; her toplayıcının, kuralın ve kolonun en yeni kaydı (hacim ölçümünde son 11 ölçüm) korunur. Süreler: Yönetim → Politikalar: datagov.telemetry_retention_days.'}),
+    h('div', {class: 'tablewrap plain'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kayıt türü', 'Saklama', 'Kayıt', 'En eski'].map(x => h('th', {text: x})))),
+      h('tbody', {}, t.kinds.map(k => h('tr', {}, h('td', {text: k.label}), h('td', {class: 'num', text: `${fmt.num(k.days)} gün`}), h('td', {class: 'num', text: fmt.num(k.rows)}),
+        h('td', {text: k.oldest ? fmt.date(k.oldest) : '—'})))))),
+    t.archives.length ? section('Son arşivler', h('ul', {class: 'mini'}, t.archives.map(a => h('li', {class: 'link', onclick: () => openRecord('telemetry_archives', a.id)},
+      h('strong', {text: `${META.option('telemetry_archives', 'kind', a.kind)}: ${fmt.num(a.row_count)} kayıt`}),
+      h('span', {class: 'cell-sub', text: `${fmt.date(a.first_at)} – ${fmt.date(a.last_at)} · ${fmt.datetime(a.created_at)}`}))))) : null))).catch(() => host.remove());
+  return panel('Ölçüm kayıtlarının saklanması', host);
+}

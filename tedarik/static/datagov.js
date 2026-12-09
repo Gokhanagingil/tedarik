@@ -101,7 +101,7 @@ PAGES.datagov = async function datagovPage() {
       metric('Tablo', fmt.num(t.tables), `${fmt.num(cv.certified)} onaylı veri seti`, '', () => Router.go('catalog')),
       metric('Kolon', fmt.num(t.columns), `${fmt.num(cv.personal)} kişisel · ${fmt.num(cv.critical)} kritik`, '', () => Router.go('catalog?f=personal')),
       metric('Onaylı terim', fmt.num(t.approved_terms), `${d.terms.in_review + d.terms.pending_changes} onay bekliyor`, d.terms.in_review + d.terms.pending_changes ? 'warn' : '', () => Router.go('glossary'))),
-    kpiPanel(d.kpis, {stewarded: [cv.stewarded, cv.tables]}),
+    kpiPanel(d.kpis), domainKpiPanel(d.domain_kpis),
     h('div', {class: 'grid wide-left'},
       panel('Kaynaklar', h('div', {}, collectStrip(d.collectors), sources), canWrite('data_sources') ? btn('+ Kaynak', () => createRecord('data_sources'), 'ghost small') : null),
       panel('Dikkat isteyenler', attention.length ? h('div', {}, attention) : empty('Bekleyen iş yok', 'Onay bekleyen terim, sahipsiz tablo veya düşük sınıflı kişisel veri bulunmuyor.'))),
@@ -194,12 +194,17 @@ async function termPage(id) {
     can.approve ? btn('İade et', () => noteDialog('İade et', 'İade gerekçesi (önerene iletilir)', 'İade et', 'reject'), 'secondary') : null,
     can.withdraw && !can.approve ? btn('Onaydan geri çek', () => act('withdraw'), 'secondary') : null,
     can.propose ? btn('Değişiklik öner', () => proposeDialog(t, reload), 'secondary') : null,
+    can.review ? btn('Gözden geçirildi', () => termReviewDialog(t, reload), 'secondary') : null,
+    can.edit || can.propose ? btn('Kritiklik öner', () => criticalityWizard(t, reload), 'ghost') : null,
     can.manage_people ? btn('Sorumlular', () => recordForm('glossary_terms', t, {only: ['owner', 'steward', 'review_date'], title: 'Sorumlular ve gözden geçirme', onsaved: reload}), 'ghost') : null,
     can.retire ? btn('Kullanım dışı bırak', () => retireDialog(t, reload), 'ghost') : null], [['Veri Yönetişimi', 'datagov'], ['İş Sözlüğü', 'glossary']]);
   const notices = [];
   if (t.status === 'in_review') notices.push(h('div', {class: 'notice'}, h('strong', {text: 'Onay bekliyor. '}), `Gönderen: ${t.submitted_by || '—'} · ${fmt.datetime(t.submitted_at)}. Onaylayabilecek: ${t.approvers.join(', ')} (gönderen dışında).`));
   if (t.status === 'draft' && t.review_note) notices.push(h('div', {class: 'notice warn'}, h('strong', {text: 'İade edildi: '}), t.review_note));
   if (t.status === 'retired') notices.push(h('div', {class: 'notice'}, h('strong', {text: 'Kullanım dışı. '}), t.review_note || '', t.replaced_by ? [' Yerine: ', h('a', {href: '#/glossary/' + t.replaced_by.id, text: `${t.replaced_by.code} ${t.replaced_by.name}`})] : null));
+  const links = t.active_links || {}; const linkCount = Object.values(links).reduce((a, b) => a + b, 0);
+  if (t.status === 'retired' && linkCount) notices.push(h('div', {class: 'notice warn'}, h('strong', {text: 'Kullanım dışı terime bağlı etkin nesneler var. '}),
+    `${linkText(links)}. Bu nesneler hâlâ bu terimle anlam kazanıyor; yerine geçen terime taşıyın.`, can.move_links ? btn('Bağları taşı', () => moveLinksDialog(t, reload), 'small') : null));
   if (t.pending) notices.push(h('div', {class: 'notice purple'}, h('strong', {text: `Değişiklik önerisi · ${t.pending.by} · ${fmt.datetime(t.pending.at)}`}), h('p', {class: 'small', text: t.pending.note || ''}),
     h('div', {class: 'tablewrap plain'}, h('table', {class: 'diff'}, h('thead', {}, h('tr', {}, ['Alan', 'Geçerli', 'Önerilen'].map(x => h('th', {text: x})))),
       h('tbody', {}, t.pending.fields.map(f => h('tr', {}, h('td', {text: META.label('glossary_terms', f.field)}), h('td', {class: 'old'}, display('glossary_terms', f.field, f.old)), h('td', {class: 'new'}, display('glossary_terms', f.field, f.new))))))),
@@ -361,7 +366,7 @@ async function columnTerms(c) {
 // ------------------------------------------------------------------ katalog
 DETAILS.data_tables = id => Router.go('catalog/table/' + id);
 const CATALOG_FILTERS = [['', 'Tümü'], ['undocumented', 'Eksik tanımlı'], ['uncataloged', 'Kataloglanmamış'], ['unlinked', 'Sözlüğe bağlanmamış'], ['unowned', 'Sahipsiz'],
-  ['personal', 'Kişisel veri'], ['critical', 'Kritik veri'], ['certified', 'Onaylı veri seti'], ['changed', 'Değişen'], ['removed', 'Kaynakta kaldırılan']];
+  ['nosteward', 'Veri yöneticisi yok'], ['personal', 'Kişisel veri'], ['critical', 'Kritik veri'], ['certified', 'Onaylı veri seti'], ['changed', 'Değişen'], ['removed', 'Kaynakta kaldırılan']];
 PAGES.catalog = async function catalogPage(parts, params) {
   if (parts[1] === 'table' && parts[2]) return tablePage(Number(parts[2]));
   const sid = params.get('s') || '', schema = params.get('schema'), flt = params.get('f') || '', q = params.get('q') || '', domain = params.get('d') || '';
@@ -474,8 +479,12 @@ async function tablePage(id) {
   const recordsTab = () => h('div', {},
     h('p', {class: 'small muted', text: 'Terimin tablonun tamamına değil belirli kayıtlarına karşılık geldiği durumlar: koşul (ör. KTOKD şunlardan biri: Z001, Z002) kayıt kümesini tanımlar. Ham veri platforma gelmez; sorgu kaynakta çalıştırılarak doğrulanır.'}),
     t.can_edit ? h('div', {class: 'toolbar'}, btn('+ Kayıt kümesi', () => recordSetDialog({table: t, reload})), btn('Kod tablosu eşle', () => codeTableDialog(t, reload), 'secondary')) : null,
+    t.unmapped_at ? h('p', {class: 'small ' + (t.unmapped_count ? 'warn-text' : 'muted')}, `Toplayıcının son sayımı (${fmt.datetime(t.unmapped_at)}): ${fmt.num(t.unmapped_total)} kayıttan ${fmt.num(t.unmapped_count)} tanesi hiçbir kayıt kümesine girmiyor${t.unmapped_count ? '; kod tablosunda terime bağlanmamış değerler olabilir.' : '.'}`) : null,
     t.record_sets.length ? recordSetList(t.record_sets, {reload, canEdit: t.can_edit, show: 'term'}) : empty('Kayıt düzeyi bağ yok', 'Kod tablolarında (ör. ödeme koşulları, hesap grupları) her satırı bir terime "Kod tablosu eşle" ile toplu bağlayabilirsiniz.'));
-  content(head, ...TABLE_EXTRAS.map(fn => fn(t, reload)), tabs([{key: 'cols', label: 'Kolonlar', count: t.stats.columns, render: colsTab},
+  const renamed = t.rename_from && t.rename_from.length ? h('div', {class: 'notice warn'}, h('strong', {text: 'Bu tablo yeniden adlandırılmış olabilir. '}),
+    `Aynı kolonlara sahip, kaynakta kaldırılmış tablo: ${t.rename_from.map(x => x.name).join(', ')}. `,
+    t.can_edit ? btn('Önceki tablodan taşı', () => carryDialog(t, reload), 'small') : h('span', {class: 'muted small', text: 'Taşımayı tabloyu düzenleyebilen kişi yapar.'})) : null;
+  content(renamed, head, ...TABLE_EXTRAS.map(fn => fn(t, reload)), tabs([{key: 'cols', label: 'Kolonlar', count: t.stats.columns, render: colsTab},
     {key: 'records', label: 'Kayıt düzeyi terimler', count: t.record_sets.filter(r => r.status === 'active').length, render: recordsTab},
     {key: 'refs', label: 'İlişkiler', count: t.referenced_by.length, render: refsTab},
     {key: 'changes', label: 'Değişiklik geçmişi', count: t.changes.length, render: changesTab}], DG_TABS['table:' + id], key => { DG_TABS['table:' + id] = key; }));
@@ -511,7 +520,7 @@ PAGES.datasource = async function sourcePage(parts) {
     ['Veri yöneticisi', personText(s.steward)], ['Teknik sorumlu', personText(s.custodian)], s.location ? ['Sunucu / örnek', s.location] : null,
     s.ci ? ['CMDB öğesi', h('a', {href: '#/r/cmdb_cis/' + s.ci.id, text: `${s.ci.code} ${s.ci.name}`})] : null, s.supplier ? ['Tedarikçi', s.supplier.name] : null,
     s.processes.length ? ['Kullanan süreçler (BİA)', h('span', {class: 'chips'}, s.processes.map(p => h('span', {class: 'chip', text: p.name})))] : null,
-    ['Son içe aktarım', s.last_import_at ? fmt.datetime(s.last_import_at) : 'Henüz yok']]);
+    ['Son içe aktarım', s.last_import_at ? `${fmt.datetime(s.last_import_at)}${s.freshness && s.freshness.days !== null ? ` (${fmt.num(s.freshness.days)} gün önce)` : ''}` : 'Henüz yok']]);
   const schemas = s.schemas.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Şema', 'Tablo', 'Kolon', 'Tanımlı kolon', 'Kişisel veri'].map(x => h('th', {text: x})))),
     h('tbody', {}, s.schemas.map(x => h('tr', {class: 'link', onclick: () => Router.go(`catalog?s=${s.id}&schema=${encodeURIComponent(x.schema_name)}`)},
       h('td', {}, h('strong', {text: x.schema_name || '(şemasız)'})), h('td', {class: 'num', text: fmt.num(x.tables)}), h('td', {class: 'num', text: fmt.num(x.columns)}),
@@ -524,6 +533,8 @@ PAGES.datasource = async function sourcePage(parts) {
     h('div', {class: 'chips'}, pill(META.option('catalog_changes', 'change', x.change), tone(x.change)), h('strong', {text: x.object_name})), h('span', {class: 'cell-sub', text: [x.detail, fmt.datetime(x.created_at)].filter(Boolean).join(' · ')})))) :
     h('div', {class: 'muted small', text: 'İlk yüklemeden sonraki içe aktarımlarda eklenen, kaldırılan ve tipi değişen tablo ve kolonlar burada görünür.'});
   content(
+    s.freshness && s.freshness.stale && s.totals.tables ? h('div', {class: 'notice warn'}, h('strong', {text: 'Katalog eskimiş olabilir. '}),
+      `Son içe aktarım ${fmt.num(s.freshness.days)} gün önce; sınır ${s.freshness.limit} gün (Yönetim → Politikalar: datagov.catalog_stale_days). Kaynağı yeniden içe aktarın veya zamanlanmış bir toplayıcı ekleyin.`) : null,
     !s.totals.tables ? h('div', {class: 'notice'}, h('strong', {text: 'Bu kaynak henüz içe aktarılmadı. '}), 'Aşağıdaki "Nasıl içe aktarılır" sekmesindeki sorguyu çalıştırın, sonucu dosya olarak kaydedin ve "İçe aktar" ile yükleyin. Önce ön izleme gösterilir.') : null,
     h('div', {class: 'grid wide-left'},
       h('div', {class: 'panel'}, statStrip([['Şema', fmt.num(s.schemas.length)], ['Tablo', fmt.num(s.totals.tables)], ['Kolon', fmt.num(s.totals.columns)],
@@ -565,7 +576,7 @@ function importWizard(s) {
     const go = btn('İçe aktar', async () => {
       if (guard && !confirm.checked) { toast('Kaldırmayı onaylamadan içe aktarılamaz', false); return; }
       const done = await api(`data_sources/${s.id}/import`, {method: 'POST', body: await body(false, guard && confirm.checked)});
-      Modal.close(); toast(`İçe aktarıldı: ${countText(done.counts)}`); invalidate('data_sources'); render();
+      Modal.close(); toast(`İçe aktarıldı: ${countText(done.counts)}${(done.renames || []).length ? ` · ${done.renames.length} yeniden adlandırma adayı` : ''}`); invalidate('data_sources'); render();
     });
     result.replaceChildren(importPreview(r),
       guard ? h('div', {class: 'notice warn'}, h('strong', {text: 'Toplu kaldırma uyarısı'}), h('p', {class: 'small', text: guard.message}),
@@ -592,7 +603,27 @@ function importPreview(r) {
   return h('div', {class: 'notice ' + (rowsEl.length ? '' : 'success')},
     h('strong', {text: `Tanınan biçim: ${{csv: 'CSV', excel: 'Excel', sap_ddic: 'SAP ABAP sözlüğü', servicenow: 'ServiceNow sözlüğü', dynamics365: 'Dynamics 365 varlıkları', 'tedarik.catalog.v1': 'Platform JSON sözleşmesi'}[r.format] || r.format}`}),
     h('div', {class: 'small', text: `Dosyada ${fmt.num(r.tables_in_file)} tablo, ${fmt.num(r.columns_in_file)} kolon. ${r.initial ? 'İlk yükleme: değişiklik geçmişi bundan sonraki yüklemelerde tutulur.' : ''}`}),
-    rowsEl.length ? h('div', {class: 'tablewrap plain'}, h('table', {}, h('tbody', {}, rowsEl))) : h('div', {class: 'small', text: 'Katalogla aynı; değişiklik yok.'}));
+    rowsEl.length ? h('div', {class: 'tablewrap plain'}, h('table', {}, h('tbody', {}, rowsEl))) : h('div', {class: 'small', text: 'Katalogla aynı; değişiklik yok.'}),
+    renameNotice(r.renames));
+}
+// K-071 (VY-AN-03): aynı kolonlarla kaldırılan ve eklenen tablo yeniden adlandırılmış olabilir
+function renameNotice(renames) {
+  if (!renames || !renames.length) return null;
+  return h('div', {class: 'notice warn small rename-hint'}, h('strong', {text: 'Yeniden adlandırılmış olabilir'}),
+    h('p', {text: 'Aşağıdaki tablolar aynı kolonlarla kaldırılıp yeni adla eklenmiş görünüyor. İçe aktarımdan sonra yeni tablonun sayfasında "Önceki tablodan taşı" ile iş açıklamalarını, terim bağlarını, kayıt kümelerini ve kalite kurallarını taşıyın.'}),
+    h('ul', {class: 'mini'}, renames.map(x => h('li', {text: `${x.from} → ${x.to} (${x.columns} kolon)`}))));
+}
+function carryDialog(t, reload) {
+  const sel = h('select', {id: 'carryFrom'}, t.rename_from.map(x => h('option', {value: x.id, text: `${x.name} · kaldırılma ${fmt.date(x.removed_at)}`})));
+  Modal.open('Önceki tablodan taşı: ' + t.name, h('div', {},
+    h('p', {class: 'intro', text: 'Kaynakta kaldırılan eski tablonun iş adı, açıklaması, sorumluları ve sınıfı (yalnızca bu tabloda boş olanlar), aynı adlı kolonların iş bilgileri ve terim bağları eklenir; etkin kayıt kümeleri ve kalite kuralları bu tabloya geçer. Eski tablo kaynakta kaldırılmış olarak kalır.'}),
+    h('label', {class: 'field', for: 'carryFrom'}, h('span', {text: 'Eski tablo'}), h('div', {class: 'control'}, sel))),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Taşı', async () => {
+    const r = await api(`data_tables/${t.id}/carry-over`, {method: 'POST', body: {from_table_id: Number(sel.value)}});
+    const m = r.moved || {}; Modal.close();
+    toast(`Taşındı: ${[m.table_fields ? `${m.table_fields} tablo alanı` : null, m.columns ? `${m.columns} kolon` : null, (m.column_terms || 0) + (m.table_terms || 0) ? `${(m.column_terms || 0) + (m.table_terms || 0)} terim bağı` : null, m.record_sets ? `${m.record_sets} kayıt kümesi` : null, m.dq_rules ? `${m.dq_rules} kalite kuralı` : null].filter(Boolean).join(', ') || 'taşınacak bilgi yoktu'}`);
+    reload();
+  })]);
 }
 function exportDialog(s) {
   const schemaSel = h('select', {id: 'expSchema'}, h('option', {value: '', text: 'Tüm şemalar'}), s.schemas.map(x => h('option', {value: x.schema_name, text: `${x.schema_name || '(şemasız)'} · ${x.tables} tablo`})));
@@ -620,22 +651,16 @@ function descriptionsDialog(s) {
 
 // ------------------------------------------------------------------ sahiplik matrisi
 // ------------------------------------------------------------------ veri kümesi ve sorumluluk rolleri (K-043)
-const DG_ROLES = [
-  {key: 'owner', name: 'Veri sahibi', raci: 'A · hesap verir', who: 'Verinin ait olduğu iş biriminin yöneticisi (ör. Satış Direktörü).',
-    duties: ['Veri kümesinin gizlilik sınıfına ve kritikliğine karar verir.', 'Erişim taleplerini ve erişim gözden geçirmesini onaylar.',
-      'İş sözlüğünde sorumlu olduğu terimleri onaylar; değişiklik önerisini kabul veya ret eder.', 'Kalite eşiklerini ve kabul edilebilir hata düzeyini belirler.']},
-  {key: 'steward', name: 'Veri yöneticisi', raci: 'R · yapar', who: 'İş biriminde veriyi en iyi bilen uzman (ör. Satış Operasyon Uzmanı).',
-    duties: ['Tablo ve kolonların iş adını ve açıklamasını yazar, sözlük terimine bağlar.', 'Terim tanımı önerir ve günceller; sahibine onaya gönderir.',
-      'Kalite kurallarını tanımlar, ihlalleri izler ve düzeltmeyi takip eder.', 'Kişisel veri ve kritik veri öğesi işaretlerini güncel tutar.']},
-  {key: 'custodian', name: 'Teknik sorumlu', raci: 'R · işletir', who: 'Sistemi işleten BT ekibi veya veritabanı yöneticisi.',
-    duties: ['Sistemi, yedeği ve teknik erişim tanımlarını işletir; sahibin kararlarını uygular.', 'Şema değişikliklerini katalog taramasına yansıtır.',
-      'Soy ağacındaki veri akış işlerini ve kalite ölçümlerinin teknik tarafını yürütür.']}];
-function dataRoleGuide(open = false) {
+// K-071 (VY-AN-11): rol görevleri ve her görevin yapıldığı ekran sunucudan gelir (datagov/stewardship → roles)
+const dutyItem = x => h('li', {}, h('span', {text: x.text}),
+  x.link ? h('a', {class: 'duty-where small', href: '#/' + x.link, text: 'Nerede: ' + x.where}) :
+    h('span', {class: 'duty-where small muted', text: 'Prosedür: ' + (x.procedure || '')}));
+function dataRoleGuide(open = false, roles = []) {
   return h('details', {class: 'panel dg-roles', open}, h('summary', {text: 'Veri kümesi nedir, kim neden sorumludur?'}),
     h('p', {class: 'intro', text: 'Katalogdaki her tablo, görünüm veya rapor bir veri kümesidir (dataset). Sahiplik ve sorumluluk veri kümesi düzeyinde atanır. Veri kümesinde boş bırakılan rol veri alanından (önce kendi alanı, sonra üst alanı), o da boşsa kaynaktan devralınır; teknik sorumlu yalnızca kaynaktan devralınır. Devralınan kişinin yanında "(veri alanından)" veya "(kaynaktan)" yazar.'}),
-    h('div', {class: 'dg-role-grid'}, DG_ROLES.map(r => h('div', {class: 'dg-role'},
+    h('div', {class: 'dg-role-grid'}, roles.map(r => h('div', {class: 'dg-role'},
       h('div', {class: 'dg-role-head'}, h('strong', {text: r.name}), pill(r.raci, r.key === 'owner' ? 'purple' : 'neutral')),
-      h('p', {class: 'small muted', text: r.who}), h('ul', {}, r.duties.map(x => h('li', {text: x})))))),
+      h('p', {class: 'small muted', text: r.who}), h('ul', {class: 'duties'}, r.duties.map(dutyItem))))),
     h('p', {class: 'muted small', text: 'Terim sahibi ve terimin veri yöneticisi aynı rollerin sözlükteki karşılığıdır: terim sahibi onaylar, veri yöneticisi yazar.'}));
 }
 
@@ -647,16 +672,84 @@ PAGES.stewardship = async function stewardshipPage() {
   const people = d.people.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kişi', 'Veri sahibi (A)', 'Veri yöneticisi (R)', 'Teknik sorumlu'].map(x => h('th', {text: x})))),
     h('tbody', {}, d.people.map(p => h('tr', {}, h('td', {}, h('strong', {text: personName(p.person)})), h('td', {class: 'small', text: roleText(p.owner)}), h('td', {class: 'small', text: roleText(p.steward)}), h('td', {class: 'small', text: roleText(p.custodian)})))))) :
     empty('Atama yok', 'Veri alanlarına, kaynaklara ve tablolara sahip ve veri yöneticisi atayın.');
-  const domains = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Veri alanı', 'Üst alan', 'Sorumlu birim', 'Veri sahibi', 'Veri yöneticisi'].map(x => h('th', {text: x})))),
+  const today = new Date().toISOString().slice(0, 10);
+  const attest = x => !x.owner ? h('span', {class: 'muted small', text: 'Sahip yok'}) : h('div', {},
+    x.ownership_confirmed_at ? h('span', {class: 'small', text: `Teyit: ${fmt.date(x.ownership_confirmed_at)}`}) : h('span', {class: 'small muted', text: 'Hiç teyit edilmedi'}),
+    h('div', {class: 'cell-sub'}, x.attest_due < today ? pill(`Gecikti · ${fmt.date(x.attest_due)}`, 'bad') : h('span', {text: `Sonraki: ${fmt.date(x.attest_due)}`})),
+    x.can_confirm ? h('span', {onclick: ev => ev.stopPropagation()}, btn('Sahipliği teyit et', () => confirmOwnership(x), 'ghost small')) : null);
+  const domains = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Veri alanı', 'Üst alan', 'Sorumlu birim', 'Veri sahibi', 'Veri yöneticisi', 'Sahiplik teyidi'].map(x => h('th', {text: x})))),
     h('tbody', {}, d.domains.map(x => h('tr', {class: 'link', onclick: () => openRecord('data_domains', x.id)}, h('td', {}, h('strong', {text: x.name}), h('div', {class: 'cell-sub', text: x.code})), h('td', {text: x.parent_name || '—'}),
-      h('td', {text: x.org_unit || '—'}), h('td', {}, personText(x.owner)), h('td', {}, personText(x.steward)))))));
+      h('td', {text: x.org_unit || '—'}), h('td', {}, personText(x.owner)), h('td', {}, personText(x.steward)), h('td', {}, attest(x)))))));
   const sources = h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kaynak', 'Veri alanı', 'Sistem sahibi', 'Veri yöneticisi', 'Teknik sorumlu'].map(x => h('th', {text: x})))),
     h('tbody', {}, d.sources.map(x => h('tr', {class: 'link', onclick: () => Router.go('datasource/' + x.id)}, h('td', {}, h('strong', {text: x.name}), h('div', {class: 'cell-sub', text: META.option('data_sources', 'platform', x.platform)})),
       h('td', {text: x.domain_name || '—'}), h('td', {}, personText(x.owner)), h('td', {}, personText(x.steward)), h('td', {}, personText(x.custodian)))))));
-  content(dataRoleGuide(!d.people.length),
+  content(dataRoleGuide(!d.people.length, d.roles),
     h('div', {class: 'grid four'}, metric('Sahibi belirsiz veri kümesi', fmt.num(d.unowned_tables), 'Devralma dahil', d.unowned_tables ? 'bad' : 'good', () => Router.go('catalog?f=unowned')),
       metric('Veri yöneticisi olmayan veri kümesi', fmt.num(d.tables_without_steward), 'Devralma dahil', d.tables_without_steward ? 'warn' : 'good'),
       metric('Sorumlu kişi', fmt.num(d.people.length), 'Doğrudan atanmış'), metric('Veri alanı', fmt.num(d.domains.length), `${d.sources.length} kaynak`)),
-    panel('Kişi bazında sorumluluklar', people), panel('Veri alanları', d.domains.length ? domains : empty('Veri alanı yok', ''), canWrite('data_domains') ? btn('+ Veri alanı', () => createRecord('data_domains'), 'ghost small') : null),
+    panel('Kişi bazında sorumluluklar', people), panel('Veri alanları', d.domains.length ? h('div', {}, h('p', {class: 'small muted', text: `Veri sahibi sahipliğini ve atanmış veri yöneticisini ${d.attest_months} ayda bir teyit eder (Yönetim → Politikalar: datagov.ownership_attest_months). Teyit zamanı yaklaşan alan sahibin İşlerim listesinde ve GRC Takvimi'nde görünür.`}), domains) : empty('Veri alanı yok', ''), canWrite('data_domains') ? btn('+ Veri alanı', () => createRecord('data_domains'), 'ghost small') : null),
     panel('Kaynaklar', d.sources.length ? sources : empty('Kaynak yok', '')));
 };
+function confirmOwnership(x) {
+  const note = h('textarea', {id: 'ownNote', rows: 3, placeholder: 'İsteğe bağlı: değişiklik yok, veri yöneticisi görevde vb.'});
+  Modal.open('Sahipliği teyit et: ' + x.name, h('div', {},
+    h('p', {class: 'intro', text: `Bu veri alanının sahibi olduğunuzu ve veri yöneticisinin (${x.steward || 'atanmamış'}) görevde olduğunu teyit ediyorsunuz. Sahip veya veri yöneticisi değiştiyse önce veri alanını düzenleyin.`}),
+    h('label', {class: 'field wide', for: 'ownNote'}, h('span', {text: 'Not'}), h('div', {class: 'control'}, note))),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Teyit et', async () => {
+    const r = await api(`data_domains/${x.id}/confirm-ownership`, {method: 'POST', body: {note: note.value}});
+    Modal.close(); toast(`Teyit edildi; sonraki teyit ${fmt.date(r.next_due)}`); render();
+  })]);
+}
+
+// K-071 (VY-AN-16, VY-AN-17, VY-AN-20, VY-AN-24): terim gözden geçirme, bağ taşıma, kritiklik önerisi
+const LINK_LABELS = {columns: 'kolon', tables: 'tablo', record_sets: 'kayıt kümesi', dq_rules: 'kalite kuralı'};
+const linkText = links => Object.entries(links).filter(([, n]) => n).map(([k, n]) => `${fmt.num(n)} ${LINK_LABELS[k]}`).join(', ');
+function termReviewDialog(t, reload) {
+  const note = h('textarea', {id: 'revNote', rows: 3, placeholder: 'Ör. tanım, hesaplama kuralı ve kolon bağları güncel; değişiklik gerekmiyor'});
+  const next = h('input', {type: 'date', id: 'revNext'});
+  Modal.open('Gözden geçirildi: ' + t.name, h('div', {},
+    h('p', {class: 'intro', text: 'Terim gözden geçirildi ve değişiklik gerekmedi. Kayıt sürüm geçmişine yeni sürüm olarak yazılır; sonraki gözden geçirme tarihi kritiklik seviyesinin sıklığına göre ileri alınır. Tanımda değişiklik gerekiyorsa bunun yerine "Değişiklik öner" kullanın.'}),
+    h('label', {class: 'field wide', for: 'revNote'}, h('span', {text: 'Gözden geçirme notu'}), h('div', {class: 'control'}, note)),
+    h('label', {class: 'field', for: 'revNext'}, h('span', {text: 'Sonraki gözden geçirme (boşsa seviyeden)'}), h('div', {class: 'control'}, next))),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => {
+    const r = await api(`glossary_terms/${t.id}/reviewed`, {method: 'POST', body: {note: note.value, next_review_date: next.value || null}});
+    Modal.close(); toast(`Kaydedildi; sonraki gözden geçirme ${fmt.date(r.review_date)}`); reload();
+  })]);
+}
+async function moveLinksDialog(t, reload) {
+  const terms = (await api('datagov/glossary?status=approved')).items || [];
+  const sel = h('select', {id: 'moveTarget'}, h('option', {value: '', text: '— Terim seçin —'}),
+    terms.filter(x => x.id !== t.id).map(x => h('option', {value: x.id, text: `${x.code} ${x.name}`, selected: t.replaced_by && x.id === t.replaced_by.id})));
+  const boxes = Object.entries(t.active_links || {}).filter(([, n]) => n).map(([k, n]) => h('label', {class: 'toggle', for: 'mv_' + k},
+    h('input', {type: 'checkbox', id: 'mv_' + k, value: k, checked: true}), h('span', {text: `${fmt.num(n)} ${LINK_LABELS[k]}`})));
+  Modal.open('Bağları taşı: ' + t.name, h('div', {},
+    h('p', {class: 'intro', text: 'Seçilen bağlar yerine geçen (onaylı) terime taşınır: kolon ve tablo bağı hedefe eklenip bu terimden kaldırılır; kayıt kümesi ve kalite kuralı hedef terime geçer. Hedefte aynı koşullu küme varsa bu terimdeki küme kullanım dışı bırakılır.'}),
+    h('label', {class: 'field', for: 'moveTarget'}, h('span', {text: 'Hedef terim'}), h('div', {class: 'control'}, sel)), ...boxes),
+  [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Taşı', async () => {
+    const kinds = boxes.map(b => b.querySelector('input')).filter(i => i.checked).map(i => i.value);
+    const r = await api(`glossary_terms/${t.id}/move-links`, {method: 'POST', body: {target_id: sel.value ? Number(sel.value) : null, kinds}});
+    Modal.close(); toast(`${r.target.code} terimine taşındı: ${linkText(r.moved) || 'taşınacak bağ yoktu'}`); reload();
+  })]);
+}
+async function criticalityWizard(t, reload) {
+  const d = await api('datagov/definitions');
+  const levels = d.levels.filter(l => l.active && l.question_list.length);
+  if (!levels.length) { toast('Kritiklik seviyelerinde seçim sorusu tanımlı değil (Kritiklik ve Gizlilik Tanımları)', false); return; }
+  const result = h('div');
+  const groups = levels.map(l => h('fieldset', {class: 'crit-questions'}, h('legend', {}, critPill(l)),
+    l.question_list.map((q, i) => h('label', {class: 'toggle', for: `cq_${l.id}_${i}`},
+      h('input', {type: 'checkbox', id: `cq_${l.id}_${i}`, 'data-level': l.id, 'data-index': i}), h('span', {text: q})))));
+  Modal.open('Kritiklik öner: ' + t.name, h('div', {},
+    h('p', {class: 'intro', text: 'Terim için doğru olan soruları işaretleyin. "Evet" dediğiniz soruların en kritik seviyesi önerilir; hiçbirine evet demezseniz en düşük seviye önerilir. Öneri bağlayıcı değildir; seviyeyi terim formunda siz seçersiniz.'}),
+    ...groups, result),
+  [btn('Kapat', () => Modal.close(), 'secondary'), btn('Öner', async () => {
+    const answers = {};
+    for (const box of document.querySelectorAll('.crit-questions input:checked')) (answers[box.dataset.level] = answers[box.dataset.level] || []).push(Number(box.dataset.index));
+    const r = await api('datagov/criticality-suggest', {method: 'POST', body: {answers}});
+    const lvl = d.levels.find(l => l.id === r.level.id) || r.level;
+    result.replaceChildren(h('div', {class: 'notice success'}, h('strong', {text: 'Önerilen seviye: '}), critPill(lvl),
+      r.reasons.length ? h('ul', {class: 'mini small'}, r.reasons.map(x => h('li', {text: x}))) : h('p', {class: 'small', text: 'Hiçbir soruya evet denmedi.'}),
+      t.can.edit ? btn('Terim formunda uygula', () => { Modal.close(); recordForm('glossary_terms', {...t, criticality_id: r.level.id}, {only: TERM_FIELDS, onsaved: reload}); }, 'small') :
+        h('p', {class: 'small muted', text: 'Onaylı terimde seviye "Değişiklik öner" ile değişir.'})));
+  })], true);
+}

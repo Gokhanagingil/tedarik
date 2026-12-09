@@ -781,6 +781,7 @@ def run_quality(cfg, client, conn, info=None, out=print):
             item = {"rule": rule["code"], "error": str(exc)[:400] if isinstance(exc, (CollectorError, _dq.RuleError))
                     else f"{type(exc).__name__}: {str(exc)[:300]}"}
         results.append(item)
+    counts = record_counts(plan, conn, dialect)
     profiles = []
     rows_n = int((plan.get("profile") or {}).get("rows") or 0)
     sensitive_all = set(plan.get("sensitive") or [])
@@ -796,12 +797,38 @@ def run_quality(cfg, client, conn, info=None, out=print):
         sensitive = {k[len(prefix):] for k in sensitive_all if k.startswith(prefix)}
         profiles.append({"schema": t["schema"], "table": t["table"], "sample_size": len(records),
                          "columns": profile_columns([str(h) for h in headers], records, sensitive)})
-    if not results and not profiles:
+    if not results and not profiles and not counts:
         return None
-    r = client.post("quality", {"results": results, "profiles": profiles, "client": client_info(conn.name)})
+    body = {"results": results, "profiles": profiles, "client": client_info(conn.name)}
+    if counts:
+        body["record_counts"] = counts
+    r = client.post("quality", body)
     out(f"Kalite: {len(results)} kural (geçti {r.get('pass', 0)}, başarısız {r.get('fail', 0)}, çalışmadı {r.get('error', 0)}); "
-        f"{r.get('profiles', 0)} tablo profillendi")
+        f"{r.get('profiles', 0)} tablo profillendi" + (f"; {r.get('record_counts', 0)} tabloda kayıt kümesi sayıldı" if counts else ""))
     return r
+
+
+def record_counts(plan, conn, dialect):
+    """Kayıt düzeyi terim bağlarının (kayıt kümesi) eşleşen ve hiçbir kümeye girmeyen kayıt sayısı (K-071). SQL'i
+    toplayıcı kendisi kurar; yalnızca sayılar gönderilir. SQL çalıştıramayan bağlayıcıda (dosya) sayım yapılmaz."""
+    out = []
+    if dialect is None:
+        return out
+    for item in plan.get("record_sets") or []:
+        sets = item.get("sets") or []
+        if not sets:
+            continue
+        got = {"schema": item.get("schema"), "table": item["table"]}
+        try:
+            schema = conn.adapt({"schema": item.get("schema")}).get("schema")      # ör. SQLite'ta şema adı yoktur
+            headers, records = conn.query(_dq.record_counts_sql(schema, item["table"], sets, dialect), 1)
+            row = dict(zip([str(h).lower() for h in headers], records[0] if records else []))
+            got.update(total=int(row.get("total") or 0), covered=int(row.get("covered") or 0),
+                       sets={s["code"]: int(row.get(f"s{i}") or 0) for i, s in enumerate(sets)})
+        except Exception as exc:   # noqa: BLE001 - okunamayan tablo diğerlerini durdurmaz
+            got["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+        out.append(got)
+    return out
 
 
 def report(client, exc, name):
@@ -843,7 +870,7 @@ def push(cfg, client, preview=False, out=print):
         if skipped:
             out(f"Uyarı: {skipped} tablonun örneği okunamadı (yetki veya tip); yapı yine de gönderildi.")
         quality = info.get("quality") or {}
-        if not preview and (quality.get("rules") or quality.get("profile_rows")):
+        if not preview and (quality.get("rules") or quality.get("profile_rows") or quality.get("record_sets")):
             run_quality(cfg, client, conn, info, out)
         return result
     finally:
