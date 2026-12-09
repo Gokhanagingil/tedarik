@@ -38,6 +38,14 @@ def shards(items, count):
     return [sorted(names) for _, _, names in loads]
 
 
+def _flatten(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _flatten(item)
+        else:
+            yield item
+
+
 def parse_shard(text):
     match = re.fullmatch(r"(\d+)/(\d+)", text or "")
     if not match or not 1 <= int(match.group(1)) <= int(match.group(2)):
@@ -55,9 +63,16 @@ def main(argv=None):
     if args.list:
         print("\n".join(names))
         return 0
-    sys.path.insert(0, TESTS)                     # `unittest discover -s tests` ile aynı içe aktarma kökü
+    # `python -m unittest discover -s tests` ile aynı içe aktarma yolu: depo kökü (`tedarik` paketi) ve tests/
+    # (testler birbirini içe aktarır). Betik doğrudan çalıştırılınca sys.path[0] scripts/ olur, kök değil.
+    for path in (ROOT, TESTS):
+        if path not in sys.path:
+            sys.path.insert(0, path)
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)
     print(f"Parça {index}/{count}: {len(names)} modül, {suite.countTestCases()} test", flush=True)
+    broken = [t.id() for t in _flatten(suite) if t.__class__.__name__ == "_FailedTest"]
+    if broken:                                    # içe aktarılamayan modül: hızlı ve açık hata
+        print("İçe aktarılamayan test modülleri: " + ", ".join(broken), file=sys.stderr)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1
 
