@@ -442,7 +442,8 @@ def _can_write(principal, record=None, db=None):
     if principal.auth_type in ("api_key", "collector") or not authz.can_write(principal, SYSTEMS):
         return False
     if record is not None and principal.role == "UNIT_USER":
-        return record.get("org_unit_id") in principal.units
+        units = crud.unit_reach(db, principal) if db is not None else principal.units      # PLT-AN-10 (K-075)
+        return record.get("org_unit_id") in units
     return True
 
 
@@ -505,7 +506,7 @@ def context(c):
             "history": rows(db, "SELECT event, risk_class, actor, note, created_at FROM tdr_ai_classifications "
                                 "WHERE ai_system_id=? ORDER BY id DESC LIMIT 20", (s["id"],)),
             "can_review": can_review(c.principal, s) and c.principal.auth_type not in ("api_key", "collector"),
-            "can_write": _can_write(c.principal, s)}
+            "can_write": _can_write(c.principal, s, c.db)}
 
 
 def needs_approval(db, result):

@@ -721,7 +721,7 @@ def graph(c):
             "truncated": len(down_walk) >= MAX_NODES or len(up_walk) >= MAX_NODES}
 
 
-def _impact(db, app, table, column_id):
+def _impact(db, app, table, column_id, principal=None):
     edges, down, up = _adjacency(db)
     walk = _walk(table["id"], column_id, lambda t: [(e, e["target_table_id"], e["source_column_id"], e["target_column_id"])
                                                     for e in down.get(t, [])], MAX_IMPACT, 50)
@@ -796,8 +796,11 @@ def _impact(db, app, table, column_id):
                 t["via"] = "kayıt kümesi (kolon koşulu)"
     for t in terms:
         t["via_label"] = {"tablo": "Tablo bağı", "kolon": "Kolon bağı", "kayıt kümesi": "Kayıt kümesi"}.get(t["via"], t["via"])
+    from .risks import visible_sql                         # RSK-AN-56 (K-075): gizli müşteri riski
+    vis, vp = visible_sql(db, principal)
     risks = rows(db, f"""SELECT DISTINCT r.id, r.code, r.title, r.status FROM tdr_risk_data_tables m JOIN tdr_supplier_risks r
-        ON r.id=m.risk_id WHERE m.table_id IN ({marks}) AND r.status IN ('open','in_treatment') ORDER BY r.code""", all_ids)
+        ON r.id=m.risk_id WHERE m.table_id IN ({marks}) AND r.status IN ('open','in_treatment'){vis} ORDER BY r.code""",
+                 (*all_ids, *vp))
     from .ai_inventory import impact_systems
     ai_systems = impact_systems(db, all_ids)
     people = {}
@@ -843,7 +846,7 @@ def impact(c):
     column_id = int(c.query["column_id"]) if c.query.get("column_id") else None
     if column_id and not one(c.db, "SELECT 1 AS x FROM tdr_data_columns WHERE id=? AND table_id=?", (column_id, table["id"])):
         raise crud.Invalid("Kolon bu tabloya ait değil")
-    out = _impact(c.db, c.app, table, column_id)
+    out = _impact(c.db, c.app, table, column_id, c.principal)
     out["can_notify"] = authz.can_write(c.principal, TABLES) and c.principal.auth_type not in ("api_key", "collector")
     out["notices"] = notices_for(c.db, c.principal, table["id"])
     return out
@@ -901,7 +904,7 @@ def impact_export(c):
     authz.check(c.principal, EDGES, "read")
     table = crud.get(c.db, TABLES, c.params["id"])
     column_id = int(c.query["column_id"]) if c.query.get("column_id") else None
-    r = _impact(c.db, c.app, table, column_id)
+    r = _impact(c.db, c.app, table, column_id, c.principal)
     focus = r["focus"]
     buf = io.StringIO()
     w = SafeCsv(buf)
@@ -933,7 +936,7 @@ def impact_notify(c):
     if len(note) < 10:
         raise crud.Invalid("Planlanan değişikliği açıklayın (en az 10 karakter)")
     column_id = int(c.body["column_id"]) if c.body.get("column_id") else None
-    r = _impact(c.db, c.app, table, column_id)
+    r = _impact(c.db, c.app, table, column_id, c.principal)
     target = _qualified(r["focus"]["schema"], r["focus"]["name"], r["focus"]["column"])
     when = str(c.body.get("planned_on") or "").strip()[:10]
     if when:
@@ -1082,7 +1085,7 @@ def table_lineage(c):
         ON k.id=m.control_id WHERE m.table_id=? ORDER BY k.code""", (t["id"],))
     can = authz.can_write(c.principal, EDGES) and c.principal.auth_type not in ("api_key", "collector")
     if can and c.principal.role == "UNIT_USER":
-        can = bool(_table_units(c.db, t) & c.principal.units)
+        can = bool(_table_units(c.db, t) & crud.unit_reach(c.db, c.principal))     # PLT-AN-10 (K-075)
     return {"upstream": upstream, "downstream": downstream, "edges": edges, "controls": controls, "can_edit": can}
 
 

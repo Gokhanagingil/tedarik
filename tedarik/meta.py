@@ -3,9 +3,9 @@
 Yanıt, oturumdaki kişinin yetkisine göre süzülür: görüntüleyemediği kaynak listelenmez, yazamadığı kaynakta
 `can_write` yanlıştır. Arayüz düğmeleri buna göre çizilir; asıl denetim her zaman sunucudadır.
 """
-from . import auth as authz
+from . import auth as authz, crud
 from .http import API
-from .labels import choice, field
+from .labels import field
 from .schema import RESOURCES
 
 HIDDEN = {"idempotency"}
@@ -19,8 +19,10 @@ def describe(res, principal, db=None):
         target = next((r.name for r in RESOURCES.values() if r.table == column.ref), None) if column.ref else None
         item = {"name": name, "label": field(name, res.name), "kind": column.kind, "required": name in res.required,
                 "readonly": name in res.readonly, "ref": target}
-        if name in res.enums:
-            item["options"] = [{"value": v, "label": choice(res.name, name, v)} for v in res.enums[name]]
+        if name in res.enums or name in res.choices:
+            # K-075: kurumun düzenlediği listede pasif değer `active: false` taşır; form yeni seçimde göstermez
+            item["options"] = [{"value": o["value"], "label": o["label"], **({} if o["active"] else {"active": False})}
+                               for o in crud.options(db, res, name)]
         fields.append(item)
     can_write = authz.can_write(principal, res)
     if can_write and res.write_guard and db is not None:        # politikaya bağlı yazma (K-054)
@@ -46,6 +48,7 @@ def metadata(c):
     return {"resources": resources, "modules": list(c.app.config.modules),
             "roles": [{"value": k, "label": v} for k, v in authz.ROLES.items()],
             "auth_mode": c.app.config.auth_mode, "user": c.principal.public(), "app_name": c.app.config.app_name,
+            "unit_scope_descendants": crud.hierarchical_scope(c.db),          # PLT-AN-10 (K-075)
             "permissions": {need: c.principal.role != "MACHINE" and c.principal.can(need)
                             for need in authz.NEEDED}, "mfa": _mfa(c)}
 

@@ -4,6 +4,10 @@
 
 Birim Kullanıcısı platformdaki kayıtların çoğunu **okur**, ancak **yalnızca atandığı birimin kayıtlarını açar ve günceller**. Hangi birimlere atandığınızı yöneticiniz Kullanıcılar ekranında belirler. Başka birimin kaydına yazmaya çalışırsanız "Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz" iletisini görürsünüz.
 
+Yönetici `unit_scope.descendants` politikasını açtıysa, atandığınız birimin **alt birimlerinin** kayıtlarına da yazarsınız (ör. "Bilgi Teknolojileri" biriminin kullanıcısı "Altyapı" alt biriminin kayıtlarını da günceller). Bu durumda ileti "Yalnızca kendi biriminizin ve alt birimlerinin kayıtlarını değiştirebilirsiniz" olur. Üst birimin kaydına yazamazsınız.
+
+Okumak birim kapsamına bağlı değildir: kayıtlar kurum genelinde okunur. Bazı kayıtlar ise ayrı kurallarla korunur ve listede hiç görünmez: kısıtlı kanıt, korumalı doküman ve gizli müşterinin riskleri. Gizli müşteri riskini, riskin sahibiyseniz veya risk sizin biriminizdeyse görürsünüz.
+
 ## Güne başlarken: İşlerim
 
 **[İşlerim](#/my-work)** size atanmış her şeyi tek listede gösterir:

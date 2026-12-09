@@ -171,15 +171,18 @@ def trace_data(db, standard_id, principal):
             ctl_obj[r["control_id"]].append(r["id"])
             objectives[r["id"]] = {"id": r["id"], "code": r["code"], "name": r["name"]}
         if show_risks:
+            from .risks import visible_sql                  # RSK-AN-56 (K-075): gizli müşteri riski izlenebilirlikte de yok
+            vis, vp = visible_sql(db, principal, "s.id")
             for r in rows(db, f"""SELECT m.control_id, s.id, s.code, s.title, s.risk_level, s.status FROM tdr_control_risks m
-                    JOIN tdr_supplier_risks s ON s.id=m.risk_id WHERE m.control_id IN ({_in(ctl_ids)})""", ctl_ids):
+                    JOIN tdr_supplier_risks s ON s.id=m.risk_id WHERE m.control_id IN ({_in(ctl_ids)}){vis}""",
+                          [*ctl_ids, *vp]):
                 ctl_risk[r["control_id"]].append(r["id"])
                 risks[r["id"]] = {k: r[k] for k in ("id", "code", "title", "risk_level", "status")}
             obj_ids = sorted(objectives)
             if obj_ids:
                 for r in rows(db, f"""SELECT m.objective_id, s.id, s.code, s.title, s.risk_level, s.status
                         FROM tdr_objective_risks m JOIN tdr_supplier_risks s ON s.id=m.risk_id
-                        WHERE m.objective_id IN ({_in(obj_ids)})""", obj_ids):
+                        WHERE m.objective_id IN ({_in(obj_ids)}){vis}""", [*obj_ids, *vp]):
                     obj_risk[r["objective_id"]].append(r["id"])
                     risks[r["id"]] = {k: r[k] for k in ("id", "code", "title", "risk_level", "status")}
     docs = defaultdict(list)

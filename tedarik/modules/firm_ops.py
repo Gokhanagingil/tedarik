@@ -184,6 +184,10 @@ def offboarding_state(db, firm_id, principal):
         if not db.columns(table) or (principal is not None and not _may_read(principal, res)):
             continue
         items = rows(db, sql, (firm_id,))
+        if res == "supplier_risks" and items and principal is not None:     # RSK-AN-56 (K-075): gizli müşteri riski
+            from .risks import visible_ids
+            seen = visible_ids(db, principal, [i["id"] for i in items])
+            items = [i for i in items if i["id"] in seen]
         if items:
             open_links.append({"resource": res, "label": label, "blocking": blocking, "items": items[:50],
                                "count": len(items)})

@@ -612,7 +612,7 @@ def rule_context(c):
         AND connector<>'openlineage'""", (source["id"],))
     can = authz.can_write(c.principal, RULES) and c.principal.auth_type not in ("api_key", "collector")
     if can and c.principal.role == "UNIT_USER":
-        can = bool(_rule_units(db, r) & c.principal.units)
+        can = bool(_rule_units(db, r) & crud.unit_reach(db, c.principal))          # PLT-AN-10 (K-075)
     r["can_edit"] = can
     r["can_confirm"] = bool(can and r["pending_result"] and r["pending_by"] not in _me(c.principal))
     return r
@@ -800,7 +800,7 @@ def table_quality(c):
     names = {col["id"]: col["name"] for col in columns}
     can = authz.can_write(c.principal, RULES) and c.principal.auth_type not in ("api_key", "collector")
     if can and c.principal.role == "UNIT_USER":
-        can = bool(_table_units(c.db, t) & c.principal.units)
+        can = bool(_table_units(c.db, t) & crud.unit_reach(c.db, c.principal))     # PLT-AN-10 (K-075)
     return {"rules": rules, "score": scorecard(c.db, "t.id=?", (t["id"],)),
             "profiles": [{**p, "column": names.get(p["column_id"])} for p in profiles.values() if p["column_id"] in names],
             "suggestions": suggestions(c.db, t, rules, profiles, columns) if can else [],

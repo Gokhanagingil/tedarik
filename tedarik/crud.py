@@ -1,4 +1,5 @@
 """Tüm kaynaklar için ortak doğrulama ve kayıt işlemleri. Silme yoktur; kayıtlar durum alanıyla kapatılır."""
+import json
 import re
 from datetime import date, datetime, timezone
 
@@ -91,8 +92,47 @@ def normalize(field, column, value):
     return _timestamp(field, value)
 
 
-def validate(res, data, partial=False):
-    """Bilinmeyen alanı, tipi, seçim listesini ve zorunlu alanları denetler; `data` yerinde normalleşir."""
+def options(db, res, name):
+    """Alanın seçenekleri [{"value", "label", "active"}]: kurumun düzenlediği liste (`Resource.choices`, K-075) veya
+    sabit `enums` ve Türkçe etiketleri. Sıra seçim listesindeki sıradır."""
+    if name in res.choices and db is not None:
+        return res.choices[name](db)
+    from .labels import choice
+    return [{"value": v, "label": choice(res.name, name, v), "active": True} for v in res.enums.get(name, ())]
+
+
+def option_label(db, res, name, value, cache=None):
+    """Seçim değerinin ekrandaki adı (kurumun listesinden; listede yoksa değerin kendisi). `cache`: aynı istekte
+    tekrarlanan okumayı önleyen sözlük."""
+    if value is None:
+        return None
+    key = ("options", res.name, name)
+    found = cache.get(key) if cache is not None else None
+    if found is None:
+        found = {o["value"]: o["label"] for o in options(db, res, name)}
+        if cache is not None:
+            cache[key] = found
+    return found.get(value, value)
+
+
+def _check_choice(db, res, field, value, data, current):
+    """K-075: değer kurumun listesinde olmalı; pasif değer yalnızca kayıtta zaten varsa (değişmeden) veya kaynak izin
+    veriyorsa (modülün kendiliğinden açtığı kayıt, `Resource.inactive_ok`) kabul edilir."""
+    found = {o["value"]: o for o in options(db, res, field)}
+    item = found.get(value)
+    active = [o["label"] for o in found.values() if o["active"]]
+    if item is None:
+        raise Invalid(f"{field} şunlardan biri olmalı: {', '.join(active)}")
+    if not item["active"] and not (current is not None and current.get(field) == value) \
+            and not (res.inactive_ok and res.inactive_ok(data, current)):
+        raise Invalid(f"{field}: «{item['label']}» pasif; yeni kayıtta veya değişiklikte seçilemez. Etkin değerler: "
+                      + ", ".join(active))
+
+
+def validate(res, data, partial=False, db=None, current=None):
+    """Bilinmeyen alanı, tipi, seçim listesini ve zorunlu alanları denetler; `data` yerinde normalleşir. Kurumun
+    düzenlediği seçim listesi (`Resource.choices`) yalnızca `db` verilince denetlenir; kayıt yazan her yol
+    (insert, update) `db` ile çağırır."""
     unknown = set(data) - set(res.fields)
     if unknown:
         raise Invalid("Bilinmeyen alan: " + ", ".join(sorted(unknown)))
@@ -100,6 +140,10 @@ def validate(res, data, partial=False):
         if value is None:
             continue
         data[field] = value = normalize(field, res.columns[field], value)
+        if field in res.choices:
+            if db is not None:
+                _check_choice(db, res, field, value, data, current)
+            continue
         allowed = res.enums.get(field)
         if allowed and value not in allowed:
             raise Invalid(f"{field} şunlardan biri olmalı: {', '.join(allowed)}")
@@ -109,13 +153,57 @@ def validate(res, data, partial=False):
     return data
 
 
+def row_filter(db, res, principal):
+    """Kaynağın satır görünürlüğü (Resource.row_filter): (SQL koşulu, parametreler) veya None. Politikaya bakan süzgeç
+    (`needs_db`, ör. gizli müşteri riskleri, K-075) bağlantıyı da alır."""
+    fn = res.row_filter
+    if fn is None:
+        return None
+    return fn(principal, db) if getattr(fn, "needs_db", False) else fn(principal)
+
+
+UNIT_SCOPE_POLICY = "unit_scope.descendants"
+
+
+def hierarchical_scope(db):
+    """PLT-AN-10 (K-075): Birim Kullanıcısı kendi birimlerinin alt birimlerinin kayıtlarını da yazabilir mi
+    (`unit_scope.descendants`, varsayılan kapalı)."""
+    row = one(db, "SELECT value_json FROM tdr_policies WHERE code=?", (UNIT_SCOPE_POLICY,))
+    try:
+        return bool(row) and json.loads(row["value_json"]) is True
+    except ValueError:
+        return False
+
+
+def unit_reach(db, principal):
+    """Kişinin kapsamındaki birimler: atanmış birimleri; `unit_scope.descendants` açıksa bunların bütün alt birimleri
+    (`tdr_org_units.parent_id`). Hiyerarşide döngü olsa da (eski veri) her birim bir kez ziyaret edilir."""
+    units = set(principal.units or ()) if principal is not None else set()
+    if not units or not hierarchical_scope(db):
+        return units
+    children = {}
+    for r in rows(db, "SELECT id, parent_id FROM tdr_org_units WHERE parent_id IS NOT NULL"):
+        children.setdefault(r["parent_id"], []).append(r["id"])
+    reach, stack = set(units), list(units)
+    while stack:
+        for child in children.get(stack.pop(), ()):
+            if child not in reach:
+                reach.add(child)
+                stack.append(child)
+    return reach
+
+
 def check_scope(db, res, principal, record):
-    """Birim Kullanıcısı yalnızca kendi biriminin kaydını yazar (kaynakta `scope` tanımlıysa)."""
+    """Birim Kullanıcısı yalnızca kendi biriminin kaydını yazar (kaynakta `scope` tanımlıysa); `unit_scope.descendants`
+    açıksa alt birimlerinin kaydını da (PLT-AN-10, K-075)."""
     if principal is None or principal.role != "UNIT_USER" or res.scope is None:
         return
     owners = {u for u in res.scope(db, record) if u is not None}
     if not owners & principal.units:
-        raise Forbidden("Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz")
+        if owners & unit_reach(db, principal):
+            return
+        raise Forbidden("Yalnızca kendi biriminizin" + (" ve alt birimlerinin" if hierarchical_scope(db) else "")
+                        + " kayıtlarını değiştirebilirsiniz")
 
 
 def get(db, res, record_id):
@@ -156,7 +244,7 @@ def insert(db, res, payload, principal=None):
     data = clean(payload)
     if res.code_prefix and not data.get("code") and not res.custom_code:
         data["code"] = next_code(db, res)
-    validate(res, data)
+    validate(res, data, db=db)
     if res.people:
         people.normalize(db, res, data, None, principal)
     if res.before_save:
@@ -178,7 +266,7 @@ def update(db, res, record_id, payload, principal=None):
     data = clean(payload)
     if not data:
         raise Invalid("Güncellenecek alan yok")
-    validate(res, data, partial=True)
+    validate(res, data, partial=True, db=db, current=current)
     if res.people:
         people.normalize(db, res, data, current, principal)
     if res.before_save:

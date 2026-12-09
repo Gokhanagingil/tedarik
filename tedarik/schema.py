@@ -103,6 +103,12 @@ class Resource:
         self.before_save = None         # kanca: (db, data, mevcut_kayıt, principal)
         self.scope = None               # birim kapsamı: (db, kayıt) -> kaydın ait olduğu birim kimlikleri
         self.row_filter = None          # satır görünürlüğü: principal -> (SQL koşulu, parametreler) veya None
+        #                                 işlevde `needs_db = True` ise (principal, db) alır (ör. politikaya bağlı gizlilik, K-075)
+        # K-075 (RSK-AN-07): kurumun düzenlediği seçim listesi. alan -> işlev(db) -> [{"value", "label", "active"}];
+        # verilirse doğrulama, meta veri, içe/dışa aktarım listeyi buradan okur (`enums` yerleşik değerler olarak kalır).
+        # Pasif değer yeni kayıtta ve değişiklikte reddedilir; kayıtlı değer korunur (crud.validate).
+        self.choices = {}
+        self.inactive_ok = None         # K-075: (veri, mevcut_kayıt) -> bool; pasif değeri kişi değil modül seçtiyse kabul
         self.after_create = None        # kanca: (db, kimlik, principal) — kayıt açıldıktan sonra (ör. bildirim)
         self.after_insert = None        # kanca: (db, kimlik, veri, principal) — her ekleme yolunda, aynı işlem içinde
         self.after_update = None        # kanca: (db, kimlik, veri, mevcut_kayıt, principal) — güncellemeden sonra

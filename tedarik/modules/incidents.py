@@ -140,6 +140,12 @@ POLICY_RULES.update({"quant.iterations": _range_rule(1000, 50000, "Benzetim say�
                      "loss.analysis_days": _range_rule(1, 365, "Kök neden süresi (gün)")})
 
 
+def _risks():
+    """Gizli müşteri riski yardımcıları (RSK-AN-56, K-075); risks modülü bu modülü yükledikten sonra."""
+    from . import risks
+    return risks
+
+
 def _notify(db, *args, **kw):
     from .. import notify
     return notify.enqueue(db, *args, **kw)
@@ -524,7 +530,7 @@ def rcsa_launch(c):
     _notify(c.db, "rcsa.assigned", f"Öz değerlendirme: {campaign['title']}", f"Son tarih {campaign['due_date']}. "
             + (campaign["instructions"] or ""), users=people, link="#/my-work", object_type="rcsa_campaigns",
             object_id=campaign["id"])
-    return rcsa_context_data(c.db, c.app, campaign["id"])
+    return rcsa_context_data(c.db, c.app, campaign["id"], c.principal)
 
 
 def _is_respondent(principal, item):
@@ -536,6 +542,7 @@ def rcsa_respond(c):
     authz.check(c.principal, RCSA_ITEMS, "read")
     authz.require(c.principal, "write")              # atanan kişi en az Birim Kullanıcısı (analiz RSK-AN-37, K-046)
     item = crud.get(c.db, RCSA_ITEMS, c.params["id"])
+    _risks().require_visible(c.db, c.principal, item["risk_id"], RCSA_ITEMS.label)     # RSK-AN-56 (K-075)
     if not _is_respondent(c.principal, item):
         raise crud.Forbidden("Bu kalemi yalnızca atanan kişi yanıtlar")
     campaign = crud.get(c.db, RCSA_CAMPAIGNS, item["campaign_id"])
@@ -597,6 +604,7 @@ def rcsa_apply(c):
     authz.check(c.principal, risks, "write")
     c.db.lock(f"rcsa_item:{c.params['id']}")
     item = crud.get(c.db, RCSA_ITEMS, c.params["id"])
+    _risks().require_visible(c.db, c.principal, item["risk_id"], RCSA_ITEMS.label)     # RSK-AN-56 (K-075)
     if item["item_type"] != "risk" or item["status"] != "submitted" or not item["risk_id"]:
         raise crud.Invalid("Yalnızca yanıtlanmış risk kalemi riske aktarılır")
     if item["applied_at"]:
@@ -615,11 +623,12 @@ def rcsa_apply(c):
     return crud.get(c.db, RCSA_ITEMS, item["id"])
 
 
-def rcsa_context_data(db, app, campaign_id):
+def rcsa_context_data(db, app, campaign_id, principal=None):
     campaign = crud.get(db, RCSA_CAMPAIGNS, campaign_id)
-    items = rows(db, """SELECT i.*, r.code AS risk_code, r.title AS risk_title, r.likelihood AS official_likelihood,
+    vis, vis_params = _risks().visible_sql(db, principal, "i.risk_id", nullable=True)   # RSK-AN-56 (K-075): görünen kalemler
+    items = rows(db, f"""SELECT i.*, r.code AS risk_code, r.title AS risk_title, r.likelihood AS official_likelihood,
         r.impact AS official_impact FROM tdr_rcsa_items i LEFT JOIN tdr_supplier_risks r ON r.id=i.risk_id
-        WHERE i.campaign_id=? ORDER BY i.item_type DESC, i.id""", (campaign_id,))
+        WHERE i.campaign_id=?{vis} ORDER BY i.item_type DESC, i.id""", (campaign_id, *vis_params))
     if app.enabled("grc"):
         names = {k["id"]: k for k in rows(db, "SELECT id, code, name FROM tdr_controls")}
         found = {f["id"]: f for f in rows(db, "SELECT f.id, f.code, f.status FROM tdr_findings f JOIN tdr_rcsa_items i "
@@ -647,7 +656,7 @@ def rcsa_context_data(db, app, campaign_id):
 
 def rcsa_context(c):
     authz.check(c.principal, RCSA_CAMPAIGNS, "read")
-    return rcsa_context_data(c.db, c.app, c.params["id"])
+    return rcsa_context_data(c.db, c.app, c.params["id"], c.principal)
 
 
 def rcsa_close(c):
@@ -657,7 +666,7 @@ def rcsa_close(c):
     if campaign["status"] != "open":
         raise crud.Conflict("Yalnızca açık öz değerlendirme kapatılır")
     # RSK-AN-40 (K-066): kapanışta yanıtsız kalemlerin sayısı kayda, listesi denetim izine yazılır
-    pending = rows(c.db, """SELECT i.id, i.item_type, i.respondent, i.control_id, r.code AS risk_code
+    pending = rows(c.db, """SELECT i.id, i.item_type, i.respondent, i.control_id, i.risk_id, r.code AS risk_code
         FROM tdr_rcsa_items i LEFT JOIN tdr_supplier_risks r ON r.id=i.risk_id
         WHERE i.campaign_id=? AND i.status='pending' ORDER BY i.id""", (campaign["id"],))
     c.db.execute("UPDATE tdr_rcsa_campaigns SET status='closed', closed_at=?, unanswered_at_close=?, updated_at=? WHERE id=?",
@@ -666,8 +675,9 @@ def rcsa_close(c):
               {"yanıtsız": len(pending), "kalemler": [{"kalem": p["id"], "kişi": p["respondent"],
                                                        "risk": p["risk_code"], "kontrol": p["control_id"]}
                                                       for p in pending[:200]]})
-    out = rcsa_context_data(c.db, c.app, campaign["id"])
-    out["unanswered"] = pending
+    out = rcsa_context_data(c.db, c.app, campaign["id"], c.principal)
+    seen = _risks().visible_ids(c.db, c.principal, [p["risk_id"] for p in pending])
+    out["unanswered"] = [p for p in pending if p["risk_id"] is None or p["risk_id"] in seen]
     return out
 
 
@@ -793,6 +803,7 @@ def quantify(c):
     risks = RESOURCES["supplier_risks"]
     authz.check(c.principal, risks, "write")
     risk = crud.get(c.db, risks, c.params["id"])
+    _risks().require_visible(c.db, c.principal, risk["id"])  # RSK-AN-56 (K-075)
     crud.check_scope(c.db, risks, c.principal, risk)
     if risk["status"] in ("accepted", "closed"):              # RSK-AN-50 (K-066): kararlı risk kilitlidir
         raise crud.Conflict("Kabul edilmiş veya kapatılmış riskte nicel analiz yapılmaz; önce riski gerekçeyle yeniden açın")
@@ -880,6 +891,7 @@ def iterations_of(db):
 def quant_latest(c):
     authz.check(c.principal, RESOURCES["supplier_risks"], "read")
     risk = crud.get(c.db, RESOURCES["supplier_risks"], c.params["id"])
+    _risks().require_visible(c.db, c.principal, risk["id"])  # RSK-AN-56 (K-075)
     run = one(c.db, "SELECT * FROM tdr_risk_quant_runs WHERE risk_id=? ORDER BY id DESC LIMIT 1", (risk["id"],))
     limit = appetite_tl(c.db, risk["category"])
     extra = {"loss_basis": loss_basis(c.db, risk["id"]), "appetite_tl": limit,
@@ -937,6 +949,8 @@ def quant_summary(c):
     from .risks import overview_filter          # Risk Panosu süzgeci (RSK-AN-52, K-060)
     where, params = overview_filter(c.query)
     scope = "".join(f" AND {w}" for w in where)
+    vis, vis_params = _risks().visible_sql(c.db, c.principal)      # RSK-AN-56 (K-075): yalnızca görünen riskler
+    scope, params = scope + vis, [*params, *vis_params]
     latest = rows(c.db, f"""SELECT q.* , r.code, r.title, r.company_id, r.risk_level, r.supplier_id, r.process_id
         FROM tdr_risk_quant_runs q JOIN tdr_supplier_risks r ON r.id=q.risk_id WHERE r.status IN ('open','in_treatment','accepted')
         AND q.id=(SELECT MAX(id) FROM tdr_risk_quant_runs q2 WHERE q2.risk_id=q.risk_id){scope}
@@ -989,6 +1003,8 @@ def quant_summary(c):
     if c.query.get("category"):
         loss_scope += " AND l.risk_id IN (SELECT id FROM tdr_supplier_risks WHERE category=?)"
         loss_params.append(c.query["category"])
+    vis, vis_params = _risks().visible_sql(c.db, c.principal, "l.risk_id", nullable=True)
+    loss_scope, loss_params = loss_scope + vis, [*loss_params, *vis_params]
     losses_actual = one(c.db, "SELECT COALESCE(SUM(l.net_loss_try),0) AS s FROM tdr_loss_events l WHERE l.occurred_on >= ?"
                         + loss_scope, loss_params)["s"]
     missing_rate = one(c.db, "SELECT COUNT(*) AS n FROM tdr_loss_events l WHERE l.net_loss_try IS NULL AND l.occurred_on >= ?"

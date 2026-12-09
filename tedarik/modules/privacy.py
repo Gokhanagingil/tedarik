@@ -1803,9 +1803,13 @@ def table_risk(c):
     authz.check(c.principal, TABLES, "read")
     t = crud.get(c.db, TABLES, c.params["id"])
     result = table_risks(c.db, [t["id"]])[t["id"]]
-    result["risks"] = rows(c.db, """SELECT r.id, r.code, r.title, r.status, r.risk_level FROM tdr_risk_data_tables m
-        JOIN tdr_supplier_risks r ON r.id=m.risk_id WHERE m.table_id=? ORDER BY r.id DESC""", (t["id"],)) \
-        if c.app.enabled("risks") else []
+    if c.app.enabled("risks"):
+        from .risks import visible_sql                     # RSK-AN-56 (K-075): gizli müşteri riski
+        vis, vp = visible_sql(c.db, c.principal)
+        result["risks"] = rows(c.db, f"""SELECT r.id, r.code, r.title, r.status, r.risk_level FROM tdr_risk_data_tables m
+            JOIN tdr_supplier_risks r ON r.id=m.risk_id WHERE m.table_id=?{vis} ORDER BY r.id DESC""", (t["id"], *vp))
+    else:
+        result["risks"] = []
     result["activities"] = rows(c.db, """SELECT DISTINCT a.id, a.code, a.name, a.status FROM tdr_processing_activities a WHERE
         a.id IN (SELECT activity_id FROM tdr_processing_tables WHERE table_id=?) OR a.id IN (SELECT pc.activity_id FROM
         tdr_processing_columns pc JOIN tdr_data_columns c ON c.id=pc.column_id WHERE c.table_id=?) ORDER BY a.code""",
@@ -1832,7 +1836,9 @@ def raise_risk(c):
     existing = one(c.db, """SELECT r.id, r.code FROM tdr_risk_data_tables m JOIN tdr_supplier_risks r ON r.id=m.risk_id
         WHERE m.table_id=? AND r.status<>'closed'""", (t["id"],))
     if existing:
-        raise crud.Conflict(f"Bu veri varlığı için açık risk var: {existing['code']}")
+        from .risks import can_see                         # gizli riskin kodu görmeyen kişiye yazılmaz (K-075)
+        raise crud.Conflict("Bu veri varlığı için açık risk var"
+                            + (f": {existing['code']}" if can_see(c.db, c.principal, existing["id"]) else ""))
     score = table_risks(c.db, [t["id"]])[t["id"]]
     source, eff = _effective(c.db, t)
     domain = eff["domain"]

@@ -293,7 +293,7 @@ def resource_routes(app, res):
 
     def listing(c):
         authz.check(c.principal, res, "read")
-        found = crud.listing(c.db, res, c.query, res.row_filter(c.principal) if res.row_filter else None)
+        found = crud.listing(c.db, res, c.query, crud.row_filter(c.db, res, c.principal))
         return [public_record(res, r) for r in found]
 
     def get(c):

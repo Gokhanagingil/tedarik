@@ -727,8 +727,11 @@ def ci_context(c):
     ci["children"] = rows(c.db, """SELECT r.rel_type, ch.id, ch.code, ch.name, ch.ci_class FROM tdr_cmdb_relations r
         JOIN tdr_cmdb_cis ch ON ch.id=r.child_id WHERE r.parent_id=? ORDER BY ch.name""", (ci["id"],))
     ci["exposures"] = rows(c.db, "SELECT * FROM tdr_ci_exposures WHERE ci_id=? ORDER BY status, rule", (ci["id"],))
-    ci["risks"] = rows(c.db, """SELECT r.id, r.code, r.title, r.status, r.risk_level, m.link_source
-        FROM tdr_supplier_risks r JOIN tdr_risk_cis m ON m.risk_id=r.id WHERE m.ci_id=? ORDER BY r.code""", (ci["id"],))
+    from .risks import visible_sql                         # RSK-AN-56 (K-075): gizli müşteri riski
+    vis, vp = visible_sql(c.db, c.principal)
+    ci["risks"] = rows(c.db, f"""SELECT r.id, r.code, r.title, r.status, r.risk_level, m.link_source
+        FROM tdr_supplier_risks r JOIN tdr_risk_cis m ON m.risk_id=r.id WHERE m.ci_id=?{vis} ORDER BY r.code""",
+                       (ci["id"], *vp))
     ci["bias"] = rows(c.db, """SELECT b.id, b.code, b.title, b.rto_hours, b.rpo_hours, b.criticality, b.status
         FROM tdr_bias b JOIN tdr_bia_applications a ON a.bia_id=b.id WHERE a.ci_id=? AND a.status='active'
         AND b.status NOT IN ('archived','superseded') ORDER BY b.code""", (ci["id"],)) \
@@ -741,6 +744,8 @@ def risk_links(c):
     risks_res = RESOURCES["supplier_risks"]
     risk = crud.get(c.db, risks_res, c.params["id"])
     authz.check(c.principal, risks_res, "write")
+    from .risks import require_visible
+    require_visible(c.db, c.principal, risk["id"])           # RSK-AN-56 (K-075)
     crud.check_scope(c.db, risks_res, c.principal, risk)
     ids = c.body.get("ci_ids")
     if not isinstance(ids, list) or any(type(i) is not int for i in ids) or len(ids) > 500:

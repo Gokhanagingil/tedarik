@@ -414,9 +414,11 @@ function tabs(items, initial, onchange) {
 function inputFor(res, f, value) {
   const id = 'f_' + f.name; let control;
   if (f.options) {
+    // K-075: kurumun pasif yaptığı değer yeni seçimde çıkmaz; kayıtta zaten varsa "(pasif)" işaretiyle korunur
+    const usable = f.options.filter(o => o.active !== false || o.value === value);
     control = h('select', {id, name: f.name}, f.required ? null : h('option', {value: '', text: '— Seçin —'}),
-      f.options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === value})));
-    if (f.required && (value === null || value === undefined)) control.value = f.options[0].value;
+      usable.map(o => h('option', {value: o.value, text: o.active === false ? o.label + ' (pasif)' : o.label, selected: o.value === value})));
+    if (f.required && (value === null || value === undefined) && usable.length) control.value = (usable.find(o => o.active !== false) || usable[0]).value;
   } else if (f.ref && LARGE_REFS.has(f.ref)) {
     control = refSearch(f, value, id);
   } else if (f.ref) {
@@ -499,7 +501,8 @@ async function recordForm(res, record = null, {defaults = {}, only, skip, title,
   await Promise.all([loadRefs(res, fields.map(f => f.name)), fields.some(f => isPerson(res, f.name)) ? ensurePeople() : null]);
   const form = h('form', {class: 'formgrid', novalidate: true});
   form.append(h('div', {class: 'notice bad wide form-error hidden', role: 'alert'}));
-  if (def.unit_scoped && S.me.role === 'UNIT_USER') form.append(h('div', {class: 'notice wide', text: 'Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz.'}));
+  if (def.unit_scoped && S.me.role === 'UNIT_USER') form.append(h('div', {class: 'notice wide', text: S.meta.unit_scope_descendants
+    ? 'Yalnızca kendi biriminizin ve alt birimlerinin kayıtlarını değiştirebilirsiniz.' : 'Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz.'}));
   for (const f of fields) {
     const narrowed = choices?.[f.name] && f.options ? {...f, options: f.options.filter(o => choices[f.name].includes(o.value))} : f;
     form.append(inputFor(res, narrowed, record ? record[f.name] : defaults[f.name]));
@@ -753,7 +756,7 @@ const DESCRIPTIONS = {
   risk_actions: 'Risk işleme faaliyetleri.', survey_templates: 'Memnuniyet, risk ve bağımsız anket şablonları. Yayımlanan şablon donar.',
   survey_campaigns: 'Şablonun uygulanması: değerlendirilen tedarikçiler, davetliler, yanıtlar ve sonuçlar.',
   audit_log: 'Her yazma işleminin değiştirilemez izi.', import_batches: 'İçe aktarım geçmişi ve satır sonuçları.',
-  org_units: 'İş birimleri. Birim Kullanıcıları yalnızca kendi birimlerinin kayıtlarına yazar.',
+  org_units: 'İş birimleri. Birim Kullanıcıları yalnızca kendi birimlerinin kayıtlarına yazar; unit_scope.descendants parametresi açıksa alt birimlerinin kayıtlarına da.',
   policies: 'Süreç kuralları kodda değil burada durur: değerlendirme ve anket sıklığı, uyarı süresi, teklif sayısı, oturum süresi, sağlık kontrolü eşikleri. Değer JSON biçimindedir ve kurala uymayan değer kaydedilmez. Değeri değiştirirken gerekçe yazılır; policy.dual_control listesindeki parametreler başka bir Yöneticinin onayıyla geçerli olur.',
   data_domains: 'İş alanına göre veri grupları (Müşteri, Satış, Finans...). Sorumlu birim, veri sahibi ve veri yöneticisi buradan alanın tablolarına ve terimlerine devralınır.',
   data_sources: 'Verinin durduğu sistemler: SAP HANA, ServiceNow, Dynamics 365, Power BI, veritabanları ve dosyalar. Tablo ve kolonlar kaynağın ekranından dosyayla içe aktarılır.',
@@ -858,7 +861,7 @@ function filterControl(res, name, value, onchange) {
   const f = META.field(res, name); if (!f) return null;
   if (FLAGS.has(name)) return h('select', {class: 'compact', 'aria-label': f.label, onchange: e => onchange(e.target.value)},
     h('option', {value: '', text: f.label + ': tümü'}), h('option', {value: '1', text: 'Evet', selected: value === '1'}), h('option', {value: '0', text: 'Hayır', selected: value === '0'}));
-  const options = f.options ? f.options.map(o => [o.value, o.label]) : f.ref ? (S.cache[f.ref] || []).map(r => [String(r.id), titleOf(r)]) : null;
+  const options = f.options ? f.options.map(o => [o.value, o.active === false ? o.label + ' (pasif)' : o.label]) : f.ref ? (S.cache[f.ref] || []).map(r => [String(r.id), titleOf(r)]) : null;
   if (!options) return null;
   return h('select', {class: 'compact', 'aria-label': f.label, onchange: e => onchange(e.target.value)},
     h('option', {value: '', text: f.label + ': tümü'}), options.map(([v, l]) => h('option', {value: v, text: l, selected: String(v) === value})));
@@ -1653,7 +1656,7 @@ function questionEditor(t, q, sectionId) {
   const ruleQ = h('select', {id: 'ruleQuestion'}, h('option', {value: '', text: '— Her zaman göster —'}), earlier.map(x => h('option', {value: x.code, text: `${x.code} · ${x.text.slice(0, 60)}`, selected: q.show_if?.question === x.code})));
   const ruleOp = h('select', {id: 'ruleOp'}, [['equals', 'eşitse'], ['in', 'şunlardan biriyse'], ['min', 'en az'], ['max', 'en çok']].map(([v, l]) => h('option', {value: v, text: l, selected: q.show_if && v in q.show_if})));
   const ruleValue = h('div');
-  const riskCat = h('select', {id: 'qRiskCat'}, h('option', {value: '', text: '— Risk sinyali yok —'}), (META.field('survey_questions', 'risk_category')?.options || []).map(o => h('option', {value: o.value, text: o.label, selected: o.value === q.risk_category})));
+  const riskCat = h('select', {id: 'qRiskCat'}, h('option', {value: '', text: '— Risk sinyali yok —'}), (META.field('survey_questions', 'risk_category')?.options || []).filter(o => o.active !== false || o.value === q.risk_category).map(o => h('option', {value: o.value, text: o.active === false ? o.label + ' (pasif)' : o.label, selected: o.value === q.risk_category})));
   const riskThreshold = h('input', {type: 'number', id: 'qRiskThreshold', min: '0', max: '100', value: q.risk_threshold ?? 50, class: 'compact'});
   const drawValue = () => {
     const source = earlier.find(x => x.code === ruleQ.value); ruleValue.replaceChildren();

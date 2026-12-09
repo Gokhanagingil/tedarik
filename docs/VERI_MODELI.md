@@ -24,7 +24,7 @@ org_units ──────┘        │               │
 
 | Kaynak | Amaç | Önemli alanlar |
 | --- | --- | --- |
-| `org_units` | İş birimleri (hiyerarşik) | `parent_id`, `manager` |
+| `org_units` | İş birimleri (hiyerarşik) | `parent_id`, `manager`; `unit_scope.descendants` açıkken Birim Kullanıcısının yazma kapsamı alt birimleri de içerir (K-075) |
 | `supplier_types` | Filtreleme için tipler; bir tedarikçi birden çok tipe girebilir | `code`, `name` |
 | `catalog_items` | Alınan ürün ve hizmetler | `kind`: product, service |
 | `suppliers` | Tekil tüzel kişi | `tax_id` (tekil; Türkiye'de 10/11 hane), `status`: prospect, active, suspended, offboarding, terminated; `tier`: critical, important, standard; `segment`: strategic, leverage, bottleneck, routine; `owner` (ilişki sahibi); K-064 alanları aşağıda |
@@ -142,7 +142,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `processes` | ISO 9001 süreç haritası | `process_type`: management, core, support; `category_id` (K-039), `parent_id` (döngüsüz, K-057), `position`, `inputs`/`outputs` (serbest metin: diğer girdi/çıktılar), `owner` |
 | `process_categories` | Süreç kataloğu kategorileri (K-039) | SKT-; `parent_id`, `standard`, `clause`; kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir, yönetici düzenler |
 | `process_flows` | Süreçler arası girdi/çıktı (K-039) | SGC-; `source_id`/`source_party`, `target_id`/`target_party` (bir uç süreç), `name`, `kind`: information, request, document, service, approval; `active` (tekillik pasif kaydı da sayar; pasif bağ yeniden etkinleştirilir, K-057) |
-| `supplier_risks` | Kurumsal risk kaydı (ISO 31000) | `company_id` (zorunlu; seçilmezse `core.default_company`), `process_id`, `org_unit_id`, `risk_type`: threat/opportunity, `source`, `impact_area`, `target_likelihood/impact`, `consulted`; özet: `inherent_score`, `residual_score`, `risk_level`, `last_assessed_at` |
+| `supplier_risks` | Kurumsal risk kaydı (ISO 31000) | `company_id` (zorunlu; seçilmezse `core.default_company`), `process_id`, `org_unit_id`, `risk_type`: threat/opportunity, `source`, `impact_area`, `target_likelihood/impact`, `consulted`; özet: `inherent_score`, `residual_score`, `risk_level`, `last_assessed_at`. `category` değerleri `risk.categories` politikasındadır (kod, ad, etkin; pasif kod yeni ve değişen kayıtta seçilemez, K-075). `risk.confidential_companies` listesindeki şirketin riski ve alt kayıtları satır kuralıyla yalnızca Yönetici, Tedarikçi Yöneticisi, risk sahibi ve riskin biriminin kullanıcılarına görünür (K-075) |
 | `risk_criteria`, `risk_appetites`, `risk_cycles` | Risk kriterleri, kategori iştahı ve toleransı, değerlendirme dönemleri | Dönem ilerlemesi döneme bağlı (`cycle_id`) değerlendirmelerden hesaplanır ve kapanışta dondurulur; dönem Planlandı → Açık → Kapalı ilerler, aynı kapsamda tarihleri çakışmaz (K-066); beyan eşiği risklere Yönetici uygulamasıyla yansır (`/risk_appetites/{id}/apply`); değerlendirme şirkete özgü açık döneme, yoksa genel döneme bağlanır (K-053) |
 | `kris`, `kri_values` | Anahtar risk göstergeleri ve ölçümleri | Durum eşiklerle sunucuda hesaplanır; MCP ölçüm yazar |
 | `kri_value_corrections` | Hatalı KRİ ölçümünün gerekçeli düzeltmesi (K-074) | Değişmez; `value_id`, `value`, `reason`; sunucu `kri_id`, `period`, `previous_value`, `status`, `corrected_by`, `corrected_at` yazar. Ölçümün geçerli değeri en son düzeltmedir; MCP yazamaz |

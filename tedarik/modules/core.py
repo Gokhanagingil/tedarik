@@ -1147,6 +1147,15 @@ def bool_rule(label="Değer"):
     return lambda value: _bool_rule(value, label)
 
 
+# PLT-AN-10 (K-075): okuma kurum geneli açıktır; yazma birim kapsamı isteğe bağlı olarak birim hiyerarşisini izler
+DEFAULT_POLICIES += (
+    (crud.UNIT_SCOPE_POLICY, False, "true: Birim Kullanıcısı kendi birimlerinin bütün alt birimlerinin (Birimler "
+     "ekranındaki Üst birim zinciri) kayıtlarını da değiştirebilir. false (varsayılan): yalnızca atanmış birimlerinin "
+     "kayıtlarını değiştirir. Okuma her iki durumda kurum geneli açıktır (PLT-AN-10, K-075)"),
+)
+POLICY_RULES[crud.UNIT_SCOPE_POLICY] = bool_rule()
+
+
 def choice_rule(options, label):
     def check(value):
         if value not in options:

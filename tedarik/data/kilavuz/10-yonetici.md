@@ -7,7 +7,7 @@ Yönetici her modülde okur ve yazar. Bu kılavuz yalnızca Yöneticiye özgü i
 ## İlk kurulum sırası
 
 1. **Şirketler** (Yönetim → Şirketler): kendi grup şirketlerinizi ve risklerini izlediğiniz müşterileri ekleyin. Her risk, BİA, plan ve CMDB öğesi bir şirkete bağlanır. Müşteri şirketi **firma kaydına** bağlanır (Firmalar ve tedarikçiler → Firmalar): firma seçmezseniz aynı vergi numaralı veya aynı adlı firma bulunup bağlanır, yoksa açılır; böylece aynı kurum hem tedarikçi hem müşteri olsa da bir kez kaydedilir.
-2. **Birimler** (Yönetim → Birimler): iş birimlerini ekleyin. Birim Kullanıcıları yalnızca atandıkları birimin kayıtlarına yazar.
+2. **Birimler** (Yönetim → Birimler): iş birimlerini ekleyin. Birim Kullanıcıları yalnızca atandıkları birimin kayıtlarına yazar (`unit_scope.descendants` açıksa alt birimlerinkine de).
 3. **Süreçler** (Mimari → Süreçler): yönetim, ana ve destek süreçleri, kategorileri ve aralarındaki girdi/çıktılar (aşağıda: Süreç kataloğu). Risk, kontrol, BİA ve dokümanlar sürece bağlanır; Süreç Haritası buradan çizilir.
 4. **Kullanıcılar** (Yönetim → Kullanıcılar): hesapları açın, rol ve birim atayın (aşağıda).
 5. **Politika Parametreleri** (Yönetim → Politika Parametreleri): değerlendirme sıklıkları, süreler, eşikler. Süreç kuralları kodda değil buradadır.
@@ -189,6 +189,11 @@ Firma ve tedarikçi parametreleri (K-064):
 - `company.end_relation_on_change` (varsayılan `true`): şirketin firma bağı veya türü değişince eski firmadaki ilişki sona erer. `engagement.customer_company_required` (varsayılan `true`): müşteriye sunulan angajmanda müşteri şirketi seçilmeli.
 - `contract.warning_days` (varsayılan 90): fesih ihbar son gününden kaç gün önce uyarı başlar. `contract.auto_status` (varsayılan `true`): sözleşme durumu tarihe göre Süresi doluyor/Süresi doldu olarak güncellenir.
 - `source_refs.stale_days` (varsayılan 365): aktarımda bu kadar gün görülmeyen kaynak sistem kimliği uyarı verir. `sourcing.currencies`: teklif para birimleri (varsayılan TRY, USD, EUR, GBP).
+
+Risk ve birim kapsamı parametreleri (K-075):
+- `risk.categories`: risk kategorileri listesi (`code`, `label`, `active`). Varsayılan bugünkü 15 kategoridir. Kod küçük harf, rakam ve alt çizgiden oluşur ve tekildir; ad 2–60 karakterdir; en az bir kategori etkin olmalıdır. Kaydedilmiş ve kullanılan kategori silinemez, yalnızca `"active": false` ile pasif yapılır. Ayrıntı "Risk yönetimi" kılavuzunda.
+- `risk.confidential_companies` (varsayılan boş liste): gizli müşteri şirketlerinin kodları (ör. `["SRK-0004"]`). Bu şirketlerin riskleri yalnızca Yönetici, Tedarikçi Yöneticisi, risk sahibi ve riskin biriminin kullanıcılarına görünür.
+- `unit_scope.descendants` (varsayılan `false`): `true` olunca Birim Kullanıcısı atandığı birimlerin bütün alt birimlerinin (Birimler ekranındaki üst birim zinciri) kayıtlarına da yazar. Okuma yetkisini değiştirmez: kayıtlar tasarım gereği kurum genelinde okunur, hassas veri ayrı kurallarla (kısıtlı kanıt, korumalı doküman, gizli müşteri riski) korunur. Hatalı veride döngü olsa da her birim bir kez sayılır.
 
 Mükerrer firmaları birleştirmek yalnızca Yöneticinin işidir: kapanacak firmanın Firma 360 → **Birleştir** düğmesi (ayrıntı "Tedarikçi yönetimi" kılavuzunda).
 

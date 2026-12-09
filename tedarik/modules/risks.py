@@ -528,9 +528,10 @@ def update_risk(c):
     if not body:
         raise crud.Invalid("Güncellenecek alan yok")
     current = crud.get(c.db, RISKS, c.params["id"])
+    require_visible(c.db, c.principal, current["id"])                     # RSK-AN-56 (K-075)
     crud.check_scope(c.db, RISKS, c.principal, current)
     cleaned = crud.clean(body)
-    crud.validate(RISKS, cleaned, partial=True)
+    crud.validate(RISKS, cleaned, partial=True, db=c.db, current=current)
     _risk_scores(c.db, cleaned, current, c.principal)
     decision_id = decide(c.db, current, {**current, **cleaned}, details, c.principal)
     record = crud.update(c.db, RISKS, current["id"], {**body, **{k: cleaned[k] for k in
@@ -628,6 +629,7 @@ def contribution(mitigations, db=None, app=None):
 def assess(c):
     authz.check(c.principal, ASSESSMENTS, "write")
     risk = crud.get(c.db, RISKS, c.params["id"])
+    require_visible(c.db, c.principal, risk["id"])
     crud.check_scope(c.db, RISKS, c.principal, risk)
     if risk["status"] in TERMINAL:
         raise crud.Conflict("Yeni değerlendirme için riski yeniden açın")
@@ -712,6 +714,8 @@ def _kri_correction_rules(db, data, current, principal):
         raise crud.Forbidden("Ölçüm düzeltmesini yalnızca kullanıcı kaydeder")
     measured = crud.get(db, KRI_VALUES, data["value_id"])
     kri = crud.get(db, KRIS, measured["kri_id"])
+    if hidden_risks(db, principal) is not None:      # RSK-AN-56 (K-075): gizli riskin ölçümü görmeyene 404
+        require_visible(db, principal, kri["risk_id"], KRI_VALUES.label)
     reason = (data.get("reason") or "").strip()
     if len(reason) < 10:
         raise crud.Invalid("Düzeltme gerekçesi en az 10 karakter olmalı (hata neydi, doğru değer nereden geldi)")
@@ -1136,6 +1140,8 @@ SIGNAL_LINKS.scope = via("supplier_risks", "risk_id")
 def risk_context(c):
     authz.check(c.principal, RISKS, "read")
     risk = crud.get(c.db, RISKS, c.params["id"])
+    require_visible(c.db, c.principal, risk["id"])                         # RSK-AN-56 (K-075)
+    risk["category_label"] = category_label(c.db, risk["category"])
     risk["assessments"] = rows(c.db, "SELECT * FROM tdr_risk_assessments WHERE risk_id=? ORDER BY assessed_at DESC, id DESC",
                                (risk["id"],))
     for item in risk["assessments"]:
@@ -1198,6 +1204,8 @@ def appetite_affected(c):
     authz.check(c.principal, APPETITES, "read")
     statement = crud.get(c.db, APPETITES, c.params["id"])
     risks = appetite_gaps(c.db, statement)
+    seen = visible_ids(c.db, c.principal, [r["id"] for r in risks])            # RSK-AN-56 (K-075)
+    risks = [r for r in risks if r["id"] in seen]
     for r in risks:
         r["applicable"] = r["status"] in ("open", "in_treatment")
     return {"statement": statement, "risks": risks, "applicable": sum(1 for r in risks if r["applicable"]),
@@ -1327,6 +1335,10 @@ def overview(c):
     kategori ve birim süzgeci her göstergeye uygulanır (RSK-AN-52)."""
     authz.check(c.principal, RISKS, "read")
     where, params = overview_filter(c.query)
+    filtered = bool(where)
+    vis, vis_params = visible_sql(c.db, c.principal)          # RSK-AN-56 (K-075): göstergeler görünen risklerden
+    if vis:
+        where, params = where + [vis[5:]], params + vis_params
     scope = "".join(f" AND {w}" for w in where)
     risks = rows(c.db, f"SELECT r.* FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted')"
                        f"{scope}", params)
@@ -1353,6 +1365,8 @@ def overview(c):
     closed = rows(c.db, "SELECT * FROM tdr_risk_cycles WHERE status='closed' AND result_json IS NOT NULL" + match
                         + " ORDER BY period_end", [int(company)] if company else [])
     history = []                    # RSK-AN-54: dönem kapanışlarındaki anlık görüntüler ve bugün
+    if vis:                         # gizli riskleri de sayan dondurulmuş profil yalnızca açık şirketin döneminde gösterilir
+        closed = [x for x in closed if frozen_visible(c.db, c.principal, x)]
     for x in closed[-6:]:
         snap = (json.loads(x["result_json"]) or {}).get("profile")
         if snap:
@@ -1374,7 +1388,7 @@ def overview(c):
             "by_company": by_company, "kri": kri,
             "cycles": [cycle_progress(c.db, x, where, params) for x in cycles], "profile_history": history,
             "opportunities": sum(1 for r in risks if r["risk_type"] == "opportunity"),
-            "actions_overdue": actions_overdue, "filtered": bool(where),
+            "actions_overdue": actions_overdue, "filtered": filtered, "limited": bool(vis),
             "top": [{**{k: r[k] for k in ("id", "code", "title", "category", "company_id", "inherent_score", "residual_score",
                                           "appetite", "risk_level", "status", "owner")},
                      "tolerance": tol.get(r["category"]), "above_tolerance": is_above_tolerance(r, tol.get(r["category"]))}
@@ -1401,11 +1415,16 @@ def _public_cycle(cycle):
     return {k: v for k, v in cycle.items() if k != "result_json"}
 
 
-def cycle_progress(db, cycle, where=(), params=()):
+def cycle_progress(db, cycle, where=(), params=(), principal=None):
     """Dönemdeki ilerleme: kapsamdaki açık risklerden kaçının bu döneme bağlı (`cycle_id`) değerlendirmesi var. Kapanan
     dönemin sonucu kapanışta dondurulur ve sonradan açılan, kapanan veya değişen risklerle değişmez (RSK-AN-18).
-    `where` panonun süzgecidir (RSK-AN-52)."""
+    `where` panonun süzgecidir (RSK-AN-52); görünürlük süzgeci de buradan gelir (RSK-AN-56). `principal` verilirse
+    gizli riskleri sayan dondurulmuş sonuç görmeyen kişiye gösterilmez."""
     frozen = json.loads(cycle["result_json"]) if cycle.get("result_json") else None
+    if frozen and principal is not None and not frozen_visible(db, principal, cycle):
+        # RSK-AN-56 (K-075): kapanışta dondurulan sayılar gizli riskleri de içerir; görmeyen kişiye gösterilmez
+        return {**_public_cycle(cycle), "in_scope": None, "assessed": None, "progress_pct": None, "frozen": True,
+                "limited": True}
     if frozen:
         return {**_public_cycle(cycle), "in_scope": frozen["in_scope"], "assessed": frozen["assessed"],
                 "progress_pct": frozen["progress_pct"], "frozen": True}
@@ -1424,12 +1443,13 @@ def _next_day(value):
     return (date.fromisoformat(str(value)[:10]) + timedelta(days=1)).isoformat()
 
 
-def _cycle_risks(db, cycle):
+def _cycle_risks(db, cycle, principal=None):
     sql, extra = _cycle_scope(cycle)
+    vis, vis_params = visible_sql(db, principal)
     return rows(db, f"""SELECT r.id, r.code, r.title, r.owner, r.risk_level, r.residual_score, r.status, r.company_id,
         (SELECT MAX(a.assessed_at) FROM tdr_risk_assessments a WHERE a.risk_id=r.id AND a.cycle_id=?) AS assessed_in_cycle
-        FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){sql} ORDER BY r.code""",
-                [cycle["id"]] + extra)
+        FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){sql}{vis} ORDER BY r.code""",
+                [cycle["id"]] + extra + vis_params)
 
 
 def freeze_cycle(db, cycle_id, principal=None):
@@ -1454,10 +1474,15 @@ def freeze_cycle(db, cycle_id, principal=None):
 def cycle_context(c):
     authz.check(c.principal, CYCLES, "read")
     raw = crud.get(c.db, CYCLES, c.params["id"])
-    cycle = cycle_progress(c.db, raw)
+    vis, vis_params = visible_sql(c.db, c.principal)          # RSK-AN-56 (K-075)
+    cycle = cycle_progress(c.db, raw, [vis[5:]] if vis else (), vis_params, principal=c.principal)
     frozen = json.loads(raw["result_json"]) if raw.get("result_json") else None
-    cycle["risks"] = frozen["risks"] if frozen else _cycle_risks(c.db, raw)
-    cycle["profile"] = frozen.get("profile") if frozen else None
+    if frozen:
+        seen = visible_ids(c.db, c.principal, [r["id"] for r in frozen["risks"]])
+        cycle["risks"] = [r for r in frozen["risks"] if r["id"] in seen]
+    else:
+        cycle["risks"] = _cycle_risks(c.db, raw, c.principal)
+    cycle["profile"] = frozen.get("profile") if frozen and not cycle.get("limited") else None
     cycle["level_bounds"] = policy(c.db, "risk.levels", LEVELS)
     return cycle
 
@@ -1466,6 +1491,7 @@ def kri_schedule(c):
     """RSK-AN-29 (K-066): göstergenin sonraki ölçümünün en geç tarihi ve gecikip gecikmediği (ekran için)."""
     authz.check(c.principal, KRIS, "read")
     kri = crud.get(c.db, KRIS, c.params["id"])
+    require_visible(c.db, c.principal, kri["risk_id"], KRIS.label)
     grace = int(policy(c.db, "kri.grace_days", 10))
     due = kri_due(c.db, kri, grace) if kri["active"] else None
     return {"due_date": due.isoformat() if due else None, "overdue": bool(due and due < date.today()),
@@ -1481,6 +1507,7 @@ def review_risk(c):
     authz.require_human(c.principal)
     authz.check(c.principal, RISKS, "write")
     risk = crud.get(c.db, RISKS, c.params["id"])
+    require_visible(c.db, c.principal, risk["id"])
     crud.check_scope(c.db, RISKS, c.principal, risk)
     if risk["status"] not in ("open", "in_treatment", "accepted"):
         raise crud.Conflict("Kapatılmış risk gözden geçirilmez")
@@ -1589,10 +1616,14 @@ def acceptance_expiry(db, app):
 
 # ------------------------------------------------------------------ yönetim raporu (RSK-AN-55)
 
-def report_data(db, company_id=None):
+def report_data(db, company_id=None, principal=None):
     """Tarihli risk raporu içeriği (ISO 31000 6.7). Kararlar, değerlendirmeler ve iştah sürümleri değiştirilemez
-    kayıtlardır; rapor bunların o günkü hâlini derler."""
+    kayıtlardır; rapor bunların o günkü hâlini derler. Gizli şirket riskleri (RSK-AN-56) görmeyen kişinin raporuna
+    girmez; sayılar görünen risklerden hesaplanır."""
     where, params = (["r.company_id=?"], [company_id]) if company_id else ([], [])
+    vis, vis_params = visible_sql(db, principal)
+    if vis:
+        where, params = where + [vis[5:]], params + vis_params
     scope = "".join(f" AND {w}" for w in where)
     risks = rows(db, f"SELECT r.* FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){scope} "
                      "ORDER BY r.code", params)
@@ -1631,7 +1662,8 @@ def report_data(db, company_id=None):
         "kri_red": rows(db, f"""SELECT k.code, k.name, k.last_value, k.unit, k.last_measured_at, r.code AS risk_code
             FROM tdr_kris k JOIN tdr_supplier_risks r ON r.id=k.risk_id WHERE k.active=1 AND k.last_status='red'{scope}
             ORDER BY k.code""", params),
-        "cycles": [cycle_progress(db, x) for x in rows(
+        "categories": {o["value"]: o["label"] for o in category_options(db)},      # RSK-AN-07: o günkü adlar
+        "cycles": [cycle_progress(db, x, [vis[5:]] if vis else (), vis_params, principal=principal) for x in rows(
             db, "SELECT * FROM tdr_risk_cycles WHERE status IN ('open','closed')"
                 + (" AND (company_id=? OR company_id IS NULL)" if company_id else "") + " ORDER BY period_end DESC",
             [company_id] if company_id else [])[:6]],
@@ -1645,7 +1677,7 @@ def risk_report(c):
     company = c.query.get("company_id")
     if company and not str(company).isdigit():
         raise crud.Invalid("company_id: sayı olmalı")
-    return report_data(c.db, int(company) if company else None)
+    return report_data(c.db, int(company) if company else None, c.principal)
 
 
 def seal_report(c):
@@ -1655,7 +1687,7 @@ def seal_report(c):
     company = c.body.get("company_id")
     if company is not None and type(company) is not int:
         raise crud.Invalid("company_id: sayı olmalı")
-    content = report_data(c.db, company)
+    content = report_data(c.db, company, c.principal)
     text = json.dumps(content, ensure_ascii=False, sort_keys=True, default=str)
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     note = (c.body.get("note") or "").strip()[:2000] or None
@@ -1673,6 +1705,8 @@ def seal_report(c):
 def report_content(c):
     authz.check(c.principal, REPORTS, "read")
     row = crud.get(c.db, REPORTS, c.params["id"])
+    if not _report_readable(c.principal, row, c.db):                       # RSK-AN-56 (K-075)
+        raise crud.NotFound(f"{REPORTS.label}: kayıt bulunamadı")
     valid = hashlib.sha256(row["content_json"].encode("utf-8")).hexdigest() == row["sha256"]
     return {**{k: v for k, v in row.items() if k != "content_json"}, "valid": valid,
             "report": json.loads(row["content_json"])}
@@ -1694,6 +1728,8 @@ def register(app):
     app.route("POST", API + "/risk_appetites/{id}/decide", decide_appetite)
     app.route("GET", API + "/risk_appetites/{id}/versions", appetite_versions)
     _incidents.register(app)
+    guard_linked()                  # RSK-AN-56 (K-075): diğer modüllerin riske bağlı kaynakları ve denetim izi
+    guard_audit_log()
 
 
 DEFAULT_POLICIES = (
@@ -1783,7 +1819,7 @@ IMPACT = (
 def seed(db):
     for code, value, description in DEFAULT_POLICIES:
         db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
-                   (code, json.dumps(value), description))
+                   (code, json.dumps(value, ensure_ascii=False), description))
     _incidents.seed(db)
     # RSK-AN-01 öncesi onaylı beyanların ilk sürümü (geçmiş için başlangıç noktası)
     db.execute("UPDATE tdr_risk_appetites SET version=1 WHERE version IS NULL AND status='approved'")
@@ -1797,6 +1833,353 @@ def seed(db):
         for level, label, financial, operational, reputational, legal in IMPACT:
             db.execute("INSERT INTO tdr_risk_criteria (dimension, level, label, financial, operational, reputational, "
                        "legal) VALUES (?,?,?,?,?,?,?)", ("impact", level, label, financial, operational, reputational, legal))
+
+
+# ------------------------------------------------------------------ risk taksonomisi (RSK-AN-07, K-075)
+# Kategori listesi kurumun kararıdır: `risk.categories` politikası sıralı {"code", "label", "active"} listesidir.
+# Varsayılan bugünkü 15 kategori ve Türkçe adlarıdır. Yerleşik kodlar listeden çıkarılamaz (modüller bu kodlarla risk
+# açar: istisna → compliance, VKED ve veri varlığı → privacy, CMDB kuralı → technology, anket sorusu); pasif yapılabilir.
+# Politikaya bir kez kaydedilmiş kod da çıkarılamaz, yalnızca pasif olur. Pasif kategori yeni kayıtta ve kategori
+# değişikliğinde seçilemez; kayıtlı riskler, senaryolar ve beyanlar kategorisini korur.
+
+from ..db import fold  # noqa: E402
+from .core import POLICY_DB_RULES  # noqa: E402
+
+CATEGORY_CODE = r"[a-z][a-z0-9_]{1,39}"
+CATEGORY_TABLES = (("tdr_supplier_risks", "category"), ("tdr_risk_catalog", "category"), ("tdr_risk_appetites", "category"),
+                   ("tdr_survey_questions", "risk_category"))
+AUTOMATIC_ORIGINS = ("survey", "cmdb:", "exception:", "data_table:", "dpia:")   # kategoriyi modülün koyduğu riskler
+
+
+def default_categories():
+    """Bugünkü 15 kategori ve Türkçe adları (labels.py), hepsi etkin."""
+    from ..labels import CHOICES
+    return [{"code": c, "label": CHOICES["category"][c], "active": True} for c in CATEGORIES]
+
+
+def _categories_rule(value):
+    import re
+    if not isinstance(value, list) or not 1 <= len(value) <= 100:
+        raise crud.Invalid("Değer 1–100 kategorilik sıralı liste olmalı: [{\"code\": \"strategic\", \"label\": \"Stratejik\", "
+                           "\"active\": true}, ...]")
+    codes, labels = set(), set()
+    for item in value:
+        if not isinstance(item, dict) or set(item) != {"code", "label", "active"}:
+            raise crud.Invalid("Her kategori {\"code\": kod, \"label\": ad, \"active\": true/false} biçiminde olmalı")
+        code, label = item["code"], item["label"]
+        if not isinstance(code, str) or not re.fullmatch(CATEGORY_CODE, code):
+            raise crud.Invalid(f"{code}: kod küçük harfle başlar; küçük harf, rakam ve alt çizgiden oluşur (2–40 karakter)")
+        if code in codes:
+            raise crud.Invalid(f"{code}: kod listede bir kez yer alır")
+        if not isinstance(label, str) or not 2 <= len(label.strip()) <= 60:
+            raise crud.Invalid(f"{code}: ad 2–60 karakter olmalı")
+        if fold(label.strip()) in labels:
+            raise crud.Invalid(f"{label}: ad listede bir kez yer alır (içe aktarım adla eşleştirir)")
+        if type(item["active"]) is not bool:
+            raise crud.Invalid(f"{code}: active true veya false olmalı")
+        codes.add(code)
+        labels.add(fold(label.strip()))
+    if not any(item["active"] for item in value):
+        raise crud.Invalid("En az bir kategori etkin olmalı")
+    missing = [c for c in CATEGORIES if c not in codes]
+    if missing:
+        raise crud.Invalid("Yerleşik kategoriler listeden çıkarılamaz, yalnızca pasif yapılabilir (modüller bu kodlarla risk "
+                           "açar): " + ", ".join(missing))
+
+
+def _categories_db_rule(db, value):
+    """Politikada kayıtlı kod ve kayıtlarda kullanılan kod listeden çıkarılamaz (pasif yapılabilir)."""
+    codes = {item["code"] for item in value}
+    kept = set()
+    row = one(db, "SELECT value_json FROM tdr_policies WHERE code='risk.categories'")
+    if row:
+        try:
+            kept |= {i["code"] for i in json.loads(row["value_json"]) if isinstance(i, dict) and "code" in i}
+        except (TypeError, ValueError):
+            pass
+    for table, column in CATEGORY_TABLES:
+        if db.columns(table):
+            kept |= {r["c"] for r in rows(db, f"SELECT DISTINCT {column} AS c FROM {table} WHERE {column} IS NOT NULL")}
+    missing = sorted(kept - codes)
+    if missing:
+        raise crud.Invalid("Kaydedilmiş veya kayıtlarda kullanılan kategori listeden çıkarılamaz, yalnızca pasif yapılabilir "
+                           "(\"active\": false): " + ", ".join(missing))
+
+
+def category_options(db):
+    """Kurumun risk kategorileri [{"value", "label", "active"}] (`risk.categories`); geçersiz veya eksik değerde
+    yerleşik liste."""
+    value = policy(db, "risk.categories", None)
+    try:
+        _categories_rule(value)
+    except crud.Invalid:
+        value = default_categories()
+    return [{"value": i["code"], "label": i["label"].strip(), "active": i["active"]} for i in value]
+
+
+def category_label(db, code, cache=None):
+    """Kategorinin kurumdaki adı (İşlerim, takvim, sağlık kontrolü, arama, rapor)."""
+    return crud.option_label(db, RISKS, "category", code, cache)
+
+
+def _automatic(data, current):
+    """Kategoriyi kişi değil modülün koyduğu yeni risk (anket sinyali, CMDB kuralı, politika istisnası, veri varlığı,
+    VKED): yerleşik kod pasif olsa da risk açılır; kişinin seçtiği kategori (form, API, içe aktarım, BİA) etkin olmalı."""
+    return current is None and str(data.get("origin_ref") or "").startswith(AUTOMATIC_ORIGINS)
+
+
+for _res in (CATALOG, RISKS, APPETITES, APPETITE_VERSIONS):
+    _res.choices["category"] = category_options
+RISKS.inactive_ok = _automatic
+
+
+# ------------------------------------------------------------------ gizli müşteri riskleri (RSK-AN-56, K-075)
+# `risk.confidential_companies` (varsayılan boş: kural kapalı) şirket kodlarıdır. Bu şirketlerin riskleri ve riskin
+# içeriğini gösteren alt kayıtları (değerlendirme, karar, faaliyet, KRİ ve ölçümü, gözden geçirme, anket sinyali bağı,
+# nicel analiz, bağlı kayıp olayı, RCSA kalemi, CI / BİA / hedef / kontrol / veri varlığı bağı) yalnızca Yönetici,
+# Tedarikçi Yöneticisi, riskin sahibi ve riskin biriminin kullanıcıları görür. Görmeyen kişi için risk yok sayılır:
+# listede ve aramada çıkmaz, tek kayıt 404 döner, sayılar ve toplamlar yalnızca görünen kayıtlardan hesaplanır.
+
+CONFIDENTIAL_ROLES = ("ADMIN", "SUPPLIER_MANAGER")
+
+
+def confidential_company_ids(db):
+    codes = policy(db, "risk.confidential_companies", [])
+    codes = [c for c in codes if isinstance(c, str)][:200] if isinstance(codes, list) else []
+    if not codes:
+        return []
+    return [r["id"] for r in rows(db, f"SELECT id FROM tdr_companies WHERE code IN ({','.join('?' * len(codes))}) "
+                                      "ORDER BY id", codes)]
+
+
+def hidden_risks(db, principal):
+    """Kişinin göremediği risklerin alt sorgusu (SQL, parametreler); kural kapalıysa veya kişi görüyorsa None. Sistem
+    işi (principal None) her şeyi görür. Birim: kişinin birimleri (birim hiyerarşisi açıksa alt birimleri de)."""
+    if principal is None or principal.role in CONFIDENTIAL_ROLES:
+        return None
+    ids = confidential_company_ids(db)
+    if not ids:
+        return None
+    sql = (f"SELECT h.id FROM tdr_supplier_risks h WHERE h.company_id IN ({','.join('?' * len(ids))}) "
+           "AND COALESCE(h.owner, '') <> ?")                 # sahipsiz gizli risk de gizlidir
+    params = [*ids, principal.username or ""]
+    units = sorted(crud.unit_reach(db, principal))
+    if units:
+        sql += f" AND (h.org_unit_id IS NULL OR h.org_unit_id NOT IN ({','.join('?' * len(units))}))"
+        params += units
+    return sql, params
+
+
+# Saklanan ve sonradan süzülemeyen çıktı (otomatik kontrol sonucu, icra anındaki kontrol tanımı) herkesin göreceği
+# görünümle yazılır: gizli şirketin riski hiç girmez.
+ANYONE = authz.Principal("", "VIEWER", "system")
+
+
+def shared_sql(db, column="r.id", nullable=False):
+    """Herkese açık görünüm koşulu (" AND ...", parametreler): kural açıkken gizli şirketlerin riskleri çıkar."""
+    return visible_sql(db, ANYONE, column, nullable)
+
+
+def visible_sql(db, principal, column="r.id", nullable=False):
+    """Sorguya eklenecek görünürlük koşulu (" AND ...", parametreler); kural kapalıysa veya kişi görüyorsa ("", []).
+    `column`: risk kimliği sütunu; `nullable`: riske bağlı olmayan kayıt (boş sütun) görünür kalır."""
+    hidden = hidden_risks(db, principal)
+    if hidden is None:
+        return "", []
+    cond = f"{column} NOT IN ({hidden[0]})"
+    return " AND " + (f"({column} IS NULL OR {cond})" if nullable else cond), list(hidden[1])
+
+
+def can_see(db, principal, risk_id):
+    hidden = hidden_risks(db, principal) if risk_id is not None else None
+    if hidden is None:
+        return True
+    return not one(db, f"SELECT 1 AS x FROM tdr_supplier_risks z WHERE z.id=? AND z.id IN ({hidden[0]})",
+                   (risk_id, *hidden[1]))
+
+
+def require_visible(db, principal, risk_id, label=None):
+    """Gizli risk ve alt kaydı görmeyen kişiye yokmuş gibi davranılır (404; varlığı da sızdırılmaz)."""
+    if not can_see(db, principal, risk_id):
+        raise crud.NotFound(f"{label or RISKS.label}: kayıt bulunamadı")
+
+
+def frozen_visible(db, principal, cycle):
+    """Dondurulmuş dönem sonucu (sayılar, profil) kişiye gösterilir mi: kural kapalıysa veya kişi görüyorsa evet;
+    değilse yalnızca gizli olmayan tek bir şirketin dönemi (tüm şirketleri kapsayan dönem gizli riskleri de sayar)."""
+    if hidden_risks(db, principal) is None:
+        return True
+    return cycle.get("company_id") is not None and cycle["company_id"] not in confidential_company_ids(db)
+
+
+def visible_ids(db, principal, ids):
+    """Verilen risk kimliklerinden kişinin görebildikleri (bellekteki listeleri süzmek için)."""
+    ids = [i for i in dict.fromkeys(ids) if i is not None]
+    hidden = hidden_risks(db, principal)
+    if hidden is None or not ids:
+        return set(ids)
+    blocked = {r["id"] for r in rows(db, hidden[0], hidden[1])}
+    return {i for i in ids if int(i) not in blocked}
+
+
+def _risk_guard(column, nullable, via_kri=False):
+    """Kaynağın satır süzgeci ve tek kayıt okuma kuralı: gizli riskin alt kaydı listede çıkmaz, açılınca 404."""
+    def row_filter(principal, db):
+        if via_kri:
+            hidden = hidden_risks(db, principal)
+            return None if hidden is None else (
+                f"{column} NOT IN (SELECT k.id FROM tdr_kris k WHERE k.risk_id IN ({hidden[0]}))", hidden[1])
+        sql, params = visible_sql(db, principal, column, nullable)
+        return (sql[5:], params) if sql else None
+
+    def can_read(principal, record, db=None):
+        if principal is None or principal.role in CONFIDENTIAL_ROLES:
+            return True
+        if db is None:                  # veritabanı verilmeden çağrılırsa temkinli: görünmez say
+            return False
+        risk_id = record.get(column)
+        if via_kri and risk_id is not None:
+            kri = one(db, "SELECT risk_id FROM tdr_kris WHERE id=?", (risk_id,))
+            risk_id = kri["risk_id"] if kri else None
+        return can_see(db, principal, risk_id)
+
+    row_filter.needs_db = True
+    can_read.risk_guard = True
+    return row_filter, can_read
+
+
+def _guard_before_save(res, column, via_kri=False):
+    """Gizli riske bağlanan yeni veya değişen alt kayıt: görmeyen kişi için 404 (riskin varlığı yazma hatasıyla da
+    sızdırılmaz). Kaynağın kendi kuralı ardından çalışır."""
+    original = res.before_save
+
+    def before_save(db, data, current, principal):
+        target = data.get(column)
+        if target is not None and (current is None or target != current.get(column)) \
+                and hidden_risks(db, principal) is not None:
+            # kural açıkken gizli risk ile olmayan risk aynı yanıtı alır (404): yanıttan varlık çıkarılamaz
+            label = KRIS.label if via_kri else RISKS.label
+            risk_id = target
+            if via_kri:
+                kri = one(db, "SELECT risk_id FROM tdr_kris WHERE id=?", (target,))
+                risk_id = kri["risk_id"] if kri else None
+            if risk_id is None or not one(db, "SELECT 1 AS x FROM tdr_supplier_risks WHERE id=?", (risk_id,)):
+                raise crud.NotFound(f"{label}: kayıt bulunamadı")
+            require_visible(db, principal, risk_id, label)
+        if original:
+            original(db, data, current, principal)
+    before_save.risk_guard = True
+    res.before_save = before_save
+
+
+def _reports_filter(principal, db):
+    """Mühürlü risk raporunun içeriği değiştirilemediği için süzülemez: kural açıkken tüm şirketleri kapsayan ve gizli
+    şirketin raporu yalnızca Yönetici ve Tedarikçi Yöneticisine açıktır."""
+    if principal is None or principal.role in CONFIDENTIAL_ROLES:
+        return None
+    ids = confidential_company_ids(db)
+    if not ids:
+        return None
+    return f"company_id IS NOT NULL AND company_id NOT IN ({','.join('?' * len(ids))})", ids
+
+
+_reports_filter.needs_db = True
+
+
+def _report_readable(principal, record, db=None):
+    if principal is None or principal.role in CONFIDENTIAL_ROLES:
+        return True
+    if db is None:
+        return False
+    ids = confidential_company_ids(db)
+    return not ids or (record.get("company_id") is not None and record["company_id"] not in ids)
+
+
+REPORTS.row_filter, REPORTS.can_read = _reports_filter, _report_readable
+# Riskin kendisi ve risk modülünün alt kayıtları; diğer modüllerin bağ tabloları `guard_linked` ile (register)
+RISKS.row_filter, RISKS.can_read = _risk_guard("id", False)
+for _res in (ASSESSMENTS, DECISIONS, ACTIONS, KRIS, REVIEWS, SIGNAL_LINKS):
+    _res.row_filter, _res.can_read = _risk_guard("risk_id", False)
+    _guard_before_save(_res, "risk_id")
+KRI_VALUES.row_filter, KRI_VALUES.can_read = _risk_guard("kri_id", False, via_kri=True)
+KRI_CORRECTIONS.row_filter, KRI_CORRECTIONS.can_read = _risk_guard("kri_id", False, via_kri=True)    # K-074 düzeltmeleri
+_guard_before_save(KRI_VALUES, "kri_id", via_kri=True)
+# riske bağlı olmayabilen ama bağlıyken riskin içeriğini taşıyan kayıtlar (kayıp olayı, RCSA kalemi)
+LINKED_NULLABLE = ("loss_events", "rcsa_items")
+# bağımsız kayıtlar (bulgu, politika istisnası, CI maruziyeti, VKED): kayıt görünür, risk bağı görmeyen kişide "#kimlik"
+INDEPENDENT = ("findings", "policy_exceptions", "ci_exposures", "dpias")
+
+
+def guard_linked():
+    """Diğer modüllerin riske bağlı kaynakları (yüklendikten sonra): bağ tabloları ve riskin alt kayıtları gizli riskte
+    görünmez. Bir kez uygulanır."""
+    from ..schema import RESOURCES
+    for res in list(RESOURCES.values()):
+        if res in (RISKS, REPORTS) or res.name in INDEPENDENT or getattr(res.can_read, "risk_guard", False):
+            continue
+        refs = [f for f, c in res.columns.items() if c.ref == RISKS.table]
+        if not refs or res.row_filter is not None or res.can_read is not None:
+            continue
+        column = refs[0]
+        nullable = not res.columns[column].not_null
+        if nullable and res.name not in LINKED_NULLABLE:
+            continue
+        res.row_filter, res.can_read = _risk_guard(column, nullable)
+        _guard_before_save(res, column)
+
+
+# Denetim izinde (Denetçi okur) gizli riskin ve doğrudan alt kayıtlarının satırları da görünmez
+AUDIT_CHILDREN = (("risk_actions", "tdr_risk_actions"), ("kris", "tdr_kris"), ("risk_assessments", "tdr_risk_assessments"),
+                  ("risk_reviews", "tdr_risk_reviews"), ("loss_events", "tdr_loss_events"))
+
+
+def _audit_filter(principal, db):
+    hidden = hidden_risks(db, principal)
+    if hidden is None:
+        return None
+    ids = f"SELECT x.id FROM ({hidden[0]}) x"
+    parts = [f"(object_type='supplier_risks' AND object_id IN (SELECT CAST(x.id AS TEXT) FROM ({hidden[0]}) x))"]
+    params = list(hidden[1])
+    for kind, table in AUDIT_CHILDREN:
+        parts.append(f"(object_type='{kind}' AND object_id IN (SELECT CAST(c.id AS TEXT) FROM {table} c "
+                     f"WHERE c.risk_id IN ({ids})))")
+        params += hidden[1]
+    return "NOT (" + " OR ".join(parts) + ")", params
+
+
+_audit_filter.needs_db = True
+
+
+def guard_audit_log():
+    from ..schema import RESOURCES
+    log = RESOURCES.get("audit_log")
+    if log is not None and log.row_filter is None:
+        log.row_filter = _audit_filter
+
+
+def _confidential_rule(db, value):
+    if not isinstance(value, list) or len(value) > 200 or len(set(map(str, value))) != len(value) \
+            or any(not isinstance(v, str) for v in value):
+        raise crud.Invalid("Değer şirket kodlarının listesi olmalı (ör. [\"SRK-0003\"]); boş liste kuralı kapatır")
+    if value:
+        found = {r["code"] for r in rows(db, f"SELECT code FROM tdr_companies WHERE code IN ({','.join('?' * len(value))})",
+                                         value)}
+        missing = [v for v in value if v not in found]
+        if missing:
+            raise crud.Invalid("Şirket bulunamadı (Şirketler ekranındaki kodu yazın): " + ", ".join(missing))
+
+
+DEFAULT_POLICIES += (
+    ("risk.categories", default_categories(), "Risk kategorileri (sıralı liste): code kod, label ekrandaki ad, active "
+     "etkin mi. Yerleşik ve bir kez kaydedilmiş kod çıkarılamaz, pasif yapılır; pasif kategori yeni riskte, senaryoda ve "
+     "iştah beyanında seçilemez, kayıtlı riskler kategorisini korur (RSK-AN-07, K-075)"),
+    ("risk.confidential_companies", [], "Riskleri gizli tutulan şirketlerin kodları (ör. müşteri şirketleri). Bu "
+     "şirketlerin riskleri ve alt kayıtları yalnızca Yönetici, Tedarikçi Yöneticisi, risk sahibi ve riskin biriminin "
+     "kullanıcılarına görünür; sayılar görünen kayıtlardan hesaplanır. Boş liste: herkes görür (RSK-AN-56, K-075)"),
+)
+POLICY_RULES["risk.categories"] = _categories_rule
+POLICY_DB_RULES["risk.categories"] = _categories_db_rule
+POLICY_DB_RULES["risk.confidential_companies"] = _confidential_rule
 
 
 from . import incidents as _incidents  # noqa: E402  (olay, kayıp, KVKK ihlali, RCSA, nicel risk; K-027)

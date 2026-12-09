@@ -196,15 +196,15 @@ def convert(db, res, name, text):
             raise crud.Invalid(f"{field(name)}: '{text}' kodlu veya adlı kayıt bulunamadı ({target.label})"
                                + ("; kayıt numarasıyla eşlemek için '#12' biçimini kullanın" if text.isdigit() else ""))
         return row["id"]
-    if name in res.enums:
-        allowed = res.enums[name]
-        if text in allowed:
+    if name in res.enums or name in res.choices:
+        allowed = crud.options(db, res, name)            # K-075: kurumun düzenlediği liste (ör. risk kategorisi)
+        if text in {o["value"] for o in allowed}:
             return text
-        labels = {fold(choice(res.name, name, v)): v for v in allowed}
+        labels = {fold(o["label"]): o["value"] for o in allowed}
         if fold(text) in labels:
             return labels[fold(text)]
         raise crud.Invalid(f"{field(name)}: '{text}' geçersiz; izin verilenler: "
-                           + ", ".join(choice(res.name, name, v) for v in allowed))
+                           + ", ".join(o["label"] for o in allowed if o["active"]))
     kind = column.kind
     if kind == "INTEGER":
         if fold(text) in ("evet", "var", "true", "aktif"):
@@ -425,8 +425,8 @@ def _display(db, res, name, value, codes):
         return codes[target.table].get(value) or f"#{value}"
     if target is not None:          # kodsuz hedef: kayıt numarası açık biçimde (içe aktarımda geri okunur, PLT-AN-38)
         return f"#{value}"
-    if name in res.enums:
-        return choice(res.name, name, value)
+    if name in res.enums or name in res.choices:
+        return crud.option_label(db, res, name, value, codes)
     return value
 
 
@@ -442,7 +442,7 @@ def sheet(db, res, principal=None):
     columns = ["id", *(f for f in res.fields if f not in res.private)]
     data = Sheet([["Kayıt No" if c == "id" else header_label(res, c) for c in columns]])
     codes = {}
-    visible = res.row_filter(principal) if res.row_filter and principal is not None else None
+    visible = crud.row_filter(db, res, principal) if principal is not None else None
     where, args = (f"WHERE {visible[0]}", tuple(visible[1])) if visible else ("", ())
     for record in rows(db, f"SELECT * FROM {res.table} {where} ORDER BY id LIMIT {MAX_ROWS + 1}", args):
         if len(data) > MAX_ROWS:
@@ -557,8 +557,8 @@ def template(name):
                 column = res.columns[f]
                 hint = {"DATE": "Tarih: YYYY-AA-GG veya GG.AA.YYYY", "TIMESTAMP": "Zaman: ISO 8601",
                         "INTEGER": "Tamsayı", "REAL": "Sayı", "DECIMAL": "Tutar"}.get(column.kind, "Metin")
-                if f in res.enums:
-                    hint = "Şunlardan biri: " + ", ".join(choice(name, f, v) for v in res.enums[f])
+                if f in res.enums or f in res.choices:
+                    hint = "Şunlardan biri: " + ", ".join(o["label"] for o in crud.options(c.db, res, f) if o["active"])
                 elif f == "relation_kinds":                                    # K-044
                     from .firms import RELATIONS
                     hint = ("Virgülle ayrılmış ilişki türleri; boşsa Tedarikçi. Yalnızca yeni firmada okunur: "

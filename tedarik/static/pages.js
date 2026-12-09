@@ -406,7 +406,7 @@ PAGES.risk = async function riskBoard(parts, params) {
       h('option', {value: '', text: 'Tüm şirketler'}),
       [['own', 'Kendi şirketlerimiz'], ['customer', 'Müşterilerimiz']].map(([kind, label]) => h('optgroup', {label}, companies.filter(c => c.kind === kind).map(c => h('option', {value: c.id, text: c.name, selected: String(c.id) === company}))))),
     h('select', {class: 'compact', 'aria-label': 'Kategori', onchange: e => { const p = new URLSearchParams(q); if (e.target.value) p.set('category', e.target.value); else p.delete('category'); Router.go('risk?' + p); }},
-      h('option', {value: '', text: 'Tüm kategoriler'}), (META.field('supplier_risks', 'category').options).map(o => h('option', {value: o.value, text: o.label, selected: o.value === category}))));
+      h('option', {value: '', text: 'Tüm kategoriler'}), (META.field('supplier_risks', 'category').options).map(o => h('option', {value: o.value, text: o.active === false ? o.label + ' (pasif)' : o.label, selected: o.value === category}))));
   const base = 'r/supplier_risks?' + q + (q.toString() ? '&' : '');
   const cards = h('div', {class: 'cards five'},
     metric('Açık risk', fmt.num(d.total, 0), `${d.opportunities} fırsat`, '', () => Router.go(base.replace(/[?&]$/, ''))),
@@ -468,6 +468,7 @@ PAGES.risk = async function riskBoard(parts, params) {
 const reportTL = v => v === null || v === undefined ? '—' : fmt.money(v) + ' TL';
 function riskReportBody(d, seal) {
   const s = d.summary; const lvl = d.levels || {};
+  const catLabel = v => (d.categories || {})[v] || META.option('supplier_risks', 'category', v);   // mühürlü raporda o günkü ad (K-075)
   const table = (cols, items, row, none) => items.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, cols.map(([t, num]) => h('th', {class: num ? 'num' : '', text: t})))),
     h('tbody', {}, items.map(row)))) : h('p', {class: 'muted small', text: none});
   const riskCols = [['Kod'], ['Risk'], ['Sahip'], ['Seviye'], ['Artık', true], ['İştah / tolerans', true]];
@@ -490,7 +491,7 @@ function riskReportBody(d, seal) {
         h('td', {}, a.rationale, a.exception_rationale ? h('div', {class: 'small muted', text: 'İştah istisnası: ' + a.exception_rationale}) : null,
           a.tolerance_reference ? h('div', {class: 'small muted', text: 'Tolerans üstü kabul, üst onay: ' + a.tolerance_reference}) : null), h('td', {text: fmt.date(a.review_date)})), 'Kabul edilmiş risk yok.')),
     section('Risk iştahı beyanları (onaylı)', table([['Kategori'], ['İştah', true], ['Tolerans', true], ['Yıllık kayıp iştahı', true], ['Sürüm', true], ['Onaylayan'], ['Gözden geçirme']], d.appetite,
-      a => h('tr', {}, h('td', {text: META.option('risk_appetites', 'category', a.category)}), h('td', {class: 'num', text: a.appetite}), h('td', {class: 'num', text: a.tolerance}),
+      a => h('tr', {}, h('td', {text: catLabel(a.category)}), h('td', {class: 'num', text: a.appetite}), h('td', {class: 'num', text: a.tolerance}),
         h('td', {class: 'num', text: reportTL(a.appetite_tl)}), h('td', {class: 'num', text: a.version || 1}), h('td', {text: a.approved_by ? personName(a.approved_by) : '—'}), h('td', {text: fmt.date(a.review_date)})), 'Onaylı iştah beyanı yok.')),
     section(`Hedef tarihi geçmiş işleme faaliyetleri (${d.actions_overdue.length})`, table([['Kod'], ['Faaliyet'], ['Risk'], ['Sahip'], ['Hedef tarih']], d.actions_overdue,
       a => h('tr', {}, h('td', {class: 'cell-primary', text: a.code}), h('td', {text: a.title}), h('td', {text: a.risk_code}), h('td', {text: personName(a.owner)}), h('td', {text: fmt.date(a.due_date)})), 'Geciken faaliyet yok.')),
@@ -500,7 +501,7 @@ function riskReportBody(d, seal) {
       c => h('tr', {}, h('td', {text: `${c.code} · ${c.name}`}), h('td', {text: `${fmt.date(c.period_start)} – ${fmt.date(c.period_end)}`}),
         h('td', {class: 'num', text: c.progress_pct === null ? '—' : `%${fmt.num(c.progress_pct, 0)} (${c.assessed}/${c.in_scope})`}), h('td', {}, display('risk_cycles', 'status', c.status))), 'Dönem yok.')),
     d.quant.length ? section('Beklenen yıllık kayıp (nicel analiz)', table([['Kod'], ['Risk'], ['Kategori'], ['Beklenen yıllık kayıp', true]], d.quant,
-      q => h('tr', {}, h('td', {class: 'cell-primary', text: q.code}), h('td', {text: q.title}), h('td', {text: META.option('supplier_risks', 'category', q.category)}), h('td', {class: 'num', text: reportTL(q.ale)})), '')) : null,
+      q => h('tr', {}, h('td', {class: 'cell-primary', text: q.code}), h('td', {text: q.title}), h('td', {text: catLabel(q.category)}), h('td', {class: 'num', text: reportTL(q.ale)})), '')) : null,
     h('footer', {class: 'muted small', text: `Üretim: ${fmt.datetime(d.generated_at)}.` + (seal ? ` SHA-256: ${seal.sha256}` : ' Canlı rapor: veriler değiştikçe değişir; yönetime sunulan hâli "Tarihli kaydet" ile saklayın.')}));
 }
 PAGES['risk-report'] = async function riskReport(parts, params) {

@@ -15,6 +15,15 @@ Kurumun tüm riskleri — operasyonel, bilgi güvenliği, tedarikçi, uyum, CMDB
 | İzleme ve gözden geçirme | Gözden geçirme tarihi ve kaydı, Risk Değerlendirme Dönemleri, Anahtar Risk Göstergeleri (KRİ) |
 | Kayıt ve raporlama | Değiştirilemez değerlendirme ve kararlar, ısı haritaları, Risk Panosu, tarihli Risk Raporu |
 
+## Risk kategorileri
+
+Risk, senaryo, iştah beyanı ve anket sorusundaki kategori listesi `risk.categories` politikasındadır (Yönetim → Politika Parametreleri, K-075). Varsayılan liste 15 kategoridir (Uyum, Mali, Operasyonel, Bilgi güvenliği … Diğer). Her kategorinin bir **kodu**, bir **adı** ve **etkin** işareti vardır:
+
+- Kurum yeni kategori ekleyebilir ve adları değiştirebilir. Ad formlarda, süzgeçlerde, Risk Panosu'nda, risk raporunda, iştah beyanlarında, İşlerim'de, GRC Takvimi'nde ve dışa aktarımda görünür.
+- Bir kez kaydedilmiş ya da kayıtlarda kullanılan kategori listeden **silinemez**, yalnızca **pasif** yapılır. Yerleşik 15 kod da listede kalır, çünkü diğer modüller bu kodlarla risk açar.
+- Pasif kategori yeni kayıtta ve kategori değişikliğinde seçilemez. Mevcut kayıt kategorisini korur; formda "(pasif)" ekiyle görünür. Diğer modüllerin kendiliğinden açtığı riskler (CMDB, istisna, veri varlığı, anket sinyali) pasif olsa da kendi kategorisiyle açılır.
+- Excel aktarımında kategori sütununa adı veya kodu yazılabilir.
+
 ## İştah beyanı
 
 **Risk İştahı → + Yeni** (Yönetici): kategori, iştah eşiği ve tolerans sınırı (1–25; tolerans iştahtan düşük olamaz), isteğe bağlı **yıllık kayıp iştahı (TL)**, beyan metni, yönetim kararının dayanağı (ör. "YK kararı 2026/14") ve gözden geçirme tarihi.
@@ -124,6 +133,20 @@ Olay riskin son değerlendirmesinden önce öğrenildiyse (o değerlendirmede bi
 
 - **Yazdır / PDF:** tarayıcının yazdırma penceresiyle PDF alın.
 - **Tarihli kaydet** (Tedarikçi Yöneticisi ve Yönetici): raporun o anki içeriği, başlık ve isteğe bağlı notla ("hangi toplantıya sunuldu") değiştirilemez kayıt olarak SHA-256 özetiyle saklanır. Sonradan veri değişse de kayıt aynı kalır. Tarihli raporlar aynı ekranda listelenir; açıldığında özet yeniden hesaplanır ve "Bütünlük doğrulandı" ya da uyarı görünür.
+
+## Gizli müşteri riskleri
+
+Bazı müşteriler risklerinin kurum içinde geniş bir çevreye açılmasını istemez. Yönetici bu müşterilerin şirket kodlarını `risk.confidential_companies` politikasına yazar (varsayılan boş: bütün riskler bugünkü gibi her role açıktır). Listede bir şirket varsa o şirketin risklerini yalnızca şu kişiler görür:
+
+- Yönetici ve Tedarikçi Yöneticisi,
+- riskin sahibi,
+- riskin biriminin Birim Kullanıcıları (hiyerarşik birim kapsamı açıksa üst birimlerin kullanıcıları da).
+
+Diğer kullanıcılar (Görüntüleyici, Denetçi, Uyum Sorumlusu, başka birimin kullanıcısı, MCP anahtarı) bu riskleri ve riskin değerlendirmelerini, kararlarını, faaliyetlerini, KRİ'lerini, kayıp olaylarını ve bağlarını hiçbir yerde görmez. Bu yerler: listeler, hızlı arama, Risk Panosu ve ısı haritası, ana sayfa sayıları, İşlerim, GRC Takvimi, kontrol, hedef, BİA, CI ve öz değerlendirme ekranları, dışa aktarım ve denetim izi. Sayılar yalnızca kişinin görebildiği risklerden hesaplanır. Gizli riske bağ kurmaya çalışan kişi "kayıt bulunamadı" iletisini alır.
+
+- Tüm şirketleri kapsayan veya gizli müşterinin tarihli risk raporunu ve kapanmış dönemlerin dondurulmuş profilini yalnızca Yönetici ve Tedarikçi Yöneticisi açar.
+- Riske işleme faaliyeti veya KRİ sahibi olarak atanan kişi bu çevrede değilse kaydı göremez. Bu kişiyi riskin birimine atayın ya da sahibini çevreden seçin.
+- Denetçinin bu riskleri incelemesi gerekiyorsa iç denetim görevi Tedarikçi Yöneticisi rolüyle yürütülür ya da kural kapatılır.
 
 ## Diğer modüllerden gelen riskler
 

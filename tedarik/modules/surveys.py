@@ -84,6 +84,17 @@ QUESTIONS = Resource("survey_questions", "Anket Soruları", {
     module=M, unique=(("template_id", "code"),), search=("text", "code"),
     enums={"kind": KINDS, "risk_category": RISK_CATEGORIES})
 
+
+def _question_categories(db):
+    """RSK-AN-07 (K-075): sorunun risk kategorisi kurumun risk kategorilerinden (`risk.categories`) seçilir: yerleşik
+    kategorilerden anketle ölçülebilenler (RISK_CATEGORIES) ve kurumun eklediği kategoriler; pasif olan yeni soruda
+    seçilemez."""
+    from .risks import CATEGORIES, category_options
+    return [o for o in category_options(db) if o["value"] in RISK_CATEGORIES or o["value"] not in CATEGORIES]
+
+
+QUESTIONS.choices["risk_category"] = _question_categories
+
 CAMPAIGNS = Resource("survey_campaigns", "Anket Kampanyaları", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "template_id": fk("survey_templates"),
     "description": "TEXT", "subject": "TEXT NOT NULL DEFAULT 'none'", "audience": "TEXT NOT NULL DEFAULT 'invited'",
@@ -1042,7 +1053,7 @@ def results(c):
                           "average_score": round(sum(points) / len(points), 1), "threshold": q["risk_threshold"],
                           "responses": len(points), "origin_ref": ref, "risk": None, "open_risks": []}
                 if c.app.enabled("risks"):
-                    signal["risk"], signal["open_risks"] = _signal_risks(c.db, signal)
+                    signal["risk"], signal["open_risks"] = _signal_risks(c.db, signal, c.principal)
                 signals.append(signal)
     if campaign["subject"] == "none" and not c.app.enabled("risks"):
         signals = []
@@ -1062,7 +1073,7 @@ def signal_ref(campaign, question_code, target):
     return ref + f":e{target['engagement_id']}" if target.get("engagement_id") else ref
 
 
-def _signal_risks(db, signal):
+def _signal_risks(db, signal, principal=None):
     """(sinyalin riski, bağlanabilecek açık riskler). Sinyalin riski: sinyalden açılan risk ya da sinyalin kanıt olarak
     bağlandığı risk (`risk_signal_links`). Öneri: aynı tedarikçi ve kategorideki açık riskler; angajman sinyalinde
     aynı angajmanın veya angajmansız riskler (PRF-AN-32, K-065)."""
@@ -1078,10 +1089,12 @@ def _signal_risks(db, signal):
         return {**linked, "linked": True}, []
     current = {k: found[k] for k in keys} if found else {**linked, "linked": True} if linked else None
     engagement = " AND (engagement_id IS NULL OR engagement_id=?)" if signal["engagement_id"] else ""
+    from .risks import visible_sql                  # RSK-AN-56 (K-075): gizli müşteri riski aday listesinde yok
+    vis, vp = visible_sql(db, principal, "id")
     candidates = rows(db, "SELECT id, code, title, status, owner FROM tdr_supplier_risks WHERE supplier_id=? AND "
-                          "category=? AND status<>'closed'" + engagement + " ORDER BY id DESC LIMIT 10",
+                          "category=? AND status<>'closed'" + engagement + vis + " ORDER BY id DESC LIMIT 10",
                       (signal["supplier_id"], signal["category"])
-                      + ((signal["engagement_id"],) if signal["engagement_id"] else ()))
+                      + ((signal["engagement_id"],) if signal["engagement_id"] else ()) + tuple(vp))
     return current, candidates
 
 
@@ -1213,6 +1226,8 @@ def link_signal(c):
     if not c.body.get("risk_id"):
         raise crud.Invalid("risk_id: Bağlanacak riski seçin")
     risk = crud.get(c.db, risks, c.body["risk_id"])
+    from .risks import require_visible
+    require_visible(c.db, c.principal, risk["id"])           # RSK-AN-56 (K-075)
     if risk["supplier_id"] != signal["supplier_id"] or risk["category"] != signal["category"]:
         raise crud.Invalid("risk_id: Sinyal yalnızca aynı tedarikçi ve kategorideki riske bağlanır")
     if signal["engagement_id"] and risk["engagement_id"] not in (None, signal["engagement_id"]):

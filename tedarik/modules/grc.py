@@ -578,12 +578,21 @@ def _ids(value, label):
     return sorted(set(value))
 
 
-def control_links(db, control_id):
+def _risk_vis(db, principal, column, shared=False):
+    """Gizli müşteri riski koşulu (RSK-AN-56, K-075); `shared`: saklanan çıktı için herkesin görünümü."""
+    from .risks import shared_sql, visible_sql
+    return shared_sql(db, column) if shared else visible_sql(db, principal, column)
+
+
+def control_links(db, control_id, principal=None, shared=False):
+    """Kontrolün eşlemeleri. Riskler kişinin görebildikleriyle (gizli müşteri riski, K-075) sınırlıdır; `shared`:
+    icra kaydına yazılan tanım herkesin görünümüyle saklanır."""
     out = {}
     for key, (table, col, target) in LINKS.items():
         res = RESOURCES[target]
+        vis, vp = _risk_vis(db, principal, "t.id", shared) if target == "supplier_risks" else ("", [])
         out[key] = rows(db, f"SELECT t.* FROM {res.table} t JOIN tdr_{table} m ON m.{col}=t.id "
-                            f"WHERE m.control_id=? ORDER BY t.id", (control_id,))
+                            f"WHERE m.control_id=?{vis} ORDER BY t.id", (control_id, *vp))
     return out
 
 
@@ -596,18 +605,22 @@ def set_links(c):
             continue
         ids = _ids(c.body[key], key)
         res = RESOURCES[target]
+        # RSK-AN-56 (K-075): görülmeyen gizli risk seçilemez; bağı da kişinin değiştirdiği kümeye girmez, korunur
+        vis, vp = _risk_vis(c.db, c.principal, "id") if target == "supplier_risks" else ("", [])
+        mine, mine_params = _risk_vis(c.db, c.principal, col) if target == "supplier_risks" else ("", [])
         if ids:
             found = {r["id"] for r in rows(c.db, f"SELECT id FROM {res.table} WHERE id IN "
-                                                 f"({','.join('?' * len(ids))})", ids)}
+                                                 f"({','.join('?' * len(ids))}){vis}", (*ids, *vp))}
             if found != set(ids):
                 raise crud.Invalid(f"{res.label}: bulunamayan kayıt seçildi")
-        before = {r[col] for r in rows(c.db, f"SELECT {col} FROM tdr_{table} WHERE control_id=?", (control["id"],))}
-        c.db.execute(f"DELETE FROM tdr_{table} WHERE control_id=?", (control["id"],))   # küme yerine koyma
+        before = {r[col] for r in rows(c.db, f"SELECT {col} FROM tdr_{table} WHERE control_id=?{mine}",
+                                       (control["id"], *mine_params))}
+        c.db.execute(f"DELETE FROM tdr_{table} WHERE control_id=?{mine}", (control["id"], *mine_params))   # küme yerine koyma
         for target_id in ids:
             c.db.execute(f"INSERT INTO tdr_{table} (control_id, {col}) VALUES (?,?)", (control["id"], target_id))
         changed[key] = {"added": sorted(set(ids) - before), "removed": sorted(before - set(ids))}
     audit.log(c.db, c.principal, "LINK", CONTROLS.name, control["id"], changed)
-    return control_context_data(c.db, control["id"])
+    return control_context_data(c.db, control["id"], c.principal)
 
 
 def latest_execution(db, control_id, audit_id=None):
@@ -645,7 +658,7 @@ def _as_date(value):
 
 def control_context_data(db, control_id, principal=None):
     control = crud.get(db, CONTROLS, control_id)
-    control.update(control_links(db, control_id))
+    control.update(control_links(db, control_id, principal))
     control["executions"] = rows(db, "SELECT id, status, source, executed_at, recorded_by, audit_id, details "
                                      "FROM tdr_executions WHERE control_id=? ORDER BY executed_at DESC, id DESC "
                                      "LIMIT 25", (control_id,))
@@ -775,7 +788,7 @@ def record_execution(db, principal, data, source=None):
             snapshots.append((evidence_id, None, None, None))
     definition = dict(control)
     definition.update({k: [{"id": r["id"], "code": r.get("code"), "title": r.get("title") or r.get("name")}
-                           for r in v] for k, v in control_links(db, control["id"]).items()})
+                           for r in v] for k, v in control_links(db, control["id"], shared=True).items()})
     now = utcnow()
     execution_id = db.execute(
         "INSERT INTO tdr_executions (control_id, audit_id, status, source, details, sample_size, exceptions, "
@@ -881,10 +894,15 @@ def _rule_reviews(db, app):
 
 
 def _rule_risk_reviews(db, app):
-    items = rows(db, """SELECT r.code, r.title, r.review_date FROM tdr_supplier_risks r
+    # RSK-AN-56 (K-075): sonuç saklanır ve herkese açıktır; gizli şirketlerin riskleri bu kurala girmez (Risk Panosu,
+    # sağlık kontrolü ve İşlerim onları görebilenlere gösterir)
+    from .risks import shared_sql
+    vis, vp = shared_sql(db, "r.id")
+    items = rows(db, f"""SELECT r.code, r.title, r.review_date FROM tdr_supplier_risks r
         WHERE r.status IN ('open','in_treatment') AND (r.review_date < ? OR NOT EXISTS
-        (SELECT 1 FROM tdr_risk_assessments a WHERE a.risk_id=r.id)) ORDER BY r.code""", (_today(),))
-    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment')")["n"]
+        (SELECT 1 FROM tdr_risk_assessments a WHERE a.risk_id=r.id)){vis} ORDER BY r.code""", (_today(), *vp))
+    checked = one(db, f"SELECT COUNT(*) AS n FROM tdr_supplier_risks r WHERE status IN ('open','in_treatment'){vis}",
+                  vp)["n"]
     return checked, items, "Açık riskler değerlendirilmiş ve gözden geçirme tarihi geçmemiş"
 
 

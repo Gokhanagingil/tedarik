@@ -379,12 +379,21 @@ def _open_risk(db, ex, principal):
 
 
 LEVEL_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
+def _risk_seen(db, principal, risk_id):
+    """İstisna bağımsız kayıttır; bağlı risk gizli müşteri riskiyse ve kişi göremiyorsa riskin bilgisi verilmez."""
+    if principal is None:
+        return True
+    from .risks import can_see
+    return can_see(db, principal, risk_id)
 LEVEL_LABEL = {"low": "Düşük", "medium": "Orta", "high": "Yüksek", "critical": "Kritik"}
 
 
-def level_gap(db, ex):
-    """Bağlı riskin değerlendirilmiş düzeyi beyan edilenden yüksekse {declared, risk, risk_code}; değilse None (KNT-AN-28)."""
-    if not ex.get("risk_id"):
+def level_gap(db, ex, principal=None):
+    """Bağlı riskin değerlendirilmiş düzeyi beyan edilenden yüksekse {declared, risk, risk_code}; değilse None (KNT-AN-28).
+    Kişinin göremediği gizli müşteri riski (RSK-AN-56, K-075) karşılaştırmaya girmez."""
+    if not ex.get("risk_id") or not _risk_seen(db, principal, ex["risk_id"]):
         return None
     risk = one(db, "SELECT code, risk_level FROM tdr_supplier_risks WHERE id=?", (ex["risk_id"],))
     if not risk or LEVEL_RANK.get(risk["risk_level"], 0) <= LEVEL_RANK.get(ex["risk_level"], 0):
@@ -409,7 +418,7 @@ def decide_exception(c):
     status = "approved" if decision == "approve" else "rejected"
     if status == "approved" and str(ex["end_date"]) < _today():
         raise crud.Conflict("Bitiş tarihi geçmiş istisna onaylanamaz; tarihleri düzeltin")
-    gap = level_gap(c.db, ex) if status == "approved" else None
+    gap = level_gap(c.db, ex, c.principal) if status == "approved" else None
     if gap and c.body.get("accept_level_gap") is not True:
         raise crud.Conflict(f"Bağlı risk {gap['risk_code']} {LEVEL_LABEL[gap['risk']]} düzeyinde; istisnada beyan edilen "
                             f"düzey {LEVEL_LABEL[gap['declared']]}. Farkı kabul ederek onaylayın veya talebi düzeyi "
@@ -430,7 +439,7 @@ def decide_exception(c):
         _risk_owner_note(c.db, {**ex, "risk_id": risk_id}, "Riskiniz için istisna onaylandı",
                          f"{ex['code']} {ex['title']} {ex['end_date']} tarihine kadar geçerli. Bu süre boyunca risk "
                          "telafi edici kontrollerle kabul edilmiştir; değerlendirmenizi gözden geçirin.")
-    return exception_context_data(c.db, ex["id"])
+    return exception_context_data(c.db, ex["id"], c.principal)
 
 
 def _end_exception(c, status, note_prefix, allow_owner):
@@ -448,7 +457,7 @@ def _end_exception(c, status, note_prefix, allow_owner):
     audit.log(c.db, c.principal, "CLOSE" if status == "closed" else "REVOKE", "policy_exceptions", ex["id"], {"note": note})
     _risk_owner_note(c.db, ex, "İstisna sona erdi", f"{ex['code']} {ex['title']}: {note_prefix.lower()} ({note}). "
                      "Riski yeniden değerlendirin; gereksinim artık uygulanıyor olmalı.")
-    return exception_context_data(c.db, ex["id"])
+    return exception_context_data(c.db, ex["id"], c.principal)
 
 
 def revoke_exception(c):
@@ -507,7 +516,7 @@ def _last_result(db, control_id):
         FROM tdr_controls k WHERE k.id=?""", (control_id,))
 
 
-def exception_context_data(db, exception_id):
+def exception_context_data(db, exception_id, principal=None):
     """İstisna ve bağlamı: konu ve dayanağı, risk kaydı (iştah karşılaştırması), telafi edici kontrolün son sonucu,
     yenileme zinciri ve yaşam döngüsü."""
     ex = crud.get(db, EXCEPTIONS, exception_id)
@@ -534,7 +543,7 @@ def exception_context_data(db, exception_id):
             JOIN tdr_control_documents m ON m.control_id=k.id WHERE m.document_id=? ORDER BY k.code""", (ex["document_id"],))]
     ex["subject"] = subject
     ex["risk"] = None
-    if ex["risk_id"]:
+    if ex["risk_id"] and _risk_seen(db, principal, ex["risk_id"]):
         ex["risk"] = one(db, """SELECT id, code, title, owner, status, risk_level, inherent_score, residual_score, appetite,
             origin_ref FROM tdr_supplier_risks WHERE id=?""", (ex["risk_id"],))
         if ex["risk"]:
@@ -542,7 +551,7 @@ def exception_context_data(db, exception_id):
             ex["risk"]["score"] = score
             ex["risk"]["over_appetite"] = bool(score is not None and score > ex["risk"]["appetite"])
             ex["risk"]["created_by_exception"] = ex["risk"]["origin_ref"] == f"exception:{ex['id']}"
-    ex["level_gap"] = level_gap(db, ex)
+    ex["level_gap"] = level_gap(db, ex, principal)
     ex["compensating_control"] = _last_result(db, ex["compensating_control_id"]) if ex["compensating_control_id"] else None
     chain = _renewal_chain(db, ex["id"])
     ex["renewals"] = [r for r in chain[1:]]
@@ -557,7 +566,7 @@ def exception_context_data(db, exception_id):
 
 def exception_context(c):
     authz.check(c.principal, EXCEPTIONS, "read")
-    return exception_context_data(c.db, c.params["id"])
+    return exception_context_data(c.db, c.params["id"], c.principal)
 
 
 def exception_settings(c):
@@ -581,13 +590,13 @@ def exceptions_summary(c):
             last = _last_result(c.db, e["compensating_control_id"])
             if last and last["last_status"] == "fail":
                 failing.append(e)
-        if e["risk_id"]:
+        if e["risk_id"] and _risk_seen(c.db, c.principal, e["risk_id"]):
             r = one(c.db, "SELECT COALESCE(residual_score, inherent_score) AS s, appetite FROM tdr_supplier_risks WHERE id=?",
                     (e["risk_id"],))
             if r and r["s"] is not None and r["s"] > r["appetite"]:
                 over.append(e)
     pending = rows(c.db, "SELECT * FROM tdr_policy_exceptions WHERE status='requested' AND risk_id IS NOT NULL ORDER BY id")
-    gaps = [e for e in active + pending if level_gap(c.db, e)]      # bağlı risk beyandan yüksek (KNT-AN-28)
+    gaps = [e for e in active + pending if level_gap(c.db, e, c.principal)]      # bağlı risk beyandan yüksek (KNT-AN-28)
     pick = lambda items: [{k: e[k] for k in ("id", "code", "title", "status", "end_date", "risk_level", "owner")} for e in items]
     return {"requested": one(c.db, "SELECT COUNT(*) AS n FROM tdr_policy_exceptions WHERE status='requested'")["n"],
             "level_gap": pick(gaps),

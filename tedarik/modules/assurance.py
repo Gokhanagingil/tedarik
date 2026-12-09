@@ -610,8 +610,9 @@ def _last_audit(db, u):
     return max(found) if found else None
 
 
-def _risk_signal(db, u):
-    """Bağlı açık risklerin en yüksek artık puanı (0-25) ve açık bulgu sayısı."""
+def _risk_signal(db, u, principal=None):
+    """Bağlı açık risklerin en yüksek artık puanı (0-25) ve açık bulgu sayısı. Gizli müşteri riski (RSK-AN-56, K-075)
+    yalnızca onu görebilen kişinin hesabına girer."""
     where, args = [], []
     for col in ("process_id", "company_id", "supplier_id"):
         if u[col]:
@@ -620,18 +621,20 @@ def _risk_signal(db, u):
     if not where:
         return 0, 0
     cond = " OR ".join(where)
+    from .risks import visible_sql
+    vis, vp = visible_sql(db, principal, "id")
     risk = one(db, f"SELECT MAX(COALESCE(residual_score, inherent_score)) AS s FROM tdr_supplier_risks WHERE ({cond}) "
-                   "AND status IN ('open','in_treatment')", args)["s"] or 0
+                   f"AND status IN ('open','in_treatment'){vis}", (*args, *vp))["s"] or 0
     findings = one(db, f"SELECT COUNT(*) AS n FROM tdr_findings WHERE ({cond}) AND status IN ('open','in_progress')", args)["n"]
     return float(risk), findings
 
 
-def priorities(db):
+def priorities(db, principal=None):
     out = []
     for u in rows(db, "SELECT * FROM tdr_audit_universe WHERE active=1"):
         last = _last_audit(db, u)
         months = _months_since(last)
-        risk, findings = _risk_signal(db, u)
+        risk, findings = _risk_signal(db, u, principal)
         freq = max(int(u["frequency_months"] or 12), 1)
         inherent = 8 * max(1, min(int(u["inherent_rating"] or 3), 5))                 # 8–40
         residual = 30 * min(risk, 25) / 25                                            # 0–30
@@ -653,7 +656,7 @@ def priorities(db):
 
 def priorities_route(c):
     authz.check(c.principal, UNIVERSE, "read")
-    return priorities(c.db)
+    return priorities(c.db, c.principal)
 
 
 def generate_plan(c):
@@ -666,7 +669,7 @@ def generate_plan(c):
     limit = int(c.body.get("limit") or 12)
     threshold = float(c.body.get("min_score") or 45)
     have = {r["universe_id"] for r in rows(c.db, "SELECT universe_id FROM tdr_audit_plan_items WHERE plan_id=?", (plan["id"],))}
-    chosen = [p for p in priorities(c.db) if p["universe_id"] not in have and (p["due"] or p["score"] >= threshold)][:limit]
+    chosen = [p for p in priorities(c.db, c.principal) if p["universe_id"] not in have and (p["due"] or p["score"] >= threshold)][:limit]
     quarters = ("Q1", "Q2", "Q3", "Q4")
     for i, p in enumerate(chosen):
         c.db.execute("INSERT INTO tdr_audit_plan_items (plan_id, universe_id, quarter, status, priority_score, planned_days, "

@@ -1575,3 +1575,76 @@ BCM-AN-26 (kriz görevlerinin ServiceNow'da izlenmesi) bu kararın dışındadı
 - PRF-AN-06, RSK-AN-14, RSK-AN-26, RSK-AN-31 ve FRM-AN-40 kurumun değiştirebileceği varsayılanlarla kapandı.
 - Varsayılan davranış değişikliği: süresi dolan risk kabulü artık işaretlenir (`risk.acceptance_expiry=flag`). Önceki davranış için parametre `remind` yapılır.
 - PRF-AN-28 (tedarikçinin dış katılımcı olarak anket yanıtlaması) bu kararın kapsamı dışında kaldı: dış kimlik ve erişim modeli gerektirir, kurum ihtiyacı doğrulayınca ayrı karar yazılır.
+
+## K-075 Risk taksonomisi, müşteri riski gizliliği ve hiyerarşik birim kapsamı (kurum kararına bağlı seçenekler)
+
+**Bağlam.** Analizde üç madde kurumun kararını bekliyordu. RSK-AN-07: risk kategorileri kodda sabit 15 değerdi; kurum kendi risk taksonomisini kullanamıyordu. RSK-AN-56: müşteri şirketlerinin riskleri her role açıktı; müşteri gizliliği isteyen kurum bunu kısıtlayamıyordu. PLT-AN-10: birim kapsamı okumayı sınırlamıyor ve birim hiyerarşisini izlemiyordu, ama bunun karar kaydı yoktu. Üç konuda da seçim kurumundur. Bu yüzden her yetenek bir politika parametresinin arkasına kondu; varsayılan değer bugünkü davranışı korur. Üç madde de [Karar bekliyor] etiketini korur.
+
+**Karar.**
+1. **Düzenlenebilir risk taksonomisi (RSK-AN-07).**
+   - Yeni politika `risk.categories`. Değeri sıralı bir listedir; her öğe `{"code", "label", "active"}` taşır. Varsayılan, bugünkü 15 kategori ve bugünkü Türkçe adlardır; hepsi etkindir.
+   - Doğrulayıcı şunları ister:
+     - kod küçük harfle başlar; küçük harf, rakam ve alt çizgiden oluşur (2–40 karakter) ve tekildir;
+     - ad 2–60 karakterdir ve büyük/küçük harf farkı gözetmeden tekildir (içe aktarım adla da eşleştirir);
+     - en az bir kategori etkindir;
+     - yerleşik 15 kod listede kalır, çünkü modüller bu kodlarla risk açar (istisna → `compliance`, VKED ve veri varlığı → `privacy`, CMDB kuralı → `technology`, anket sorusu, demo).
+   - Veritabanı doğrulayıcısı (`POLICY_DB_RULES`) iki tür kodun listeden çıkarılmasını engeller: politikaya bir kez kaydedilmiş kodlar ve kayıtlarda kullanılan kodlar (risk, senaryo, iştah beyanı, anket sorusu). Bu kodlar yalnızca pasif yapılabilir.
+   - Pasif kategori nerede seçilemez: yeni riskte, senaryoda, iştah beyanında (kategori başına tek beyan kuralı aynen geçerli) ve anket sorusunda; kategorisi değiştirilen kayıtta da. Kontrol sunucudadır: `crud.validate` mevcut kaydı bilir.
+   - Kayıtlı kayıt kategorisini korur ve başka alanları değişebilir.
+   - Modülün kendiliğinden açtığı risk, yerleşik kodu pasif olsa da açılır (`origin_ref`: anket sinyali, `cmdb:`, `exception:`, `data_table:`, `dpia:`). BİA'dan açılan riskte kategoriyi kişi seçer; o risk etkin kategori ister.
+   - Genel mekanizma: `Resource.choices` (alan → `işlev(db)` → `[{"value", "label", "active"}]`) ve isteğe bağlı `Resource.inactive_ok`. Aşağıdaki yerler listeyi buradan okur:
+     - `crud.options` ve `crud.option_label`;
+     - `crud.validate` (yalnızca `db` verilince; insert ve update her zaman verir);
+     - `/metadata` (pasif değer `active: false` taşır);
+     - içe ve dışa aktarım (ad veya kod; şablon ipucu yalnızca etkin adlar).
+
+     Risk, senaryo, iştah beyanı ve sürümleri ile anket sorusu (`risk_category`) bu sağlayıcıyı kullanır. Anket sorusu, anketle ölçülen 9 yerleşik kategoriyle kurumun eklediği kategorileri sunar. `enums` yerleşik değerler olarak kalır.
+   - Kategori adını politikadan alan yerler: formlar ve süzgeçler, Risk Panosu süzgeci ve kategori grafiği, ısı haritasının liste bağlantısı, risk ayrıntısı (`category_label`), risk raporu, iştah beyanları, İşlerim, GRC Takvimi, sağlık kontrolü ve dışa aktarım. Rapor o günkü adları `categories` ile içeriğe yazar; mühürlü rapor kendi adlarını gösterir.
+   - Arayüzde pasif değer yeni seçimde listelenmez. Kayıtta zaten varsa "(pasif)" ekiyle görünür; süzgeçlerde de "(pasif)" ekiyle kalır.
+2. **Gizli müşteri riski (RSK-AN-56).**
+   - Yeni politika `risk.confidential_companies`: şirket kodları listesi. Varsayılan boştur; bu durumda kural kapalıdır ve bugünkü davranış sürer. Doğrulayıcı listedeki her kodun Şirketler'de var olmasını ister.
+   - Kural açıkken bu şirketlerin risklerini şu kişiler görür: Yönetici ve Tedarikçi Yöneticisi (risk yöneticisi rolü), riskin sahibi, riskin biriminin kullanıcıları (`unit_scope.descendants` açıksa üst birimlerin kullanıcıları da). Sahibi olmayan gizli risk de gizlidir. Görüntüleyici, Denetçi, Uyum Sorumlusu, başka birimin kullanıcısı ve MCP anahtarı görmez.
+   - Aynı kural riskin içeriğini gösteren alt kayıtlara da uygulanır:
+     - değerlendirme, karar, işleme faaliyeti, KRİ ve ölçümü, gözden geçirme, anket sinyali bağı, nicel analiz;
+     - riske bağlı kayıp olayı, öz değerlendirme kalemi;
+     - CI, BİA, kontrol, hedef ve veri varlığı bağı;
+     - denetim izinde riskin ve doğrudan alt kayıtlarının satırları.
+   - Bulgu, politika istisnası, CI maruziyeti ve VKED bağımsız kayıtlardır ve görünür kalır. İstisna ayrıntısı gizli riskin bilgisini ve düzey farkını göstermez.
+   - Uygulama:
+     - `Resource.row_filter` artık isteğe bağlı olarak bağlantıyı da alır (`needs_db`, `crud.row_filter`). Listeleme, arama, dışa aktarım ve ilişki modeli sayıları bu süzgeci kullanır.
+     - Tek kayıt okuma `can_read` ile yapılır. Diğer modüllerin riske bağlı kaynakları `guard_linked` ile otomatik korunur.
+     - Bağlanma ve yazma denemeleri `before_save` sarmalayıcısıyla korunur. Kural açıkken gizli risk ile var olmayan risk aynı yanıtı alır (404 "…: kayıt bulunamadı"), yani yazma hatası da varlığı sızdırmaz.
+   - Sayılar ve toplamlar yalnızca kişinin görebildiği risklerden hesaplanır; gizli riskler sayılardan çıkarılmaz, hiç sayılmaz. Toplam "gizli N risk var" diye bir bilgi vermez. Risk Panosu yanıtı yalnızca `limited` işaretini taşır.
+   - Bazı içerikler sonradan süzülemez. Bunlar için kurallar:
+     - Mühürlü risk raporu: tüm şirketleri kapsayan veya gizli şirketin raporu kural açıkken yalnızca Yönetici ve Tedarikçi Yöneticisine açıktır.
+     - Kapanmış dönemin dondurulmuş sonucu: ilerleme ve profil, gizli olmayan tek şirketin dönemi değilse sınırlı kişiye gösterilmez.
+     - Saklanan ortak çıktı: iç otomatik kontrol `supplier.risk_reviews` sonucu, icra anındaki kontrol tanımı ve BİA onay içeriği herkesin görünümüyle yazılır; gizli risk bunlara hiç girmez.
+     - Günlük sağlık puanı geçmişi Yönetici görünümüyle hesaplanır ve yalnızca puan olarak gösterilir.
+   - Denetlenen uçlar ve ekranlar. Hepsi `tests/test_karar_bekliyor_gorunurluk.py` içinde, iki motorda sınandı.
+     - Kaynak uçları (liste ve tek kayıt): `supplier_risks`, `risk_assessments`, `risk_decisions`, `risk_actions`, `kris`, `kri_values`, `loss_events`, `rcsa_items`, `bia_risks`, `risk_reports`, `audit_log`.
+     - Risk bağlamı ve işlemleri: `supplier_risks/{id}/context`, `quant`, `quantify`, `assessments`, `review`, PATCH, `kris/{id}/schedule`.
+     - Panolar ve raporlar: `risks/overview`, `risks/report`, `risk_reports/{id}/content`, `risks/quant-summary`, `dashboard/summary`, `schedule`.
+     - Arama, takvim ve İşlerim: `search`, `calendar`, `my-work`.
+     - Sağlık, süreç ve model: `health-check`, `processes/{id}/context`, `processes-map`, `model`.
+     - Bağlam ekranları: `controls/{id}/context`, `objectives/{id}/context`, `bias/{id}/context`, `cmdb_cis/{id}/context`, `rcsa_campaigns/{id}/context`.
+     - Dışa aktarım ve MCP: `export/supplier_risks` (yalnızca yönetim seviyesi) ve MCP anahtarıyla liste ve tek kayıt.
+     - Testi yazılmadan kodda süzülenler: dönem bağlamı, iştah beyanından etkilenen riskler, Firma 360 çıkış listesi, denetim evreni önceliği ve plan üretimi, uyum izlenebilirliği, soy kütüğü etki analizi ve dışa aktarımı, veri varlığı riski, anket sinyali aday riskleri ve sinyal bağlama, CI bağlama, öz değerlendirme yanıt, aktarım ve kapanışı, istisna ayrıntısı ve özeti.
+   - Anket sinyalinin kendi riski (anketten açılan risk) sinyal ekranında kodla görünmeye devam eder.
+   - Firma kaydının etkinleştirme ön koşulu ("değerlendirilmiş risk var mı") tüm riskler üzerinden evet/hayır olarak hesaplanır; durum geçişi kişiye göre değişmez.
+3. **Okuma kapsamı ve hiyerarşik yazma kapsamı (PLT-AN-10).**
+   - Okuma tasarım gereği kurum geneli açıktır. Gerekçe GRC şeffaflığıdır: riskler, kontroller ve bulgular birimler arası görülür ve karşılaştırılır.
+   - Hassas veri birim kapsamıyla değil, ayrı satır kurallarıyla korunur: kısıtlı kanıt, korumalı doküman ve gizli müşteri riski (madde 2).
+   - Yeni politika `unit_scope.descendants`. Varsayılan `false`: Birim Kullanıcısı yalnızca atandığı birimin kaydına yazar (bugünkü davranış). `true`: atandığı birimlerin bütün alt birimlerinin (`tdr_org_units.parent_id` zinciri) kayıtlarına da yazar.
+   - Hiyerarşik kapsam aşağıdan yukarı yazma izni vermez.
+   - Hesap `crud.unit_reach` işlevindedir ve ziyaret edilen birimleri tutar. Eski veride döngü olsa da her birim bir kez sayılır, sonsuz döngü olmaz.
+   - Bu hesabı kullananlar:
+     - `crud.check_scope`;
+     - veri tablosu, veri kalitesi ve yapay zekâ sistemi ekranlarının "düzenleyebilir" işaretleri;
+     - gizli müşteri riskinin birim koşulu.
+   - Hata iletisi kural açıkken "Yalnızca kendi biriminizin ve alt birimlerinin kayıtlarını değiştirebilirsiniz" olur. `/metadata` `unit_scope_descendants` döndürür; form uyarısı buna göre yazılır.
+
+**Sonuç.**
+- Üç yetenek de Politika Parametreleri'nden açılır: `risk.categories`, `risk.confidential_companies`, `unit_scope.descendants`. Varsayılanlarla davranış değişmez. Seçim kurumundur ve maddeler [Karar bekliyor] etiketini korur.
+- Kurumun eklediği kategori, risk ve senaryo kayıtlarında, iştah beyanlarında ve anket sorularında kullanılır. Pasif kategori geçmiş kayıtları bozmaz.
+- Gizlilik kuralı açıkken yetkisiz kişi gizli riskin varlığını liste, sayı, arama, takvim, bağlam ekranı, hata iletisi veya denetim izi yoluyla öğrenmez. Denetçinin de bu riskleri görmesi gerekiyorsa kurum, iç denetim görevini Tedarikçi Yöneticisi rolüyle yürütür ya da kuralı kapatır.
+- Veri modeli değişmedi: yeni tablo veya sütun yok, yalnızca politika parametreleri eklendi.

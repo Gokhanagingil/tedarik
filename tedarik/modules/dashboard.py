@@ -50,14 +50,16 @@ def summary(c):
         data["events_90d"] = rows(db, """SELECT event_type AS key, COUNT(*) AS count FROM tdr_performance_events
             WHERE occurred_at >= ? GROUP BY event_type ORDER BY count DESC""", (today(months=-3),))
     if c.app.enabled("risks"):
-        from .risks import above_appetite_sql, unassessed_sql     # tek tanım (RSK-AN-53, K-060)
+        from .risks import above_appetite_sql, unassessed_sql, visible_sql     # tek tanım (RSK-AN-53, K-060)
+        vis, vp = visible_sql(db, c.principal, "id")             # RSK-AN-56 (K-075): yalnızca görünen riskler sayılır
         data["risks"] = {
             "open": one(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks "
-                            "WHERE status IN ('open','in_treatment')")["n"],
-            "above_appetite": one(db, f"SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE {above_appetite_sql()}")["n"],
-            "unassessed": one(db, f"SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE {unassessed_sql()}")["n"],
-            "review_overdue": one(db, """SELECT COUNT(*) AS n FROM tdr_supplier_risks
-                WHERE status IN ('open','in_treatment','accepted') AND review_date < ?""", (today(),))["n"],
+                            f"WHERE status IN ('open','in_treatment'){vis}", vp)["n"],
+            "above_appetite": one(db, f"SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE {above_appetite_sql()}{vis}",
+                                  vp)["n"],
+            "unassessed": one(db, f"SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE {unassessed_sql()}{vis}", vp)["n"],
+            "review_overdue": one(db, f"""SELECT COUNT(*) AS n FROM tdr_supplier_risks
+                WHERE status IN ('open','in_treatment','accepted') AND review_date < ?{vis}""", (today(), *vp))["n"],
         }
     if c.app.enabled("surveys"):
         data["surveys"] = one(db, """SELECT COUNT(*) AS invited, COALESCE(SUM(CASE WHEN status='answered' THEN 1 ELSE 0 END), 0) AS answered
@@ -116,9 +118,13 @@ def schedule(c):
     kinds = tuple(kind for kind, (module, _, _) in CADENCE.items() if c.app.enabled(module))
     items = [i for i in cadence_items(db, kinds, warn) if i["state"] != "ok" or c.query.get("all") == "1"]
     items.sort(key=lambda i: (i["days"], i["name"]))
-    risks = rows(db, """SELECT id, code, title, supplier_id, owner, status, review_date FROM tdr_supplier_risks
-        WHERE status IN ('open','in_treatment','accepted') AND review_date IS NOT NULL AND review_date <= ?
-        ORDER BY review_date""", (today(days=warn),)) if c.app.enabled("risks") else []
+    risks = []
+    if c.app.enabled("risks"):
+        from .risks import visible_sql                              # RSK-AN-56 (K-075)
+        vis, vp = visible_sql(db, c.principal, "id")
+        risks = rows(db, f"""SELECT id, code, title, supplier_id, owner, status, review_date FROM tdr_supplier_risks
+            WHERE status IN ('open','in_treatment','accepted') AND review_date IS NOT NULL AND review_date <= ?{vis}
+            ORDER BY review_date""", (today(days=warn), *vp))
     for risk in risks:
         risk["days"] = (date.fromisoformat(risk["review_date"]) - today_).days
         risk["state"] = "overdue" if risk["days"] < 0 else "due_soon"

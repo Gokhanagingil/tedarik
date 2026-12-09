@@ -585,7 +585,7 @@ def set_impacts(c):
     c.db.execute("UPDATE tdr_bias SET mtpd_hours=?, criticality=?, updated_at=? WHERE id=?",
                  (mtpd, criticality, utcnow(), bia["id"]))
     audit.log(c.db, c.principal, "UPDATE", BIAS.name, bia["id"], {"impacts": len(items), "mtpd_hours": mtpd})
-    return bia_context_data(c.db, c.app, bia["id"])
+    return bia_context_data(c.db, c.app, bia["id"], c.principal)
 
 
 PLAN_FIELDS = {"scope": "kapsam", "activation_criteria": "devreye alma ölçütü", "strategy": "strateji ve çözüm",
@@ -626,6 +626,8 @@ def snapshot_content(db, res, record_id):
     """Onay anındaki içerik (BCM-AN-02): kayıt, etki matrisi ve etkin bağlar / adımlar."""
     record = crud.get(db, res, record_id)
     if res is BIAS:
+        from .risks import shared_sql       # RSK-AN-56 (K-075): saklanan içerikte gizli şirket riski yer almaz
+        vis, vp = shared_sql(db)
         return {"record": record,
                 "impacts": rows(db, "SELECT category, time_window, level, note FROM tdr_bia_impacts WHERE bia_id=? "
                                     "ORDER BY category, time_window", (record_id,)),
@@ -633,8 +635,8 @@ def snapshot_content(db, res, record_id):
                     JOIN tdr_cmdb_cis ci ON ci.id=a.ci_id WHERE a.bia_id=? AND a.status='active' ORDER BY ci.name""", (record_id,)),
                 "suppliers": rows(db, """SELECT s.code, s.name, b.committed_rto_hours, b.alternative, b.note FROM tdr_bia_suppliers b
                     JOIN tdr_suppliers s ON s.id=b.supplier_id WHERE b.bia_id=? AND b.status='active' ORDER BY s.name""", (record_id,)),
-                "risks": rows(db, """SELECT r.code, r.title, r.risk_level FROM tdr_bia_risks l JOIN tdr_supplier_risks r
-                    ON r.id=l.risk_id WHERE l.bia_id=? AND l.status='active' ORDER BY r.code""", (record_id,)),
+                "risks": rows(db, f"""SELECT r.code, r.title, r.risk_level FROM tdr_bia_risks l JOIN tdr_supplier_risks r
+                    ON r.id=l.risk_id WHERE l.bia_id=? AND l.status='active'{vis} ORDER BY r.code""", (record_id, *vp)),
                 "resources": rows(db, """SELECT resource_type, name, quantity, needed_within_hours, data_table_id, note
                     FROM tdr_bia_resources WHERE bia_id=? AND status='active' ORDER BY resource_type, name""", (record_id,))}
     return {"record": record,
@@ -798,7 +800,7 @@ def _h(value):
     return "—" if value is None else f"{float(value):g}".replace(".", ",") + " saat"
 
 
-def bia_context_data(db, app, bia_id):
+def bia_context_data(db, app, bia_id, principal=None):
     bia = crud.get(db, BIAS, bia_id)
     bia["impacts"] = rows(db, "SELECT category, time_window, level, note FROM tdr_bia_impacts WHERE bia_id=?", (bia_id,))
     bia["windows"] = [{"key": k, "hours": v} for k, v in WINDOWS.items()]
@@ -811,11 +813,13 @@ def bia_context_data(db, app, bia_id):
     for app_row in bia["applications"]:
         app_row["exposures"] = rows(db, "SELECT rule, detail FROM tdr_ci_exposures WHERE ci_id=? AND status='open'",
                                     (app_row["id"],))
-    bia["suppliers"] = rows(db, """SELECT b.id AS link_id, b.note, b.committed_rto_hours, b.alternative, b.engagement_id,
+    from .risks import visible_sql                     # RSK-AN-56 (K-075): sayılar ve listeler görünen risklerden
+    vis, vp = visible_sql(db, principal)
+    bia["suppliers"] = rows(db, f"""SELECT b.id AS link_id, b.note, b.committed_rto_hours, b.alternative, b.engagement_id,
         e.code AS engagement_code, s.id, s.code, s.name, s.tier, s.status, (SELECT COUNT(*) FROM tdr_supplier_risks r
-        WHERE r.supplier_id=s.id AND r.status IN ('open','in_treatment')) AS open_risks FROM tdr_bia_suppliers b
+        WHERE r.supplier_id=s.id AND r.status IN ('open','in_treatment'){vis}) AS open_risks FROM tdr_bia_suppliers b
         JOIN tdr_suppliers s ON s.id=b.supplier_id LEFT JOIN tdr_engagements e ON e.id=b.engagement_id
-        WHERE b.bia_id=? AND b.status='active' ORDER BY s.name""", (bia_id,))
+        WHERE b.bia_id=? AND b.status='active' ORDER BY s.name""", (*vp, bia_id))
     # BCM-AN-39 (K-069): uygulamanın "Destek veren tedarikçi"si üzerinden dolaylı bağımlılık
     direct = {s["id"] for s in bia["suppliers"]}
     indirect = {}
@@ -823,11 +827,12 @@ def bia_context_data(db, app, bia_id):
         if app_row["supplier_id"] and app_row["supplier_id"] not in direct:
             indirect.setdefault(app_row["supplier_id"], []).append(app_row["name"])
     bia["indirect_suppliers"] = [{**s, "via": indirect[s["id"]]} for s in rows(db, f"""SELECT s.id, s.code, s.name, s.tier,
-        s.status, (SELECT COUNT(*) FROM tdr_supplier_risks r WHERE r.supplier_id=s.id AND r.status IN ('open','in_treatment'))
+        s.status, (SELECT COUNT(*) FROM tdr_supplier_risks r WHERE r.supplier_id=s.id AND r.status IN ('open','in_treatment'){vis})
         AS open_risks FROM tdr_suppliers s WHERE s.id IN ({','.join('?' * len(indirect)) or 'NULL'}) ORDER BY s.name""",
-        sorted(indirect))]
-    bia["risks"] = rows(db, """SELECT l.id AS link_id, r.id, r.code, r.title, r.risk_level, r.status FROM tdr_bia_risks l
-        JOIN tdr_supplier_risks r ON r.id=l.risk_id WHERE l.bia_id=? AND l.status='active' ORDER BY r.code""", (bia_id,))
+        (*vp, *sorted(indirect)))]
+    bia["risks"] = rows(db, f"""SELECT l.id AS link_id, r.id, r.code, r.title, r.risk_level, r.status FROM tdr_bia_risks l
+        JOIN tdr_supplier_risks r ON r.id=l.risk_id WHERE l.bia_id=? AND l.status='active'{vis} ORDER BY r.code""",
+                        (bia_id, *vp))
     bia["resources"] = rows(db, "SELECT * FROM tdr_bia_resources WHERE bia_id=? AND status='active' "
                                 "ORDER BY resource_type, name", (bia_id,))
     catalog = "id" in db.columns("tdr_data_tables")
@@ -840,8 +845,9 @@ def bia_context_data(db, app, bia_id):
             JOIN tdr_cmdb_cis ci ON ci.id=a.ci_id WHERE a.bia_id=? AND a.status='removed' ORDER BY ci.name""", (bia_id,)),
         "suppliers": rows(db, """SELECT b.id AS link_id, s.id, s.code, s.name FROM tdr_bia_suppliers b
             JOIN tdr_suppliers s ON s.id=b.supplier_id WHERE b.bia_id=? AND b.status='removed' ORDER BY s.name""", (bia_id,)),
-        "risks": rows(db, """SELECT l.id AS link_id, r.id, r.code, r.title FROM tdr_bia_risks l
-            JOIN tdr_supplier_risks r ON r.id=l.risk_id WHERE l.bia_id=? AND l.status='removed' ORDER BY r.code""", (bia_id,)),
+        "risks": rows(db, f"""SELECT l.id AS link_id, r.id, r.code, r.title FROM tdr_bia_risks l
+            JOIN tdr_supplier_risks r ON r.id=l.risk_id WHERE l.bia_id=? AND l.status='removed'{vis} ORDER BY r.code""",
+                      (bia_id, *vp)),
         "resources": rows(db, "SELECT id AS link_id, id, name, resource_type FROM tdr_bia_resources WHERE bia_id=? "
                               "AND status='removed' ORDER BY name", (bia_id,))}
     bia["plans"] = rows(db, """SELECT p.id, p.code, p.title, p.plan_type, p.status, (SELECT MAX(x.actual_date) FROM
@@ -890,7 +896,7 @@ def _bia_gaps(bia):
 
 def bia_context(c):
     authz.check(c.principal, BIAS, "read")
-    return bia_context_data(c.db, c.app, c.params["id"])
+    return bia_context_data(c.db, c.app, c.params["id"], c.principal)
 
 
 def bia_risk(c):
@@ -916,7 +922,7 @@ def bia_risk(c):
     c.db.execute("INSERT INTO tdr_bia_risks (bia_id, risk_id, note, status) VALUES (?,?,?,?)",
                  (bia["id"], risk_id, "BİA'dan açıldı", "active"))
     audit.log(c.db, c.principal, "CREATE", risks.name, risk_id, {"bia_id": bia["id"], "origin_ref": f"bia:{bia['code']}"})
-    return 201, {"risk_id": risk_id, "bia": bia_context_data(c.db, c.app, bia["id"])}
+    return 201, {"risk_id": risk_id, "bia": bia_context_data(c.db, c.app, bia["id"], c.principal)}
 
 
 def risk_bias(db, risk_id):
