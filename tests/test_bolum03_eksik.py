@@ -313,7 +313,7 @@ class Hedefleme(AnketTabani):                                 # PRF-AN-23
         self.ok("PATCH", f"/suppliers/{self.other}", {"segment": "routine"})
         self.third = self.ok("POST", "/suppliers", {"name": "Üçüncü Hizmet A.Ş.", "tier": "important",
                                                     "segment": "strategic"})["id"]
-        self.kind = self.ok("POST", "/supplier_types", {"name": "Bulut hizmeti"})["id"]
+        self.kind = self.ok("POST", "/supplier_types", {"name": "Hedefleme deneme tipi"})["id"]   # kurulum tipleriyle çakışmaz (FRM-AN-05)
         with self.db() as db:
             db.execute("INSERT INTO tdr_supplier_type_map (supplier_id, type_id) VALUES (?,?)", (self.third, self.kind))
         self.sales = self.ok("POST", "/org_units", {"name": "Satış"})["id"]
