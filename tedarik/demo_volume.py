@@ -2259,7 +2259,9 @@ class VolumeSections:
             loss_id = crud.insert(db, I.LOSS_EVENTS, {
                 "code": self._vcode(I.LOSS_EVENTS, day(-ago)), "title": title, "event_type": kind,
                 "occurred_on": day(-ago), "discovered_on": day(-ago + 2), "gross_loss": gross, "recovery": recovery,
-                "currency": currency, "fx_rate": rate, "risk_id": loss_risk.get(category), "company_id": tech,
+                "currency": currency, "fx_rate": rate, "risk_id": loss_risk.get(category),
+                # RSK-AN-46 (K-066): bağlı riski olan olayın şirketi riskten gelir
+                "company_id": None if loss_risk.get(category) else tech,
                 "status": "closed" if ago > 90 else "analysis",
                 "root_cause": "Lisans envanteri sözleşme kapsamıyla düzenli karşılaştırılmıyordu" if ago > 90 else None,
                 "description": TAG + f". Tutar {currency}; kur olay tarihindeki TCMB döviz satış kuru (sentetik)."}, admin)
