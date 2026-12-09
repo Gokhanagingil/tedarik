@@ -1245,6 +1245,10 @@ Ayrıntı `docs/KARARLAR.md` içinde.
       Yöneticisi ve Birim Kullanıcısı için eski kodla birebir aynı.
     - Test: `test_okuma_onbellegi` (önbellek kopya döner ve yazmada boşalır; sağlık kontrolü önbellekle aynı sonucu
       verir ve hiçbir sorguyu tekrarlamaz; toplu girdiler tekil hesapla aynı).
+  - Üçüncü kurulum (2026-12-09, `ab35837`, çalıştırma 48293248521): canlı kabul testi **40/40 geçti**, 102 menü ekranı
+    hatasız. En yavaş istekler: SLA ölçümleri 1.212 ms (tek sorgu; 1.000 satırlık yanıtın ağ payı), sağlık kontrolü
+    1.190 ms (önce 1.652), denetim bağlamı 1.092 ms, risk kaydı 1.057 ms. Testler: SQLite 758 (2 atlandı), PostgreSQL üç
+    parça 253 + 253 + 252, CI altı işin altısı yeşil.
   - Yeni varsayılanların getirdiği engeller (kurum istemezse parametreyi değiştirir):
     - Bulgu kök nedensiz kapanmaz.
     - Devam eden denetim iptal edilmez; başlamamış denetime test sonucu yazılmaz.
