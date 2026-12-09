@@ -312,6 +312,7 @@ class DisDenetci(GuvenceBase):
             db.execute("INSERT INTO tdr_user_roles (user_id, role, assigned_by, assigned_at) VALUES (?,?,?,?)",
                        (uid, "AUDITOR", "dev", "2026-01-01T00:00:00+00:00"))
         other = self.ok("POST", "/audits", {"name": "Başka denetim", "standard_ids": [self.std], "clause_ids": [self.cl1]})["id"]
+        self.ok("PATCH", f"/audits/{other}", {"status": "in_progress", "actual_start": day(0)})    # DNT-AN-14 (K-068)
         f_in = self.ok("POST", "/findings", {"title": "Kapsamda", "audit_id": self.audit}, app=self.auditor)["id"]
         f_out = self.ok("POST", "/findings", {"title": "Kapsam dışı", "audit_id": other}, app=self.auditor)["id"]
         self.assertEqual(self.call("PATCH", f"/users/{uid}", {"external": 1})[0], 400)            # süresiz dış denetçi olmaz

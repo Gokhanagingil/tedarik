@@ -1217,6 +1217,223 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Önceden kaydedilmiş değerlendirme, ölçüm ve nicel çalıştırmalar değişmez. Yeni kurallar bundan sonraki işlemlere uygulanır.
 - Var olan kapalı dönemler için dondurulmuş sonuç yoktur. Bu dönemlerin bağlamı eskisi gibi canlı hesaplanır.
 
+## K-067 Kontrol ve uyumun eksik işlevleri (Bölüm 05 [Eksik])
+
+**Bağlam.** Analiz Bölüm 05'te 24 [Eksik] ve 2 [Karar bekliyor] madde açıktı:
+- Kontrol sahibi, uygulayıcı, devralan ve erişim gözden geçireni serbest metindi. Görev Görüntüleyiciye veya ayrılmış kişiye düşebiliyordu.
+- Kontrolün sahibi değişince açık görevler eski kişide kalıyordu. Tamamlanmış görev düzeltilemiyordu.
+- Denetçi testi tasarım ile işleyişi ayırmıyordu. Örneklem son 12 icrayla sınırlıydı; dondurulan örneklemde onaylayan yoktu.
+- Birinci hat sonuçları, geçerli istisnalar ve yükümlülükler panoda ve izlenebilirlikte görünmüyordu. Yükümlülük durumu yıllar önceki testi geçerli sayıyordu.
+- Değişiklik incelemesi, süresi dolan istisna, okundu beyanı ve erişim gözden geçirmesinde son adım veya hatırlatma yoktu.
+- Göstergelerin geçmişi saklanmıyordu. Dış denetçi izlenebilirliği hiç göremiyordu.
+
+**Karar.**
+1. **Kütüphane ekranı (KNT-AN-03, 04).**
+   - Kütüphane yanıtı her paketin resmî ilişki türlerini (`link_types`) verir. Ekran, NIST SP 800-53'ün 3509 resmî ilişkisinin tamamının "İlgili" olduğunu ve bu türün bulgu etkisi ve entegre denetim gruplaması üretmediğini yazar.
+   - Paketler standartlar arası resmî çapraz eşleme içermez; ekran bunu söyler (`crosswalk_note`). Yayımlanmış bir eşleme (ör. NIST CSF 2.0 ↔ SP 800-53) kurumun kopyasından **Çapraz eşleme içe aktar** ile Eşdeğer, Alt küme, Üst küme veya Kesişir türüyle yüklenir.
+   - Hangi resmî eşlemenin pakete konacağı kurumun kararıdır. Karar verilirse eşleme paket üretim betiğine (`scripts/build_standards.py`) eklenir. KNT-AN-03 [Karar bekliyor] olarak kalır.
+   - K-023'ün sonucuna KVKK ve GDPR paketlerinin K-033 ile eklendiği yazıldı. Kılavuzdaki paket listesi güncellendi.
+2. **Kontrol kişileri (KNT-AN-06, 14).**
+   - Kontrol sahibi, uygulayıcı, görevi devralan ve olaya bağlı görevde seçilen atanan `control_task.person_roles` rollerinden (varsayılan Yönetici, Denetçi, Tedarikçi Yöneticisi, Birim Kullanıcısı) etkin, erişim süresi dolmamış bir iç kullanıcı olmalıdır. Form kişiyi listeden seçtirir.
+   - Kural kişi alanı değiştiğinde uygulanır. Sonradan rolü değişen kayıtlı kişi, kontrolün diğer alanlarının düzenlenmesini engellemez.
+   - Sistem işlemleri ve geliştirme kimlik modu bu denetime girmez (K-050 kişi alanlarıyla aynı). Boş liste denetimi kapatır.
+3. **Açık görevlerin yeniden atanması (KNT-AN-07).** `control_task.reassign_on_change` (varsayılan açık):
+   - Kontrolün sahibi veya uygulayıcısı değişince, önceki varsayılan kişiye açık olan görevler yeni uygulayıcıya, yoksa yeni sahibe geçer. Elle devredilmiş görev devralanda kalır.
+   - Açık ve onay bekleyen görevlerin onaylayıcısı yeni sahip olur.
+   - Her değişiklik görev geçmişine `ASSIGN` olarak yazılır. Görevi alan kişiye bildirim gider.
+4. **İcra notu ve olaya bağlı görev (KNT-AN-13, 15).**
+   - `control_task.note_required_results` (varsayılan istisna bulundu, yapılamadı, dönemde işlem yok) sonuçlarında icra notu zorunludur.
+   - `control_task.event_requires_trigger` (varsayılan açık): olaya bağlı görev yalnızca görev üretimi "Olaya bağlı" veya "Sıklığa göre dönemsel" olan kontrolde başlatılır. Ekran düğmeyi diğer kontrollerde göstermez.
+5. **Tamamlanmış görevi yeniden açma (KNT-AN-16).**
+   - Yönetici `POST /control_tasks/{id}/reopen` ile tamamlanmış görevi açar: gerekçe en az 10 karakter, isteğe bağlı yeni son tarih geçmişte olamaz. Görev "İade edildi" olarak atanana döner; kişiye bildirim gider.
+   - İlk icra (sonuç, sayılar, not, icra eden, onaylayan, zamanlar, kanıtlar) değiştirilemez `tdr_control_task_reopenings` kaydına yazılır. Denetim izine `REOPEN` yazılır.
+   - Görevden açılmış bulgu kalır. Görev yeniden tamamlanınca ikinci bulgu açılmaz.
+6. **Tasarım ve işleyiş ayrımı (KNT-AN-08).** Test sonucuna `design_result` (yeterli, yetersiz, değerlendirilmedi) eklendi; `status` işleyiş testidir. Tasarım yetersizse açıklama zorunludur ve işleyiş başarılı olsa da `control_test` bulgusu açılır.
+7. **Örnekleme (KNT-AN-18).**
+   - `GET /controls/{id}/population?from&to` aralıktaki bütün tamamlanmış icraları (en çok 1000), sonuç dağılımını ve önerilen örnek büyüklüğünü verir.
+   - Öneri `control_test.sample_sizes` politikasından icra sıklığına göre gelir: günlük 25, haftalık 10, aylık 2, çeyreklik 2, yarıyıllık 1, yıllık 1, ihtiyaca göre 25. Popülasyondan büyükse popülasyon kadardır.
+   - Ekranda **Rastgele seç** ve denetçi seçimi vardır. Test kaydı `sampling` (aralık ve yöntem) alır. Sunucu popülasyonu yeniden sayar, seçilen icraların aralıkta olmasını denetler. Aralık, popülasyon, önerilen ve seçilen sayı ve yöntem kaynağa dondurulur; seçilen icralarda onaylayan ve onay zamanı da dondurulur.
+   - Örnek büyüklüğü seçilen icra sayısından küçük olamaz; boşsa seçilen sayı yazılır. Önerilenin altındaki seçim kaydedilir, uyarı verilir ve `below_suggested` olarak işaretlenir.
+8. **Birinci hat sonucu ve istisnalar panoda (KNT-AN-19, 30).**
+   - Uyum Panosunun kontrol tablosu her kontrolün son dönem icra sonucunu (`task_result`) ve geçerli istisnalarını gösterir. İstisnalı kontrol mor **İstisnalı** etiketi taşır; pano istisnalı kontrol sayısını verir.
+   - Testi gecikmiş veya hiç test edilmemiş kontrolde son testten (test yoksa son 12 aydan) bu yana "İstisna bulundu" ve "Kontrol yapılamadı" icraları denetçiye uyarı olarak listelenir (`task_alerts`, en çok 10).
+   - Yükümlülük durumu (md. 11) ve izlenebilirlik (md. 13) geçerli istisnayı ayrıca gösterir. Uygulanabilirlik bildiriminin "İstisnalar" sütunu zaten vardı; değişmedi.
+9. **Veri kalitesi sonucu (KNT-AN-21).** Kontrole bağlı veri kalitesi kuralının sonucu yeni `data_quality` kaynağıyla ("Veri kalitesi (birinci hat ölçümü)") yazılır. Bu sonuç denetçi testinden ve iç otomatik çalıştırmadan ayrı görünür. Bu kaynak yalnızca veri kalitesi işleminden gelir; API ile gönderilemez.
+10. **Yükümlülük incelemesi (KNT-AN-23, 24).**
+    - Değişiklik incelemesi ve yükümlülük hatırlatmaları yeni `obligation.change_review` olayıyla gider.
+    - **İncelemeyi tamamla** (`POST /obligations/{id}/complete-review`) yalnızca "İnceleniyor" yükümlülükte çalışır: sonuç (uygulanır / uygulanmaz), en az 10 karakter açıklama, isteğe bağlı yeni yürürlük ve sonraki gözden geçirme tarihi, yükümlülüğe eşli kontrollerden etkilenenler. Etkilenen kontrollerin sahiplerine bildirim gider. Sonuç denetim izine `REVIEW_COMPLETE` olarak yazılır ve yükümlülük ekranında **İnceleme geçmişi** olarak görünür. Yazma yetkisi değişiklik incelemesiyle aynıdır.
+    - Envanter özeti "İnceleniyor" sayısını ve incelemedeki yükümlülükleri gösterir. Sahibin İşlerim'inde **Gözden geçirmem gereken yükümlülükler** listesi vardır.
+    - Günlük iş, gözden geçirme tarihi `obligation.review_warning_days` (varsayılan 14) içine girince ve tarih geçince sahibine birer kez hatırlatır. Sağlık kontrolü `obligations_review_overdue` (orta) tarihi geçmiş veya 30 günden uzun süredir incelemede olan yükümlülükleri listeler.
+11. **Yükümlülük durumu (KNT-AN-25).**
+    - Durum yalnızca etkin kontrollerden hesaplanır. Etkin kontrol yoksa veya hiçbirinin güncel sonucu yoksa "Değerlendirilmedi"; başarısız sonuç veya açık bulgu varsa "Uyumsuz"; hepsi güncel testle başarılıysa "Uyumlu"; diğer durumlarda "Kısmen".
+    - `obligation.stale_test_unassessed` (varsayılan açık): test sıklığına göre gecikmiş testin sonucu sayılmaz.
+    - Uyumsuz olmayan ve kendisinin veya kontrollerinden birinin geçerli istisnası olan yükümlülük "İstisnalı"dır (`exception`). İstisnasız durum `base_state` olarak ekranda yazılır.
+    - Ekran pasif ve testi gecikmiş kontrolleri ayrıca uyarır.
+12. **Süresi dolan istisna (KNT-AN-29).**
+    - Süresi dolan ve açık yenilemesi olmayan istisna, sahibi kapanışı teyit edene kadar sahibin İşlerim'inde ve `exceptions_expired_open` sağlık maddesinde kalır.
+    - **Kapanışı teyit et** (`POST /policy_exceptions/{id}/confirm-closure`): sahip veya Yönetici gereksinimin nasıl yeniden uygulandığını yazar (en az 10 karakter). Yeni salt okunur alanlar `closure_confirmed_by`, `closure_confirmed_at`, `closure_note`; denetim izine `CONFIRM_CLOSURE` yazılır.
+    - `exceptions.expiry_followup` (varsayılan açık): konu, olaya bağlı görev başlatılabilen manuel bir kontrolse süre dolunca kontrolün uygulayıcısına (yoksa sahibine) olaya bağlı kontrol görevi açılır (`followup_task_id`). Sahibe kapanış teyidi bildirimi her durumda gider.
+13. **İzlenebilirlikte yükümlülük ve istisna (KNT-AN-42, 30).**
+    - İzlenebilirlik zincirine **Yükümlülük / istisna** sütunu eklendi. Sütunda maddeye veya kontrollerine bağlı etkin yükümlülükler ile kontrollerin ve bu yükümlülüklerin geçerli istisnaları görünür.
+    - Süzgeçte **Geçerli istisnası olan** ve **Yükümlülüğe bağlı** seçenekleri, özette bu satırların sayısı (`with_obligations`, `with_exceptions`) vardır. Dışa aktarımda **Yükümlülükler** ve **Geçerli istisnalar** sütunları vardır.
+14. **Okundu beyanı (KNT-AN-31, 32).**
+    - `attestation.reminder_days` (varsayılan 3): son tarihten önce beyan vermeyenlere bir kez hatırlatma gider. Son tarih geçince yeni `attestation.overdue` olayıyla kişiye, birim yöneticisine ve kampanyayı açana bir kez bildirim gider.
+    - `attestation.auto_close_days` (varsayılan 30; 0 kapatmaz): kampanya son tarihten bu kadar gün sonra sistemce kapanır. Sonuç dosyası kanıt olur; kanıt açıklaması kampanyanın kendiliğinden kapandığını yazar.
+    - **Yeni katılanları ekle** (`POST /attestation_campaigns/{id}/add-members`): açık kampanyaya, başlatmadan sonra işe başlayan veya hedef birime katılan etkin kişileri ekler ve bildirir. Kampanya ekranı bu kişileri sayar.
+    - Doküman yeni revizyona geçtiyse kampanya ekranı uyarır (`revision_changed`). Sağlık kontrolü `attestations_outdated` (düşük), son beyan kampanyası eski revizyonda kalan politikaları listeler. Eski beyanlar silinmez; yeni kampanya önerilir.
+15. **Erişim gözden geçireni (KNT-AN-35).**
+    - Gözden geçiren `access_review.reviewer_roles` (varsayılan bütün roller) rollerinden etkin bir iç kullanıcı olmalıdır; dış denetçi olamaz. Form kişiyi listeden seçtirir.
+    - Liste yüklenirken her satırın hesap adı veya kişisi platform kullanıcısıyla (kullanıcı adı veya tek eşleşen görünen ad) eşleştirilir ve `matched_user` alanına yazılır. Kendine karar yasağı hesap adına ve eşleşen kullanıcıya uygulanır; toplu "kalsın" bu satırları atlar.
+16. **Erişim gözden geçirmesinin takibi ve uygulanması (KNT-AN-36).**
+    - Yeni `access_review.due` olayı: son tarihten `access_review.reminder_days` (varsayılan 3) gün önce gözden geçirene bir kez, son tarih geçince haftada bir gözden geçirene ve açana. Sağlık kontrolü `access_reviews_overdue` (yüksek).
+    - **Uygulandı** işareti not (`remediation_note`, en az 5 karakter) ister, isteğe bağlı kanıt (`remediation_evidence_id`) alır ve işaretleyeni (`remediated_by`) yazar.
+    - `access_review.remediation_separation` (varsayılan açık): kararı veren kişi uygulandı işaretini koyamaz. Sonuç dosyasında **Uygulama notu** sütunu vardır.
+17. **Platform erişim gözden geçirmesi (KNT-AN-39, 40).**
+    - "Değiştirilsin" kararı uygulandı işaretlenirken hesabın güncel rolü, birimi, dış denetçi işareti, erişim sonu ve etkinliği başlangıç görüntüsüyle karşılaştırılır; fark yoksa işaret reddedilir. Bu kural K-051 md. 1 ile gelmişti (PLT-AN-12); KNT-AN-39 için ayrıca test eklendi.
+    - Kişinin gözden geçireni olduğu açık platform erişim gözden geçirmeleri günlük özet e-postasında ayrı bölümdür.
+18. **Gösterge geçmişi (KNT-AN-43).**
+    - GRC günlük işi her ayın ilk çalışmasında göstergelerin görüntüsünü değiştirilemez `tdr_compliance_snapshots` kaydına yazar. Kurum geneli görüntü: kontrol sayısı, test tamamlanma, başarı, testi geciken, açık ve geciken bulgu, geciken DÖF, zamanında icra ve geciken görev, yükümlülük durumları, geçerli istisna. Kapsamdaki her standart için ayrı görüntü alınır. (Dönem, kapsam) tekildir.
+    - Uyum Panosu ve GRC genel görünümü son 13 ayın eğilimini gösterir. Tablo genel API'de yalnızca listelenir.
+19. **Dış denetçinin uyum görünümü (KNT-AN-44).** Yeni politika `external.compliance_view` (varsayılan kapalı). Kapalıyken dış denetçi izlenebilirlik ve Uyum Panosu yollarında 403 alır (önceki davranış). Açıkken:
+    - `GET /grc/external-scope` atandığı denetimleri ve bu denetimlerin standartlarını verir.
+    - İzlenebilirlik yalnızca bu standartlarda ve denetimlerin kapsam maddelerinde açılır. Kontroller denetimlerde planlananlardır; son sonuç ve açık bulgu yalnızca bu denetimlerin test sonuçları ve bulgularından gelir. Kontrol hedefi, risk, doküman, yükümlülük ve istisna boş döner ve dışa aktarıma girmez.
+    - Uyum Panosu yalnızca atanmış bir denetimle (denetim bazlı görünüm) açılır; süreç süzgeci ve birinci hat bilgisi yoktur. Kurum geneli özet (`/grc/overview`) ve diğer iç uç noktalar kapalı kalır.
+    - Denetim ataması kalkınca görünüm de kapanır.
+    - Açıp açmamak kurumun kararıdır; değer Yönetim → Politika Parametreleri'nden değiştirilir. KNT-AN-44 [Karar bekliyor] olarak kalır.
+
+**Sonuç.**
+- Yeni politikalar (hepsi doğrulayıcılı):
+  - `control_task.person_roles`, `control_task.note_required_results`, `control_task.event_requires_trigger`, `control_task.reassign_on_change`, `control_test.sample_sizes`
+  - `obligation.stale_test_unassessed`, `obligation.review_warning_days`, `exceptions.expiry_followup`
+  - `attestation.reminder_days`, `attestation.auto_close_days`
+  - `access_review.reviewer_roles`, `access_review.reminder_days`, `access_review.remediation_separation`
+  - `external.compliance_view`
+- Yeni değiştirilemez tablolar: `tdr_control_task_reopenings`, `tdr_compliance_snapshots` (genel API'de yalnızca okunur).
+- Yeni alanlar:
+  - Test sonucu: `design_result`; kaynakta `data_quality`; `provenance.sampling`.
+  - İstisna: `closure_confirmed_by`, `closure_confirmed_at`, `closure_note`, `followup_task_id`.
+  - Erişim gözden geçirme kalemi: `matched_user`, `remediation_note`, `remediated_by`, `remediation_evidence_id`.
+- Yeni uç noktalar: `POST /control_tasks/{id}/reopen`, `GET /controls/{id}/population`, `POST /obligations/{id}/complete-review`, `POST /policy_exceptions/{id}/confirm-closure`, `POST /attestation_campaigns/{id}/add-members`, `GET /grc/external-scope`.
+- Yeni bildirim olayları: `obligation.change_review`, `attestation.overdue`, `access_review.due`. Günlük hatırlatma işleri: `obligation_reminders`, `attestation_reminders`, `access_review_reminders`. Aylık gösterge görüntüsü GRC günlük işinde alınır.
+- Günlük özette yeni bölümler: platform erişim gözden geçirmeleri, kapanış teyidi bekleyen istisnalar, gözden geçirilecek yükümlülükler. İşlerim'de yeni listeler: kapanış teyidi bekleyen istisnalar, gözden geçirilecek yükümlülükler.
+- Yeni sağlık maddeleri: `obligations_review_overdue`, `access_reviews_overdue`, `attestations_outdated`. `exceptions_expired_open` artık istisna "Süresi doldu" olunca boşalmaz.
+- Değişen davranış nedeniyle yeni engeller:
+  - Görüntüleyici, dış denetçi veya devre dışı kişi kontrol sahibi, uygulayıcı, görevi devralan ve erişim gözden geçireni olamaz.
+  - "Dönemde işlem yok" sonucu not ister.
+  - Görev üretimi kapalı kontrolde olaya bağlı görev başlatılamaz.
+  - Erişim kararını veren kişi uygulandı işaretleyemez.
+
+  Var olan kayıtlar değişmez; kurallar kişi alanı değiştiğinde ve yeni işlemlerde uygulanır.
+- Yükümlülüklerin durumu yeni hesapla değişebilir: testi gecikmiş kontrolün sonucu artık sayılmaz, geçerli istisna "İstisnalı" gösterilir.
+- Demo verisinde (sentetik) aylık gösterge görüntüleri, örneklemli ve tasarım değerlendirmeli testler, yeniden açılmış bir görev, sonuçlanmış ve süren değişiklik incelemesi, kapanış teyidi bekleyen ve teyit edilmiş istisnalar ve erişim kalemlerinde platform kullanıcısı eşleşmesi vardır.
+
+## K-068 Denetim ve güvencenin eksik işlevleri (Bölüm 06 [Eksik])
+
+**Bağlam.** Analiz Bölüm 06'da 23 [Eksik] madde açıktı. Ayrıca bir [Çelişki] kısmen giderilmişti (DNT-AN-31) ve iki [Karar bekliyor] madde vardı (DNT-AN-22, DNT-AN-41). Plan kapasitesi denetlenmiyordu; puan ağırlıkları ve plan eşikleri kodda sabitti. Program hedefi, gözden geçirmesi ve denetçi yetkinliği kayıt olarak tutulmuyordu. Ekip tarafsızlığı aranmıyordu ve durum geçişleri tabloyla sınırlanmıyordu. Çalışma kâğıdı test sonucuna bağlı değildi. Kök neden, yanıt gecikmesi ve katılmama kararı da eksikti. DÖF'te tür, etkinlik tarihi ve iade yoktu. Rapor yayımlanmıyor, SoA onaylanmıyordu. Sertifika süresi kendiliğinden dolmuyordu. Dış denetçinin okumaları izlenmiyordu, arşivin tarih süzgeci ise yalnızca test sonuçlarına uygulanıyordu. CLAUDE.md süreç kuralının politikada olmasını ister.
+
+**Karar.**
+1. **Plan kapasitesi (DNT-AN-03).** Planlanan iş yükü kapasiteyle karşılaştırılır. Süresi yazılmamış kalem `audit_plan.selection.default_days` (10) adam-günle sayılır. Kapasiteyi aşan plan ancak en az 10 karakterlik onay gerekçesiyle onaylanır; gerekçe `audit_plans.approval_note` alanına ve onay izine yazılır.
+2. **Evren sinyalleri (DNT-AN-04).** Risk ve bulgu sinyali şu bağlardan gelir:
+   - Birim: birimin riskleri ile birimin kontrol ve süreçlerinin bulguları.
+   - Standart: maddelerine ve eşli kontrollerine bağlı bulgu ve riskler.
+   - Uygulama: `audit_universe.ci_id` ile bağlanan CMDB kaydından etkilenen riskler ve onların bulguları. CMDB modülü kapalıyken bağ kurulamaz.
+
+   Birim bağı son denetim hesabına da girer. "Diğer" türünde yalnızca doğal risk ve gecikme bileşeni vardır.
+3. **Puan ve seçim politikada (DNT-AN-05).**
+   - `audit_plan.weights`: inherent 8, risk 30, finding 3, finding_max 15, overdue 15; her biri 0–100.
+   - `audit_plan.selection`: min_score 45, max_items 12, default_days 10.
+   - İstek tek bir öneri için eşiği ve sınırı değiştirebilir.
+   - Doğal risk 1–5, denetim sıklığı 1–120 ay dışında kaydedilmez.
+4. **Program yönetimi (DNT-AN-07).**
+   - Planda `objectives` (program hedefleri) ve `program_risks` (program riskleri) alanları vardır. Program riskleri onaydan sonra da güncellenir.
+   - Onaylı veya kapanmış planda "Program gözden geçirmesi" (`POST /audit_plans/{id}/review`) en az 20 karakterlik not ister. Son gözden geçirme planda kalır, hepsi `REVIEW` izine yazılır (ISO 19011 md. 5.7).
+   - Yeni tablo `tdr_auditor_competences`: kişi, standart (boşsa genel), yetkinlik (Baş denetçi, Denetçi, Teknik uzman, Aday denetçi), nitelik, geçerlilik sonu ve etkin alanları. Yalnızca Yönetici yazar. Kayıt uyarı üretir, engellemez.
+5. **Ekip tarafsızlığı ve yetkinlik (DNT-AN-09).**
+   - Baş denetçi ve denetçiler serbest metin kalır; adlar platform kullanıcısına çözülür.
+   - Şu kişiler çakışma sayılır: denetlenen sürecin sahibi veya birim çalışanı, kapsamdaki kontrolün sahibi veya uygulayıcısı, tedarikçinin ilişki sahibi, denetlenenler arasında da yer alan kişi.
+   - Çakışma ve geçerli yetkinlik kaydı eksikliği denetim özetinde gösterilir. Bu bilgi dış denetçiye gösterilmez.
+   - `audit.independence`: `warn` (varsayılan) yalnızca uyarır. `block` ise çakışma varken denetim başlatılamaz ve tamamlanamaz.
+6. **Kâğıt ve test sonucu (DNT-AN-12).**
+   - `workpapers.execution_id` aynı denetimin ve kâğıdın kontrolünün test sonucunu gösterir.
+   - Gözden geçirmeye gönderirken bağ yoksa kontrolün bu denetimdeki son sonucu bağlanır.
+   - Kâğıttaki sonuç bağlı test sonucuyla çelişirse gönderim reddedilir. Çalışma alanı çelişkiyi işaretler.
+7. **Durum geçişleri (DNT-AN-14).**
+   - `audit.transitions` politikası her denetim durumundan geçilebilecek durumları listeler. Varsayılan geçişler: Planlandı → Devam ediyor veya İptal; Devam ediyor → Tamamlandı; Tamamlandı → Kapalı.
+   - Doğrulayıcı sonuçlandırılmış denetimi yeniden açan ve başlamış denetimi Planlandı'ya döndüren tabloyu reddeder.
+   - `audit.results_require_start` (açık): Planlandı durumundaki denetime test sonucu yazılmaz.
+   - Çalışma alanı yalnızca izinli geçiş düğmelerini gösterir.
+8. **Tek açık talep (DNT-AN-19).** "Denetimde kontrol başına tek açık talep" kuralı kanıt talebinin kayıt öncesi kuralındadır. Tekil kayıtta, toplu talepte ve güncellemede uygulanır.
+9. **Kanıt süresi (DNT-AN-21).**
+   - Günlük iş geçerlilik sonu geçen güncel kanıtı Süresi dolmuş yapar ve izine sistem olarak yazar.
+   - Teslimde gösterilen mevcut kanıtı sunucu da denetler: güncel ve süresi geçmemiş olmalı, talebin kontrolüne bağlı ya da bu talebe daha önce teslim edilmiş olmalıdır.
+10. **Kısıtlı kanıt ve dış denetçi (DNT-AN-22).**
+    - Kısıtlı kanıt dış denetçiye varsayılan olarak görünmez.
+    - Yükleyen, Denetçi veya Yönetici `POST /evidence/{id}/external-access` ile kanıtı açar veya kapatır. Açarken en az 10 karakter gerekçe yazılır; yeni alan `evidence.external_visible`, iz kaydı `EXTERNAL_ACCESS`.
+    - Açılan kanıt yalnızca bağlı olduğu atanmış denetimin dış denetçisine görünür.
+    - Hangi kanıtın açılacağı kurumun kararıdır. Madde [Karar bekliyor] olarak kalır.
+11. **Kök neden (DNT-AN-25).** `finding.closure_requires_root_cause` (varsayılan bütün önemler) listesindeki önemde bulgu kök neden yazılmadan kapatılamaz (ISO 9001 md. 10.2.1). Boş liste kuralı kapatır.
+12. **Atama bildirimleri (DNT-AN-26, DNT-AN-33).**
+    - Bulgu ve DÖF atama bildirimleri K-062 md. 12 ile vardır.
+    - Başarısız testin kendiliğinden açtığı bulgu da kontrol sahibine `finding.assigned` ile bildirilir.
+13. **Yanıt süresi ve katılmama (DNT-AN-27).**
+    - `finding.response_days` (14 gün, 1–180) yanıt süresini, `finding.due_days` (15/30/60/90 gün, önem azaldıkça artan) otomatik bulgunun hedef süresini verir.
+    - Yanıt tarihi geçen bulgunun sahibine her gün `finding.response_overdue` hatırlatması gider.
+    - `finding.disagreement_escalation` (açık): "Katılmıyor" yanıtı bulguyu Yönetici kararına yükseltir (`findings.escalation_*`). Yöneticilere `finding.escalated` gider ve karar İşlerim'de listelenir.
+    - Yönetici `POST /findings/{id}/escalation` ile en az 10 karakterlik gerekçeyle karar verir: bulguyu sürdürür veya riski kabul eder. Risk kabulü bulguyu Kabul edildi yapar ve kapanış geçmişine yazar. Karar verilmiş bulgu yeniden yükselmez.
+14. **DÖF iadesi (DNT-AN-31).**
+    - Doğrulamadaki faaliyeti Yönetici veya Denetçi `POST /grc_actions/{id}/return` ile en az 10 karakterlik gerekçe yazarak iade eder.
+    - Durum Üzerinde çalışılıyor olur. Gerekçe `return_note` alanında ve `RETURN` izinde kalır; sahibine `action.returned` gider.
+    - Genel güncellemeyle doğrulamadan geri dönüş reddedilir. K-055 md. 5'teki "doğrulamadan geri çekme" de bu yola bağlanır; sahip geri çekmek isterse Denetçiden iade ister.
+15. **DÖF türü ve etkinlik (DNT-AN-32).**
+    - Yeni alanlar `action_type` (Düzeltme, Düzeltici faaliyet, Önleyici faaliyet; varsayılan Düzeltici), `effectiveness_due` ve `verification_execution_id`.
+    - Seçilen yeniden test sonucu faaliyetin kontrolünde, faaliyet açıldıktan sonra kaydedilmiş ve Başarılı olmalıdır.
+    - `action.verification_requires_test` (varsayılan boş) listesindeki öncelikte bu seçim zorunludur.
+16. **Rapor yayımlama (DNT-AN-36).**
+    - `POST /audits/{id}/report/publish` yalnızca sonuçlandırılmış denetimde ve mühürlü rapor sürümünden (K-048) çalışır. Yönetici veya Denetçi yayımlar; dağıtım listesi 1–50 alıcıdır.
+    - Alıcı kullanıcı adı veya kurum dışı alıcının adı olabilir.
+    - Yayım, değiştirilemez yeni tablo `tdr_audit_report_distributions` kaydına sürüm ve SHA-256 ile yazılır.
+    - Platform kullanıcısı alıcılara `audit.report_published` gider. Dağıtım listesi dış denetçiye gösterilmez.
+17. **Rapor ayrıntıları (DNT-AN-37).**
+    - Test sonuçlarında test tarihi, örnek ve istisna sayısı ile sonuca dondurulmuş kanıt sürümleri (kod, sürüm, SHA-256) gösterilir.
+    - Plan dışı test edilen kontroller ayrı bölümdür ve özet şeridinde sayılır.
+18. **SoA onayı (DNT-AN-38).**
+    - Yeni alan `clauses.inclusion_justification` (dahil etme gerekçesi). SoA gerekçesi boş uygulanabilir madde sayısını gösterir.
+    - Yönetici `POST /standards/{id}/soa/approve` ile en az 10 karakterlik notla onaylar. İçerik (standart, satırlar, sayımlar) değiştirilemez yeni tablo `tdr_soa_versions` kaydına SHA-256 ile saklanır.
+    - `GET /standards/{id}/soa?version=N` onaylı sürümü mühür doğrulamasıyla açar; CSV'ye mühür satırı eklenir.
+    - Son onaydan sonra değişen SoA uyarıyla gösterilir.
+19. **Gecikmiş test (DNT-AN-40).** `soa.stale_tests_partial` (açık): test sıklığına göre gecikmiş kontrolün Başarılı sonucu maddeyi "Uygulanıyor" yapmaz, madde "Kısmen" olur. Satır "test gecikti" işareti, CSV "Testi gecikmiş" sütunu taşır.
+20. **Dış denetçi ve SoA (DNT-AN-41).**
+    - `audit.external_soa` varsayılan olarak kapalıdır. Açılınca dış denetçi atandığı denetimin kapsamındaki standartların SoA'sını salt okunur görür.
+    - Satırda yalnızca atandığı denetimlerde geçen kontroller listelenir; istisna ve gecikme ayrıntısı gizlenir.
+    - Seçim kurumundur. Madde [Karar bekliyor] olarak kalır.
+21. **Sertifika süresi (DNT-AN-42).** Günlük iş geçerlilik sonu geçen Geçerli veya Askıda sertifikayı Süresi doldu yapar, iz kaydına yazar ve sahibine bir kez bildirir. Süresi doldu sertifikaya hatırlatma gitmez.
+22. **Sertifika kuralları (DNT-AN-44).**
+    - Gözetim tarihi veriliş tarihiyle geçerlilik sonu arasında olmalıdır.
+    - Son denetim Belgelendirme türünde olmalıdır.
+    - Kanıt kaydı yapanın görebildiği kanıtlardan seçilir.
+    - Belgelendirme denetimi tamamlanınca kapsamındaki standardın Geçerli veya Askıdaki sertifikasında son denetim kendiliğinden bu denetim olur. Sertifikada şirket seçiliyse aynı şirketin denetimi aranır.
+23. **Dış denetçi okuma izi (DNT-AN-48).**
+    - `audit.external_read_log` (açık): dış denetçinin başarılı her GET isteği `READ` olarak, yol ve sorguyla iz kaydına yazılır. Meta veri, kılavuz ve oturum bilgisi sayılmaz; dosya indirme `DOWNLOAD` olarak kalır.
+    - Erişim sonu hatırlatması K-062 md. 5 ile vardır (`platform_access.expiring`).
+24. **Arşiv süzgeci (DNT-AN-49).**
+    - Tarih süzgeci denetimlere (dönemi aralıkla kesişen), bulgulara ve kanıtlara (kayıt tarihi) da uygulanır. Tarih YYYY-AA-GG biçiminde olmalıdır.
+    - Sınıra takılan bölümler `summary.truncated_sections` içinde döner ve ekranda ayrı ayrı uyarılır.
+25. **Dış denetçinin meta verisi (DNT-AN-50).** Meta veri dış denetçiye yalnızca izinli yollardaki kaynakları döner. `can_write` yanlıştır ve yalnızca okuma izni vardır. Menü ve düğmeler buna göre çizilir.
+
+**Sonuç.**
+- Bölüm 06'daki [Eksik] maddelerin tamamı ve DNT-AN-31 giderildi. DNT-AN-22 ve DNT-AN-41'de seçim kurumundur: kısıtlı kanıt kanıt ekranındaki "Dış denetçiye aç / kapat" düğmesiyle, SoA erişimi Yönetim → Politika Parametreleri → `audit.external_soa` ile açılır.
+- Yeni süreç seçimleri Politika Parametreleri'ndedir ve her birinin doğrulayıcısı vardır: `audit_plan.weights`, `audit_plan.selection`, `audit.independence`, `audit.transitions`, `audit.results_require_start`, `finding.closure_requires_root_cause`, `finding.due_days`, `finding.response_days`, `finding.disagreement_escalation`, `action.verification_requires_test`, `soa.stale_tests_partial`, `audit.external_soa`, `audit.external_read_log`.
+- Yeni değiştirilemez kayıtlar `tdr_audit_report_distributions` ve `tdr_soa_versions`'tır. Yeni olaylar `finding.response_overdue`, `finding.escalated`, `action.returned` ve `audit.report_published`'tır.
+- Değişen davranış nedeniyle yeni engeller var:
+  - Varsayılan bütün önemlerde bulgu kök nedensiz kapanmaz.
+  - Devam eden denetim iptal edilmez.
+  - Planlandı durumundaki denetime test sonucu yazılmaz.
+  - Doğrulamadaki DÖF yalnızca gerekçeli iadeyle geri döner.
+  - Kısıtlı kanıt dış denetçiye ayrı izinle açılır.
+  - Kapasiteyi aşan plan gerekçesiz onaylanmaz.
+
+  Mevcut kurulumlarda kural istemeyen kurum ilgili politikayı değiştirir.
+
 ## K-069 İş sürekliliği ve kriz yönetiminin eksik işlevleri (Bölüm 07 [Eksik])
 
 **Bağlam.** Analiz Bölüm 07'de 24 [Eksik] madde açıktı. Bir madde de (BCM-AN-10) [Karar bekliyor] durumundaydı. Açık konular:
@@ -1585,116 +1802,6 @@ Kurum seçimi gerektiren noktalar, kurumun değiştirebileceği politika paramet
   - ihlal ilgili kişi kararı olmadan kapanmaz.
 
   Mevcut kurulumlarda açık imha ve ihlal kayıtları bu kurallara göre tamamlanır.
-
-## K-067 Kontrol ve uyumun eksik işlevleri (Bölüm 05 [Eksik])
-
-**Bağlam.** Analiz Bölüm 05'te 24 [Eksik] ve 2 [Karar bekliyor] madde açıktı:
-- Kontrol sahibi, uygulayıcı, devralan ve erişim gözden geçireni serbest metindi. Görev Görüntüleyiciye veya ayrılmış kişiye düşebiliyordu.
-- Kontrolün sahibi değişince açık görevler eski kişide kalıyordu. Tamamlanmış görev düzeltilemiyordu.
-- Denetçi testi tasarım ile işleyişi ayırmıyordu. Örneklem son 12 icrayla sınırlıydı; dondurulan örneklemde onaylayan yoktu.
-- Birinci hat sonuçları, geçerli istisnalar ve yükümlülükler panoda ve izlenebilirlikte görünmüyordu. Yükümlülük durumu yıllar önceki testi geçerli sayıyordu.
-- Değişiklik incelemesi, süresi dolan istisna, okundu beyanı ve erişim gözden geçirmesinde son adım veya hatırlatma yoktu.
-- Göstergelerin geçmişi saklanmıyordu. Dış denetçi izlenebilirliği hiç göremiyordu.
-
-**Karar.**
-1. **Kütüphane ekranı (KNT-AN-03, 04).**
-   - Kütüphane yanıtı her paketin resmî ilişki türlerini (`link_types`) verir. Ekran, NIST SP 800-53'ün 3509 resmî ilişkisinin tamamının "İlgili" olduğunu ve bu türün bulgu etkisi ve entegre denetim gruplaması üretmediğini yazar.
-   - Paketler standartlar arası resmî çapraz eşleme içermez; ekran bunu söyler (`crosswalk_note`). Yayımlanmış bir eşleme (ör. NIST CSF 2.0 ↔ SP 800-53) kurumun kopyasından **Çapraz eşleme içe aktar** ile Eşdeğer, Alt küme, Üst küme veya Kesişir türüyle yüklenir.
-   - Hangi resmî eşlemenin pakete konacağı kurumun kararıdır. Karar verilirse eşleme paket üretim betiğine (`scripts/build_standards.py`) eklenir. KNT-AN-03 [Karar bekliyor] olarak kalır.
-   - K-023'ün sonucuna KVKK ve GDPR paketlerinin K-033 ile eklendiği yazıldı. Kılavuzdaki paket listesi güncellendi.
-2. **Kontrol kişileri (KNT-AN-06, 14).**
-   - Kontrol sahibi, uygulayıcı, görevi devralan ve olaya bağlı görevde seçilen atanan `control_task.person_roles` rollerinden (varsayılan Yönetici, Denetçi, Tedarikçi Yöneticisi, Birim Kullanıcısı) etkin, erişim süresi dolmamış bir iç kullanıcı olmalıdır. Form kişiyi listeden seçtirir.
-   - Kural kişi alanı değiştiğinde uygulanır. Sonradan rolü değişen kayıtlı kişi, kontrolün diğer alanlarının düzenlenmesini engellemez.
-   - Sistem işlemleri ve geliştirme kimlik modu bu denetime girmez (K-050 kişi alanlarıyla aynı). Boş liste denetimi kapatır.
-3. **Açık görevlerin yeniden atanması (KNT-AN-07).** `control_task.reassign_on_change` (varsayılan açık):
-   - Kontrolün sahibi veya uygulayıcısı değişince, önceki varsayılan kişiye açık olan görevler yeni uygulayıcıya, yoksa yeni sahibe geçer. Elle devredilmiş görev devralanda kalır.
-   - Açık ve onay bekleyen görevlerin onaylayıcısı yeni sahip olur.
-   - Her değişiklik görev geçmişine `ASSIGN` olarak yazılır. Görevi alan kişiye bildirim gider.
-4. **İcra notu ve olaya bağlı görev (KNT-AN-13, 15).**
-   - `control_task.note_required_results` (varsayılan istisna bulundu, yapılamadı, dönemde işlem yok) sonuçlarında icra notu zorunludur.
-   - `control_task.event_requires_trigger` (varsayılan açık): olaya bağlı görev yalnızca görev üretimi "Olaya bağlı" veya "Sıklığa göre dönemsel" olan kontrolde başlatılır. Ekran düğmeyi diğer kontrollerde göstermez.
-5. **Tamamlanmış görevi yeniden açma (KNT-AN-16).**
-   - Yönetici `POST /control_tasks/{id}/reopen` ile tamamlanmış görevi açar: gerekçe en az 10 karakter, isteğe bağlı yeni son tarih geçmişte olamaz. Görev "İade edildi" olarak atanana döner; kişiye bildirim gider.
-   - İlk icra (sonuç, sayılar, not, icra eden, onaylayan, zamanlar, kanıtlar) değiştirilemez `tdr_control_task_reopenings` kaydına yazılır. Denetim izine `REOPEN` yazılır.
-   - Görevden açılmış bulgu kalır. Görev yeniden tamamlanınca ikinci bulgu açılmaz.
-6. **Tasarım ve işleyiş ayrımı (KNT-AN-08).** Test sonucuna `design_result` (yeterli, yetersiz, değerlendirilmedi) eklendi; `status` işleyiş testidir. Tasarım yetersizse açıklama zorunludur ve işleyiş başarılı olsa da `control_test` bulgusu açılır.
-7. **Örnekleme (KNT-AN-18).**
-   - `GET /controls/{id}/population?from&to` aralıktaki bütün tamamlanmış icraları (en çok 1000), sonuç dağılımını ve önerilen örnek büyüklüğünü verir.
-   - Öneri `control_test.sample_sizes` politikasından icra sıklığına göre gelir: günlük 25, haftalık 10, aylık 2, çeyreklik 2, yarıyıllık 1, yıllık 1, ihtiyaca göre 25. Popülasyondan büyükse popülasyon kadardır.
-   - Ekranda **Rastgele seç** ve denetçi seçimi vardır. Test kaydı `sampling` (aralık ve yöntem) alır. Sunucu popülasyonu yeniden sayar, seçilen icraların aralıkta olmasını denetler. Aralık, popülasyon, önerilen ve seçilen sayı ve yöntem kaynağa dondurulur; seçilen icralarda onaylayan ve onay zamanı da dondurulur.
-   - Örnek büyüklüğü seçilen icra sayısından küçük olamaz; boşsa seçilen sayı yazılır. Önerilenin altındaki seçim kaydedilir, uyarı verilir ve `below_suggested` olarak işaretlenir.
-8. **Birinci hat sonucu ve istisnalar panoda (KNT-AN-19, 30).**
-   - Uyum Panosunun kontrol tablosu her kontrolün son dönem icra sonucunu (`task_result`) ve geçerli istisnalarını gösterir. İstisnalı kontrol mor **İstisnalı** etiketi taşır; pano istisnalı kontrol sayısını verir.
-   - Testi gecikmiş veya hiç test edilmemiş kontrolde son testten (test yoksa son 12 aydan) bu yana "İstisna bulundu" ve "Kontrol yapılamadı" icraları denetçiye uyarı olarak listelenir (`task_alerts`, en çok 10).
-   - Yükümlülük durumu (md. 11) ve izlenebilirlik (md. 13) geçerli istisnayı ayrıca gösterir. Uygulanabilirlik bildiriminin "İstisnalar" sütunu zaten vardı; değişmedi.
-9. **Veri kalitesi sonucu (KNT-AN-21).** Kontrole bağlı veri kalitesi kuralının sonucu yeni `data_quality` kaynağıyla ("Veri kalitesi (birinci hat ölçümü)") yazılır. Bu sonuç denetçi testinden ve iç otomatik çalıştırmadan ayrı görünür. Bu kaynak yalnızca veri kalitesi işleminden gelir; API ile gönderilemez.
-10. **Yükümlülük incelemesi (KNT-AN-23, 24).**
-    - Değişiklik incelemesi ve yükümlülük hatırlatmaları yeni `obligation.change_review` olayıyla gider.
-    - **İncelemeyi tamamla** (`POST /obligations/{id}/complete-review`) yalnızca "İnceleniyor" yükümlülükte çalışır: sonuç (uygulanır / uygulanmaz), en az 10 karakter açıklama, isteğe bağlı yeni yürürlük ve sonraki gözden geçirme tarihi, yükümlülüğe eşli kontrollerden etkilenenler. Etkilenen kontrollerin sahiplerine bildirim gider. Sonuç denetim izine `REVIEW_COMPLETE` olarak yazılır ve yükümlülük ekranında **İnceleme geçmişi** olarak görünür. Yazma yetkisi değişiklik incelemesiyle aynıdır.
-    - Envanter özeti "İnceleniyor" sayısını ve incelemedeki yükümlülükleri gösterir. Sahibin İşlerim'inde **Gözden geçirmem gereken yükümlülükler** listesi vardır.
-    - Günlük iş, gözden geçirme tarihi `obligation.review_warning_days` (varsayılan 14) içine girince ve tarih geçince sahibine birer kez hatırlatır. Sağlık kontrolü `obligations_review_overdue` (orta) tarihi geçmiş veya 30 günden uzun süredir incelemede olan yükümlülükleri listeler.
-11. **Yükümlülük durumu (KNT-AN-25).**
-    - Durum yalnızca etkin kontrollerden hesaplanır. Etkin kontrol yoksa veya hiçbirinin güncel sonucu yoksa "Değerlendirilmedi"; başarısız sonuç veya açık bulgu varsa "Uyumsuz"; hepsi güncel testle başarılıysa "Uyumlu"; diğer durumlarda "Kısmen".
-    - `obligation.stale_test_unassessed` (varsayılan açık): test sıklığına göre gecikmiş testin sonucu sayılmaz.
-    - Uyumsuz olmayan ve kendisinin veya kontrollerinden birinin geçerli istisnası olan yükümlülük "İstisnalı"dır (`exception`). İstisnasız durum `base_state` olarak ekranda yazılır.
-    - Ekran pasif ve testi gecikmiş kontrolleri ayrıca uyarır.
-12. **Süresi dolan istisna (KNT-AN-29).**
-    - Süresi dolan ve açık yenilemesi olmayan istisna, sahibi kapanışı teyit edene kadar sahibin İşlerim'inde ve `exceptions_expired_open` sağlık maddesinde kalır.
-    - **Kapanışı teyit et** (`POST /policy_exceptions/{id}/confirm-closure`): sahip veya Yönetici gereksinimin nasıl yeniden uygulandığını yazar (en az 10 karakter). Yeni salt okunur alanlar `closure_confirmed_by`, `closure_confirmed_at`, `closure_note`; denetim izine `CONFIRM_CLOSURE` yazılır.
-    - `exceptions.expiry_followup` (varsayılan açık): konu, olaya bağlı görev başlatılabilen manuel bir kontrolse süre dolunca kontrolün uygulayıcısına (yoksa sahibine) olaya bağlı kontrol görevi açılır (`followup_task_id`). Sahibe kapanış teyidi bildirimi her durumda gider.
-13. **İzlenebilirlikte yükümlülük ve istisna (KNT-AN-42, 30).**
-    - İzlenebilirlik zincirine **Yükümlülük / istisna** sütunu eklendi. Sütunda maddeye veya kontrollerine bağlı etkin yükümlülükler ile kontrollerin ve bu yükümlülüklerin geçerli istisnaları görünür.
-    - Süzgeçte **Geçerli istisnası olan** ve **Yükümlülüğe bağlı** seçenekleri, özette bu satırların sayısı (`with_obligations`, `with_exceptions`) vardır. Dışa aktarımda **Yükümlülükler** ve **Geçerli istisnalar** sütunları vardır.
-14. **Okundu beyanı (KNT-AN-31, 32).**
-    - `attestation.reminder_days` (varsayılan 3): son tarihten önce beyan vermeyenlere bir kez hatırlatma gider. Son tarih geçince yeni `attestation.overdue` olayıyla kişiye, birim yöneticisine ve kampanyayı açana bir kez bildirim gider.
-    - `attestation.auto_close_days` (varsayılan 30; 0 kapatmaz): kampanya son tarihten bu kadar gün sonra sistemce kapanır. Sonuç dosyası kanıt olur; kanıt açıklaması kampanyanın kendiliğinden kapandığını yazar.
-    - **Yeni katılanları ekle** (`POST /attestation_campaigns/{id}/add-members`): açık kampanyaya, başlatmadan sonra işe başlayan veya hedef birime katılan etkin kişileri ekler ve bildirir. Kampanya ekranı bu kişileri sayar.
-    - Doküman yeni revizyona geçtiyse kampanya ekranı uyarır (`revision_changed`). Sağlık kontrolü `attestations_outdated` (düşük), son beyan kampanyası eski revizyonda kalan politikaları listeler. Eski beyanlar silinmez; yeni kampanya önerilir.
-15. **Erişim gözden geçireni (KNT-AN-35).**
-    - Gözden geçiren `access_review.reviewer_roles` (varsayılan bütün roller) rollerinden etkin bir iç kullanıcı olmalıdır; dış denetçi olamaz. Form kişiyi listeden seçtirir.
-    - Liste yüklenirken her satırın hesap adı veya kişisi platform kullanıcısıyla (kullanıcı adı veya tek eşleşen görünen ad) eşleştirilir ve `matched_user` alanına yazılır. Kendine karar yasağı hesap adına ve eşleşen kullanıcıya uygulanır; toplu "kalsın" bu satırları atlar.
-16. **Erişim gözden geçirmesinin takibi ve uygulanması (KNT-AN-36).**
-    - Yeni `access_review.due` olayı: son tarihten `access_review.reminder_days` (varsayılan 3) gün önce gözden geçirene bir kez, son tarih geçince haftada bir gözden geçirene ve açana. Sağlık kontrolü `access_reviews_overdue` (yüksek).
-    - **Uygulandı** işareti not (`remediation_note`, en az 5 karakter) ister, isteğe bağlı kanıt (`remediation_evidence_id`) alır ve işaretleyeni (`remediated_by`) yazar.
-    - `access_review.remediation_separation` (varsayılan açık): kararı veren kişi uygulandı işaretini koyamaz. Sonuç dosyasında **Uygulama notu** sütunu vardır.
-17. **Platform erişim gözden geçirmesi (KNT-AN-39, 40).**
-    - "Değiştirilsin" kararı uygulandı işaretlenirken hesabın güncel rolü, birimi, dış denetçi işareti, erişim sonu ve etkinliği başlangıç görüntüsüyle karşılaştırılır; fark yoksa işaret reddedilir. Bu kural K-051 md. 1 ile gelmişti (PLT-AN-12); KNT-AN-39 için ayrıca test eklendi.
-    - Kişinin gözden geçireni olduğu açık platform erişim gözden geçirmeleri günlük özet e-postasında ayrı bölümdür.
-18. **Gösterge geçmişi (KNT-AN-43).**
-    - GRC günlük işi her ayın ilk çalışmasında göstergelerin görüntüsünü değiştirilemez `tdr_compliance_snapshots` kaydına yazar. Kurum geneli görüntü: kontrol sayısı, test tamamlanma, başarı, testi geciken, açık ve geciken bulgu, geciken DÖF, zamanında icra ve geciken görev, yükümlülük durumları, geçerli istisna. Kapsamdaki her standart için ayrı görüntü alınır. (Dönem, kapsam) tekildir.
-    - Uyum Panosu ve GRC genel görünümü son 13 ayın eğilimini gösterir. Tablo genel API'de yalnızca listelenir.
-19. **Dış denetçinin uyum görünümü (KNT-AN-44).** Yeni politika `external.compliance_view` (varsayılan kapalı). Kapalıyken dış denetçi izlenebilirlik ve Uyum Panosu yollarında 403 alır (önceki davranış). Açıkken:
-    - `GET /grc/external-scope` atandığı denetimleri ve bu denetimlerin standartlarını verir.
-    - İzlenebilirlik yalnızca bu standartlarda ve denetimlerin kapsam maddelerinde açılır. Kontroller denetimlerde planlananlardır; son sonuç ve açık bulgu yalnızca bu denetimlerin test sonuçları ve bulgularından gelir. Kontrol hedefi, risk, doküman, yükümlülük ve istisna boş döner ve dışa aktarıma girmez.
-    - Uyum Panosu yalnızca atanmış bir denetimle (denetim bazlı görünüm) açılır; süreç süzgeci ve birinci hat bilgisi yoktur. Kurum geneli özet (`/grc/overview`) ve diğer iç uç noktalar kapalı kalır.
-    - Denetim ataması kalkınca görünüm de kapanır.
-    - Açıp açmamak kurumun kararıdır; değer Yönetim → Politika Parametreleri'nden değiştirilir. KNT-AN-44 [Karar bekliyor] olarak kalır.
-
-**Sonuç.**
-- Yeni politikalar (hepsi doğrulayıcılı):
-  - `control_task.person_roles`, `control_task.note_required_results`, `control_task.event_requires_trigger`, `control_task.reassign_on_change`, `control_test.sample_sizes`
-  - `obligation.stale_test_unassessed`, `obligation.review_warning_days`, `exceptions.expiry_followup`
-  - `attestation.reminder_days`, `attestation.auto_close_days`
-  - `access_review.reviewer_roles`, `access_review.reminder_days`, `access_review.remediation_separation`
-  - `external.compliance_view`
-- Yeni değiştirilemez tablolar: `tdr_control_task_reopenings`, `tdr_compliance_snapshots` (genel API'de yalnızca okunur).
-- Yeni alanlar:
-  - Test sonucu: `design_result`; kaynakta `data_quality`; `provenance.sampling`.
-  - İstisna: `closure_confirmed_by`, `closure_confirmed_at`, `closure_note`, `followup_task_id`.
-  - Erişim gözden geçirme kalemi: `matched_user`, `remediation_note`, `remediated_by`, `remediation_evidence_id`.
-- Yeni uç noktalar: `POST /control_tasks/{id}/reopen`, `GET /controls/{id}/population`, `POST /obligations/{id}/complete-review`, `POST /policy_exceptions/{id}/confirm-closure`, `POST /attestation_campaigns/{id}/add-members`, `GET /grc/external-scope`.
-- Yeni bildirim olayları: `obligation.change_review`, `attestation.overdue`, `access_review.due`. Günlük hatırlatma işleri: `obligation_reminders`, `attestation_reminders`, `access_review_reminders`. Aylık gösterge görüntüsü GRC günlük işinde alınır.
-- Günlük özette yeni bölümler: platform erişim gözden geçirmeleri, kapanış teyidi bekleyen istisnalar, gözden geçirilecek yükümlülükler. İşlerim'de yeni listeler: kapanış teyidi bekleyen istisnalar, gözden geçirilecek yükümlülükler.
-- Yeni sağlık maddeleri: `obligations_review_overdue`, `access_reviews_overdue`, `attestations_outdated`. `exceptions_expired_open` artık istisna "Süresi doldu" olunca boşalmaz.
-- Değişen davranış nedeniyle yeni engeller:
-  - Görüntüleyici, dış denetçi veya devre dışı kişi kontrol sahibi, uygulayıcı, görevi devralan ve erişim gözden geçireni olamaz.
-  - "Dönemde işlem yok" sonucu not ister.
-  - Görev üretimi kapalı kontrolde olaya bağlı görev başlatılamaz.
-  - Erişim kararını veren kişi uygulandı işaretleyemez.
-
-  Var olan kayıtlar değişmez; kurallar kişi alanı değiştiğinde ve yeni işlemlerde uygulanır.
-- Yükümlülüklerin durumu yeni hesapla değişebilir: testi gecikmiş kontrolün sonucu artık sayılmaz, geçerli istisna "İstisnalı" gösterilir.
-- Demo verisinde (sentetik) aylık gösterge görüntüleri, örneklemli ve tasarım değerlendirmeli testler, yeniden açılmış bir görev, sonuçlanmış ve süren değişiklik incelemesi, kapanış teyidi bekleyen ve teyit edilmiş istisnalar ve erişim kalemlerinde platform kullanıcısı eşleşmesi vardır.
 
 ## K-073 Yerel modda isteğe bağlı TOTP ikinci etkeni (PLT-AN-06)
 

@@ -951,6 +951,31 @@ CHOICES.update({
                               "mixed": "Karma"},
 })
 
+# K-068: denetim ve güvence (Bölüm 06 [Eksik])
+FIELDS.update({
+    "approval_note": "Onay gerekçesi", "audit_plans.objectives": "Program hedefleri",
+    "program_risks": "Program riskleri", "audit_plans.review_note": "Program gözden geçirmesi",
+    "audit_plans.reviewed_by": "Gözden geçiren", "audit_plans.reviewed_at": "Gözden geçirme zamanı",
+    "audit_universe.ci_id": "Uygulama (CMDB kaydı)", "auditor_competences.username": "Denetçi",
+    "auditor_competences.standard_id": "Standart (boşsa tümü)", "competence": "Yetkinlik",
+    "qualification": "Nitelik / belge", "auditor_competences.notes": "Notlar",
+    "workpapers.execution_id": "Bağlı test sonucu", "inclusion_justification": "Dahil etme gerekçesi",
+    "external_visible": "Dış denetçiye açık", "escalation_status": "Katılmama kararı",
+    "escalation_note": "Karar gerekçesi", "escalation_by": "Karar veren", "escalation_at": "Karar zamanı",
+    "action_type": "Faaliyet türü", "effectiveness_due": "Etkinlik kontrol tarihi",
+    "verification_execution_id": "Doğrulama test sonucu", "grc_actions.return_note": "İade gerekçesi",
+    "audit_report_distributions.recipients": "Dağıtım listesi", "published_by": "Yayımlayan",
+    "published_at": "Yayımlanma zamanı", "soa_versions.note": "Onay notu",
+})
+CHOICES.update({
+    "auditor_competences.competence": {"lead_auditor": "Baş denetçi", "auditor": "Denetçi",
+                                       "technical_expert": "Teknik uzman", "trainee": "Aday denetçi"},
+    "findings.escalation_status": {"pending": "Yönetici kararı bekliyor", "maintained": "Bulgu sürdürüldü",
+                                   "risk_accepted": "Risk kabul edildi"},
+    "grc_actions.action_type": {"correction": "Düzeltme", "corrective": "Düzeltici faaliyet",
+                                "preventive": "Önleyici faaliyet"},
+})
+
 # K-069: iş sürekliliği ve kriz yönetimi (Bölüm 07 [Eksik])
 _LINK_STATUS = {"active": "Etkin", "removed": "Kaldırıldı"}
 FIELDS.update({

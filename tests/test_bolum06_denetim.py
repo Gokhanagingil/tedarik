@@ -175,8 +175,8 @@ class BulguKapanisGecmisi(Base06):
     def test_yeniden_acma_ayri_gerekce_ve_gecmis(self):
         fid = self.ok("POST", "/findings", {"title": "Yedek günlüğü eksik", "severity": "medium",
                                             "audit_id": self.audit, "owner": "ayse"}, app=self.auditor)["id"]
-        self.ok("PATCH", f"/findings/{fid}", {"status": "closed", "closure_note": "Eksik günlük tamamlandı."},
-                app=self.auditor)
+        self.ok("PATCH", f"/findings/{fid}", {"status": "closed", "closure_note": "Eksik günlük tamamlandı.",
+                                              "root_cause": "Günlük aktarımı izlenmiyordu"}, app=self.auditor)
         self.assertEqual(self.call("PATCH", f"/findings/{fid}", {"status": "open", "closure_note": "Tekrar görüldü"},
                                    app=self.auditor)[0], 400)            # eski yol: kapanış notunun üzerine yazmaz
         self.assertEqual(self.call("PATCH", f"/findings/{fid}", {"status": "open", "reopen_reason": "kısa"},

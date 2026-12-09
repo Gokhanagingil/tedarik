@@ -76,7 +76,7 @@ def _evidence_rows(db, principal, ids):
     out = {}
     for e in rows(db, f"SELECT id, code, title, confidentiality, created_by, status, current_version, expires_at "
                       f"FROM tdr_evidence WHERE id IN ({_in(ids)})", ids):
-        visible = evidence_visible(principal, e)
+        visible = evidence_visible(principal, e, db)
         out[e["id"]] = {"id": e["id"], "code": e["code"], "title": e["title"] if visible else "Kısıtlı kanıt",
                         "restricted": not visible, "status": e["status"], "current_version": e["current_version"],
                         "expires_at": e["expires_at"]}
@@ -119,6 +119,9 @@ def search(c):
     for value in (standard_id, clause_id):
         if value and not value.isdigit():
             raise crud.Invalid("standard_id ve clause_id tamsayı olmalı")
+    for value in (since, until):
+        if value and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value[:10]):
+            raise crud.Invalid("Tarih süzgeci YYYY-AA-GG biçiminde olmalı")
     if len(q) < 2 and not clause_id and not standard_id:
         return {"query": q, "mode": None, "clauses": [], "controls": [], "audits": [], "monitoring": [], "evidence": [],
                 "findings": [], "summary": {}}
@@ -169,15 +172,35 @@ def search(c):
     if clause_ids:
         audit_ids |= {r["audit_id"] for r in rows(db, f"SELECT DISTINCT audit_id FROM tdr_audit_clauses WHERE clause_id IN "
                                                       f"({_in(clause_ids)})", clause_ids)}
+    cut = {}                                          # DNT-AN-49 (K-068): bölüm başına kesilme bilgisi
     if text and not code:
         pattern = _like(text)
-        audit_ids |= {r["id"] for r in rows(db, """SELECT id FROM tdr_audits WHERE tdr_fold(name) LIKE ? ESCAPE '\\' OR
+        matched = rows(db, """SELECT id FROM tdr_audits WHERE tdr_fold(name) LIKE ? ESCAPE '\\' OR
             tdr_fold(scope) LIKE ? ESCAPE '\\' OR tdr_fold(audit_objective) LIKE ? ESCAPE '\\' OR tdr_fold(conclusion)
-            LIKE ? ESCAPE '\\' LIMIT 100""", (pattern,) * 4)}
+            LIKE ? ESCAPE '\\' LIMIT 100""", (pattern,) * 4)
+        cut["audits"] = len(matched) >= 100
+        audit_ids |= {r["id"] for r in matched}
     audit_ids = _ids(audit_ids)
+    # DNT-AN-49 (K-068): tarih süzgeci denetimlere (dönemi aralıkla kesişen), bulgulara ve kanıtlara (kayıt tarihi)
+    # da uygulanır
+    a_period, a_args = "", []
+    if since:
+        a_period += " AND COALESCE(a.actual_end, a.planned_end, a.actual_start, a.planned_start) >= ?"
+        a_args.append(since[:10])
+    if until:
+        a_period += " AND COALESCE(a.actual_start, a.planned_start, a.actual_end, a.planned_end) <= ?"
+        a_args.append(until[:10])
     audits = rows(db, f"""SELECT a.id, a.code, a.name, a.kind, a.status, a.planned_start, a.planned_end, a.actual_start,
         a.actual_end, a.opinion, a.conclusion, a.lead_auditor, a.supplier_id, a.company_id FROM tdr_audits a
-        WHERE a.id IN ({_in(audit_ids)})""", audit_ids) if audit_ids else []
+        WHERE a.id IN ({_in(audit_ids)}){a_period}""", (*audit_ids, *a_args)) if audit_ids else []
+    audit_ids = [a["id"] for a in audits]
+    c_period, c_args = "", []                      # kayıt tarihi (TIMESTAMP) için dönem koşulu
+    if since:
+        c_period += " AND {col} >= ?"
+        c_args.append(since[:10])
+    if until:
+        c_period += " AND {col} < ?"
+        c_args.append(until[:10] + "T23:59:59Z")
     visible, vargs = evidence_filter(c.principal, "e")
     linked = rows(db, f"""SELECT m.audit_id, e.id FROM tdr_evidence_audits m JOIN tdr_evidence e ON e.id=m.evidence_id
         WHERE m.audit_id IN ({_in(audit_ids)}) AND {visible}""", (*audit_ids, *vargs)) if audit_ids else []
@@ -193,7 +216,9 @@ def search(c):
         fwhere.append("tdr_fold(f.title) LIKE ? ESCAPE '\\'")
         fargs.append(_like(text))
     findings = rows(db, f"""SELECT f.id, f.code, f.title, f.severity, f.status, f.audit_id, f.control_id, f.created_at,
-        f.closed_at FROM tdr_findings f WHERE {' OR '.join(fwhere)} ORDER BY f.id DESC LIMIT 300""", fargs) if fwhere else []
+        f.closed_at FROM tdr_findings f WHERE ({' OR '.join(fwhere)}){c_period.format(col='f.created_at')}
+        ORDER BY f.id DESC LIMIT 300""", (*fargs, *c_args)) if fwhere else []
+    cut["findings"] = len(findings) >= 300
     # kanıt kütüphanesi: maddeye/kontrole bağlı veya metniyle eşleşen kanıtlar (kullanıldığı denetimlerle)
     ewhere, eargs = [], []
     if clause_ids:
@@ -211,7 +236,8 @@ def search(c):
         eargs += [_like(text)] * 2
     library = rows(db, f"""SELECT e.id, e.code, e.title, e.status, e.confidentiality, e.current_version, e.expires_at,
         e.period_start, e.period_end, e.source FROM tdr_evidence e WHERE ({' OR '.join(ewhere)}) AND {visible}
-        ORDER BY e.id DESC LIMIT 300""", (*eargs, *vargs)) if ewhere else []
+        {c_period.format(col='e.created_at')} ORDER BY e.id DESC LIMIT 300""", (*eargs, *vargs, *c_args)) if ewhere else []
+    cut["evidence"] = len(library) >= 300
     used_in = {}
     for r in results:
         for ev in r["evidence"]:
@@ -241,11 +267,15 @@ def search(c):
     grouped.sort(key=lambda a: str(a["actual_start"] or a["planned_start"] or ""), reverse=True)
     controls = rows(db, f"SELECT id, code, name, execution_mode, active FROM tdr_controls WHERE id IN ({_in(control_ids)}) "
                         "ORDER BY code", control_ids) if control_ids else []
+    other = [f for f in findings if f["audit_id"] not in by_audit]
+    cut.update(results=len(executions) >= RESULT_LIMIT, monitoring=len(monitoring) > 60, other_findings=len(other) > 100,
+               clauses=len(clauses) >= (400 if standard_id and not q and not clause_id else 200))
     return {"query": q, "mode": "clause" if (code or clause_id or (standard_id and not q)) else "text", "clauses": clauses,
             "controls": controls, "audits": grouped, "monitoring": monitoring[:60], "evidence": library,
-            "findings": [f for f in findings if f["audit_id"] not in by_audit][:100],
+            "findings": other[:100], "period": {"from": since, "to": until} if since or until else None,
             "summary": {"audits": len(grouped), "results": len(results), "evidence": len(library),
-                        "findings": len(findings), "truncated": len(executions) >= RESULT_LIMIT}}
+                        "findings": len(findings), "truncated": len(executions) >= RESULT_LIMIT,
+                        "truncated_sections": sorted(k for k, v in cut.items() if v)}}
 
 
 def audit_history(c):

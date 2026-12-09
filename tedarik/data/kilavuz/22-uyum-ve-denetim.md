@@ -276,7 +276,7 @@ Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve **Hedef kit
 
 ## Sertifikalar
 
-**Sertifikalar**: belgelendirme kuruluşu, kapsam, geçerlilik ve gözetim denetimi tarihleri. Yaklaşan tarihler GRC Takvimi'nde görünür.
+**Sertifikalar**: belgelendirme kuruluşu, kapsam, geçerlilik ve gözetim denetimi tarihleri. Yaklaşan tarihler GRC Takvimi'nde görünür. Gözetim tarihi geçerlilik dönemi içinde olmalı; son denetim belgelendirme türünde bir denetimdir ve tamamlanınca sertifikaya kendiliğinden bağlanır. Bitiş tarihi geçen sertifika **Süresi doldu** olur ve hatırlatmalar durur.
 
 ## Bulgular ve düzeltici faaliyetler
 
@@ -285,11 +285,14 @@ Yönetici bir doküman için **Okundu Beyanı Kampanyası** açar ve **Hedef kit
 | Bulgu açık | Denetçi / Yönetici | Bulguyu açar, önem ve hedef tarih verir; **Yanıt iste** |
 | Yönetim yanıtı | Bulgu sahibi | **Yanıt ver** / **Yanıtı güncelle**: katılıyorum / kısmen / katılmıyorum ve gerekçe |
 | DÖF açık | Faaliyet sahibi (veya Yönetici / Denetçi) | **Başla**, çözümü yazar, **Doğrulamaya gönder**; sahip rolü ve biriminden bağımsız yürütür, başkası yürütemez |
-| Doğrulama | Denetçi / Yönetici (sahipten farklı) | **Etkinliği doğrula** veya geri gönder |
-| Bulgu kapanışı | Denetçi / Yönetici | Açık DÖF kalmayınca kapanış notuyla kapatır; yüksek ve kritik bulgu tamamlanmış DÖF yoksa DÖF'süz kapanış gerekçesi ister |
+| Doğrulama | Denetçi / Yönetici (sahipten farklı) | **Etkinliği doğrula** (isteğe bağlı yeniden test seçerek) veya gerekçeyle **İade et** |
+| Katılmama kararı | Yalnızca Yönetici | Sahip "Katılmıyorum" dediyse **Bulguyu sürdür** veya **Riski kabul et** |
+| Bulgu kapanışı | Denetçi / Yönetici | Açık DÖF kalmayınca kapanış notu ve kök nedenle kapatır; yüksek ve kritik bulgu tamamlanmış DÖF yoksa DÖF'süz kapanış gerekçesi ister |
 | Risk kabulü | Yalnızca Yönetici | Bulgu "kabul edildi" |
 
 **Bildirimler (K-062).** Bulgu veya düzeltici faaliyet açılırken sahip yazıldığında ya da sahip değiştirildiğinde yeni sahibe "size atandı" bildirimi gider (olaylar: *Bulgu sahibi atandı / değişti*, *Düzeltici faaliyet sahibi atandı / değişti*). Kendinizi sahip yaptığınızda veya kaydı sistem (otomatik kontrol, aktarım işi) açtığında bildirim gitmez. Bulgu sahibi yönetim yanıtını verdiğinde bulguyu açan denetçiye *Bulguya yönetim yanıtı verildi* bildirimi gider.
+
+**K-068 ile eklenenler.** Başarısız testten açılan bulgunun sahibi (kontrol sahibi) bildirim alır; hedef tarih `finding.due_days` parametresinden gelir. Yanıt süresi geçen bulgunun sahibine her sabah *Bulgu yönetim yanıtı gecikti* hatırlatması gider. "Katılmıyorum" yanıtı Yönetici kararına yükselir (*Bulguya katılınmadı, Yönetici kararı*). Bulgu kök nedeni yazılmadan kapanmaz (`finding.closure_requires_root_cause`). Doğrulamadan iade edilen faaliyetin sahibine *Düzeltici faaliyet doğrulamadan iade edildi* bildirimi gider. Faaliyetin türü (düzeltme, düzeltici, önleyici) ve etkinlik kontrol tarihi faaliyet formundadır.
 
 Yüksek ve kritik bulguda hedef tarih boş bırakılamaz. Kapalı bulgu **Yeniden aç** ile açılırken ayrı bir **yeniden açma gerekçesi** (en az 10 karakter) yazılır; önceki kapanış notu silinmez, bulgunun **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak kalır.
 
@@ -297,7 +300,7 @@ Denetim tamamlanırken planda olup test edilmemiş kontrol varsa **test edilmeme
 
 ## Kanıtlar
 
-**Kanıtlar** kontrolün işlediğini gösteren belgelerdir: başlık, gizlilik (iç, gizli, kısıtlı), geçerlilik dönemi ve dosya. Her dosya yüklemesi değiştirilemez bir sürümdür; SHA-256 özeti saklanır ve her indirmede yeniden doğrulanır. **Kısıtlı** kanıtı yalnızca yükleyen, Denetçi ve Yönetici görür; diğerleri listede görmez.
+**Kanıtlar** kontrolün işlediğini gösteren belgelerdir: başlık, gizlilik (iç, gizli, kısıtlı), geçerlilik dönemi ve dosya. Her dosya yüklemesi değiştirilemez bir sürümdür; SHA-256 özeti saklanır ve her indirmede yeniden doğrulanır. **Kısıtlı** kanıtı yalnızca yükleyen, Denetçi ve Yönetici görür; diğerleri listede görmez. Dış denetçi kısıtlı kanıtı, yükleyen ya da bir Denetçi veya Yönetici kanıt ekranında gerekçeyle **Dış denetçiye aç** demedikçe görmez (K-068). Geçerlilik sonu geçen kanıt her sabah **Süresi doldu** olur ve kanıt talebine gösterilemez.
 
 ## Erişim gözden geçirmeleri
 

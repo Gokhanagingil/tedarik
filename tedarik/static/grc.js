@@ -298,7 +298,9 @@ DETAILS.clauses = async function clauseDetail(id) {
   const body = h('div', {},
     h('div', {class: 'chips'}, c.applicable ? pill('Uygulanabilir', 'good') : pill('Kapsam dışı', 'neutral'), c.clause_type ? pill(META.option('clauses', 'clause_type', c.clause_type), 'neutral') : null,
       ...(c.tags ? c.tags.split(',').map(t => h('span', {class: 'chip', text: t.trim()})) : [])), h('br'),
-    !c.applicable ? h('div', {class: 'notice', text: 'Kapsam dışı gerekçesi: ' + (c.justification || '—')}) :
+    !c.applicable ? h('div', {class: 'notice', text: 'Kapsam dışı gerekçesi: ' + (c.justification || '—')}) : null,
+    c.applicable && c.inclusion_justification ? h('div', {class: 'notice small', text: 'Dahil etme gerekçesi: ' + c.inclusion_justification}) : null,
+    !c.applicable ? null :
       !c.controls.length && !c.children.length && !STRUCTURAL.has(c.clause_type) ? h('div', {class: 'notice warn', text: 'Bu maddeyi karşılayan kontrol yok.' + (r.shared.length ? '' : ' Bir kontrolle eşleyin; aynı kontrol diğer standartların maddelerini de karşılayabilir.')}) : null,
     r.findings.length ? h('div', {class: 'notice bad compact-list'}, h('strong', {text: `Bu maddeyi etkileyen ${r.findings.length} açık bulgu`}),
       h('ul', {class: 'plain'}, r.findings.slice(0, 5).map(f => h('li', {}, h('a', {href: '#', text: `${f.code} · ${f.title}`, onclick: e => { e.preventDefault(); openRecord('findings', f.id); }}),
@@ -319,7 +321,7 @@ DETAILS.clauses = async function clauseDetail(id) {
     c.findings.length ? section(`Bu maddeye bağlı bulgular (${c.findings.length})`, recordList('findings', c.findings, {chips: f => [display('findings', 'severity', f.severity), display('findings', 'status', f.status)]})) : null,
     c.evidence.length ? section(`Kanıtlar (${c.evidence.length})`, recordList('evidence', c.evidence)) : null);
   Drawer.open(`${c.code} · ${c.title}`, body, [btn('Denetim geçmişi', () => { Drawer.close(); Router.go('archive?clause_id=' + c.id); }, 'secondary'),
-    canWrite('clauses') ? btn('Uygulanabilirlik', () => recordForm('clauses', c, {only: ['applicable', 'justification'], title: 'Uygulanabilirlik: ' + c.code, onsaved: reload}), 'secondary') : null,
+    canWrite('clauses') ? btn('Uygulanabilirlik', () => recordForm('clauses', c, {only: ['applicable', 'justification', 'inclusion_justification'], title: 'Uygulanabilirlik: ' + c.code, onsaved: reload}), 'secondary') : null,
     canWrite('clauses') ? btn('Düzenle', () => recordForm('clauses', c, {onsaved: reload}), 'secondary') : null], c.standard ? stdName(c.standard) : 'Standart maddesi');
 };
 
@@ -469,9 +471,16 @@ DETAILS.standards = id => Router.go('standard/' + id);
 /** Sekmeler: diğer özellikler AUDIT_TABS dizisine ekler. render(a, ctx) → düğüm veya Promise. */
 const AUDIT_TABS = [];
 function auditSummary(a) {
-  const p = a.progress;
+  const p = a.progress; const tc = a.team_checks;
+  const soaLink = s => (!S.me.external || S.meta.external_soa) ? h('a', {class: 'chip', href: '#/soa/' + s.id, title: 'Uygulanabilirlik bildirimi', text: 'SoA'}) : null;
   return h('div', {},
     a.status === 'planned' ? h('div', {class: 'notice', text: 'Denetim planlandı. Başlatınca kontrolleri test edebilirsiniz; başlarken her standart için en az bir kapsam maddesi gerekir.'}) : null,
+    tc && tc.conflicts.length && !['completed', 'closed', 'cancelled'].includes(a.status) ? h('div', {class: 'notice ' + (tc.mode === 'block' ? 'bad' : 'warn')},
+      h('strong', {text: tc.mode === 'block' ? 'Tarafsızlık çakışması: giderilmeden denetim başlatılamaz ve tamamlanamaz' : 'Tarafsızlık uyarısı (ISO 19011 md. 4)'}),
+      h('ul', {class: 'plain'}, tc.conflicts.map(x => h('li', {class: 'small', text: x})))) : null,
+    tc && tc.competence.length && !['completed', 'closed', 'cancelled'].includes(a.status) ? h('div', {class: 'notice'},
+      h('strong', {text: 'Ekip yetkinliği'}), h('ul', {class: 'plain'}, tc.competence.map(x => h('li', {class: 'small', text: x}))),
+      META.def('auditor_competences') ? h('a', {class: 'small', href: '#/r/auditor_competences', text: 'Denetçi yetkinlik kayıtları →'}) : null) : null,
     ['completed', 'closed'].includes(a.status) && a.plan_captured_at ? h('div', {class: 'notice', text: `Plan ${fmt.datetime(a.plan_captured_at)} tarihinde donduruldu. Kontrol eşlemelerindeki sonraki değişiklikler bu denetimi etkilemez.`}) : null,
     h('div', {class: 'cards'},
       metric('Durum', META.option('audits', 'status', a.status), a.actual_start ? 'Başladı ' + fmt.date(a.actual_start) : 'Başlamadı', ['completed', 'closed', 'cancelled'].includes(a.status) ? '' : 'warn'),
@@ -480,7 +489,7 @@ function auditSummary(a) {
       metric('Başarı oranı', fmt.pct(p.pass_pct), `${a.counts.pass} başarılı · ${a.counts.fail} başarısız`, p.pass_pct === null ? '' : p.pass_pct >= 85 ? 'good' : p.pass_pct >= 60 ? 'warn' : 'bad')),
     h('div', {class: 'grid two'},
       h('div', {class: 'panel'}, h('h3', {text: 'Kapsam'}), kv([['Amaç', a.audit_objective], ['Kapsam açıklaması', a.scope],
-        ['Standartlar', a.standards.length ? h('div', {class: 'chips'}, a.standards.map(s => h('a', {class: 'chip', href: '#/standard/' + s.id, text: stdName(s)}))) : null],
+        ['Standartlar', a.standards.length ? h('div', {class: 'chips'}, a.standards.map(s => h('span', {class: 'chips'}, S.me.external ? h('span', {class: 'chip', text: stdName(s)}) : h('a', {class: 'chip', href: '#/standard/' + s.id, text: stdName(s)}), soaLink(s)))) : null],
         ['Maddeler', a.clauses.length ? h('div', {class: 'chips'}, a.clauses.slice(0, 30).map(c => h('a', {class: 'chip', href: '#', title: c.title, text: c.code, onclick: e => { e.preventDefault(); DETAILS.clauses(c.id); }})),
           a.clauses.length > 30 ? h('span', {class: 'muted small', text: ` +${a.clauses.length - 30} (Test planı sekmesinde)`}) : null) : null],
         ['Süreçler', (a.processes || []).length ? h('div', {class: 'chips'}, a.processes.map(p => h('a', {class: 'chip', href: '#/r/processes/' + p.id, text: p.name}))) : null],
@@ -597,9 +606,9 @@ PAGES.audit = async function auditWorkspace(parts, params) {
     can && !closed ? btn('Düzenle', () => auditForm(a), 'secondary') : null,
     can && a.status === 'planned' ? btn('Denetimi başlat', () => patch({status: 'in_progress', actual_start: today()})) : null,
     can && a.status === 'in_progress' ? btn('Tamamla', finish) : null,
-    can && a.status === 'completed' ? btn('Kapat', () => patch({status: 'closed'}), 'secondary') : null,
+    can && a.status === 'completed' && (a.next_statuses || ['closed']).includes('closed') ? btn('Kapat', () => patch({status: 'closed'}), 'secondary') : null,
     can && ['completed', 'closed'].includes(a.status) ? btn('Düzeltme kaydet', () => correctAudit(a.id, reload), 'ghost') : null,
-    can && a.status === 'planned' ? btn('İptal et', async () => { if (await confirmDialog('Denetimi iptal et', 'İptal edilen denetim yeniden açılamaz.', 'İptal et', 'danger')) await patch({status: 'cancelled'}); }, 'secondary') : null],
+    can && (a.next_statuses || []).includes('cancelled') ? btn('İptal et', async () => { if (await confirmDialog('Denetimi iptal et', 'İptal edilen denetim yeniden açılamaz.', 'İptal et', 'danger')) await patch({status: 'cancelled'}); }, 'secondary') : null],
     [['Denetimler', 'r/audits']]);
   const ctx = {testable: can && canExecute() && !closed && a.status !== 'planned', reload};
   const items = AUDIT_TABS.filter(t => !t.visible || t.visible(a)).map(t => ({key: t.key, label: t.label, count: t.count ? t.count(a) : undefined,

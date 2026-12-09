@@ -198,6 +198,16 @@ Risk ve birim kapsamı parametreleri (K-075):
 
 Mükerrer firmaları birleştirmek yalnızca Yöneticinin işidir: kapanacak firmanın Firma 360 → **Birleştir** düğmesi (ayrıntı "Tedarikçi yönetimi" kılavuzunda).
 
+Denetim ve güvence parametreleri (K-068):
+- `audit_plan.weights`: denetim önceliği puanının ağırlıkları (`inherent`, `risk`, `finding`, `finding_max`, `overdue`). `audit_plan.selection`: plan önerisine girme eşiği (`min_score`), bir öneride en çok kalem (`max_items`, 1–200) ve süresi yazılmamış kalemin adam-günü (`default_days`, 1–365).
+- `audit.transitions`: denetim durum geçiş tablosu (varsayılan: planlanan → devam ediyor/iptal; devam eden → tamamlandı; tamamlanan → kapalı). `audit.results_require_start` (varsayılan `true`): başlatılmamış denetime test sonucu yazılmaz.
+- `audit.independence`: ekip tarafsızlık çakışmasında `warn` (varsayılan, uyarı) veya `block` (denetim başlatılamaz ve tamamlanamaz).
+- `finding.due_days`: başarısız testten açılan bulgunun öneme göre hedef süresi (gün). `finding.response_days` (varsayılan 14): yönetim yanıtı süresi. `finding.disagreement_escalation` (varsayılan `true`): "Katılmıyorum" yanıtı Yönetici kararına yükselir. `finding.closure_requires_root_cause`: kök neden istenen önemler (varsayılan tümü).
+- `action.verification_requires_test`: etkinlik doğrulamasında başarılı yeniden test seçilmesi zorunlu öncelikler (varsayılan boş).
+- `soa.stale_tests_partial` (varsayılan `true`): test sıklığı geçmiş kontrolün maddesi SoA'da "Kısmen". `audit.external_soa` (varsayılan `false`): dış denetçi atandığı denetimin standartlarının SoA'sını görür. `audit.external_read_log` (varsayılan `true`): dış denetçinin okumaları denetim izine yazılır.
+- **Denetçi yetkinlikleri** (Denetim Planı ekranından): kişi, standart (boşsa genel), yetkinlik düzeyi ve geçerlilik; denetim ekibi uyarıları buna göre üretilir. Kaydı Yönetici açar.
+- SoA onayı (**SoA'yı onayla**), katılmama yanıtına karar (**Bulguyu sürdür / Riski kabul et**) ve kapasiteyi aşan planın gerekçeli onayı Yöneticinin işidir.
+
 Kontrol ve uyum parametreleri (K-054):
 - `roles.auditor_second_line` (varsayılan `false`): Denetçi yükümlülük envanterini ve erişim gözden geçirmelerini de yazsın mı. Kapalıyken bu kayıtları Uyum Sorumlusu ve Yönetici yazar (üçüncü hat bağımsızlığı).
 - `platform_access.apply_separation` (varsayılan `true`): platform erişim gözden geçirmesinde "değiştirilsin" kararını veren Yönetici kararı uygulayamaz.
@@ -293,7 +303,8 @@ Sonuçlanmış kayıtlar veritabanında kilitlidir: tamamlanan imha çalıştır
 
 ## Yalnızca Yöneticinin yapabildikleri
 
-- Bulgu riskini kabul etmek (bulgu durumu "Kabul edildi").
+- Bulgu riskini kabul etmek (bulgu durumu "Kabul edildi") ve katılmama yanıtına karar vermek.
+- SoA'yı onaylamak (değiştirilemez SoA sürümü) ve denetçi yetkinlik kayıtlarını tutmak.
 - Kontrol ve kontrol hedefi kütüphanesini düzenlemek; manuel kontrollerde görev üretimini açmak ([Kontrol Görevleri](#/control-tasks) → Görev ayarları).
 - CMDB öğelerini elle düzenlemek; şirket, birim, süreç ve politika ana verisi.
 - Risk iştahı ve risk kriterleri.

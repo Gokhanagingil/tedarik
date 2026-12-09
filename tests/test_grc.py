@@ -324,7 +324,8 @@ class BulguVeFaaliyet(GrcBase):
         self.assertEqual(done["verified_by"], "denetci")
         self.assertEqual(self.call("PATCH", f"/grc_actions/{action}", {"title": "değişti"}, app=self.auditor)[0], 409)
         self.assertEqual(self.call("PATCH", f"/findings/{finding}", {"status": "closed"}, app=self.auditor)[0], 400)
-        closed = self.ok("PATCH", f"/findings/{finding}", {"status": "closed", "closure_note": "Faaliyet doğrulandı"},
+        closed = self.ok("PATCH", f"/findings/{finding}", {"status": "closed", "closure_note": "Faaliyet doğrulandı",
+                                                            "root_cause": "Rapor sahibi atanmamıştı"},   # DNT-AN-25
                          app=self.auditor)
         self.assertIsNotNone(closed["closed_at"])
         self.assertEqual(self.call("POST", "/grc_actions", {"title": "x", "finding_id": finding,

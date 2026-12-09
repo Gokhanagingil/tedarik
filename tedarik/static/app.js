@@ -151,6 +151,7 @@ async function ensurePeople() {
 const LONG = new Set(['value_json', 'change_reason', 'description', 'cause', 'risk_event', 'consequence', 'treatment', 'note', 'comment', 'intro', 'outro',
   'help', 'rationale', 'resolution', 'decision_rationale', 'exception_rationale', 'text', 'details', 'method', 'expected_result',
   'audit_objective', 'scope', 'conclusion', 'root_cause', 'closure_note', 'verification_note', 'justification', 'definition', 'calculation',
+  'inclusion_justification', 'objectives', 'program_risks', 'qualification',
   'technical_description', 'needs', 'purpose', 'security_measures', 'necessity', 'risks', 'measures', 'response_summary', 'keywords', 'weak_keywords',
   'legal_basis_note', 'summary', 'fulfillment_note', 'human_oversight', 'evaluation_summary', 'monitoring', 'affected_persons',
   'criteria', 'requirements', 'examples', 'handling']);
@@ -657,6 +658,7 @@ const COLUMNS = {
   control_tasks: ['code', 'title', 'control_id', 'assignee', 'due_date', 'status'],
   evidence_requests: ['code', 'title', 'audit_id', 'assignee', 'due_date', 'status'], workpapers: ['code', 'title', 'audit_id', 'preparer', 'result', 'status'],
   audit_universe: ['code', 'name', 'entity_type', 'inherent_rating', 'frequency_months', 'owner'], audit_plans: ['code', 'year', 'title', 'status', 'approved_by'],
+  auditor_competences: ['username', 'standard_id', 'competence', 'qualification', 'valid_until', 'active'],
   certifications: ['code', 'title', 'certification_body', 'expires_on', 'next_surveillance', 'status'],
   obligations: ['code', 'title', 'source', 'article', 'regulator', 'applicability'], policy_exceptions: ['code', 'title', 'subject_type', 'owner', 'end_date', 'risk_level', 'status'],
   attestation_campaigns: ['code', 'title', 'document_id', 'due_date', 'status'], attestations: ['campaign_id', 'display_name', 'status', 'acknowledged_at'],
@@ -741,6 +743,7 @@ const DESCRIPTIONS = {
   evidence_requests: 'Denetçinin kontrol başına istediği kanıtlar (PBC). Kişi kanıtı yükler veya mevcut kanıtı gösterir; denetçi kabul eder veya iade eder.',
   workpapers: 'Denetim çalışma kâğıtları: test adımları, örneklem, sonuç ve ikinci denetçinin gözden geçirme onayı (IIA 2340).',
   audit_universe: 'Denetlenebilir birimler: süreç, şirket, tedarikçi, uygulama, yönetim sistemi. Öncelik puanı yıllık planı belirler.',
+  auditor_competences: 'Denetçinin standart bazında yetkinliği (ISO 19011 md. 7): denetim ekibi yetkinlik uyarıları bu kayıtlardan üretilir. Standart boşsa genel denetçi yetkinliğidir.',
   audit_plans: 'Risk bazlı yıllık iç denetim planları ve onayları. Plan ekranı: Denetim → Denetim Planı.',
   certifications: 'Belgelendirmeler (ör. ISO/IEC 27001): kuruluş, kapsam, geçerlilik ve gözetim denetimi takvimi.',
   obligations: 'Mevzuat ve sözleşme yükümlülükleri; kontrol ve standart maddeleriyle eşlenir. Özet: Uyum → Yükümlülükler.',
@@ -799,6 +802,7 @@ const RELATED = {
 // İlgili kayıt listesinde kodu ve adı olmayan kayıtların özeti
 const RELATED_TITLE = {sla_measurement_corrections: c => `${fmt.num(c.old_value, 2)} → ${fmt.num(c.new_value, 2)}`};
 const EXTRA_ACTIONS = {}; // genel detay paneline kaynağa özgü düğmeler
+const EDIT = {};          // genel detaydaki "Düzenle" için kaynağa özgü form: (kayıt, kaydedilince) => form
 const LOCKED = {};        // kaynak → kayıt kilitli mi (Düzenle ve alt kayıt ekleme gizlenir); sunucu yine reddeder
 const FORM_SKIP = {};     // genel formda gösterilmeyen alanlar (özel akışla doldurulur)
 const LIST_TOP = {}; // liste ekranının üstüne kaynağa özgü özet: (kutu, ön filtre) => doldurur
@@ -1005,7 +1009,8 @@ async function openRecord(res, id) {
   if (res === 'import_batches' && record.summary_json) body.append(section('Özet', importSummary(JSON.parse(record.summary_json))));
   const canEdit = !locked && def.can_write && def.api.includes('update');
   Drawer.open(titleOf(record) || def.label + ' #' + id, body, [...(EXTRA_ACTIONS[res] ? EXTRA_ACTIONS[res](record) : []),
-    canEdit ? btn('Düzenle', () => recordForm(res, record, {skip: FORM_SKIP[res], onsaved: () => { refreshList(res); openRecord(res, id); }})) : null], def.label);
+    canEdit ? btn('Düzenle', () => (EDIT[res] ? EDIT[res](record, () => { refreshList(res); openRecord(res, id); })
+      : recordForm(res, record, {skip: FORM_SKIP[res], onsaved: () => { refreshList(res); openRecord(res, id); }}))) : null], def.label);
 }
 async function editEngagementUsers(engagement) {
   const [units, current] = await Promise.all([list('org_units'), api(`engagements/${engagement.id}/users`)]);
@@ -2466,7 +2471,8 @@ DETAILS.evidence = async function evidenceDetail(id) {
   }});
   const body = h('div', {},
     h('div', {class: 'chips'}, display('evidence', 'status', e.status), display('evidence', 'confidentiality', e.confidentiality), display('evidence', 'source', e.source),
-      e.expiring ? pill('Geçerlilik sonu yaklaşıyor', 'warn') : null), h('br'),
+      e.expiring ? pill('Geçerlilik sonu yaklaşıyor', 'warn') : null,
+      e.confidentiality === 'restricted' && !S.me.external ? pill(e.external_visible ? 'Dış denetçiye açık' : 'Dış denetçiye kapalı', e.external_visible ? 'warn' : 'neutral') : null), h('br'),
     section('Bilgiler', kv([['Açıklama', e.description], ['Dönem', e.period_start || e.period_end ? `${fmt.date(e.period_start)} – ${fmt.date(e.period_end)}` : null],
       ['Geçerlilik sonu', fmt.date(e.expires_at)], ['Tedarikçi', display('evidence', 'supplier_id', e.supplier_id)], ['Birim', display('evidence', 'org_unit_id', e.org_unit_id)],
       ['Referans', extLink(e.reference_url)], ['Oluşturan', e.created_by]])),
@@ -2480,9 +2486,22 @@ DETAILS.evidence = async function evidenceDetail(id) {
     section('Denetimler', e.audits.length ? h('div', {class: 'chips'}, e.audits.map(x => h('button', {type: 'button', class: 'chip link', text: x.code + ' ' + x.name, onclick: () => Router.go('audit/' + x.id)}))) : h('div', {class: 'muted small', text: 'Bağlantı yok'})),
     section(`Kullanıldığı test sonuçları (${e.executions.length})`, e.executions.length ? h('ul', {class: 'mini'}, e.executions.map(x => h('li', {class: 'link', onclick: () => showExecution(x.id)},
       h('strong', {text: `${x.control_code} · ${fmt.datetime(x.executed_at)}`}), ' ', resultPill(x.status), x.version ? h('span', {class: 'cell-sub', text: 'Sürüm ' + x.version}) : null))) : h('div', {class: 'muted small', text: 'Henüz bir teste bağlanmadı'})));
+  const sharer = !S.me.external && (['ADMIN', 'AUDITOR'].includes(S.me.role) || e.created_by === S.me.username);
   Drawer.open(e.code + ' · ' + e.title, body, [typeof evidenceSuggestions === 'function' && can ? btn('Kontrol önerisi', () => evidenceSuggestions(e, reload), 'ghost', {title: 'Bu kanıtın hangi kontrollere uygun olduğunu öner'}) : null,
+    sharer && (e.confidentiality === 'restricted' || e.external_visible) ? btn(e.external_visible ? 'Dış denetçiye kapat' : 'Dış denetçiye aç', () => externalAccess(e, reload), 'ghost') : null,
     can ? btn('Düzenle', () => recordForm('evidence', e, {skip: ['code', 'source'], onsaved: reload})) : null], 'Kanıt');
 };
+/** DNT-AN-22 (K-068): kısıtlı kanıt dış denetçiye ayrı ve gerekçeli izinle açılır; her değişiklik iz kaydına yazılır. */
+function externalAccess(e, done) {
+  const opening = !e.external_visible;
+  transition((opening ? 'Dış denetçiye aç: ' : 'Dış denetçiye kapat: ') + e.code,
+    opening ? 'Kısıtlı kanıt varsayılan olarak dış denetçiye görünmez. Açtığınızda yalnızca kanıtın bağlı olduğu ve dış denetçinin atandığı denetimlerde görünür; gerekçe iz kaydına yazılır.'
+      : 'Kanıt dış denetçinin görünümünden kaldırılır; değişiklik iz kaydına yazılır.',
+    'Gerekçe', opening ? 'Aç' : 'Kapat', reason => {
+      if (opening && reason.length < 10) throw new Error('Gerekçeyi yazın (en az 10 karakter)');
+      return api(`evidence/${e.id}/external-access`, {method: 'POST', body: {open: opening, reason}}).then(() => { toast(opening ? 'Kanıt dış denetçiye açıldı' : 'Kanıt dış denetçiye kapatıldı'); done(); });
+    }, {required: opening});
+}
 async function editEvidenceLinks(e, done) {
   const [controls, audits] = await Promise.all([list('controls'), list('audits')]);
   const c = checklist(controls, e.controls.map(x => x.id)); const a = checklist(audits, e.audits.map(x => x.id));
@@ -2501,17 +2520,22 @@ function transition(title, note, field, okText, apply, {required = true, value =
 /** Bulgu kapanışı (DNT-AN-24): yüksek/kritik bulguda doğrulanmış DÖF yoksa DÖF'süz kapanış gerekçesi zorunludur. */
 function closeFinding(f, patch) {
   const note = h('textarea', {id: 'fcNote'}); const reason = h('textarea', {id: 'fcReason', placeholder: 'Neden düzeltici faaliyet gerekmedi? (ör. bulgu denetim sırasında giderildi ve yeniden test edildi)'});
+  const cause = h('textarea', {id: 'fcCause', value: f.root_cause || '', placeholder: 'Uygunsuzluğun nedeni: neden oldu, benzeri başka yerde var mı? (ISO 9001 md. 10.2.1)'});
   const done = f.actions.filter(a => a.status === 'completed').length;
   Modal.open('Bulguyu kapat: ' + f.code, h('div', {},
     h('p', {class: 'intro', text: done ? `Kapanış, ${done} düzeltici faaliyetin etkinliğinin doğrulandığını gösterir.` : 'Bu bulgunun doğrulanmış (tamamlanmış) düzeltici faaliyeti yok.'}),
     f.closure_needs_reason ? h('div', {class: 'notice warn', text: 'Yüksek ve kritik bulgular doğrulanmış bir DÖF ile kapatılır (politika: finding.closure_requires_action). DÖF açmadan kapatıyorsanız gerekçeyi yazın; gerekçe bulguda ve denetim izinde saklanır.'}) : null,
     h('label', {class: 'field', for: 'fcNote'}, h('span', {}, 'Kapanış notu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note)),
+    h('label', {class: 'field', for: 'fcCause'}, h('span', {}, 'Kök neden', f.root_cause_required ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, cause,
+      f.root_cause_required ? h('div', {class: 'hint', text: 'Bu önemdeki bulgu kök neden yazılmadan kapanmaz (politika: finding.closure_requires_root_cause).'}) : null)),
     f.closure_needs_reason ? h('label', {class: 'field', for: 'fcReason'}, h('span', {}, "DÖF'süz kapanış gerekçesi", h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reason)) : null), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Kapat', async () => {
       if (!note.value.trim()) { note.focus(); throw new Error('Kapanış notu gerekli'); }
+      if (f.root_cause_required && !cause.value.trim()) { cause.focus(); throw new Error('Kök nedeni yazın'); }
       if (f.closure_needs_reason && reason.value.trim().length < 20) { reason.focus(); throw new Error("DÖF'süz kapanış gerekçesini yazın (en az 20 karakter)"); }
-      await patch({status: 'closed', closure_note: note.value.trim(), ...(f.closure_needs_reason ? {no_action_reason: reason.value.trim()} : {})}); Modal.close();
+      await patch({status: 'closed', closure_note: note.value.trim(), ...(cause.value.trim() !== (f.root_cause || '') ? {root_cause: cause.value.trim() || null} : {}),
+        ...(f.closure_needs_reason ? {no_action_reason: reason.value.trim()} : {})}); Modal.close();
     })]);
 }
 DETAILS.findings = async function findingDetail(id) {
@@ -2583,9 +2607,13 @@ DETAILS.grc_actions = async function actionDetail(id) {
     a.status === 'cancelled' ? h('div', {class: 'notice', text: 'Faaliyet iptal edildi.'}) : null,
     a.status !== 'completed' && a.due_date < today() && !done ? h('div', {class: 'notice bad', text: 'Hedef tarih geçti.'}) : null,
     section('Faaliyet', kv([['Açıklama', a.description], ['Sahip', a.owner], ['Birim', display('grc_actions', 'org_unit_id', a.org_unit_id)], ['Hedef tarih', fmt.date(a.due_date)],
-      ['Öncelik', display('grc_actions', 'priority', a.priority)], ['Bulgu', a.finding_id ? h('a', {href: '#/r/findings/' + a.finding_id, text: titleOf(refRecord('findings', a.finding_id))}) : null],
+      ['Öncelik', display('grc_actions', 'priority', a.priority)], ['Faaliyet türü', display('grc_actions', 'action_type', a.action_type)],
+      ['Etkinlik kontrol tarihi', fmt.date(a.effectiveness_due)], ['Bulgu', a.finding_id ? h('a', {href: '#/r/findings/' + a.finding_id, text: titleOf(refRecord('findings', a.finding_id))}) : null],
       ['Kontrol', a.control_id ? h('a', {href: '#/r/controls/' + a.control_id, text: titleOf(refRecord('controls', a.control_id))}) : null]])),
-    section('Sonuç ve doğrulama', kv([['Yapılanlar', a.resolution], ['Doğrulayan', a.verified_by], ['Doğrulama notu', a.verification_note], ['Kapanış', fmt.datetime(a.closed_at)]])),
+    a.return_note && a.status !== 'completed' ? h('div', {class: 'notice warn'}, h('strong', {text: 'Doğrulamadan iade edildi: '}), a.return_note) : null,
+    section('Sonuç ve doğrulama', kv([['Yapılanlar', a.resolution], ['Doğrulayan', a.verified_by], ['Doğrulama notu', a.verification_note],
+      ['Doğrulama testi', a.verification_execution_id ? h('a', {href: '#', text: 'Yeniden test sonucunu aç', onclick: ev => { ev.preventDefault(); showExecution(a.verification_execution_id); }}) : null],
+      ['Son iade gerekçesi', a.status === 'completed' ? a.return_note : null], ['Kapanış', fmt.datetime(a.closed_at)]])),
     !done && !mover && ['open', 'in_progress'].includes(a.status) ? h('p', {class: 'muted small', text: `Faaliyeti sahibi (${personName(a.owner)}), Yönetici veya Denetçi başlatır ve doğrulamaya gönderir.`}) : null,
     typeof serviceNowSection === 'function' ? serviceNowSection(a, reload) : null,
     typeof docLinkedSection === 'function' ? docLinkedSection(revised) : null);
@@ -2594,10 +2622,34 @@ DETAILS.grc_actions = async function actionDetail(id) {
     a.status === 'open' && mover ? btn('Başla', () => progress({status: 'in_progress'}), 'secondary') : null,
     can && assurance ? btn('İptal et', () => transition('Faaliyeti iptal et: ' + a.code, 'İptal gerekçesi doğrulama notuna yazılır.', 'İptal gerekçesi', 'İptal et', note => patch({status: 'cancelled', verification_note: note})), 'secondary') : null,
     ['open', 'in_progress'].includes(a.status) && mover ? btn('Doğrulamaya gönder', () => transition('Doğrulamaya gönder: ' + a.code, 'Ne yapıldığını ve kanıtın nerede olduğunu yazın.', 'Yapılanlar', 'Gönder', note => progress({status: 'validation', resolution: note}))) : null,
-    a.status === 'validation' && can && assurance && S.me.username !== a.owner ? btn('Etkinliği doğrula', () => transition('Etkinliği doğrula: ' + a.code, 'Faaliyetin bulguyu gerçekten giderdiğini nasıl doğruladınız? (yeniden test, örneklem, gözlem)', 'Doğrulama notu', 'Doğrula ve tamamla', note => patch({status: 'completed', verification_note: note}))) : null,
+    a.status === 'validation' && can && assurance && S.me.username !== a.owner ? btn('Etkinliği doğrula', () => verifyAction(a, patch)) : null,
+    a.status === 'validation' && assurance && !S.me.external ? btn('İade et', () => transition('Faaliyeti iade et: ' + a.code, 'Etkinlik doğrulanamadıysa neyin eksik olduğunu yazın; faaliyet "Üzerinde çalışılıyor" durumuna döner ve sahibine bildirilir.', 'İade gerekçesi', 'İade et', note => {
+      if (note.length < 10) throw new Error('İade gerekçesini yazın (en az 10 karakter)');
+      return api(`grc_actions/${id}/return`, {method: 'POST', body: {note}}).then(() => { toast('Faaliyet sahibine iade edildi'); reload(); });
+    }), 'secondary') : null,
     a.status === 'validation' && assurance && S.me.username === a.owner ? h('span', {class: 'muted small', text: 'Kendi faaliyetinizi doğrulayamazsınız'}) : null];
   Drawer.open(a.code + ' · ' + a.title, body, buttons, 'Düzeltici faaliyet');
 };
+
+/** DÖF etkinlik doğrulaması (DNT-AN-32, K-068): isteğe bağlı olarak kontrolün faaliyetten sonraki başarılı yeniden testi seçilir;
+ * politika (action.verification_requires_test) o öncelikte testi zorunlu kılabilir. */
+async function verifyAction(a, patch) {
+  const control = a.control_id || (refRecord('findings', a.finding_id) || {}).control_id;
+  const tests = control ? (await api(`executions?control_id=${control}&status=pass&order=-executed_at&limit=50`).catch(() => []))
+    .filter(x => String(x.executed_at).slice(0, 10) >= String(a.created_at).slice(0, 10)).sort((p, q) => String(q.executed_at).localeCompare(String(p.executed_at))) : [];
+  const note = h('textarea', {id: 'trNote', placeholder: 'Yeniden test, örneklem veya gözlemle nasıl doğruladınız?'});
+  const test = h('select', {id: 'avTest'}, h('option', {value: '', text: tests.length ? '— Seçilmedi —' : '— Uygun yeniden test yok —'}),
+    tests.map(x => h('option', {value: x.id, text: `${fmt.datetime(x.executed_at)} · ${x.recorded_by}${x.audit_id ? ' · denetim testi' : ''}`})));
+  Modal.open('Etkinliği doğrula: ' + a.code, h('div', {},
+    h('p', {class: 'intro', text: 'Faaliyetin bulguyu gerçekten giderdiğini nasıl doğruladınız? Kontrolün faaliyet açıldıktan sonraki başarılı yeniden testini seçebilirsiniz; bazı önceliklerde politika bunu zorunlu kılar.'}),
+    h('label', {class: 'field', for: 'trNote'}, h('span', {}, 'Doğrulama notu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note)),
+    control ? h('label', {class: 'field', for: 'avTest'}, 'Yeniden test sonucu', h('div', {class: 'control'}, test)) : null), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Doğrula ve tamamla', async () => {
+      if (!note.value.trim()) { note.focus(); throw new Error('Doğrulama notu gerekli'); }
+      await patch({status: 'completed', verification_note: note.value.trim(), ...(test.value ? {verification_execution_id: Number(test.value)} : {})}); Modal.close();
+    })]);
+}
 
 // risk kataloğundan risk
 EXTRA_ACTIONS.risk_catalog = r => META.def('supplier_risks')?.can_write && r.active ? [btn('Bu senaryodan risk aç', () => createRecord('supplier_risks', {catalog_id: r.id, title: r.title,

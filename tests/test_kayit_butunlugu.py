@@ -63,7 +63,7 @@ class DenetimMuhru(GuvenceBase):
                                              "audit_id": self.audit, "owner": "ayse", "severity": "high",
                                              "due_date": day(30)}, app=self.auditor)["id"]
         self.assertTrue(self.ok("GET", f"/findings/{high}/context")["closure_needs_reason"])
-        close = {"status": "closed", "closure_note": "Test yapıldı."}
+        close = {"status": "closed", "closure_note": "Test yapıldı.", "root_cause": "Test takvimi tanımlı değildi"}
         status, body = self.call("PATCH", f"/findings/{high}", close, app=self.auditor)
         self.assertEqual(status, 400)
         self.assertIn("DÖF'süz kapanış gerekçesi", body["error"])

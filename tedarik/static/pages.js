@@ -215,6 +215,7 @@ const WORK_GROUPS = [
   // K-067 (Bölüm 05): süresi dolan istisnanın kapanış teyidi; incelemedeki / gözden geçirilecek yükümlülükler
   ['exceptions_to_confirm', 'Kapanış teyidimi bekleyen istisnalar', 'policy_exceptions', r => [pill('Süresi doldu, yenilenmedi', 'warn'), r.followup_task_id ? pill('Kontrol görevi açıldı', 'neutral') : null], 'due_date'],
   ['obligation_reviews', 'Gözden geçirmem gereken yükümlülükler', 'obligations', r => [r.applicability === 'under_review' ? pill('Değişiklik incelemesi', 'warn') : pill('Gözden geçirme zamanı', 'neutral')], 'due_date'],
+  ['findings_escalated', 'Kararımı bekleyen katılmama yanıtları', 'findings', r => [display('findings', 'severity', r.severity), h('span', {class: 'chip', text: 'Sahip: ' + personName(r.owner || '—')})], null],
   ['glossary_to_approve', 'Onayımı bekleyen sözlük terimleri', 'glossary_terms', r => [pill(r.kind === 'change' ? 'Değişiklik önerisi' : 'Yeni terim', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + personName((r.proposer || '—'))})], null],
   ['levels_to_approve', 'Onayımı bekleyen kritiklik seviyesi değişiklikleri', 'data_criticality_levels', r => [pill('Dört göz', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + personName((r.proposer || '—'))})], null],
   ['glossary_returned', 'İade edilen sözlük terimlerim', 'glossary_terms', r => [h('span', {class: 'chip', text: (r.review_note || '').slice(0, 80)})], null],
@@ -250,7 +251,7 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'risk_actions_to_verify', 'appetites_to_approve', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'plans_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve', 'documents_to_dispose'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'risk_actions_to_verify', 'appetites_to_approve', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'plans_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve', 'documents_to_dispose', 'findings_escalated'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
     ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.plans_after_exercise || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length + (w.processes_to_review || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
@@ -1860,23 +1861,31 @@ function auditCard(a) {
 PAGES.archive = async function archivePage(parts, params) {
   await list('standards');
   const q0 = params.get('q') || ''; const std0 = params.get('standard_id') || ''; const clause0 = params.get('clause_id') || '';
+  const from0 = params.get('from') || ''; const to0 = params.get('to') || '';
   setPage('Denetim Arşivi', 'Bir standart maddesi (ör. A.5.19, 8.3.4, ISO 27001 5.22) veya konu (ör. yedekleme, erişim, sözleşme) yazın: hangi denetimde hangi kontrol test edildi, sonuç ne oldu ve hangi kanıt (hangi sürüm) sunuldu. Kayıtlar değiştirilemez sonuçlardan gelir.');
   const input = h('input', {type: 'search', class: 'searchbar archive-q', placeholder: 'Madde kodu veya konu…', value: q0, 'aria-label': 'Arşivde ara'});
   const std = h('select', {class: 'compact', 'aria-label': 'Standart'}, h('option', {value: '', text: 'Tüm standartlar'}),
     (S.cache.standards || []).map(x => h('option', {value: x.id, text: `${x.code} ${x.version || ''}`, selected: String(x.id) === std0})));
-  const go = () => { const p = new URLSearchParams(); if (input.value.trim()) p.set('q', input.value.trim()); if (std.value) p.set('standard_id', std.value); Router.go('archive' + (p.toString() ? '?' + p : '')); };
+  const from = h('input', {type: 'date', class: 'compact', value: from0, 'aria-label': 'Başlangıç tarihi', title: 'Başlangıç'});
+  const to = h('input', {type: 'date', class: 'compact', value: to0, 'aria-label': 'Bitiş tarihi', title: 'Bitiş'});
+  const go = () => { const p = new URLSearchParams(); if (input.value.trim()) p.set('q', input.value.trim()); if (std.value) p.set('standard_id', std.value);
+    if (clause0 && !input.value.trim()) p.set('clause_id', clause0); if (from.value) p.set('from', from.value); if (to.value) p.set('to', to.value); Router.go('archive' + (p.toString() ? '?' + p : '')); };
   input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  std.addEventListener('change', go);
+  std.addEventListener('change', go); from.addEventListener('change', go); to.addEventListener('change', go);
   const examples = h('div', {class: 'chips'}, h('span', {class: 'muted small', text: 'Örnek: '}), ['A.5.19', 'ISO 27001 5.22', '8.3.4', 'yedekleme', 'erişim', 'sözleşme'].map(x =>
     h('button', {type: 'button', class: 'chip', text: x, onclick: () => { input.value = x; go(); }})));
-  const head = h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, h('div', {class: 'filters'}, input, std, btn('Ara', go)), examples));
+  const head = h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, h('div', {class: 'filters'}, input, std, from, to, btn('Ara', go)), examples));
   if (!q0 && !std0 && !clause0) { content(head, empty('Aramaya başlayın', 'Madde kodu veya konu yazın; geçmiş denetimler, test sonuçları ve sunulan kanıtlar burada listelenir.')); setTimeout(() => input.focus(), 30); return; }
   const query = new URLSearchParams(); if (q0) query.set('q', q0); if (std0) query.set('standard_id', std0); if (clause0) query.set('clause_id', clause0);
+  if (from0) query.set('from', from0); if (to0) query.set('to', to0);
   content(head, h('div', {class: 'empty', text: 'Aranıyor…'}));
   const d = await api('assurance/search?' + query);
   const sm = d.summary;
   const blocks = [head, statStrip([['Denetim', sm.audits], ['Test sonucu', sm.results], ['Kanıt', sm.evidence], ['Bulgu', sm.findings]])];
-  if (sm.truncated) blocks.push(h('div', {class: 'notice warn', text: 'Çok sayıda sonuç var; en yeni sonuçlar gösteriliyor. Aramayı standart veya madde ile daraltın.'}));
+  const CUT = {audits: 'denetimler', results: 'test sonuçları', monitoring: 'sürekli izleme', evidence: 'kanıtlar', findings: 'bulgular', other_findings: 'denetim dışı bulgular', clauses: 'maddeler'};
+  const cut = sm.truncated_sections || (sm.truncated ? ['results'] : []);
+  if (d.period) blocks.push(h('div', {class: 'notice small', text: `Dönem: ${d.period.from ? fmt.date(d.period.from) : 'başlangıç yok'} – ${d.period.to ? fmt.date(d.period.to) : 'bugün'}. Süzgeç denetimlere (dönemi kesişen), test sonuçlarına, bulgulara ve kanıtlara (kayıt tarihi) uygulanır.`}));
+  if (cut.length) blocks.push(h('div', {class: 'notice warn', text: `Çok sayıda sonuç var; şu bölümlerde en yeni kayıtlar gösteriliyor: ${cut.map(k => CUT[k] || k).join(', ')}. Aramayı standart, madde veya tarih ile daraltın.`}));
   if (d.clauses.length) blocks.push(h('div', {class: 'panel'}, h('h3', {text: `Eşleşen maddeler (${d.clauses.length})`}), h('div', {class: 'chips'}, d.clauses.map(c =>
     h('a', {class: 'chip' + (c.applicable ? '' : ' muted'), href: '#/r/clauses/' + c.id, title: c.title, text: `${c.standard_code} ${c.code} · ${c.title}`}))),
     d.controls.length ? h('p', {class: 'muted small', text: `Eşli kontroller: ${d.controls.map(k => k.code).join(', ')}`}) : null));

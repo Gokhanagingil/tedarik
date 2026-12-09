@@ -57,6 +57,11 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "policy.change_requested": ("Parametre değişikliği ikinci Yönetici onayı bekliyor (K-062)", True, False),
     "rcsa.assigned": ("Öz değerlendirme atandı", True, False),
     "certification.expiring": ("Sertifika süresi doluyor", True, True),
+    # K-068 (Bölüm 06)
+    "finding.response_overdue": ("Bulgu yönetim yanıtı gecikti (bulgu sahibine)", True, False),
+    "finding.escalated": ("Bulguya katılınmadı, Yönetici kararı (Yöneticiye ve taraflara)", True, False),
+    "action.returned": ("Düzeltici faaliyet doğrulamadan iade edildi (sahibine)", True, False),
+    "audit.report_published": ("Denetim raporu yayımlandı (dağıtım listesine)", True, False),
     "contract.ending": ("Sözleşme bitişi / fesih ihbar süresi yaklaşıyor veya süresi doldu (sorumlulara, K-064)", True, False),
     "privacy_breach.detected": ("Kişisel veri ihlali kaydedildi (72 saat)", True, True),
     "privacy_breach.deadline": ("Kişisel veri ihlali bildirim süresi yaklaşıyor", True, True),

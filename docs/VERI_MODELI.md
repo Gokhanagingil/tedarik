@@ -275,6 +275,23 @@ documents ── document_revisions (değişmez), document_files + document_blob
 
 Uç noktalar: `POST /data_tables/{id}/carry-over`, `POST /data_domains/{id}/confirm-ownership`, `POST /glossary_terms/{id}/reviewed`, `POST /glossary_terms/{id}/move-links`, `POST /datagov/criticality-suggest`, `POST /impact_notices/{id}/respond`, `POST /dq_rules/{id}/results/confirm`, `GET /data_tables/{id}/upstream-quality`, `GET /datagov/telemetry`. Değiştirilemez ölçüm kayıtları (`collector_events`, `dq_results`, `dq_profiles`, `dq_table_stats`, `lineage_events`) `datagov.telemetry_retention_days` süresinden sonra özetlenip silinir; her anahtarın en yeni kaydı korunur.
 
+## Denetim ve güvence açık noktaları (K-068)
+
+| Tablo / alan | Amaç | Kural |
+| --- | --- | --- |
+| `auditor_competences` | Denetçi yetkinliği: kullanıcı, standart (boşsa genel), düzey (`lead_auditor`, `auditor`, `technical_expert`, `trainee`), yeterlilik, geçerlilik, etkin | Yalnızca Yönetici yazar; `username` kişi alanıdır (`people.require_user`); denetim ekibi yetkinlik uyarıları buradan (ISO 19011 md. 7) |
+| `audit_report_distributions` | Mühürlü rapor sürümünün dağıtımı: denetim, sürüm, SHA-256, alıcılar (`recipients` JSON: ad, kullanıcı adı), not, yayımlayan, zaman | Değiştirilemez; yalnızca `POST /audits/{id}/report/publish` yazar; sonuçlanmış denetimde ve mühürlü sürüm varken |
+| `soa_versions` | Onaylı SoA sürümü: standart, sürüm, içerik (JSON), SHA-256, not, onaylayan, zaman | Değiştirilemez; (standart, sürüm) tekil; yalnızca Yönetici `POST /standards/{id}/soa/approve` ile yazar; `GET /standards/{id}/soa?version=N` mühürü doğrular |
+| `clauses.inclusion_justification` | Uygulanabilir maddenin dahil etme gerekçesi | SoA'da ve CSV'de; boş olanlar `missing_inclusion` ile sayılır |
+| `evidence.external_visible` | Kısıtlı kanıtın dış denetçiye ayrıca açılması | Salt okunur; yalnızca yükleyen, Denetçi veya Yönetici `POST /evidence/{id}/external-access` ile gerekçeli yazar; iz `EXTERNAL_ACCESS` |
+| `findings.escalation_status`, `escalation_note`, `escalation_by`, `escalation_at` | Katılmama yanıtının Yönetici kararı (`pending`, `maintained`, `risk_accepted`) | Salt okunur; yanıt "katılmıyorum" olunca `pending` (`finding.disagreement_escalation`); karar `POST /findings/{id}/escalation` |
+| `grc_actions.action_type`, `effectiveness_due`, `verification_execution_id`, `return_note` | DÖF türü (`correction`, `corrective`, `preventive`), etkinlik kontrol tarihi, doğrulamadaki yeniden test, iade gerekçesi | Yeniden test aynı kontrolün, faaliyetten sonraki başarılı sonucu; `action.verification_requires_test` önceliklerinde zorunlu; iade yalnızca `POST /grc_actions/{id}/return` |
+| `workpapers.execution_id` | Kâğıdın dayandığı test sonucu | Aynı denetim ve kontrol; gönderimde son sonuç bağlanır, sonuç çelişirse gönderilemez |
+| `audit_universe.ci_id` | Uygulama türündeki birimin CMDB kaydı | CMDB modülü kapalı olabileceği için yabancı anahtar değil; varlığı kayıtta doğrulanır |
+| `audit_plans.objectives`, `program_risks`, `approval_note`, `review_note`, `reviewed_by`, `reviewed_at` | Program hedefleri ve riskleri, kapasite aşımında onay gerekçesi, son program gözden geçirmesi | Onaylı planda yalnızca `program_risks` ve `notes` değişir; gözden geçirme `POST /audit_plans/{id}/review` |
+
+Kurallar politikadadır: `audit_plan.weights`, `audit_plan.selection`, `audit.transitions`, `audit.results_require_start`, `audit.independence`, `finding.due_days`, `finding.response_days`, `finding.disagreement_escalation`, `finding.closure_requires_root_cause`, `action.verification_requires_test`, `soa.stale_tests_partial`, `audit.external_soa`, `audit.external_read_log`. Bildirim olayları: `finding.response_overdue`, `finding.escalated`, `action.returned`, `audit.report_published`. Günlük görevler süresi geçen kanıtı `expired`, bitiş tarihi geçen sertifikayı `expired` yapar. Dış denetçinin başarılı okumaları denetim izine `READ` olarak yazılır.
+
 ## Mevzuat boşluk analizi ve yapay zekâ envanteri (K-033, K-034)
 
 | Tablo | Amaç | Notlar |

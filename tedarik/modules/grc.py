@@ -65,7 +65,8 @@ CLAUSES = Resource("clauses", "Maddeler", {
     "standard_id": fk("standards"), "code": "TEXT NOT NULL", "title": "TEXT NOT NULL",
     "parent_id": fk("clauses", False), "clause_type": "TEXT", "description": "TEXT", "guidance": "TEXT",
     "assessment": "TEXT", "tags": "TEXT", "position": "INTEGER", "applicable": "INTEGER NOT NULL DEFAULT 1",
-    "justification": "TEXT"},
+    "justification": "TEXT",
+    "inclusion_justification": "TEXT"},   # DNT-AN-38 (K-068): SoA'da maddenin neden dahil edildiği
     module=M, unique=(("standard_id", "code"),), search=("code", "title"), write_roles=LIBRARY,
     indexes=(("standard_id", "position"),), enums={"clause_type": CLAUSE_TYPES})
 
@@ -159,9 +160,11 @@ EVIDENCE = Resource("evidence", "Kanıtlar", {
     "status": "TEXT NOT NULL DEFAULT 'current'", "period_start": "DATE", "period_end": "DATE", "expires_at": "DATE",
     "supplier_id": fk("suppliers", False), "org_unit_id": fk("org_units", False),
     "file_name": "TEXT", "file_size": "INTEGER", "mime_type": "TEXT", "hash_sha256": "TEXT",
-    "current_version": "INTEGER", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "current_version": "INTEGER", "created_by": "TEXT",
+    "external_visible": "INTEGER NOT NULL DEFAULT 0",   # DNT-AN-22 (K-068): kısıtlı kanıt dış denetçiye açık mı
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="KNT", code_yearly=True, search=("code", "title"), write_roles=CONTRIBUTORS, machine="r",
-    readonly=("file_name", "file_size", "mime_type", "hash_sha256", "current_version", "created_by"),
+    readonly=("file_name", "file_size", "mime_type", "hash_sha256", "current_version", "created_by", "external_visible"),
     enums={"source": ("manual", "mcp", "system"), "confidentiality": ("internal", "confidential", "restricted"),
            "status": ("current", "expired", "archived")})
 FILES = Resource("evidence_files", "Kanıt Dosya Sürümleri", {
@@ -207,12 +210,16 @@ FINDINGS = Resource("findings", "Bulgular", {
     "recurrence": "INTEGER NOT NULL DEFAULT 1", "last_seen_at": "TIMESTAMP", "closed_at": "TIMESTAMP",
     "response_status": "TEXT", "management_response": "TEXT", "response_due": "DATE", "responded_by": "TEXT",
     "responded_at": "TIMESTAMP",
+    # DNT-AN-27 (K-068): "Katılmıyor" yanıtı Yöneticinin kararına yükselir (bulgu sürdürülür veya risk kabul edilir)
+    "escalation_status": "TEXT", "escalation_note": "TEXT", "escalation_by": "TEXT", "escalation_at": "TIMESTAMP",
     "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="BLG", code_yearly=True, search=("code", "title"), write_roles=ASSURANCE,
     readonly=("execution_id", "recurrence", "last_seen_at", "closed_at", "created_by", "response_status",
-              "management_response", "responded_by", "responded_at"),
+              "management_response", "responded_by", "responded_at", "escalation_status", "escalation_note",
+              "escalation_by", "escalation_at"),
     enums={"severity": ("low", "medium", "high", "critical"),
            "response_status": ("pending", "agreed", "partially_agreed", "disagreed"),
+           "escalation_status": ("pending", "maintained", "risk_accepted"),
            "status": ("open", "in_progress", "closed", "accepted"),
            "source": ("audit", "control_test", "exercise", "self_assessment", "external", "incident", "data_quality",
                       "control_task")})
@@ -228,11 +235,16 @@ ACTIONS = Resource("grc_actions", "Düzeltici Faaliyetler", {
     "org_unit_id": fk("org_units", False), "due_date": "DATE NOT NULL", "priority": "TEXT NOT NULL DEFAULT 'medium'",
     "status": "TEXT NOT NULL DEFAULT 'open'", "resolution": "TEXT", "verified_by": "TEXT",
     "verification_note": "TEXT", "closed_at": "TIMESTAMP", "external_id": "TEXT", "external_number": "TEXT",
-    "external_status": "TEXT", "external_synced_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL",
-    "updated_at": "TIMESTAMP"},
+    "external_status": "TEXT", "external_synced_at": "TIMESTAMP",
+    # DNT-AN-31/32 (K-068): faaliyet türü (ISO 9001 md. 10.2.1), etkinlik kontrol tarihi, doğrulamada yeniden test
+    # sonucu ve doğrulamadan iade gerekçesi
+    "action_type": "TEXT NOT NULL DEFAULT 'corrective'", "effectiveness_due": "DATE",
+    "verification_execution_id": fk("executions", False), "return_note": "TEXT",
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="DOF", code_yearly=True, search=("code", "title", "external_number"), write_roles=CONTRIBUTORS,
-    readonly=("verified_by", "closed_at", "external_id", "external_number", "external_status", "external_synced_at"),
-    enums={"priority": ("low", "medium", "high", "critical"),
+    readonly=("verified_by", "closed_at", "external_id", "external_number", "external_status", "external_synced_at",
+              "return_note"),
+    enums={"priority": ("low", "medium", "high", "critical"), "action_type": ("correction", "corrective", "preventive"),
            "status": ("open", "in_progress", "validation", "completed", "cancelled")})
 
 
@@ -345,6 +357,11 @@ def _finding_rules(db, data, current, principal):
                                        "(en az 20 karakter).")
             else:
                 data["no_action_reason"] = None
+            # DNT-AN-25 (K-068): politikadaki önemde kök neden yazılmadan bulgu kapanmaz (ISO 9001 md. 10.2.1)
+            if merged.get("severity") in _list_policy(db, "finding.closure_requires_root_cause", ROOT_CAUSE_DEFAULT) \
+                    and not (merged.get("root_cause") or "").strip():
+                raise crud.Invalid("Bulguyu kapatmak için kök nedeni yazın (ISO 9001 md. 10.2.1); kök neden "
+                                   "düzeltici faaliyetin yerindeliğini gösterir")
             data["closed_at"] = utcnow()
             _finding_history(db, current, target, merged["closure_note"].strip(), data.get("no_action_reason"), principal)
         if target == "accepted":
@@ -363,9 +380,37 @@ def _finding_history(db, current, target, note, no_action_reason, principal):
                                                        principal.username if principal else "system", utcnow()))
 
 
+ROOT_CAUSE_DEFAULT = ["low", "medium", "high", "critical"]
+
+
+def _list_policy(db, code, default):
+    value = policy(db, code, default)
+    return value if isinstance(value, list) else default
+
+
+def _verification_test(db, merged, current):
+    """DNT-AN-32 (K-068): doğrulamada seçilen yeniden test, faaliyetin kontrolüne ait, başarılı ve faaliyet açıldıktan
+    sonra yapılmış bir test sonucu olmalı."""
+    x = one(db, "SELECT id, control_id, status, executed_at FROM tdr_executions WHERE id=?",
+            (merged["verification_execution_id"],))
+    if not x:
+        raise crud.Invalid("Doğrulama test sonucu bulunamadı")
+    if merged.get("control_id") and x["control_id"] != merged["control_id"]:
+        raise crud.Invalid("Doğrulama test sonucu faaliyetin kontrolüne ait olmalı")
+    if x["status"] != "pass":
+        raise crud.Invalid("Etkinlik yalnızca başarılı yeniden test sonucuyla doğrulanır")
+    opened = str((current or {}).get("created_at") or "")[:10]
+    if opened and str(x["executed_at"])[:10] < opened:
+        raise crud.Invalid("Doğrulama test sonucu faaliyet açıldıktan sonra yapılmış olmalı (yeniden test)")
+
+
 def _action_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     _date(merged.get("due_date"), "Hedef tarih")
+    _date(merged.get("effectiveness_due"), "Etkinlik kontrol tarihi")
+    if data.get("verification_execution_id") and data["verification_execution_id"] != (current or {}).get(
+            "verification_execution_id"):
+        _verification_test(db, merged, current)
     if not merged.get("finding_id") and not merged.get("control_id"):
         raise crud.Invalid("Düzeltici faaliyet bir bulguya veya kontrole bağlanır")
     if merged.get("finding_id"):
@@ -382,6 +427,10 @@ def _action_rules(db, data, current, principal):
         raise crud.Conflict("Tamamlanmış veya iptal edilmiş faaliyet değiştirilemez")
     target = data.get("status")
     if target and target != current["status"]:
+        if current["status"] == "validation" and target in ("open", "in_progress") and principal is not None:
+            # DNT-AN-31 (K-068): doğrulamadan geri dönüş yalnızca gerekçeli "İade et" işlemiyle olur
+            raise crud.Conflict("Doğrulamadaki faaliyet 'İade et' ile gerekçe yazılarak geri gönderilir "
+                                "(Yönetici veya Denetçi)")
         if target in ("open", "in_progress", "validation") and not can_progress_action(principal, current):
             raise crud.Forbidden("Faaliyeti yalnızca sahibi, Yönetici veya Denetçi başlatır ya da doğrulamaya gönderir")
         if target == "validation" and not (merged.get("resolution") or "").strip():
@@ -395,6 +444,10 @@ def _action_rules(db, data, current, principal):
                 raise crud.Forbidden("Faaliyet sahibi kendi faaliyetinin etkinliğini doğrulayamaz")
             if not (merged.get("verification_note") or "").strip():
                 raise crud.Invalid("Doğrulama notu gerekli (etkinlik nasıl doğrulandı)")
+            if merged.get("priority") in _list_policy(db, "action.verification_requires_test", []) and \
+                    not merged.get("verification_execution_id"):
+                raise crud.Invalid("Bu öncelikteki faaliyetin etkinliği yeniden testle doğrulanır; doğrulama test "
+                                   "sonucunu seçin (faaliyetin kontrolünde, faaliyetten sonra kaydedilmiş başarılı sonuç)")
             data["verified_by"] = principal.username
             data["closed_at"] = utcnow()
         if target == "cancelled":
@@ -441,6 +494,32 @@ def progress_action(c):
     return crud.get(c.db, ACTIONS, action["id"])
 
 
+def return_action(c):
+    """DNT-AN-31 (K-068): {note}: doğrulamadaki faaliyeti etkinliği yetersizse gerekçeyle sahibine geri gönderir;
+    durum Üzerinde çalışılıyor olur, gerekçe faaliyette ve iz kaydında kalır, sahibine bildirim gider."""
+    authz.require_human(c.principal)
+    if c.principal.role not in ASSURANCE or _external(c.principal):
+        raise crud.Forbidden("Doğrulamadaki faaliyeti yalnızca Yönetici veya Denetçi iade eder")
+    c.db.lock(f"grc_action:{c.params['id']}")
+    action = crud.get(c.db, ACTIONS, c.params["id"])
+    if action["status"] != "validation":
+        raise crud.Conflict("Yalnızca doğrulamadaki faaliyet iade edilir")
+    note = str(c.body.get("note") or "").strip()
+    if len(note) < 10:
+        raise crud.Invalid("İade gerekçesini yazın (en az 10 karakter): etkinlik neden doğrulanamadı, ne eksik")
+    c.db.execute("UPDATE tdr_grc_actions SET status='in_progress', return_note=?, updated_at=? WHERE id=?",
+                 (note[:2000], utcnow(), action["id"]))
+    audit.log(c.db, c.principal, "RETURN", ACTIONS.name, action["id"],
+              {"önceki": {"status": "validation"}, "yeni": {"status": "in_progress"}, "note": note})
+    if action["owner"] and action["owner"] != c.principal.username:
+        from .. import notify
+        notify.enqueue(c.db, "action.returned", f"Düzeltici faaliyet iade edildi: {action['code']} {action['title']}"[:300],
+                       f"{c.principal.display_name or c.principal.username} etkinliği doğrulamadı ve faaliyeti size "
+                       f"geri gönderdi.\n\nGerekçe: {note}", users=[action["owner"]], link=f"#/r/grc_actions/{action['id']}",
+                       object_type="grc_actions", object_id=action["id"])
+    return crud.get(c.db, ACTIONS, action["id"])
+
+
 def _action_scope(db, record):
     units = {record.get("org_unit_id")}
     if record.get("control_id"):
@@ -465,7 +544,9 @@ def evidence_filter(principal, alias=""):
     p = alias + "." if alias else ""
     if _external(principal):
         marks, ids = _audit_marks(principal)
-        return f"{p}id IN (SELECT evidence_id FROM tdr_evidence_audits WHERE audit_id IN ({marks}))", ids
+        # DNT-AN-22 (K-068): kısıtlı kanıt dış denetçiye yalnızca kanıtta açıkça izin verilmişse görünür
+        return (f"{p}id IN (SELECT evidence_id FROM tdr_evidence_audits WHERE audit_id IN ({marks})) "
+                f"AND ({p}confidentiality <> 'restricted' OR {p}external_visible = 1)"), ids
     if principal is None or principal.role in ASSURANCE:
         return "1=1", ()
     return f"({p}confidentiality <> 'restricted' OR {p}created_by = ?)", (principal.username,)
@@ -473,17 +554,19 @@ def evidence_filter(principal, alias=""):
 
 def evidence_visible(principal, evidence, db=None):
     if _external(principal):
-        return False if db is None else bool(one(db, f"SELECT 1 AS x FROM tdr_evidence_audits WHERE evidence_id=? AND "
-                                                     f"audit_id IN ({_audit_marks(principal)[0]})",
-                                                 (evidence["id"], *_audit_marks(principal)[1])))
+        if db is None:
+            return False
+        evidence_id = evidence.get("evidence_id") or evidence["id"]     # test sonucu satırında kanıt kimliği ayrıdır
+        sql, args = evidence_filter(principal)
+        return bool(one(db, f"SELECT 1 AS x FROM tdr_evidence WHERE id=? AND {sql}", (evidence_id, *args)))
     return (principal is None or principal.role in ASSURANCE or evidence.get("confidentiality") != "restricted"
             or evidence.get("created_by") == principal.username)
 
 
 def _hidden_evidence_ids(principal):
     if _external(principal):
-        marks, ids = _audit_marks(principal)
-        return f"evidence_id IN (SELECT evidence_id FROM tdr_evidence_audits WHERE audit_id IN ({marks}))", ids
+        sql, ids = evidence_filter(principal, "e")
+        return f"evidence_id IN (SELECT e.id FROM tdr_evidence e WHERE {sql})", ids
     if principal is None or principal.role in ASSURANCE:
         return None
     return ("evidence_id NOT IN (SELECT id FROM tdr_evidence WHERE confidentiality='restricted' AND "
@@ -742,6 +825,9 @@ def record_execution(db, principal, data, source=None):
             raise crud.Invalid("Geçerli denetim gerekli")
         if audit_row["status"] in CLOSED_AUDIT:
             raise crud.Conflict("Sonuçlandırılmış denetime yeni kontrol çalışması eklenemez")
+        if audit_row["status"] == "planned" and policy(db, "audit.results_require_start", True):
+            # DNT-AN-14 (K-068): test sonucu yalnızca başlatılmış (Devam ediyor) denetime yazılır
+            raise crud.Conflict("Denetim henüz başlatılmadı; test sonucunu kaydetmeden önce 'Denetimi başlat' deyin")
     status = data.get("status")
     if status not in RESULTS:
         raise crud.Invalid("Geçersiz kontrol sonucu (pass, fail, inconclusive, not_applicable)")
@@ -839,7 +925,7 @@ def record_execution(db, principal, data, source=None):
                            "updated_at=? WHERE id=?", (now, (data.get("details") or "")[:20000], now, existing["id"]))
                 finding_id, repeated = existing["id"], True
         if finding_id is None:
-            due = (date.today() + timedelta(days={"critical": 15, "high": 30, "medium": 60, "low": 90}[severity]))
+            due = (date.today() + timedelta(days=finding_due_days(db)[severity]))     # DNT-AN-27 (K-068): politika
             finding_id = db.execute(
                 "INSERT INTO tdr_findings (code, title, control_id, execution_id, audit_id, description, severity, "
                 "status, owner, due_date, recurrence, last_seen_at, created_by, created_at, source) "
@@ -849,6 +935,14 @@ def record_execution(db, principal, data, source=None):
                  control["id"], execution_id, audit_id, data.get("details") or "", severity, control["owner"],
                  due.isoformat(), now, "system" if source in ("system", "data_quality") else principal.username
                  if not machine else "mcp", now)).lastrowid
+            if control["owner"] and control["owner"] != principal.username:
+                # DNT-AN-26 (K-068): başarısız testin açtığı bulgu kontrol sahibine atanır ve bildirilir
+                from .. import notify
+                notify.enqueue(db, "finding.assigned", f"Bulgu size atandı: {control['name']} — test başarısız"[:300],
+                               f"{control['code']} kontrolünün testi başarısız oldu; bulgu kontrol sahibi olarak size "
+                               f"atandı. Hedef tarih: {due.isoformat()}.", users=[control["owner"]],
+                               link=f"#/r/findings/{finding_id}", object_type="findings", object_id=finding_id,
+                               dedupe=f"finding.assigned:{finding_id}:{control['owner']}:new")
         from .risks import flag_reassessment        # RSK-AN-20 (K-066): bağlı risk yeniden değerlendirilmeli
         for link in rows(db, "SELECT risk_id FROM tdr_control_risks WHERE control_id=?", (control["id"],)):
             flag_reassessment(db, link["risk_id"], f"Bağlı kontrol {control['code']} ({control['name']}) testi "
@@ -884,6 +978,15 @@ def _sampling(db, control, sampling, sampled_tasks):
             "suggested": suggested, "selected": len(chosen), "below_suggested": len(chosen) < suggested}
 
 
+FINDING_DUE_DEFAULT = {"critical": 15, "high": 30, "medium": 60, "low": 90}
+
+
+def finding_due_days(db):
+    """DNT-AN-27 (K-068): başarısız testin açtığı bulgunun önem derecesine göre hedef süresi (gün)."""
+    value = policy(db, "finding.due_days", FINDING_DUE_DEFAULT)
+    return value if isinstance(value, dict) and set(value) == set(FINDING_DUE_DEFAULT) else FINDING_DUE_DEFAULT
+
+
 def create_execution(c):
     if c.principal.role != "MACHINE":      # MCP: yalnızca otomatik kontrole "mcp" sonucu (record_execution)
         authz.check(c.principal, EXECUTIONS, "write")
@@ -897,7 +1000,7 @@ def execution_context(c):
         raise crud.NotFound("Test sonucu bulunamadı")
     record["definition"] = json.loads(record.pop("definition_json"))
     record["provenance"] = json.loads(record.pop("provenance_json"))
-    record["evidence"] = rows(c.db, "SELECT x.*, e.code, e.title, e.confidentiality, e.created_by FROM "
+    record["evidence"] = rows(c.db, "SELECT x.*, e.code, e.title, e.confidentiality, e.created_by, e.external_visible FROM "
                                     "tdr_execution_evidence x JOIN tdr_evidence e ON e.id=x.evidence_id "
                                     "WHERE x.execution_id=?", (record["id"],))
     for ev in record["evidence"]:                  # kısıtlı kanıtın varlığı ve özeti görünür, içeriği görünmez
@@ -1156,6 +1259,36 @@ def download(c):
     return Raw(content, "application/octet-stream", file["file_name"])
 
 
+def external_access(c):
+    """DNT-AN-22 (K-068): {open: true|false, reason}: kısıtlı kanıtı atanmış denetimin dış denetçisine açar veya kapatır.
+    Yalnızca yükleyen, Denetçi veya Yönetici yapar; varsayılan kapalıdır ve her değişiklik iz kaydı bırakır."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, EVIDENCE, "read")
+    if _external(c.principal):
+        raise crud.Forbidden("Dış denetçi kanıt izinlerini değiştiremez")
+    c.db.lock(f"evidence:{c.params['id']}")
+    evidence = _visible_evidence(c)
+    if not (c.principal.role in ASSURANCE or evidence["created_by"] == c.principal.username):
+        raise crud.Forbidden("Kısıtlı kanıtı dış denetçiye yalnızca yükleyen, Denetçi veya Yönetici açar")
+    opened = c.body.get("open")
+    if not isinstance(opened, bool):
+        raise crud.Invalid("open: true (dış denetçiye aç) veya false (kapat)")
+    if opened and evidence["confidentiality"] != "restricted":
+        raise crud.Invalid("Ayrı izin yalnızca kısıtlı kanıtta gerekir; diğer kanıtlar atanmış denetime bağlıysa dış "
+                           "denetçiye zaten görünür")
+    reason = str(c.body.get("reason") or "").strip()
+    if opened and len(reason) < 10:
+        raise crud.Invalid("Dış denetçiye açma gerekçesini yazın (en az 10 karakter)")
+    if bool(evidence["external_visible"]) == opened:
+        raise crud.Conflict("Kanıt zaten " + ("dış denetçiye açık" if opened else "dış denetçiye kapalı"))
+    c.db.execute("UPDATE tdr_evidence SET external_visible=?, updated_at=? WHERE id=?",
+                 (1 if opened else 0, utcnow(), evidence["id"]))
+    audit.log(c.db, c.principal, "EXTERNAL_ACCESS", EVIDENCE.name, evidence["id"],
+              {"önceki": {"external_visible": evidence["external_visible"]}, "yeni": {"external_visible": int(opened)},
+               "reason": reason or None})
+    return evidence_context_data(c.db, evidence["id"])
+
+
 def evidence_links_route(c):
     evidence = _visible_evidence(c)
     authz.check(c.principal, EVIDENCE, "write")
@@ -1218,6 +1351,31 @@ def _validate_audit(audit_row):
 AUDIT_COMPLETION_CHECKS = []   # fn(db, audit_id) -> [engel açıklaması]; ör. gözden geçirilmemiş çalışma kâğıdı
 AUDIT_SEALED_HOOKS = []        # fn(db, audit_id, principal, reason); sonuçlandırma ve düzeltmede (ör. rapor sürümü)
 AUDIT_CONCLUDED_HOOKS = []     # fn(db, audit_id, principal, status); tamamlama, kapatma ve iptalde bir kez
+AUDIT_START_CHECKS = []        # fn(db, audit_id) -> [engel açıklaması]; denetim başlatılırken (ör. ekip tarafsızlığı)
+AUDIT_STATUSES = ("planned", "in_progress", "completed", "closed", "cancelled")
+AUDIT_TRANSITIONS_DEFAULT = {"planned": ["in_progress", "cancelled"], "in_progress": ["completed"],
+                             "completed": ["closed"], "closed": [], "cancelled": []}
+
+
+def audit_transitions(db):
+    """DNT-AN-14 (K-068): denetim durum geçiş tablosu (politika); tabloda olmayan geçiş reddedilir."""
+    value = policy(db, "audit.transitions", AUDIT_TRANSITIONS_DEFAULT)
+    return value if isinstance(value, dict) else AUDIT_TRANSITIONS_DEFAULT
+
+
+def _audit_transitions_rule(value):
+    from .core import subset_rule
+    if not isinstance(value, dict) or set(value) != set(AUDIT_STATUSES):
+        raise crud.Invalid("Değer her denetim durumu için geçilebilecek durumların listesi olmalı; durumlar: "
+                           + ", ".join(AUDIT_STATUSES))
+    for key, targets in value.items():
+        subset_rule(AUDIT_STATUSES, key)(targets)
+        if key in targets:
+            raise crud.Invalid(f"{key}: durum kendisine geçiş listesinde olamaz")
+    if set(value["completed"]) - {"closed"} or value["closed"] or value["cancelled"] or \
+            {"planned"} & set(value["in_progress"]):
+        raise crud.Invalid("Sonuçlandırılmış denetim yeniden açılamaz: completed yalnızca closed'a geçer, closed ve "
+                           "cancelled boş kalır; başlamış denetim planned'a dönmez")
 
 
 def untested_planned(db, audit_id):
@@ -1312,6 +1470,12 @@ def _save_audit(c, audit_id=None):
         data["code"] = crud.next_code(c.db, AUDITS)
     crud.validate(AUDITS, data, partial=bool(previous))
     merged = {"status": "planned", "kind": "internal", **(previous or {}), **data}
+    if previous and merged["status"] != previous["status"] and previous["status"] not in CLOSED_AUDIT and \
+            merged["status"] not in audit_transitions(c.db).get(previous["status"], []):
+        allowed = [choice("audits", "status", s) for s in audit_transitions(c.db).get(previous["status"], [])]
+        raise crud.Conflict(f"Denetim '{choice('audits', 'status', previous['status'])}' durumundan "
+                            f"'{choice('audits', 'status', merged['status'])}' durumuna geçemez"
+                            + (f"; izinli geçiş: {', '.join(allowed)}" if allowed else "") + " (denetim geçiş tablosu)")
     if previous and previous["status"] in CLOSED_AUDIT:
         if merged["status"] != previous["status"] and (previous["status"], merged["status"]) != ("completed", "closed"):
             raise crud.Conflict("Sonuçlandırılmış denetim tekrar açılamaz")
@@ -1330,6 +1494,10 @@ def _save_audit(c, audit_id=None):
         if (data["untested_reason"] or "").strip():
             raise crud.Invalid("Test edilmeme gerekçesi denetim tamamlanırken yazılır")
         data.pop("untested_reason")
+    if previous and merged["status"] == "in_progress" and previous["status"] == "planned":
+        problems = [msg for check in AUDIT_START_CHECKS for msg in check(c.db, audit_id, merged)]
+        if problems:
+            raise crud.Conflict("Denetim başlatılamaz: " + "; ".join(problems))
     if completing:
         problems = completion_blockers(c.db, audit_id)
         if problems:
@@ -1506,6 +1674,8 @@ def finding_context(c):
         raise crud.NotFound("Bulgu bulunamadı")
     finding["actions"] = rows(c.db, "SELECT * FROM tdr_grc_actions WHERE finding_id=? ORDER BY due_date", (finding["id"],))
     finding["closure_needs_reason"] = closure_needs_reason(c.db, finding["id"], finding["severity"])
+    finding["root_cause_required"] = finding["severity"] in _list_policy(        # DNT-AN-25 (K-068)
+        c.db, "finding.closure_requires_root_cause", ROOT_CAUSE_DEFAULT)
     finding["history"] = rows(c.db, "SELECT from_status, to_status, note, no_action_reason, changed_by, changed_at "
                                     "FROM tdr_finding_history WHERE finding_id=? ORDER BY id DESC", (finding["id"],))
     finding["control"] = one(c.db, "SELECT id, code, name, owner FROM tdr_controls WHERE id=?", (finding["control_id"],)) \
@@ -1787,6 +1957,8 @@ def register(app):
     app.route("GET", API + "/audits/{id}/context", audit_context)
     app.route("GET", API + "/findings/{id}/context", finding_context)
     app.route("POST", API + "/grc_actions/{id}/progress", progress_action)
+    app.route("POST", API + "/grc_actions/{id}/return", return_action)
+    app.route("POST", API + "/evidence/{id}/external-access", external_access)
     app.route("GET", API + "/grc/compliance", compliance)
     app.route("GET", API + "/grc/overview", overview)
     _assurance.register(app)
@@ -1810,6 +1982,22 @@ DEFAULT_POLICIES = {
                                         "denetimlerin standartları, maddeleri ve kontrolleriyle süzülmüş görür; risk, "
                                         "doküman, yükümlülük ve istisna sütunları gizlidir. false (varsayılan): dış "
                                         "denetçi yalnızca denetim kayıtlarını görür. Kurum kararıdır (KNT-AN-44)."),
+    # K-068 (Bölüm 06)
+    "audit.transitions": (AUDIT_TRANSITIONS_DEFAULT, "Denetim durum geçiş tablosu: her durumdan geçilebilecek durumlar. "
+                                                     "Tabloda olmayan geçiş reddedilir; sonuçlandırılmış denetim yeniden "
+                                                     "açılmaz (DNT-AN-14)."),
+    "audit.results_require_start": (True, "Test sonucu yalnızca başlatılmış (Devam ediyor) denetime kaydedilir; "
+                                          "Planlandı durumundaki denetime sonuç yazılmaz (DNT-AN-14)."),
+    "finding.closure_requires_root_cause": (ROOT_CAUSE_DEFAULT, "Bu önemdeki bulgu kök neden yazılmadan kapatılamaz "
+                                                                "(ISO 9001 md. 10.2.1, DNT-AN-25). Boş liste kuralı "
+                                                                "kapatır."),
+    "finding.due_days": (FINDING_DUE_DEFAULT, "Başarısız testin açtığı bulgunun önem derecesine göre hedef süresi (gün) "
+                                              "(DNT-AN-27)."),
+    "audit.external_read_log": (True, "Dış denetçinin her başarılı okuması (liste, kayıt, bağlam, rapor) iz kaydına "
+                                      "yazılır; indirme ayrıca kaydedilir (DNT-AN-48)."),
+    "action.verification_requires_test": ([], "Bu öncelikteki düzeltici faaliyetin etkinliği yalnızca başarılı yeniden "
+                                              "test sonucu seçilerek doğrulanır (DNT-AN-32). Boş liste: test bağı "
+                                              "isteğe bağlıdır."),
 }
 
 
@@ -1834,8 +2022,16 @@ CONTROLS.after_update = _tasks._control_written
 
 
 def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
-    from .core import bool_rule, int_rule, subset_rule
-    POLICY_RULES.update({"control_test.independence": bool_rule(), "external.compliance_view": bool_rule(),
+    from .core import bool_rule, int_rule, keyed_ints_rule, subset_rule
+    levels = ("low", "medium", "high", "critical")
+    POLICY_RULES.update({"audit.transitions": _audit_transitions_rule,
+                         "audit.results_require_start": bool_rule(),
+                         "audit.external_read_log": bool_rule(),
+                         "finding.closure_requires_root_cause": subset_rule(levels, "Bulgu önemleri"),
+                         "finding.due_days": keyed_ints_rule(("critical", "high", "medium", "low"), 1, 730,
+                                                             "Hedef süreler (gün)", ascending=True),
+                         "action.verification_requires_test": subset_rule(levels, "Faaliyet öncelikleri"),
+                         "control_test.independence": bool_rule(), "external.compliance_view": bool_rule(),
                          "finding.closure_requires_action": subset_rule(("low", "medium", "high", "critical"),
                                                                         "Bulgu önemleri"),
                          "grc.evidence_warning_days": int_rule(1, 365, "Uyarı süresi (gün)")})

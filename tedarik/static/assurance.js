@@ -102,11 +102,17 @@ DETAILS.workpapers = async function workpaperDetail(id) {
   let w; try { w = await api('workpapers/' + id); } catch (e) { toast(e.message, false); return; }
   const reload = () => { refreshList('workpapers'); DETAILS.workpapers(id); };
   const editable = isAssurance() && ['draft', 'returned'].includes(w.status);
+  // DNT-AN-12 (K-068): kâğıt aynı denetim ve kontroldeki test sonucuna bağlanır; sonuçlar çelişirse gönderilemez
+  const x = w.execution_id ? await api('executions/' + w.execution_id).catch(() => null) : null;
+  const clash = x && w.result && x.status !== w.result;
   const body = h('div', {}, h('div', {class: 'chips'}, display('workpapers', 'status', w.status), w.result ? resultPill(w.result) : null),
     w.status === 'returned' ? h('div', {class: 'notice warn', text: 'İade: ' + (w.review_note || '')}) : null,
+    clash ? h('div', {class: 'notice bad', text: `Kâğıttaki sonuç (${META.option('workpapers', 'result', w.result)}) bağlı test sonucuyla (${META.option('executions', 'status', x.status)}) çelişiyor; sonucu veya bağlı testi düzeltin.`}) : null,
     section('Çalışma kâğıdı', kv([['Denetim', w.audit_id ? h('a', {href: '#/audit/' + w.audit_id + '?tab=workpapers', text: titleOf(refRecord('audits', w.audit_id))}) : null],
       ['Kontrol', display('workpapers', 'control_id', w.control_id)], ['Test amacı', w.objective], ['Test adımları', w.procedure ? h('div', {class: 'clause-text', text: w.procedure}) : null],
-      ['Örneklem', w.sample], ['Örnek büyüklüğü', w.sample_size], ['Bulunan istisna', w.exceptions_found], ['Kanaat', w.conclusion]])),
+      ['Örneklem', w.sample], ['Örnek büyüklüğü', w.sample_size], ['Bulunan istisna', w.exceptions_found], ['Kanaat', w.conclusion],
+      ['Bağlı test sonucu', x ? h('span', {}, resultPill(x.status), ' ', h('a', {href: '#', text: fmt.datetime(x.executed_at), onclick: ev => { ev.preventDefault(); showExecution(x.id); }}))
+        : h('span', {class: 'muted small', text: 'Gönderilirken kontrolün bu denetimdeki son testine bağlanır'})]])),
     section('Gözden geçirme (IIA 2340)', kv([['Hazırlayan', w.preparer], ['Gönderilme', fmt.datetime(w.prepared_at)], ['Gözden geçiren', w.reviewer], ['Zaman', fmt.datetime(w.reviewed_at)], ['Not', w.review_note]])));
   const buttons = [
     editable ? btn('Düzenle', () => recordForm('workpapers', w, {only: WP_FIELDS, onsaved: reload}), 'secondary') : null,
@@ -141,7 +147,7 @@ AUDIT_TABS.splice(2, 0,
       h('p', {class: 'muted small', text: 'Her kâğıt hazırlayandan farklı bir denetçi tarafından gözden geçirilir; gözden geçirilmemiş kâğıt varken denetim tamamlanamaz.'}),
       w.length ? h('ul', {class: 'mini'}, w.map(x => h('li', {class: 'link', onclick: () => openRecord('workpapers', x.id)}, h('strong', {text: `${x.code} · ${x.title}`}),
         h('span', {class: 'cell-sub', text: [x.control_code, 'hazırlayan ' + (x.preparer || '—'), x.reviewer ? 'gözden geçiren ' + x.reviewer : null].filter(Boolean).join(' · ')}),
-        h('div', {class: 'chips'}, display('workpapers', 'status', x.status), x.result ? resultPill(x.result) : null)))) : empty('Çalışma kâğıdı yok', ''));
+        h('div', {class: 'chips'}, display('workpapers', 'status', x.status), x.result ? resultPill(x.result) : null, x.mismatch ? h('span', {class: 'pill bad', title: x.mismatch, text: 'Test sonucuyla çelişiyor'}) : null)))) : empty('Çalışma kâğıdı yok', ''));
   }});
 
 // ------------------------------------------------------------------ bulgu: yönetim yanıtı
@@ -151,10 +157,26 @@ function responseSection(f, reload) {
   return section('Yönetim yanıtı', h('div', {},
     status ? h('div', {class: 'chips'}, display('findings', 'response_status', status), status === 'pending' && f.response_due ? pill('Son tarih ' + fmt.date(f.response_due), late(f.response_due) ? 'bad' : 'warn') : null) : h('div', {class: 'muted small', text: 'Yanıt istenmedi.'}),
     f.management_response ? h('p', {class: 'small', text: f.management_response}) : null,
-    f.responded_by ? h('div', {class: 'muted small', text: `${f.responded_by} · ${fmt.datetime(f.responded_at)}`}) : null),
+    f.responded_by ? h('div', {class: 'muted small', text: `${f.responded_by} · ${fmt.datetime(f.responded_at)}`}) : null,
+    f.escalation_status ? h('div', {class: 'notice' + (f.escalation_status === 'pending' ? ' warn' : '')},
+      h('strong', {text: f.escalation_status === 'pending' ? 'Katılmama yanıtı Yönetici kararını bekliyor' : META.option('findings', 'escalation_status', f.escalation_status)}),
+      f.escalation_note ? h('div', {class: 'small', text: f.escalation_note}) : null,
+      f.escalation_by ? h('div', {class: 'muted small', text: `${personName(f.escalation_by)} · ${fmt.datetime(f.escalation_at)}`}) : null) : null),
     h('span', {class: 'toolbar'},
+      f.escalation_status === 'pending' && S.me.role === 'ADMIN' && !S.me.external ? [
+        btn('Bulguyu sürdür', () => escalationDialog(f, 'maintain', reload), 'small'),
+        btn('Riski kabul et', () => escalationDialog(f, 'accept_risk', reload), 'secondary small')] : null,
       isAssurance() && !status ? btn('Yanıt iste', async () => { await api(`findings/${f.id}/request-response`, {method: 'POST', body: {}}); toast('Bulgu sahibinden yanıt istendi'); reload(); }, 'ghost small') : null,
       canRespond && ['open', 'in_progress'].includes(f.status) ? btn(f.management_response ? 'Yanıtı güncelle' : 'Yanıt ver', () => respondDialog(f, reload), 'ghost small') : null));
+}
+function escalationDialog(f, decision, done) {
+  const keep = decision === 'maintain';
+  transition((keep ? 'Bulguyu sürdür: ' : 'Riski kabul et: ') + f.code,
+    keep ? 'Bulgu açık kalır; sahibine ve bulguyu açana kararınız bildirilir.' : 'Bulgu "Risk kabul edildi" olur; gerekçe kapanış geçmişine ve iz kaydına yazılır.',
+    'Karar gerekçesi', keep ? 'Sürdür' : 'Riski kabul et', note => {
+      if (note.length < 10) throw new Error('Karar gerekçesini yazın (en az 10 karakter)');
+      return api(`findings/${f.id}/escalation`, {method: 'POST', body: {decision, note}}).then(() => { toast('Karar kaydedildi'); done(); });
+    });
 }
 function respondDialog(f, done) {
   const st = h('select', {id: 'mrStatus'}, ['agreed', 'partially_agreed', 'disagreed'].map(v => h('option', {value: v, text: META.option('findings', 'response_status', v), selected: v === f.response_status})));
@@ -174,6 +196,7 @@ PAGES['audit-report'] = async function auditReport(parts, params) {
   const latest = d.versions.length ? d.versions[0].version : null;
   setPage('Denetim raporu', `${a.code} · ${a.name}`, [btn('Yazdır / PDF', () => window.print(), 'secondary'),
     d.seal && isAssurance() && canWrite('audits') ? btn('Düzeltme kaydet', () => correctAudit(a.id, () => Router.go('audit-report/' + id)), 'secondary') : null,
+    d.seal && isAssurance() && canWrite('audits') && !S.me.external ? btn('Raporu yayımla', () => publishReport(id, d.seal.version), 'secondary') : null,
     btn('Çalışma alanına dön', () => Router.go('audit/' + id), 'ghost')], [['Denetimler', 'r/audits'], [a.code, 'audit/' + id]]);
   const seal = d.seal ? h('div', {class: 'notice ' + (d.seal.verified ? '' : 'bad') + ' no-print-bg'},
     h('strong', {text: `Mühürlü rapor · sürüm ${d.seal.version}${d.seal.version !== latest ? ' (güncel sürüm ' + latest + ')' : ''}`}),
@@ -205,14 +228,42 @@ PAGES['audit-report'] = async function auditReport(parts, params) {
       kv([['Kök neden', f.root_cause], ['Etkilenen maddeler', f.clauses.join(', ')], ['Sorumlu / hedef', [f.owner, fmt.date(f.due_date)].filter(x => x && x !== '—').join(' · ')],
         ['Yönetim yanıtı', f.response_label ? `${f.response_label}: ${f.management_response || ''}` : 'Bekleniyor'],
         ['Düzeltici faaliyetler', f.actions.map(x => `${x.code} ${x.title} (${META.option('grc_actions', 'status', x.status)}, ${fmt.date(x.due_date)})`).join(' · ')]])))) : h('p', {class: 'muted', text: 'Bulgu yok.'})),
-    section('Test sonuçları', h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kontrol', 'Sonuç'].map(t => h('th', {text: t})))),
-      h('tbody', {}, d.tests.map(t => h('tr', {}, h('td', {text: `${t.code} · ${t.name}`}), h('td', {}, resultPill(t.result)))))))),
+    section('Test sonuçları', testTable(d.tests)),
+    (d.unplanned_tests || []).length ? section(`Plan dışı test edilen kontroller (${d.unplanned_tests.length})`, h('div', {},
+      h('p', {class: 'muted small', text: 'Test planında olmayan, denetim sırasında ayrıca test edilen kontroller; plan kapsamı sayımlarına girmez.'}), testTable(d.unplanned_tests))) : null,
     s.untested ? section('Kapsam sınırlaması', h('div', {},
       h('p', {class: 'small', text: `${s.untested} planlı kontrol bu denetimde test edilmedi: ${d.tests.filter(t => t.result === 'untested').map(t => t.code).join(', ')}.`}),
       a.untested_reason ? h('p', {class: 'clause-text', text: a.untested_reason}) : h('p', {class: 'muted small', text: d.live ? 'Denetim tamamlanırken test edilmeme gerekçesi yazılır.' : 'Gerekçe yazılmamış.'}))) : null,
     a.conclusion ? section('Denetim sonucu', h('p', {text: a.conclusion})) : null,
+    (d.distributions || []).length ? section(`Dağıtım (${d.distributions.length})`, h('ul', {class: 'mini'}, d.distributions.map(x => h('li', {},
+      h('strong', {text: `Sürüm ${x.version} · ${fmt.datetime(x.published_at)} · ${personName(x.published_by)}`}),
+      h('span', {class: 'cell-sub', text: x.recipients.map(r => r.username ? personName(r.username) : r.name).join(', ')}),
+      x.note ? h('span', {class: 'cell-sub', text: x.note}) : null)))) : null,
     h('footer', {class: 'muted small', text: `${d.disclaimer} Üretim: ${fmt.datetime(d.generated_at)}.${d.seal ? ' SHA-256: ' + d.seal.sha256 : ''}`})));
 };
+
+function testTable(tests) {
+  const ev = t => (t.evidence || []).length ? h('div', {class: 'chips'}, t.evidence.map(e => h('span', {class: 'chip mono', title: 'SHA-256 ' + e.sha256, text: `${e.code} s${e.version}`}))) : '—';
+  return h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kontrol', 'Sonuç', 'Test tarihi', 'Örnek', 'İstisna', 'Kanıt sürümleri'].map((t, i) => h('th', {class: [3, 4].includes(i) ? 'num' : '', text: t})))),
+    h('tbody', {}, tests.map(t => h('tr', {}, h('td', {text: `${t.code} · ${t.name}`}), h('td', {}, resultPill(t.result)), h('td', {text: fmt.date(t.executed_at)}),
+      h('td', {class: 'num', text: t.sample_size ?? '—'}), h('td', {class: 'num', text: t.exceptions ?? '—'}), h('td', {}, ev(t)))))));
+}
+/** DNT-AN-36 (K-068): mühürlü sürüm dağıtım listesiyle yayımlanır; platform kullanıcısı alıcılara bildirim gider. */
+function publishReport(id, version) {
+  const to = h('textarea', {id: 'rpTo', placeholder: 'Her satıra bir alıcı: kullanıcı adı veya kurum dışı alıcı (ör. Denetim Komitesi)'});
+  const note = h('textarea', {id: 'rpNote', placeholder: 'Dağıtım notu (isteğe bağlı)'});
+  Modal.open(`Raporu yayımla (sürüm ${version})`, h('div', {},
+    h('p', {class: 'intro', text: 'Görüntülenen mühürlü sürüm, SHA-256 özetiyle birlikte dağıtım kaydına yazılır. Platformdaki alıcılara bildirim gider; kurum dışı alıcılar adıyla kaydedilir.'}),
+    h('label', {class: 'field', for: 'rpTo'}, h('span', {}, 'Alıcılar', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, to)),
+    h('label', {class: 'field', for: 'rpNote'}, 'Not', h('div', {class: 'control'}, note))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Yayımla', async () => {
+      const recipients = to.value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+      if (!recipients.length) { to.focus(); throw new Error('En az bir alıcı yazın'); }
+      await api(`audits/${id}/report/publish`, {method: 'POST', body: {recipients, note: note.value.trim(), version}});
+      Modal.close(); toast('Rapor yayımlandı'); render();
+    })]);
+}
 
 // ------------------------------------------------------------------ yıllık denetim planı
 function closePlan(p) {
@@ -226,6 +277,44 @@ function closePlan(p) {
       await api(`audit_plans/${p.id}/close`, {method: 'POST', body: {note: note.value.trim()}}); Modal.close(); toast('Plan kapatıldı'); render();
     })]);
 }
+function approvePlan(p) {
+  const note = h('textarea', {id: 'planApproveNote', placeholder: p.over_capacity ? 'Kapasite aşımının gerekçesi ve nasıl karşılanacağı (dış kaynak, erteleme, ek kadro)' : 'Onay notu (isteğe bağlı): komite kararı, toplantı tarihi'});
+  Modal.open(`Planı onayla: ${p.code}`, h('div', {},
+    p.over_capacity ? h('div', {class: 'notice warn', text: `Planlanan iş yükü ${p.planned_days} adam-gün; kapasite ${p.capacity_days} adam-gün (${p.capacity_gap} gün fazla). Onay için gerekçe zorunlu.`}) : null,
+    h('p', {class: 'intro', text: 'Onaylanan planın kalemleri denetime dönüşür; kapsamı değiştirilemez.'}),
+    h('label', {class: 'field', for: 'planApproveNote'}, h('span', {}, 'Onay notu', p.over_capacity ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, note))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Planı onayla', async () => {
+      if (p.over_capacity && note.value.trim().length < 10) { note.focus(); throw new Error('Kapasite aşımı gerekçesini yazın (en az 10 karakter)'); }
+      await api(`audit_plans/${p.id}/approve`, {method: 'POST', body: {note: note.value.trim()}}); Modal.close(); toast('Plan onaylandı'); render();
+    })]);
+}
+const priorityNote = p => {
+  const w = p.weights; const s = p.selection;
+  return `Puan = doğal risk × ${w.inherent} + en yüksek açık risk (en çok ${w.risk}) + açık bulgu × ${w.finding} (en çok ${w.finding_max}) + gecikme (en çok ${w.overdue}). ` +
+    `Öneri: denetimi gelen veya puanı en az ${s.min_score} olan birimler, en çok ${s.max_items} kalem (politika: audit_plan.weights, audit_plan.selection).`;
+};
+function reviewPlan(p) {
+  transition('Program gözden geçirmesi: ' + p.code, 'ISO 19011 md. 5.7: program hedeflerine ulaşıldı mı, program riskleri gerçekleşti mi, kapasite yetti mi, neyi iyileştireceğiz? Son gözden geçirme planda, hepsi iz kaydında saklanır.',
+    'Gözden geçirme notu (en az 20 karakter)', 'Kaydet', note => {
+      if (note.length < 20) throw new Error('Gözden geçirme notunu yazın (en az 20 karakter)');
+      return api(`audit_plans/${p.id}/review`, {method: 'POST', body: {note}}).then(() => { toast('Gözden geçirme kaydedildi'); render(); });
+    }, {value: p.review_note || ''});
+}
+// DNT-AN-04 (K-068): uygulama türündeki denetlenebilir birim CMDB kaydına bağlanır (CMDB modülü açıksa)
+async function universeForm(record, done, defaults = {}) {
+  const cmdb = hasModule('cmdb') && !!META.def('cmdb_cis');
+  const cis = cmdb ? (await list('cmdb_cis').catch(() => [])).slice().sort((p, q) => String(p.name).localeCompare(String(q.name), TR)) : [];
+  const sel = h('select', {id: 'auCi'}, h('option', {value: '', text: '— Bağlanmadı —'}),
+    cis.map(c => h('option', {value: c.id, text: `${c.code} · ${c.name}`, selected: !!record && record.ci_id === c.id})));
+  const extra = cmdb ? h('label', {class: 'field wide', for: 'auCi'}, 'CMDB kaydı (uygulama için)', h('div', {class: 'control'}, sel,
+    h('div', {class: 'hint', text: 'Bağlanan öğenin riskleri önceliklendirmede sinyal olarak sayılır.'}))) : null;
+  return recordForm('audit_universe', record, {defaults, skip: ['ci_id'], extra, collect: () => (cmdb ? {ci_id: sel.value ? Number(sel.value) : null} : {}), onsaved: done});
+}
+CREATE.audit_universe = defaults => universeForm(null, r => { refreshList('audit_universe'); if (Router.parse().parts[0] === 'audit-plan') render(); else openRecord('audit_universe', r.id); }, defaults);
+EDIT.audit_universe = (record, done) => universeForm(record, done);
+FORM_SKIP.audit_universe = ['ci_id'];
+EXTRA_ACTIONS.audit_universe = u => (u.ci_id && hasModule('cmdb') && META.def('cmdb_cis') ? [btn('CMDB kaydını aç', () => openRecord('cmdb_cis', u.ci_id), 'ghost')] : []);
 PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
   const [plans, prios] = await Promise.all([api('audit_plans?order=-year'), api('audit_universe/priorities')]);
   const thisYear = new Date().getFullYear();
@@ -234,10 +323,11 @@ PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
   const can = canWrite('audit_plans');
   setPage('Denetim Planı', 'Risk bazlı yıllık iç denetim planı: denetim evreni öncelik puanına göre sıralanır; plan kalemleri denetime dönüşür ve gerçekleşme izlenir.', [
     can ? btn('+ Denetlenebilir birim', () => createRecord('audit_universe'), 'secondary') : null,
+    META.def('auditor_competences') ? btn('Denetçi yetkinlikleri', () => Router.go('r/auditor_competences'), 'ghost') : null,
     can && !plan ? btn(`${year} planını oluştur`, async () => { await api('audit_plans', {method: 'POST', body: {year, title: `${year} yılı iç denetim planı`}}); render(); }) : null]);
-  let planNode = empty(`${year} planı yok`, 'Planı oluşturup öncelikli birimleri ekleyin.');
+  let planNode = empty(`${year} planı yok`, 'Planı oluşturup öncelikli birimleri ekleyin.'); let planCtx = null;
   if (plan) {
-    const p = await api(`audit_plans/${plan.id}/context`);
+    const p = await api(`audit_plans/${plan.id}/context`); planCtx = p;
     const PROG = {not_started: ['Başlamadı', 'neutral'], scheduled: ['Denetim açıldı', 'purple'], in_progress: ['Sürüyor', 'warn'], done: ['Tamamlandı', 'good'], deferred: ['Ertelendi', 'neutral'], cancelled: ['İptal', 'neutral']};
     const quarters = ['Q1', 'Q2', 'Q3', 'Q4'].map(q => h('div', {class: 'panel quarter'}, h('h3', {text: META.option('audit_plan_items', 'quarter', q)}),
       h('ul', {class: 'mini'}, p.items.filter(i => i.quarter === q).map(i => h('li', {}, h('strong', {text: i.universe_name}),
@@ -247,15 +337,24 @@ PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
             const r = await api(`audit_plan_items/${i.id}/start`, {method: 'POST', body: {}}); toast('Denetim açıldı; kapsamı seçin'); Router.go('audit/' + r.audit_id); }, 'ghost small') : null))))));
     planNode = h('div', {},
       h('div', {class: 'panel-title'}, h('h3', {}, `${p.code} · ${p.title} `, display('audit_plans', 'status', p.status)),
-        h('div', {class: 'toolbar'}, can && p.status === 'draft' ? btn('Öncelikli birimleri ekle', async () => { const r = await api(`audit_plans/${p.id}/generate`, {method: 'POST', body: {limit: 12}}); toast(`${r.added} kalem eklendi`); render(); }, 'secondary') : null,
+        h('div', {class: 'toolbar'}, can && p.status === 'draft' ? btn('Öncelikli birimleri ekle', async () => { const r = await api(`audit_plans/${p.id}/generate`, {method: 'POST', body: {}}); toast(`${r.added} kalem eklendi`); render(); }, 'secondary') : null,
+          can && p.status !== 'closed' ? btn('Planı düzenle', () => recordForm('audit_plans', p, {only: p.status === 'draft' ? ['title', 'capacity_days', 'objectives', 'program_risks', 'notes'] : ['program_risks', 'notes'], onsaved: () => render()}), 'ghost') : null,
+          can && p.status !== 'draft' ? btn('Program gözden geçirmesi', () => reviewPlan(p), 'ghost') : null,
           S.me.role === 'ADMIN' && p.status === 'draft' && p.items.length ? (p.created_by === S.me.username
             ? h('span', {class: 'muted small', text: 'Planı siz hazırladınız; başka bir Yönetici onaylar (dört göz).'})
-            : btn('Planı onayla', async () => { await api(`audit_plans/${p.id}/approve`, {method: 'POST', body: {}}); toast('Plan onaylandı'); render(); })) : null,
+            : btn('Planı onayla', () => approvePlan(p))) : null,
           S.me.role !== 'ADMIN' && p.status === 'draft' && p.items.length ? h('span', {class: 'muted small', text: 'Taslak planı Yönetici onaylar.'}) : null,
           can && p.status === 'approved' ? btn('Planı kapat', () => closePlan(p), 'ghost') : null)),
-      p.approved_by ? h('div', {class: 'muted small', text: `Onaylayan: ${p.approved_by} · ${fmt.datetime(p.approved_at)}`}) : null,
+      p.approved_by ? h('div', {class: 'muted small', text: `Onaylayan: ${p.approved_by} · ${fmt.datetime(p.approved_at)}${p.approval_note ? ' · ' + p.approval_note : ''}`}) : null,
+      p.over_capacity ? h('div', {class: 'notice warn', text: `Planlanan iş yükü (${p.planned_days} adam-gün) kapasiteyi (${p.capacity_days} adam-gün) ${p.capacity_gap} gün aşıyor.${p.status === 'draft' ? ' Onay için gerekçe yazılır veya kalemler azaltılır.' : ''}`}) : null,
       statStrip([['Kalem', fmt.num(p.items.length, 0)], ['Tamamlanan', fmt.num(p.counts.done || 0, 0), 'good'], ['Süren', fmt.num((p.counts.in_progress || 0) + (p.counts.scheduled || 0), 0)],
-        ['Başlamayan', fmt.num(p.counts.not_started || 0, 0)], ['Gerçekleşme', fmt.pct(p.completion_pct)]]),
+        ['Başlamayan', fmt.num(p.counts.not_started || 0, 0)], ['Gerçekleşme', fmt.pct(p.completion_pct)],
+        ['İş yükü / kapasite', `${fmt.num(p.planned_days, 0)} / ${p.capacity_days ? fmt.num(p.capacity_days, 0) : '—'} gün`, p.over_capacity ? 'bad' : '']]),
+      p.days_estimated ? h('p', {class: 'muted small', text: `${p.days_estimated} kalemin süresi yazılmadığı için ${p.default_days} adam-gün varsayıldı (politika: audit_plan.selection).`}) : null,
+      p.objectives || p.program_risks || p.review_note ? h('div', {class: 'grid two'},
+        p.objectives || p.program_risks ? section('Program hedefleri ve riskleri', kv([['Hedefler', p.objectives ? h('div', {class: 'clause-text', text: p.objectives}) : null],
+          ['Program riskleri', p.program_risks ? h('div', {class: 'clause-text', text: p.program_risks}) : null]])) : null,
+        p.review_note ? section('Son program gözden geçirmesi', kv([['Not', h('div', {class: 'clause-text', text: p.review_note})], ['Gözden geçiren', personName(p.reviewed_by)], ['Tarih', fmt.datetime(p.reviewed_at)]])) : null) : null,
       h('div', {class: 'grid four'}, quarters));
   }
   const top = prios.slice(0, 15);
@@ -263,10 +362,10 @@ PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
     h('div', {class: 'filters'}, h('label', {}, 'Yıl ', h('select', {class: 'compact', onchange: e => Router.go('audit-plan?year=' + e.target.value)},
       [...new Set([...plans.map(p => p.year), year, thisYear + 1])].sort().map(y => h('option', {value: y, text: y, selected: y === year}))))),
     h('div', {class: 'panel'}, planNode),
-    panel('Denetim evreni — öncelik sırası', top.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Birim', 'Tür', 'Puan', 'Gerekçe'].map((t, i) => h('th', {class: i === 2 ? 'num' : '', text: t})))),
+    panel('Denetim evreni — öncelik sırası', h('div', {}, planCtx ? h('p', {class: 'muted small', text: priorityNote(planCtx)}) : null, top.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Birim', 'Tür', 'Puan', 'Gerekçe'].map((t, i) => h('th', {class: i === 2 ? 'num' : '', text: t})))),
       h('tbody', {}, top.map(u => h('tr', {class: 'clickable', onclick: () => openRecord('audit_universe', u.universe_id)}, h('td', {class: 'cell-primary'}, u.name, u.due ? h('span', {class: 'cell-sub', text: 'Denetim zamanı geldi'}) : null),
         h('td', {}, display('audit_universe', 'entity_type', u.entity_type)), h('td', {class: 'num'}, h('strong', {text: fmt.num(u.score, 0)}), progressBar(u.score)),
-        h('td', {class: 'small', text: u.reasons.join(' · ')})))))) : empty('Denetim evreni boş', 'Süreç, şirket, tedarikçi ve uygulamaları denetlenebilir birim olarak ekleyin.'),
+        h('td', {class: 'small', text: u.reasons.join(' · ')})))))) : empty('Denetim evreni boş', 'Süreç, şirket, tedarikçi ve uygulamaları denetlenebilir birim olarak ekleyin.')),
       h('a', {class: 'btn ghost small', href: '#/r/audit_universe', text: 'Tümü →'})));
 };
 
@@ -594,22 +693,45 @@ function acknowledgeDialog(item) {
 // ------------------------------------------------------------------ uygulanabilirlik bildirimi (SoA)
 const SOA_STATE = {implemented: ['Uygulanıyor', 'good'], partial: ['Kısmen', 'warn'], not_implemented: ['Uygulanmıyor', 'bad'], not_applicable: ['Kapsam dışı', 'neutral']};
 PAGES.soa = async function soaPage(parts, params) {
-  const id = Number(parts[1]); const d = await api(`standards/${id}/soa`); const st = d.standard;
+  const id = Number(parts[1]); const version = params.get('version');
+  const d = await api(`standards/${id}/soa` + (version ? '?version=' + encodeURIComponent(version) : '')); const st = d.standard;
   const filter = params.get('state') || '';
-  setPage('Uygulanabilirlik Bildirimi', `${st.code} ${st.version || ''} · ${st.name}`, [btn('CSV indir', () => download(`standards/${id}/soa?format=csv`, 'soa.csv'), 'secondary'), btn('Yazdır', () => window.print(), 'secondary')],
-    [['Standart Kütüphanesi', 'library'], [stdName(st), 'standard/' + id]]);
+  const q = version ? '?version=' + encodeURIComponent(version) : '';
+  const go = extra => Router.go(`soa/${id}?` + new URLSearchParams({...(version ? {version} : {}), ...extra}));
+  setPage('Uygulanabilirlik Bildirimi', `${st.code} ${st.version || ''} · ${st.name}`, [btn('CSV indir', () => download(`standards/${id}/soa${q ? q + '&' : '?'}format=csv`, 'soa.csv'), 'secondary'), btn('Yazdır', () => window.print(), 'secondary'),
+    !version && S.me.role === 'ADMIN' && !S.me.external ? btn('SoA\'yı onayla', () => approveSoa(id), 'secondary') : null],
+    S.me.external ? [] : [['Standart Kütüphanesi', 'library'], [stdName(st), 'standard/' + id]]);
   const rowsShown = d.rows.filter(r => !filter || r.state === filter);
-  content(h('div', {class: 'notice small', text: d.note}),
+  const seal = d.seal ? h('div', {class: 'notice' + (d.seal.verified ? '' : ' bad')},
+    h('strong', {text: `Onaylı sürüm ${d.seal.version} · ${personName(d.seal.approved_by)} · ${fmt.datetime(d.seal.approved_at)}`}),
+    d.seal.note ? h('div', {class: 'small', text: d.seal.note}) : null, h('div', {class: 'small mono', text: 'SHA-256: ' + d.seal.sha256}),
+    h('div', {class: 'small', text: d.seal.verified ? 'Bütünlük doğrulandı: içerik onaylandığı andan beri değişmedi.' : 'UYARI: içerik özetle uyuşmuyor.'})) : null;
+  const versions = (d.versions || []).length ? h('div', {class: 'toolbar no-print'}, h('span', {class: 'muted small', text: 'Onaylı sürümler:'}),
+    btn('Güncel', () => Router.go('soa/' + id), version ? 'ghost small' : 'small'),
+    d.versions.map(v => btn(String(v.version), () => Router.go(`soa/${id}?version=${v.version}`), String(v.version) === version ? 'small' : 'ghost small', {title: `${fmt.datetime(v.approved_at)} · ${v.approved_by}`}))) : null;
+  content(seal || h('div', {class: 'notice small', text: d.note}), versions,
+    d.changed_since_approval ? h('div', {class: 'notice warn', text: 'SoA son onaylı sürümden bu yana değişti (uygulanabilirlik, kontrol veya sonuçlar). Gözden geçirip yeniden onaylayın.'}) : null,
+    !version && !S.me.external && !(d.versions || []).length ? h('div', {class: 'notice warn', text: 'Bu SoA henüz onaylanmadı. Yönetici onayladığında o anki hâl değişmez sürüm olarak saklanır (ISO/IEC 27001 md. 6.1.3 d).'}) : null,
+    d.missing_inclusion ? h('p', {class: 'muted small', text: `${d.missing_inclusion} uygulanabilir maddede dahil etme gerekçesi yazılmadı (madde ayrıntısında "Dahil etme gerekçesi").`}) : null,
     h('div', {class: 'stat-strip'}, Object.entries(SOA_STATE).map(([k, [label, cls]]) => h('button', {type: 'button', class: 'stat ' + (filter === k ? 'on ' : '') + cls,
-      onclick: () => Router.go(`soa/${id}` + (filter === k ? '' : '?state=' + k))}, h('span', {class: 'stat-value', text: fmt.num(d.counts[k], 0)}), h('span', {class: 'stat-label', text: label})))),
+      onclick: () => go(filter === k ? {} : {state: k})}, h('span', {class: 'stat-value', text: fmt.num(d.counts[k], 0)}), h('span', {class: 'stat-label', text: label})))),
     h('div', {class: 'panel'}, h('div', {class: 'tablewrap'}, h('table', {class: 'soa'}, h('thead', {}, h('tr', {}, ['Madde', 'Uygulanabilir / gerekçe', 'Kontroller ve son sonuç', 'Durum'].map(t => h('th', {text: t})))),
-      h('tbody', {}, rowsShown.map(r => h('tr', {class: 'clickable', onclick: () => DETAILS.clauses(r.id)},
+      h('tbody', {}, rowsShown.map(r => h('tr', S.me.external ? {} : {class: 'clickable', onclick: () => DETAILS.clauses(r.id)},
         h('td', {class: 'cell-primary'}, r.code, h('span', {class: 'cell-sub', text: r.title})),
-        h('td', {}, r.applicable ? 'Evet' : h('span', {}, 'Hayır', h('span', {class: 'cell-sub', text: r.justification || ''}))),
-        h('td', {}, r.controls.length ? h('div', {class: 'chips'}, r.controls.map(k => h('span', {class: 'chip', title: k.name}, k.code, ' ', k.last_status ? resultPill(k.last_status) : pill('test yok', 'neutral')))) : h('span', {class: 'muted', text: '—'}),
+        h('td', {}, r.applicable ? h('span', {}, 'Evet', h('span', {class: 'cell-sub', text: r.inclusion_justification || ''})) : h('span', {}, 'Hayır', h('span', {class: 'cell-sub', text: r.justification || ''}))),
+        h('td', {}, r.controls.length ? h('div', {class: 'chips'}, r.controls.map(k => h('span', {class: 'chip', title: k.name}, k.code, ' ', k.last_status ? resultPill(k.last_status) : pill('test yok', 'neutral'),
+          k.test_state === 'overdue' ? pill('test gecikti', 'warn') : null))) : h('span', {class: 'muted', text: '—'}),
           r.exceptions.length ? h('div', {class: 'small', text: 'İstisna: ' + r.exceptions.join(', ')}) : null, r.documents.length ? h('div', {class: 'small muted', text: r.documents.join(' · ')}) : null),
         h('td', {}, pill(SOA_STATE[r.state][0], SOA_STATE[r.state][1]), r.open_findings ? h('span', {class: 'cell-sub', text: r.open_findings + ' açık bulgu'}) : null))))))));
 };
+
+function approveSoa(id) {
+  transition('SoA\'yı onayla', 'SoA\'nın şu anki hâli (uygulanabilirlik, gerekçeler, kontroller ve sonuçlar) yeni onaylı sürüm olarak SHA-256 özetiyle saklanır; sonradan değiştirilemez.',
+    'Onay notu (en az 10 karakter)', 'Onayla', note => {
+      if (note.length < 10) throw new Error('Onay notunu yazın (en az 10 karakter)');
+      return api(`standards/${id}/soa/approve`, {method: 'POST', body: {note}}).then(r => { toast(`SoA sürüm ${r.version} onaylandı`); render(); });
+    });
+}
 
 // ------------------------------------------------------------------ kullanıcı formu: süreli erişim ve dış denetçi
 async function accessForm(user, done) {

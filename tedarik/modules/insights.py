@@ -539,6 +539,10 @@ def my_work(c):
         take("exceptions_to_approve", "policy_exceptions", f"""SELECT id, code, title, risk_level, start_date AS due_date
             FROM tdr_policy_exceptions WHERE status='requested' AND COALESCE(requested_by,'') NOT IN ({marks})
             AND owner NOT IN ({marks}) ORDER BY start_date""", (*names, *names))
+        # DNT-AN-27 (K-068): "Katılmıyor" yanıtı verilmiş, Yönetici kararı bekleyen bulgular
+        take("findings_escalated", "findings", f"""SELECT id, code, title, severity, owner, responded_at
+            FROM tdr_findings WHERE escalation_status='pending' AND status IN ('open','in_progress')
+            AND COALESCE(owner,'') NOT IN ({marks}) ORDER BY responded_at""", names)
     if c.principal.can("write"):                         # yanıt en az yazma seviyesi ister (RSK-AN-37, K-046)
         take("rcsa", "rcsa_items", f"""SELECT i.id, k.code, k.title, k.due_date, i.item_type, i.risk_id, i.control_id
             FROM tdr_rcsa_items i JOIN tdr_rcsa_campaigns k ON k.id=i.campaign_id WHERE i.respondent IN ({marks})

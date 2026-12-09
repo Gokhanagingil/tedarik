@@ -3503,6 +3503,113 @@ class VolumeSections:
         R.seal_report(ctx(admin, None, {"title": "Yönetim Kurulu risk raporu — 4. çeyrek (sentetik)",
                                         "note": "Risk Komitesi toplantısına sunulan tarihli rapor."}))
 
+    def volume_assurance_k068(self):
+        """K-068 (Bölüm 06 denetim ve güvence), uygulamanın kendi işlevleriyle:
+        - Denetçi yetkinlik kayıtları (DNT-AN-09); yıllık planın hedefleri, program riskleri, onay notu ve program gözden
+          geçirmesi (DNT-AN-03/07); CMDB kaydına bağlı uygulama türünde denetlenebilir birim (DNT-AN-04).
+        - Çalışma kâğıtları kontrolün aynı denetimdeki test sonucuna bağlı (DNT-AN-12).
+        - Katılmama yanıtı Yönetici kararında (DNT-AN-27); doğrulamadan gerekçeyle iade edilmiş DÖF, faaliyet türü ve
+          etkinlik kontrol tarihi (DNT-AN-31/33).
+        - Mühürlü denetim raporunun dağıtımı (DNT-AN-36); dahil etme gerekçeleri ve onaylı SoA sürümü (DNT-AN-38);
+          kısıtlı bir kanıt gerekçeyle dış denetçiye açık (DNT-AN-22)."""
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from . import crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import assurance as A, compliance as C, grc as G
+        db = self.db
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+        auditor = Principal("can.ozturk", "AUDITOR", "session", "Can Öztürk")
+
+        def ctx(principal, record_id=None, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+        std = {r["code"]: r["id"] for r in rows(db, "SELECT id, code FROM tdr_standards WHERE code IN "
+                                                    "('ISO/IEC 27001', 'ISO/IEC 20000-1') ORDER BY id")}
+        for username, std_code, level, qualification, until in (
+                ("can.ozturk", "ISO/IEC 27001", "lead_auditor", "ISO/IEC 27001 Baş Denetçi eğitimi ve sınavı (sentetik)", 420),
+                ("can.ozturk", "ISO/IEC 20000-1", "auditor", "ISO/IEC 20000-1 İç Denetçi eğitimi (sentetik)", 150),
+                ("selin.aydin", None, "auditor", "Mesleki iç denetim sertifikası (sentetik)", 700)):
+            if std_code and std_code not in std:
+                continue
+            crud.insert(db, A.COMPETENCES, {"username": username, "standard_id": std.get(std_code), "competence": level,
+                                            "qualification": qualification, "valid_until": day(until), "notes": TAG}, admin)
+        year = date.today().year
+        current = one(db, "SELECT id FROM tdr_audit_plans WHERE year=? AND status='approved'", (year,))
+        if current:
+            db.execute("UPDATE tdr_audit_plans SET objectives=?, program_risks=?, approval_note=? WHERE id=?", (
+                "Yüksek riskli süreçlerin ve kritik tedarikçilerin en az bir kez denetlenmesi; önceki yıl bulgularının "
+                "kapanışının doğrulanması; ISO/IEC 27001 gözetim denetimine hazırlık.",
+                "Tek baş denetçiye bağımlılık; dördüncü çeyrekte yıl sonu kapanışı nedeniyle denetlenenlere erişim güçlüğü.",
+                "Denetim Komitesi toplantısında onaylandı (sentetik).", current["id"]))
+            A.review_plan(ctx(auditor, current["id"], {"note": "Üçüncü çeyrek gözden geçirmesi: dört kalem tamamlandı, bir "
+                                                               "kalem kapasite nedeniyle ertelendi; dış kaynak desteği "
+                                                               "gelecek yıl planına alındı (sentetik)."}))
+        draft = one(db, "SELECT id FROM tdr_audit_plans WHERE year=? AND status='draft'", (year + 1,))
+        if draft:
+            crud.update(db, A.PLANS, draft["id"], {
+                "objectives": "Bulut hizmet sağlayıcılarının ve ödeme süreçlerinin denetimi; SoA'daki kısmi maddelerin "
+                              "kapatılması.",
+                "program_risks": "Yeni denetçi adayının yetkinlik kaydı henüz yok; ikinci yarıda kapasite açığı."}, auditor)
+        if "id" in db.columns("tdr_cmdb_cis"):
+            ci = one(db, "SELECT id, name FROM tdr_cmdb_cis WHERE ci_class IN ('business_app', 'application') ORDER BY "
+                         "CASE business_criticality WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, id LIMIT 1")
+            if ci and not one(db, "SELECT id FROM tdr_audit_universe WHERE ci_id=?", (ci["id"],)):
+                crud.insert(db, A.UNIVERSE, {"name": f"{ci['name']} uygulaması", "entity_type": "application",
+                                             "ci_id": ci["id"], "inherent_rating": 4, "frequency_months": 12,
+                                             "description": "Kritik iş uygulaması; CMDB kaydındaki riskler önceliğe "
+                                                            "sayılır. " + TAG}, auditor)
+        for w in rows(db, "SELECT id, audit_id, control_id, result FROM tdr_workpapers WHERE execution_id IS NULL AND "
+                          "result IS NOT NULL AND control_id IS NOT NULL"):
+            x = one(db, "SELECT id, status FROM tdr_executions WHERE audit_id=? AND control_id=? ORDER BY executed_at DESC, "
+                        "id DESC LIMIT 1", (w["audit_id"], w["control_id"]))
+            if x and x["status"] == w["result"]:
+                db.execute("UPDATE tdr_workpapers SET execution_id=? WHERE id=?", (x["id"], w["id"]))
+        for k, f in enumerate(rows(db, "SELECT id FROM tdr_findings WHERE response_status='disagreed' AND status IN "
+                                       "('open','in_progress') AND escalation_status IS NULL ORDER BY id")):
+            db.execute("UPDATE tdr_findings SET escalation_status='pending' WHERE id=?", (f["id"],))
+            if k:
+                A.decide_escalation(ctx(admin, f["id"], {"decision": "maintain", "note": "Müşteri onaylı istisna yazısı "
+                                                                                         "kontrol kapsamını değiştirmiyor; "
+                                                                                         "bulgu sürdürülür (sentetik)."}))
+        for a in rows(db, "SELECT id, closed_at FROM tdr_grc_actions WHERE status='completed' AND effectiveness_due IS NULL "
+                          "ORDER BY id LIMIT 4"):
+            closed = date.fromisoformat(str(a["closed_at"] or day(-30))[:10])
+            db.execute("UPDATE tdr_grc_actions SET effectiveness_due=? WHERE id=?",
+                       ((closed + timedelta(days=90)).isoformat(), a["id"]))
+        for a in rows(db, "SELECT id FROM tdr_grc_actions WHERE status='open' AND action_type='corrective' ORDER BY id LIMIT 2"):
+            db.execute("UPDATE tdr_grc_actions SET action_type='correction' WHERE id=?", (a["id"],))
+        returned = one(db, "SELECT id FROM tdr_grc_actions WHERE status='validation' AND COALESCE(owner, '')<>'can.ozturk' "
+                           "ORDER BY id LIMIT 1")
+        if returned:
+            G.return_action(ctx(auditor, returned["id"], {"note": "Örneklemdeki üç kayıtta onay hâlâ eksik; yeni süreç "
+                                                                   "adımı uygulanmamış görünüyor (sentetik)."}))
+        report = one(db, """SELECT a.id FROM tdr_audits a WHERE a.status IN ('completed','closed') AND a.kind='internal'
+            AND EXISTS (SELECT 1 FROM tdr_audit_report_versions v WHERE v.audit_id=a.id)
+            AND NOT EXISTS (SELECT 1 FROM tdr_audit_report_distributions d WHERE d.audit_id=a.id)
+            ORDER BY COALESCE(a.actual_end, a.planned_end) DESC, a.id DESC LIMIT 1""")
+        if report:
+            A.publish_report(ctx(auditor, report["id"], {"recipients": ["selin.aydin", "Denetim Komitesi"],
+                                                          "note": "Denetim Komitesi toplantısı öncesi dağıtım (sentetik)."}))
+        if "ISO/IEC 27001" in std:
+            for code, text in (("A.5.19", "Kritik tedarikçilerden kaynaklanan bilgi güvenliği riskleri risk işleme planında "
+                                          "yer alıyor."),
+                               ("A.5.23", "Bulut hizmetleri kullanılıyor; KVKK ve sözleşme yükümlülükleri gerektiriyor."),
+                               ("A.5.30", "İş sürekliliği gereksinimleri BİA ile belirlendi; BT hazırlığı zorunlu.")):
+                db.execute("UPDATE tdr_clauses SET inclusion_justification=? WHERE standard_id=? AND code=? AND applicable=1 "
+                           "AND inclusion_justification IS NULL", (text + " (sentetik)", std["ISO/IEC 27001"], code))
+            if not one(db, "SELECT id FROM tdr_soa_versions WHERE standard_id=?", (std["ISO/IEC 27001"],)):
+                C.approve_soa(ctx(admin, std["ISO/IEC 27001"], {"note": "Yönetim gözden geçirmesinde onaylandı; risk işleme "
+                                                                         "planı ile uyumlu (sentetik)."}))
+        evidence = one(db, """SELECT e.id FROM tdr_evidence e WHERE e.confidentiality='restricted' AND e.external_visible=0
+            AND EXISTS (SELECT 1 FROM tdr_evidence_audits m WHERE m.evidence_id=e.id) ORDER BY e.id LIMIT 1""")
+        if evidence:
+            G.external_access(ctx(admin, evidence["id"], {"open": True, "reason": "Gözetim denetiminde dış denetçinin "
+                                                                                 "incelemesi gerekiyor (sentetik)."}))
+
+
+# K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
+
     def volume_k070_process_docs(self):
         """K-070 (Bölüm 08 süreç, doküman, CMDB), uygulamanın kendi kuralları ve işlevleriyle:
         - Süreçlerin dönemsel gözden geçirmesi (SDV-AN-05): geçmiş gözden geçirme notları; "Olay Yönetimi" ve "Kapasite
@@ -3799,4 +3906,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"),
                    ("volume_health_history", "insights"), ("volume_risk_governance", "risks"),
                    ("volume_bcm_k069", "continuity"), ("volume_k070_process_docs", "core"),
-                   ("volume_compliance_k067", "grc"))
+                   ("volume_compliance_k067", "grc"),
+                   ("volume_assurance_k068", "grc"))

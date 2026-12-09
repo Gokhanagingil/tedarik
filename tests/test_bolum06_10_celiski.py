@@ -118,7 +118,9 @@ class DisDenetciGorunurlugu(GuvenceBase):
             db.execute("UPDATE users SET must_change_password=0 WHERE id=?", (uid,))
             db.execute("INSERT INTO tdr_user_roles (user_id, role, assigned_by, assigned_at) VALUES (?,?,?,?)",
                        (uid, "AUDITOR", "dev", "2026-01-01T00:00:00+00:00"))
-        other = self.ok("POST", "/audits", {"name": "Başka denetim", "standard_ids": [self.std], "clause_ids": [self.cl1]})["id"]
+        other = self.ok("POST", "/audits", {"name": "Başka denetim", "standard_ids": [self.std], "clause_ids": [self.cl1],
+                                            "kind": "certification"})["id"]
+        self.ok("PATCH", f"/audits/{self.audit}", {"kind": "certification"})    # DNT-AN-44 (K-068): son denetim türü
         outside = self.ok("POST", "/controls", {"name": "Kapsam dışı kontrol"})["id"]
         f_other = self.ok("POST", "/findings", {"title": "Başka denetimin bulgusu", "audit_id": other,
                                                 "control_id": self.ctl}, app=self.auditor)["id"]

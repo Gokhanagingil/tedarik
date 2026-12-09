@@ -57,6 +57,7 @@ CONTEXT = {
     "audit-plan": ("denetci", "1-yillik-plan"), "r/audits": ("denetci", "2-denetimi-kurmak"), "audit": ("denetci", "2-denetimi-kurmak"),
     "audit-report": ("denetci", "8-rapor-ve-tamamlama"), "r/evidence_requests": ("denetci", "3-kanit-istemek"),
     "archive": ("denetci", "denetim-arsivi"), "r/audit_universe": ("denetci", "1-yillik-plan"),
+    "r/auditor_competences": ("denetci", "1-yillik-plan"),
     "bcm": ("is-surekliligi", "akis"), "crisis": ("is-surekliligi", "kriz-yonetimi"), "r/bias": ("is-surekliligi", "is-etki-analizi-bia"),
     "r/bc_plans": ("is-surekliligi", "sureklilik-planlari"), "r/bc_exercises": ("is-surekliligi", "tatbikatlar"),
     "r/bc_exercise_programs": ("is-surekliligi", "tatbikatlar"),

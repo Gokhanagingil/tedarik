@@ -33,6 +33,7 @@ FIELDS = {
     # uyum ve denetim
     "objectives": ("owner",), "controls": ("owner", "performer"), "findings": ("owner",), "grc_actions": ("owner",),
     "audit_universe": ("owner",), "certifications": ("owner",), "obligations": ("owner",),
+    "auditor_competences": ("username",),                                   # K-068 (DNT-AN-07)
     "policy_exceptions": ("owner",), "evidence_requests": ("assignee",), "access_reviews": ("reviewer",),
     "control_tasks": ("assignee",),
     # süreklilik

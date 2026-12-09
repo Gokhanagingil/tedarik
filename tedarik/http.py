@@ -49,10 +49,13 @@ EXTERNAL_PATHS = re.compile(
     r"|/api/tdr/evidence(/\d+(/context|/files/\d+)?)?"
     r"|/api/tdr/executions/\d+(/context)?"
     r"|/api/tdr/(evidence_requests|workpapers|certifications)(/\d+)?"
-    r"|/api/tdr/standards(/\d+(/tree)?)?|/api/tdr/clauses(/\d+)?|/api/tdr/controls(/\d+)?"
+    r"|/api/tdr/standards(/\d+(/tree|/soa)?)?|/api/tdr/clauses(/\d+)?|/api/tdr/controls(/\d+)?"
     # KNT-AN-44 (K-067): `external.compliance_view` açıksa atanmış denetimlerle süzülmüş izlenebilirlik ve Uyum Panosu
     # (politika ve süzgeç uç noktanın kendisinde uygulanır; kapalıyken 403)
     r"|/api/tdr/standards/\d+/traceability|/api/tdr/grc/compliance|/api/tdr/grc/external-scope)$")
+# DNT-AN-48 (K-068): dış denetçinin okumaları iz kaydına yazılır (indirme ayrıca DOWNLOAD olarak yazılır); arayüz
+# meta verisi, kılavuz ve oturum bilgisi okuma sayılmaz
+EXTERNAL_READ_SKIP = re.compile(r"^/api/(me|tdr/metadata|tdr/help(/.*)?|tdr/evidence/\d+/files/\d+)$")
 MFA_SETUP_MESSAGE = "İki adımlı doğrulamayı kurmanız gerekiyor"
 EXTERNAL_WRITES = {"/api/logout", "/api/change-password", "/api/mfa/setup", "/api/mfa/confirm", "/api/mfa/disable"}
 
@@ -61,6 +64,18 @@ def external_allowed(method, path):
     if method != "GET":
         return path in EXTERNAL_WRITES
     return bool(EXTERNAL_PATHS.match(path))
+
+
+def _log_external_read(db, principal, url):
+    """DNT-AN-48 (K-068): dış denetçinin başarılı okuması (liste, kayıt, bağlam, rapor) iz kaydına yazılır."""
+    if not url.path.startswith("/api/") or EXTERNAL_READ_SKIP.match(url.path):
+        return
+    from .modules.core import policy
+    if not policy(db, "audit.external_read_log", True):
+        return
+    parts = url.path[len("/api/tdr/"):].split("/") if url.path.startswith("/api/tdr/") else [url.path]
+    object_id = parts[1] if len(parts) > 1 and parts[1].isdigit() else None
+    audit.log(db, principal, "READ", parts[0][:60], object_id, {"path": url.path, "query": url.query[:300] or None})
 
 
 def _idem_owner(principal):
@@ -193,6 +208,8 @@ class App:
                 result = fn(Ctx(self, db, principal, params, dict(parse_qsl(url.query)), body,
                                 headers, client, url.query))
                 status, payload = result if isinstance(result, tuple) else (200, result)
+                if principal is not None and principal.external and method == "GET" and status < 300:
+                    _log_external_read(db, principal, url)
                 if idem and isinstance(payload, dict):
                     db.execute("DELETE FROM tdr_idempotency WHERE created_at < ?", (_idem_cutoff(),))
                     stored = {k: v for k, v in payload.items() if k not in SECRET_KEYS}

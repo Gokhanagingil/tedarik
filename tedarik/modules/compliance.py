@@ -8,8 +8,11 @@
 - Okundu beyanı (attestation): yayımlanmış politikanın geçerli revizyonu için kampanya; hedef kişiler beyanı kendisi verir,
   verilen beyan değiştirilemez; kampanya kapanınca sonuç dosyası kanıt olarak politikaya eşli kontrollere bağlanır.
 - Uygulanabilirlik bildirimi (SoA): maddenin uygulanabilirliği, gerekçesi, karşılayan kontroller ve son sonuçları,
-  istisnalar, dokümanlar ve maddeyi etkileyen açık bulgular; yazdırılabilir ve CSV.
+  istisnalar, dokümanlar ve maddeyi etkileyen açık bulgular; yazdırılabilir ve CSV. K-068: Yönetici onayıyla
+  değişmez sürüm (SHA-256), dahil etme gerekçesi, test sıklığı geçmiş kontrolde "Kısmen", isteğe bağlı dış denetçi
+  erişimi (atanmış denetimin standartları).
 """
+import hashlib
 import io
 import json
 from datetime import date, timedelta
@@ -21,7 +24,7 @@ from ..http import API, Raw
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
 from .core import POLICY_RULES, SECOND_LINE_ROLES, _bool_rule, policy, second_line_guard
-from .grc import ASSURANCE, CONTRIBUTORS, _date, _ids, store_file, test_state
+from .grc import ASSURANCE, CONTRIBUTORS, _date, _external, _external_controls, _ids, store_file, test_state
 
 M = "grc"
 SYSTEM = authz.Principal("system", "ADMIN", "system", "Zamanlanmış görev")   # günlük iş (hatırlatma, kendiliğinden kapanış)
@@ -104,7 +107,18 @@ DEFAULT_POLICIES = {
                                      "gider; son tarih geçince kişiye ve birim yöneticisine üst bildirim gider (KNT-AN-31)."),
     "attestation.auto_close_days": (30, "Okundu beyanı kampanyası son tarihten bu kadar gün sonra kendiliğinden kapanır "
                                         "ve sonuç kanıtı üretilir. 0: kendiliğinden kapanmaz (KNT-AN-31)."),
+    # K-068 (Bölüm 06)
+    "soa.stale_tests_partial": (True, "SoA'da test sıklığı geçmiş (gecikmiş) kontrolün son başarılı sonucu yeterli "
+                                      "sayılmaz; madde \"Kısmen\" olur (DNT-AN-40)."),
+    "audit.external_soa": (False, "Dış denetçi, atandığı denetimin kapsamındaki standartların SoA'sını salt okunur görür "
+                                  "(DNT-AN-41). Varsayılan kapalı."),
 }
+
+# DNT-AN-38 (K-068): SoA onayı; onaylanan hâl değişmez sürüm olarak SHA-256 ile saklanır (ISO/IEC 27001 md. 6.1.3 d)
+SOA_VERSIONS = Resource("soa_versions", "SoA sürümleri", {
+    "standard_id": fk("standards"), "version": "INTEGER NOT NULL", "content": "TEXT NOT NULL", "sha256": "TEXT NOT NULL",
+    "note": "TEXT", "approved_by": "TEXT NOT NULL", "approved_at": "TIMESTAMP NOT NULL"},
+    module=M, api=(), search=(), immutable=True, unique=(("standard_id", "version"),))
 RISK_SCORES = {"low": (2, 2), "medium": (3, 3), "high": (3, 5), "critical": (5, 5)}   # onayda açılan riskin ilk puanı
 
 
@@ -123,6 +137,12 @@ POLICY_RULES.update({"exceptions.max_days": _int_between(1, 1095, "En uzun süre
                      "obligation.review_warning_days": _int_between(1, 180, "Hatırlatma (gün)"),
                      "attestation.reminder_days": _int_between(0, 60, "Hatırlatma (gün)"),
                      "attestation.auto_close_days": _int_between(0, 365, "Kendiliğinden kapanış (gün)")})
+POLICY_RULES.update({"soa.stale_tests_partial": lambda v: _bool_check(v), "audit.external_soa": lambda v: _bool_check(v)})
+
+
+def _bool_check(value):
+    from .core import _bool_rule
+    _bool_rule(value, "Değer")
 
 
 def _today():
@@ -1050,14 +1070,21 @@ def my_attestations(c):
 
 # ------------------------------------------------------------------ uygulanabilirlik bildirimi (SoA)
 
-def soa_data(db, standard_id):
+def soa_data(db, standard_id, principal=None):
     from .grc_library import findings_for_clause
     std = crud.get(db, RESOURCES["standards"], standard_id)
-    clauses = rows(db, """SELECT cl.id, cl.code, cl.title, cl.clause_type, cl.applicable, cl.justification, cl.parent_id,
+    clauses = rows(db, """SELECT cl.id, cl.code, cl.title, cl.clause_type, cl.applicable, cl.justification,
+        cl.inclusion_justification, cl.parent_id,
         (SELECT COUNT(*) FROM tdr_clauses ch WHERE ch.parent_id=cl.id) AS children FROM tdr_clauses cl
         WHERE cl.standard_id=? ORDER BY COALESCE(cl.position, 0), cl.code""", (standard_id,))
+    stale_partial = bool(policy(db, "soa.stale_tests_partial", True))
+    visible_controls = None
+    if _external(principal):                   # DNT-AN-41: dış denetçi yalnızca atandığı denetimlerin kontrollerini görür
+        sql, args = _external_controls(principal)
+        visible_controls = {r["id"] for r in rows(db, f"SELECT id FROM tdr_controls WHERE {sql}", args)}
     controls = {}
-    for r in rows(db, """SELECT m.clause_id, k.id, k.code, k.name, k.active, (SELECT x.status FROM tdr_executions x
+    for r in rows(db, """SELECT m.clause_id, k.id, k.code, k.name, k.active, k.frequency, k.test_frequency,
+            (SELECT x.status FROM tdr_executions x
             WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC LIMIT 1) AS last_status,
             (SELECT x.executed_at FROM tdr_executions x WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC
              LIMIT 1) AS last_at FROM tdr_control_clauses m JOIN tdr_controls k ON k.id=m.control_id
@@ -1078,11 +1105,14 @@ def soa_data(db, standard_id):
             continue                                      # başlık maddeleri SoA satırı değildir
         ks = [k for k in controls.get(cl["id"], []) if k["active"]]
         statuses = [k["last_status"] for k in ks]
+        for k in ks:                                 # DNT-AN-40 (K-068): test sıklığına göre sonucun yaşı
+            k["test_state"] = test_state(k, {"executed_at": k["last_at"]} if k["last_at"] else None)["state"]
+        stale = sorted(k["code"] for k in ks if k["test_state"] == "overdue")
         if not cl["applicable"]:
             state = "not_applicable"
         elif not ks:
             state = "not_implemented"
-        elif statuses and all(s == "pass" for s in statuses):
+        elif statuses and all(s == "pass" for s in statuses) and not (stale_partial and stale):
             state = "implemented"
         else:
             state = "partial"
@@ -1093,35 +1123,121 @@ def soa_data(db, standard_id):
                 state = "partial"
         counts[state] += 1
         exc = sorted({x for k in ks for x in exceptions.get(k["id"], [])})
+        shown = [k for k in ks if visible_controls is None or k["id"] in visible_controls]
         out.append({"id": cl["id"], "code": cl["code"], "title": cl["title"], "applicable": cl["applicable"],
-                    "justification": cl["justification"], "state": state,
+                    "justification": cl["justification"], "inclusion_justification": cl["inclusion_justification"],
+                    "state": state, "stale": stale if visible_controls is None else [],
                     "controls": [{"code": k["code"], "name": k["name"], "last_status": k["last_status"],
-                                  "last_at": k["last_at"]} for k in ks],
-                    "documents": documents.get(cl["id"], []), "exceptions": exc,
+                                  "last_at": k["last_at"], "test_state": k["test_state"]} for k in shown],
+                    "documents": documents.get(cl["id"], []), "exceptions": exc if visible_controls is None else [],
                     "open_findings": len(findings_cache.get(cl["id"], []))})
     return {"standard": std, "rows": out, "counts": counts, "generated_at": utcnow(),
-            "note": "Uygulama durumu kontrollerin en son test sonucundan ve maddeyi etkileyen açık bulgulardan türetilir; "
-                    "sertifikasyon kararı değildir."}
+            "note": "Uygulama durumu kontrollerin en son test sonucundan, test sıklığından ve maddeyi etkileyen açık "
+                    "bulgulardan türetilir; sertifikasyon kararı değildir."}
+
+
+def _soa_canonical(data):
+    """Onaylanan ve karşılaştırılan içerik: standart, satırlar ve sayımlar (üretim zamanı hariç)."""
+    body = {"standard": {k: data["standard"].get(k) for k in ("id", "code", "name", "version")},
+            "rows": data["rows"], "counts": data["counts"]}
+    return json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _soa_versions(db, standard_id):
+    return rows(db, "SELECT version, sha256, note, approved_by, approved_at FROM tdr_soa_versions WHERE standard_id=? "
+                    "ORDER BY version DESC", (standard_id,))
+
+
+def _soa_external_guard(c):
+    """DNT-AN-41 (K-068): dış denetçi SoA'yı yalnızca politika açıksa ve standart atandığı bir denetimin kapsamındaysa
+    görür."""
+    if not _external(c.principal):
+        return
+    if not policy(c.db, "audit.external_soa", False):
+        raise crud.Forbidden("Dış denetçi için SoA erişimi kapalı (audit.external_soa)")
+    ids = sorted(c.principal.audits) or [0]
+    if not one(c.db, f"SELECT 1 AS x FROM tdr_audit_standards WHERE standard_id=? AND audit_id IN "
+                     f"({','.join('?' * len(ids))})", (c.params["id"], *ids)):
+        raise crud.NotFound("Standart bulunamadı")
 
 
 def soa(c):
     authz.check(c.principal, RESOURCES["clauses"], "read")
-    data = soa_data(c.db, c.params["id"])
+    _soa_external_guard(c)
+    versions = _soa_versions(c.db, c.params["id"])
+    wanted = c.query.get("version")
+    if wanted:
+        try:
+            row = one(c.db, "SELECT * FROM tdr_soa_versions WHERE standard_id=? AND version=?",
+                      (c.params["id"], int(wanted)))
+        except ValueError:
+            raise crud.Invalid("Sürüm numarası geçersiz") from None
+        if not row:
+            raise crud.NotFound("SoA sürümü bulunamadı")
+        data = json.loads(row["content"])
+        data.update({"generated_at": row["approved_at"], "note": "Onaylanmış SoA sürümü; içerik SHA-256 ile mühürlüdür.",
+                     "seal": {"version": row["version"], "sha256": row["sha256"], "note": row["note"],
+                              "approved_by": row["approved_by"], "approved_at": row["approved_at"],
+                              "verified": hashlib.sha256(row["content"].encode("utf-8")).hexdigest() == row["sha256"]}})
+        if _external(c.principal):              # onaylı sürümde de dış denetçiye kontrol ve istisna süzgeci uygulanır
+            live = {r["id"]: r for r in soa_data(c.db, c.params["id"], c.principal)["rows"]}
+            for r in data["rows"]:
+                codes = {k["code"] for k in live.get(r["id"], {}).get("controls", [])}
+                r.update(controls=[k for k in r["controls"] if k["code"] in codes], exceptions=[], stale=[])
+    else:
+        data = soa_data(c.db, c.params["id"], c.principal)
+        latest = one(c.db, "SELECT content, sha256 FROM tdr_soa_versions WHERE standard_id=? ORDER BY version DESC LIMIT 1",
+                     (c.params["id"],))
+        data["changed_since_approval"] = bool(latest) and not _external(c.principal) and \
+            json.loads(latest["content"]) != json.loads(_soa_canonical(data))
+    data["versions"] = versions
+    data["missing_inclusion"] = sum(1 for r in data["rows"] if r["applicable"] and not r.get("inclusion_justification"))
     if c.query.get("format") != "csv":
         return data
     labels = {"implemented": "Uygulanıyor", "partial": "Kısmen", "not_implemented": "Uygulanmıyor",
               "not_applicable": "Kapsam dışı"}
     buffer = io.StringIO()
     writer = SafeCsv(buffer)
-    writer.writerow(["Madde", "Başlık", "Uygulanabilir", "Gerekçe", "Durum", "Kontroller", "Son sonuçlar", "Dokümanlar",
-                     "İstisnalar", "Açık bulgu"])
+    writer.writerow(["Madde", "Başlık", "Uygulanabilir", "Dahil etme gerekçesi", "Hariç tutma gerekçesi", "Durum",
+                     "Kontroller", "Son sonuçlar", "Testi gecikmiş", "Dokümanlar", "İstisnalar", "Açık bulgu"])
     for r in data["rows"]:
-        writer.writerow([r["code"], r["title"], "Evet" if r["applicable"] else "Hayır", r["justification"] or "",
+        writer.writerow([r["code"], r["title"], "Evet" if r["applicable"] else "Hayır",
+                         r.get("inclusion_justification") or "", r["justification"] or "",
                          labels[r["state"]], ", ".join(k["code"] for k in r["controls"]),
                          ", ".join(f"{k['code']}:{k['last_status'] or '-'}" for k in r["controls"]),
-                         " | ".join(r["documents"]), ", ".join(r["exceptions"]), r["open_findings"]])
-    name = f"SoA-{data['standard']['code']}-{data['standard']['version'] or ''}.csv".replace("/", "-").replace(" ", "_")
+                         ", ".join(r.get("stale") or []), " | ".join(r["documents"]), ", ".join(r["exceptions"]),
+                         r["open_findings"]])
+    seal = data.get("seal")
+    if seal:
+        writer.writerow([])
+        writer.writerow(["Onaylı sürüm", seal["version"], "Onaylayan", seal["approved_by"], "Tarih", seal["approved_at"],
+                         "SHA-256", seal["sha256"]])
+    name = f"SoA-{data['standard']['code']}-{data['standard']['version'] or ''}" + (f"-s{seal['version']}" if seal else "")
+    name = (name + ".csv").replace("/", "-").replace(" ", "_")
     return Raw(("﻿" + buffer.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", name)
+
+
+def approve_soa(c):
+    """DNT-AN-38 (K-068): {note}: SoA'nın o anki hâlini Yönetici onayıyla yeni değişmez sürüm olarak saklar."""
+    authz.require_human(c.principal)
+    if c.principal.role != "ADMIN" or _external(c.principal):
+        raise crud.Forbidden("SoA'yı Yönetici onaylar")
+    c.db.lock(f"soa:{c.params['id']}")
+    data = soa_data(c.db, c.params["id"], c.principal)
+    if not data["rows"]:
+        raise crud.Invalid("Bu standartta SoA satırı yok")
+    note = str(c.body.get("note") or "").strip()
+    if len(note) < 10:
+        raise crud.Invalid("Onay notunu yazın (en az 10 karakter): kapsam, risk işleme planına dayanak, değişiklikler")
+    content = _soa_canonical(data)
+    last = one(c.db, "SELECT MAX(version) AS v FROM tdr_soa_versions WHERE standard_id=?", (c.params["id"],))
+    version, digest = (last["v"] or 0) + 1, hashlib.sha256(content.encode("utf-8")).hexdigest()
+    c.db.execute("INSERT INTO tdr_soa_versions (standard_id, version, content, sha256, note, approved_by, approved_at) "
+                 "VALUES (?,?,?,?,?,?,?)", (c.params["id"], version, content, digest, note[:2000], c.principal.username,
+                                            utcnow()))
+    audit.log(c.db, c.principal, "APPROVE", "standards", c.params["id"],
+              {"soa_version": version, "sha256": digest, "note": note, "counts": data["counts"]})
+    return 201, {"version": version, "sha256": digest, "versions": _soa_versions(c.db, c.params["id"])}
 
 
 def register(app):
@@ -1145,6 +1261,7 @@ def register(app):
     app.route("POST", API + "/attestations/{id}/acknowledge", acknowledge)
     app.route("GET", API + "/my/attestations", my_attestations)
     app.route("GET", API + "/standards/{id}/soa", soa)
+    app.route("POST", API + "/standards/{id}/soa/approve", approve_soa)
 
 
 def seed(db):

@@ -9,6 +9,10 @@ from .labels import field
 from .schema import RESOURCES
 
 HIDDEN = {"idempotency"}
+# DNT-AN-50 (K-068): dış denetçinin meta verisinde yalnızca izinli yollarındaki kaynaklar bulunur (http.EXTERNAL_PATHS)
+# ve hiçbir kaynakta yazma yoktur; menü ve düğmeler buna göre çizilir
+EXTERNAL_RESOURCES = {"audits", "findings", "evidence", "executions", "evidence_requests", "workpapers", "certifications",
+                      "standards", "clauses", "controls"}
 
 
 def describe(res, principal, db=None):
@@ -44,17 +48,25 @@ def metadata(c):
             continue
         if res.read_roles and c.principal.role not in res.read_roles:
             continue
+        if c.principal.external and res.name not in EXTERNAL_RESOURCES:
+            continue
         resources[res.name] = describe(res, c.principal, c.db)
+        if c.principal.external:
+            resources[res.name]["can_write"] = False
     user = c.principal.public()
     if user.get("external") and c.app.enabled("grc"):   # KNT-AN-44 (K-067): kurumun açtığı süzülmüş uyum görünümü
         from .modules.core import policy
         user["compliance_view"] = bool(policy(c.db, "external.compliance_view", False))
-    return {"resources": resources, "modules": list(c.app.config.modules),
-            "roles": [{"value": k, "label": v} for k, v in authz.ROLES.items()],
-            "auth_mode": c.app.config.auth_mode, "user": user, "app_name": c.app.config.app_name,
-            "unit_scope_descendants": crud.hierarchical_scope(c.db),          # PLT-AN-10 (K-075)
-            "permissions": {need: c.principal.role != "MACHINE" and c.principal.can(need)
-                            for need in authz.NEEDED}, "mfa": _mfa(c)}
+    out = {"resources": resources, "modules": list(c.app.config.modules),
+           "roles": [{"value": k, "label": v} for k, v in authz.ROLES.items()],
+           "auth_mode": c.app.config.auth_mode, "user": user, "app_name": c.app.config.app_name,
+           "unit_scope_descendants": crud.hierarchical_scope(c.db),          # PLT-AN-10 (K-075)
+           "permissions": {need: c.principal.role != "MACHINE" and c.principal.can(need) and
+                           (not c.principal.external or need == "read") for need in authz.NEEDED}, "mfa": _mfa(c)}
+    if c.principal.external and c.app.enabled("grc"):          # DNT-AN-41 (K-068): SoA menüsü politikaya bağlı
+        from .modules.core import policy
+        out["external_soa"] = bool(policy(c.db, "audit.external_soa", False))
+    return out
 
 
 def _mfa(c):

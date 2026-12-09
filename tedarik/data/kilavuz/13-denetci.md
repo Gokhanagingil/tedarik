@@ -16,7 +16,13 @@ Denetçi tüm kayıtları okur; denetim, kontrol testi sonucu, bulgu, kanıt ve 
 
 - doğal risk (8–40) + bağlı en yüksek açık risk (0–30) + açık bulgular (0–15) + son denetimden geçen süre (0–15).
 
-Taslak plana kalemleri **Öncelikli birimleri ekle** ile veya tek tek ekleyin. Ayrı bir "onaya gönder" adımı yoktur: taslak planı **Yönetici** (denetim komitesi kararıyla) **Planı onayla** düğmesiyle onaylar. **Planı hazırlayan onaylayamaz**; planı bir Yönetici hazırladıysa başka bir Yönetici onaylar. Boş plan onaylanmaz. Plan kalemleri **Denetim aç** ile denetime dönüşür ve gerçekleşme izlenir.
+Ağırlıklar `audit_plan.weights` parametresindedir; ekran altındaki not geçerli ağırlıkları yazar. Risk ve bulgu sinyali birimin türüne göre okunur: süreçte sürecin kontrolleri, tedarikçide tedarikçinin riskleri, **birimde** birime bağlı riskler ve birimin kontrollerinin/süreçlerinin bulguları, **yönetim sisteminde** (standart) maddelere ve eşli kontrollere bağlı bulgu ve riskler, **uygulamada** CMDB kaydına bağlı riskler. Uygulama türündeki birimi formdaki **CMDB kaydı** alanıyla bağlayın (CMDB modülü açıksa); "Diğer" türü yalnızca doğal risk ve gecikmeyle puanlanır.
+
+Taslak plana kalemleri **Öncelikli birimleri ekle** ile veya tek tek ekleyin. Öneriye denetimi gelen ya da puanı en az `min_score` olan birimler girer, bir seferde en çok `max_items` kalem eklenir (`audit_plan.selection`). Süresi yazılmamış kalem `default_days` adam-gün sayılır.
+
+**Kapasite.** Plan ekranı planlanan iş yükünü (adam-gün) kapasiteyle karşılaştırır. Yük kapasiteyi aşıyorsa uyarı çıkar ve Yönetici planı ancak **onay notuna** aşımın gerekçesini (en az 10 karakter) yazarak onaylayabilir; not ve rakamlar plan kaydına ve denetim izine yazılır.
+
+**Program hedefleri ve gözden geçirme (ISO 19011).** **Planı düzenle** ile programın hedeflerini ve risklerini yazın (onaylı planda yalnızca program riskleri ve notlar değişir). Onaylı veya kapanmış planda **Program gözden geçirmesi** (en az 20 karakter): hedeflere ulaşıldı mı, riskler gerçekleşti mi, kapasite yetti mi, neyi iyileştireceğiz. Son gözden geçirme plan ekranında, hepsi denetim izinde kalır. Denetçilerin standart bazında yetkinlik kayıtları **Denetçi yetkinlikleri** ekranındadır (kaydı Yönetici açar). Ayrı bir "onaya gönder" adımı yoktur: taslak planı **Yönetici** (denetim komitesi kararıyla) **Planı onayla** düğmesiyle onaylar. **Planı hazırlayan onaylayamaz**; planı bir Yönetici hazırladıysa başka bir Yönetici onaylar. Boş plan onaylanmaz. Plan kalemleri **Denetim aç** ile denetime dönüşür ve gerçekleşme izlenir.
 
 Planın durumu yalnızca bu düğmelerle değişir (Taslak → Onaylı → Kapalı):
 
@@ -28,7 +34,9 @@ Planın durumu yalnızca bu düğmelerle değişir (Taslak → Onaylı → Kapal
 
 Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, tedarikçi (tedarikçi denetimiyse). Ayrı bir düğme yoktur: kapsamı kaydettiğinizde **Test planı** sekmesi kapsamdaki maddeleri kendiliğinden kontrol başına gruplar: her kontrol bir kez test edilir ve sonucu eşlendiği tüm standart maddelerine sayılır (entegre denetim). Kontrolü olmayan maddeler ilişkilerine göre soru gruplarına ayrılır.
 
-**Denetimi başlat** ile denetim "devam ediyor" olur. Çalışma alanında aynı kapsamın önceki denetimleri ve kontrol başına geçmiş sonuçlar görünür.
+**Ekip tarafsızlığı ve yetkinliği.** Özet sekmesi baş denetçi ve ekipteki kişileri (virgül veya noktalı virgülle ayrılmış adlar) platform kullanıcılarıyla eşler ve şunları uyarır: denetlenen sürecin sahibi veya biriminin çalışanı, kapsamdaki kontrolün sahibi veya uygulayıcısı, denetlenen tedarikçinin ilişki sahibi, denetlenenler arasında da yazan kişi. Platform kullanıcısı olan ekip üyesinin kapsamdaki standart için geçerli yetkinlik kaydı yoksa, baş denetçinin "Baş denetçi" yetkinliği yoksa ayrıca not düşülür. `audit.independence` parametresi `warn` (varsayılan) iken bunlar uyarıdır; `block` yapılırsa tarafsızlık çakışması giderilmeden denetim başlatılamaz ve tamamlanamaz.
+
+**Denetimi başlat** ile denetim "devam ediyor" olur. Başlatılmamış (planlanan) denetime test sonucu yazılmaz (`audit.results_require_start`). Durum geçişleri `audit.transitions` tablosundadır: varsayılan olarak yalnızca planlanan denetim iptal edilir, devam eden denetim tamamlanır, tamamlanan kapanır; tabloda olmayan geçiş reddedilir ve düğmeler tabloya göre görünür. Çalışma alanında aynı kapsamın önceki denetimleri ve kontrol başına geçmiş sonuçlar görünür.
 
 ### 3. Kanıt istemek
 
@@ -36,6 +44,8 @@ Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, ted
 - Kişi yeni dosya yükler veya mevcut güncel kanıtı gösterir. Siz **Kabul et** veya gerekçeyle **İade et**. Kanıt denetime ve kontrole **kabulde** bağlanır; teslim edilip incelenmemiş veya iade edilmiş kanıt test planında "güncel kanıt" sayılmaz. İade edilen kanıt yeniden teslimde aday listesinde görünür. Talep ekranı incelediğiniz dosyanın **sürümünü**, SHA-256 özetinin başını ve **İndir** bağlantısını gösterir.
 - **Kabul et** o anki son sürümü ve özetini talebe **dondurur** ("Kabul edilen sürüm"). Kanıta sonradan yeni sürüm yüklenmesi kabulü değiştirmez; raporda ve arşivde kabul ettiğiniz sürüm görünür. Siz incelerken kanıta yeni sürüm yüklendiyse kabul reddedilir; ekranı yenileyip yeni sürümü inceleyin.
 - Kanıtı kişinin yerine siz yüklediyseniz (Teslim eden: siz) kabul/iade kararını **başka bir denetçi** verir; teslim ettiğiniz talep İşlerim'deki inceleme listenize düşmez.
+- Bir denetimde aynı kontrol için açık (istendi, teslim edildi, iade edildi) ikinci talep açılmaz; mevcut talebi kullanın.
+- Mevcut kanıtı gösterirken kanıt **güncel** ve geçerlilik sonu geçmemiş olmalı, talebin kontrolüne bağlı olmalıdır. Geçerlilik sonu geçen kanıt her sabah kendiliğinden **Süresi doldu** olur.
 - İncelenmemiş teslim varken denetim tamamlanamaz.
 - Denetim **tamamlanınca, kapanınca veya iptal edilince** yanıt bekleyen talepler (istendi, iade edildi, teslim edildi) kendiliğinden **iptal edilir**; talep sahibine artık gecikme hatırlatması gitmez ve kanıt teslim edilemez. İptal notu talepte ve denetim izinde görünür.
 - Sonuçlanmış denetime kanıt **bağlanamaz** ve bağlı kanıt kaldırılamaz; kanıt kaydının diğer alanları değişebilir.
@@ -54,11 +64,15 @@ Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onayla
 
 **+ Çalışma kâğıdı**: test adımları, örneklem, sonuç. Kâğıdı hazırlayandan **farklı bir denetçi** gözden geçirir (IIA 2340); gözden geçirilmiş kâğıt değişmez. Politika açıksa gözden geçirilmemiş kâğıt denetimin tamamlanmasını engeller.
 
+Kâğıt **Gözden geçirmeye gönder** dendiğinde kontrolün bu denetimdeki son test sonucuna bağlanır (ekranda **Bağlı test sonucu**). Kâğıttaki sonuç test sonucuyla çelişiyorsa (ör. kâğıtta "Başarısız", testte "Başarılı") kâğıt gönderilemez ve çalışma kâğıtları sekmesinde **Test sonucuyla çelişiyor** işareti görünür. Başka denetimin veya başka kontrolün test sonucu bağlanamaz.
+
 ### 6. Bulgular
 
-Başarısız sonuçtan veya **+ Bulgu** ile bulgu açın: başlık, önem, madde, kontrol, sahip, hedef tarih. Yüksek ve kritik bulguda hedef tarih zorunludur.
+Başarısız sonuçtan veya **+ Bulgu** ile bulgu açın: başlık, önem, madde, kontrol, sahip, hedef tarih. Yüksek ve kritik bulguda hedef tarih zorunludur. Başarısız testten kendiliğinden açılan bulgunun hedef tarihi öneme göre `finding.due_days` parametresinden gelir (varsayılan kritik 15, yüksek 30, orta 60, düşük 90 gün) ve kontrol sahibine *Bulgu sahibi atandı* bildirimi gider.
 
-- **Yanıt iste:** bulgu sahibinden yönetim yanıtı istenir (katılıyorum / kısmen / katılmıyorum ve gerekçe). Sahip yanıt verince size *Bulguya yönetim yanıtı verildi* bildirimi gelir.
+- **Yanıt iste:** bulgu sahibinden yönetim yanıtı istenir (katılıyorum / kısmen / katılmıyorum ve gerekçe); yanıt süresi `finding.response_days` (varsayılan 14 gün). Süre geçerse sahibine her sabah *Bulgu yönetim yanıtı gecikti* hatırlatması gider. Sahip yanıt verince size *Bulguya yönetim yanıtı verildi* bildirimi gelir.
+- **Katılmama yanıtı:** sahip "Katılmıyorum" derse bulgu Yönetici kararına yükselir (`finding.disagreement_escalation`); Yöneticilere *Bulguya katılınmadı, Yönetici kararı* bildirimi gider ve kayıt İşlerim'de **Kararımı bekleyen katılmama yanıtları** listesine düşer. Yönetici bulgu ekranında gerekçeyle **Bulguyu sürdür** (bulgu açık kalır) veya **Riski kabul et** (bulgu "kabul edildi") der; karar sahibine ve bulguyu açana bildirilir.
+- **Kök neden:** bulgu kök nedeni yazılmadan kapanmaz (ISO 9001 md. 10.2.1); kapatma penceresinde **Kök neden** alanı vardır. Hangi önemlerde zorunlu olduğu `finding.closure_requires_root_cause` parametresindedir (varsayılan tüm önemler).
 - **Bulgu etkisi:** bulgunun maddesi ve kontrolünün eşlendiği maddeler doğrudan; eşdeğer ve kapsayan maddeler kesin; kesişen ve kapsanan (üst küme ilişkisindeki) maddeler olası etkilenir. **İlgili** ilişki etki sayılmaz; bulgu ekranında ayrı "İlgili" düzeyinde yalnızca yönlendirme için listelenir. Bulgu ekranında hangi standartların hangi maddelerinin etkilendiğini görürsünüz.
 - Bulgu, açık düzeltici faaliyeti varken kapanmaz; kapatmak için kapanış notu gerekir. Bulgu riskinin kabulü yalnızca Yöneticidedir.
 - Kapalı bulguyu **Yeniden aç** ile açarken en az 10 karakterlik **yeniden açma gerekçesi** yazılır. Yeniden açma önceki kapanış notunu ve DÖF'süz kapanış gerekçesini temizler, ama silinmez: her kapanış, kabul ve yeniden açma bulgu ekranındaki **Kapanış geçmişi** bölümünde değiştirilemez kayıt olarak kalır (kim, ne zaman, hangi not).
@@ -66,15 +80,21 @@ Başarısız sonuçtan veya **+ Bulgu** ile bulgu açın: başlık, önem, madde
 
 ### 7. Düzeltici faaliyetin (DÖF) etkinliğini doğrulamak
 
-Sahip faaliyeti "doğrulama"ya gönderdiğinde İşlerim'e düşer. Etkinliği inceleyin ve **Etkinliği doğrula** veya geri gönderin. **Faaliyet sahibi kendi faaliyetini doğrulayamaz.**
+Sahip faaliyeti "doğrulama"ya gönderdiğinde İşlerim'e düşer. Etkinliği inceleyin ve **Etkinliği doğrula** veya **İade et** deyin. **Faaliyet sahibi kendi faaliyetini doğrulayamaz.**
+
+- **İade et:** etkinlik doğrulanamadıysa neyin eksik olduğunu yazın (en az 10 karakter). Faaliyet "Üzerinde çalışılıyor" durumuna döner, gerekçe faaliyette görünür ve sahibine *Düzeltici faaliyet doğrulamadan iade edildi* bildirimi gider. Doğrulamadaki faaliyet başka yolla geri alınamaz.
+- **Yeniden test:** doğrulama penceresinde kontrolün, faaliyet açıldıktan sonra yapılmış **başarılı** test sonucunu seçebilirsiniz. `action.verification_requires_test` parametresinde yazan önceliklerde (varsayılan boş) bu seçim zorunludur.
+- Faaliyetin **türü** (düzeltme, düzeltici, önleyici) ve **etkinlik kontrol tarihi** (etkinliğin ne zaman yeniden bakılacağı) faaliyet formundadır.
 
 ### 8. Rapor ve tamamlama
 
-**Rapor** düğmesi denetim raporunu gösterir: kapsam, sonuçlar, bulgular, görüş. Denetim açıkken rapor **canlı taslaktır**; kayıtlar değiştikçe değişir ve dipnotta bunu söyler. Yönetici özetini bu aşamada düzenleyin (yapay zekâ açıksa **Özet taslağı oluştur**), **Yazdır / PDF** ile çıktı alın.
+**Rapor** düğmesi denetim raporunu gösterir: kapsam, sonuçlar, bulgular, görüş. Test sonuçları tablosunda test tarihi, örnek büyüklüğü, istisna sayısı ve sunulan kanıtların sürümleri (SHA-256 özeti üzerine gelince) yer alır; test planı dışında test edilen kontroller **Plan dışı test edilen kontroller** bölümünde ayrıca listelenir. Denetim açıkken rapor **canlı taslaktır**; kayıtlar değiştikçe değişir ve dipnotta bunu söyler. Yönetici özetini bu aşamada düzenleyin (yapay zekâ açıksa **Özet taslağı oluştur**), **Yazdır / PDF** ile çıktı alın.
 
 **Tamamla** penceresi planda olup bu denetimde test sonucu girilmemiş kontrolleri listeler. Böyle kontrol varsa **Test edilmeme gerekçesi** (en az 20 karakter; ör. "süre yetmedi, bir sonraki denetime aktarıldı") yazmadan denetim tamamlanmaz (politika `audit.untested_requires_reason`). Gerekçe raporda **Kapsam sınırlaması** bölümünde test edilmeyen kontrollerle birlikte görünür; sonradan **Düzeltme kaydet** ile düzeltilebilir.
 
 **Tamamla** denetimin planını dondurur ve raporu **1. sürüm** olarak saklar. Sonuçlanmış denetimde **Test planı** sekmesi dondurulmuş planı gösterir; kontrol eşlemelerindeki sonraki değişiklikler (sonradan eşlenen veya pasifleşen kontrol) bu denetime yansımaz. Sürümün içeriği SHA-256 özetiyle mühürlenir; rapor ekranı özetin tuttuğunu ("Mühür doğrulandı") gösterir ve sonraki açılışlarda canlı veri yerine bu sürümü verir.
+
+**Raporu yayımla:** mühürlü rapor ekranında görüntülenen sürümü dağıtım listesiyle yayımlar. Her satıra bir alıcı yazın: platform kullanıcısının kullanıcı adı veya kurum dışı alıcının adı (ör. "Denetim Komitesi"). Sürüm, SHA-256 özeti, alıcılar ve not değiştirilemez dağıtım kaydına yazılır ve raporun **Dağıtım** bölümünde görünür; platformdaki alıcılara *Denetim raporu yayımlandı* bildirimi gider.
 
 Sonuçlandırılmış (tamamlanmış veya kapanmış) denetimde ad, amaç, tarihler, kişiler, sonuç, görüş ve yönetici özeti **Düzenle** ile değişmez. Bir hata fark ederseniz denetim kartında **Düzeltme kaydet** düğmesini kullanın: alanı seçin, yeni değeri ve en az 20 karakterlik gerekçeyi yazın. Önceki ve yeni değer değiştirilemez düzeltme kaydına yazılır (**Düzeltmeler** sekmesi) ve rapor yeni sürüm olarak saklanır. Rapor ekranındaki sürüm düğmeleriyle eski sürümleri görebilirsiniz.
 
@@ -82,11 +102,13 @@ Sonuçlandırılmış (tamamlanmış veya kapanmış) denetimde ad, amaç, tarih
 
 **Denetim → [Denetim Arşivi](#/archive)**: madde kodu (ör. `A.5.19`, `8.3.4`) veya konu (ör. "yedekleme", "erişim") yazın. Hangi denetimde hangi kontrolün test edildiğini, sonucunu ve sunulan kanıt sürümünü görürsünüz. Arşiv yalnızca okur.
 
+Başlangıç ve bitiş tarihi süzgeci denetimlere (dönemi aralıkla kesişenler), test sonuçlarına, bulgulara ve kanıtlara (kayıt tarihi) birlikte uygulanır. Sonuç çoksa ekran hangi bölümlerde (denetimler, test sonuçları, kanıtlar, bulgular…) en yeni kayıtların gösterildiğini söyler; aramayı daraltın.
+
 ## Uyum çalışmaları
 
 - **Uyum Panosu:** kontrol testlerine dayalı kapsama, test tamamlanma ve başarı oranı. Sertifikasyon kararı değil, ön göstergedir.
-- **Uygulanabilirlik Bildirimi (SoA):** standart ekranından; CSV ve yazdırma.
-- **Sertifikalar:** belge, kapsam, geçerlilik ve gözetim denetimi tarihleri.
+- **Uygulanabilirlik Bildirimi (SoA):** standart ekranından; CSV ve yazdırma. Uygulanabilir maddeye **dahil etme gerekçesi**, kapsam dışı maddeye hariç tutma gerekçesi yazılır (madde → **Uygulanabilirlik**). Test sıklığı geçmiş kontrolün eski başarılı sonucu yeterli sayılmaz; madde "Kısmen" olur ve kontrolde **test gecikti** yazar (`soa.stale_tests_partial`). Yönetici **SoA'yı onayla** ile o anki hâli değiştirilemez sürüm olarak saklar (SHA-256); sürüm düğmeleriyle onaylı sürümler açılır, sonradan değişen SoA'da "son onaylı sürümden bu yana değişti" uyarısı çıkar.
+- **Sertifikalar:** belge, kapsam, geçerlilik ve gözetim denetimi tarihleri. Gözetim tarihi düzenleme ile bitiş arasında olmalıdır; **Son denetim** yalnızca belgelendirme türündeki denetim olabilir. Belgelendirme denetimi tamamlanınca aynı standart ve şirketin etkin sertifikasına son denetim olarak kendiliğinden bağlanır. Bitiş tarihi geçen sertifika her sabah **Süresi doldu** olur; sahibine bir kez bildirim gider, hatırlatmalar durur.
 - **Erişim gözden geçirmeleri:** diğer sistemler için kampanya açın, listeyi dosyadan yükleyin; kararlar tamamlanınca sonuç dosyası kanıt olarak kontrole bağlanır.
 - **Platform erişim gözden geçirmesi** (Yönetim menüsü): bu platformun kullanıcılarını Yönetici atarsa siz gözden geçirirsiniz. Her hesap için **Uygun / Değiştir / Devre dışı** deyin; kendi hesabınıza karar veremezsiniz. Kararları Yönetici uygular; tamamlanınca sonuç dosyası kanıt olarak kontrole bağlanır. Dönemsel denetimde tamamlanmış gözden geçirmeleri, uygulanmamış karar kalıp kalmadığını ve sıklığa uyulup uyulmadığını (üstteki kartlar) kontrol edin.
 - **Politika istisnaları:** her istisna tek bir gereksinimden sapmadır; yüksek ve kritik olanlar risk kaydıyla izlenir. Liste üstündeki şerit süresi yaklaşan, telafi edici kontrolü başarısız ve risk kaydı olmayan istisnaları gösterir; yenileme zinciri istisna kaydındadır.
@@ -113,5 +135,8 @@ Dış denetçi işaretli hesaplar (yalnızca Denetçi rolünde açılır):
 - **Salt okunurdur**; hiçbir kaydı yazamaz.
 - **Yalnızca atandığı denetimleri** ve bu denetimlerin bulgularını, kanıtlarını, kanıt taleplerini, çalışma kâğıtlarını ve kontrollerini (plan, kapsam eşlemesi, test ve bulgu) görür; ayrıca son denetimi kendisine atanmış sertifikaları ve standart kütüphanesini okur. Diğer denetimler, başka denetimlerin bulguları ("Kapsamdaki diğer açık bulgular" boş görünür) ve kontrol kütüphanesinin geri kalanı görünmez.
 - **İzlenebilirlik** ve **Uyum Panosu** kurum kararıyla açılır (Yönetici: Politika Parametreleri → `external.compliance_view`; varsayılan kapalı). Açıkken yalnızca atandığınız denetimlerin standartları ve kapsam maddeleri, bu denetimlerde planlanan kontroller, bu denetimlerdeki test sonuçları ve bulgular görünür; kontrol hedefi, risk, doküman, yükümlülük ve istisna bilgisi gelmez. Uyum Panosu yalnızca atandığınız denetimin denetim bazlı görünümüdür; kurum geneli özet görünmez.
-- Hesabın bitiş tarihi vardır; tarih geçince giriş yapılamaz.
-- Rol ve yetki matrisini göremez.
+- **Kısıtlı** kanıtı görmez, indiremez; test sonucunda "Kısıtlı kanıt" olarak görünür. Kanıtı yükleyen, Denetçi veya Yönetici kanıt ekranında gerekçeyle **Dış denetçiye aç** derse kanıt yalnızca bağlı olduğu ve dış denetçinin atandığı denetimlerde görünür; **Dış denetçiye kapat** ile geri alınır. Her değişiklik denetim izine yazılır.
+- Okuduğu her liste, kayıt, bağlam ve rapor denetim izine `READ` olarak yazılır (indirme ayrıca `DOWNLOAD`); `audit.external_read_log` ile kapatılabilir.
+- Standartların SoA'sını yalnızca `audit.external_soa` açıksa ve standart atandığı denetimin kapsamındaysa görür (denetim özetindeki **SoA** bağlantısı); yalnızca atandığı denetimlerin kontrolleri listelenir, istisnalar gösterilmez.
+- Hesabın bitiş tarihi vardır; tarih geçince giriş yapılamaz. Bitişten önce (`platform_access.flag_days` → `expiring`) hesabın sahibine ve Yöneticilere bir kez hatırlatma gider.
+- Rol ve yetki matrisini ve denetim ekibinin tarafsızlık uyarılarını göremez.
