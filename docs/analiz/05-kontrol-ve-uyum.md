@@ -1085,7 +1085,7 @@ flowchart TD
 | 5 | Yönetici | Devre dışı kararında **Devre dışı bırak** der. Değişiklik kararını kullanıcı formunda yapar ve **Değişikliği uygulandı olarak işaretle** ile not yazar. | Kendi hesabına ilişkin kararı uygulamayı engeller. Devre dışı bırakmada hesabı kapatır ve açık oturumları siler. Denetim izine kullanıcı güncellemesi ve `REMEDIATE` yazar. |
 | 6 | Gözden geçiren veya Yönetici | **Tamamla ve kanıt üret** der. | Bekleyen hesap varsa reddeder. GRC modülü açıksa CSV sonucu kanıt yapar ve kontrole bağlar. Özet sayıları kaydeder. |
 
-Risk işaretleri (sıralama ağırlığı): Süresi geçmiş ama aktif (6); Rol atanmamış (4); Uzun süredir giriş yok, `platform_access.dormant_days` (4); Hiç giriş yapmadı, 14 günden eski hesap (3); Geçici parola değiştirilmedi, 7 günden uzun (3); Birim Kullanıcısı, birim yok (2); Erişim süresi yaklaşıyor, 30 gün (2); Ayrıcalıklı hesap: Yönetici, Tedarikçi Yöneticisi (1); Dış denetçi (1).
+Risk işaretleri (sıralama ağırlığı): Süresi geçmiş ama aktif (6); Rol atanmamış (4); Uzun süredir giriş yok, `platform_access.dormant_days` (4); Hiç giriş yapmadı, 14 günden eski hesap (3); Geçici parola değiştirilmedi, 7 günden uzun (3); İkinci etken yok, yerel girişte TOTP açılmamış hesap (3, K-076); Birim Kullanıcısı, birim yok (2); Erişim süresi yaklaşıyor, 30 gün (2); Ayrıcalıklı hesap: Yönetici, Tedarikçi Yöneticisi (1); Dış denetçi (1).
 
 ### Durumlar ve geçişler
 

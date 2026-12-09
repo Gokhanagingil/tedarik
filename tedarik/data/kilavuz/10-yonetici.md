@@ -82,11 +82,12 @@ Aynı sekmedeki tabloda süreç kısaltmaları görünür; kısaltmayı süreç 
 | Uzun süredir giriş yok | `platform_access.dormant_days` (varsayılan 90) gündür giriş yok |
 | Hiç giriş yapmadı | 14 günden eski hesap hiç giriş yapmamış |
 | Geçici parola değiştirilmedi | 7 günden eski hesap ilk parolasını değiştirmemiş |
+| İkinci etken yok (yerel hesap) | Yerel girişli kurulumda hesap iki adımlı doğrulamayı (TOTP) açmamış; yalnızca parolayla giriyor |
 | Birim Kullanıcısı, birim yok | Birim Kullanıcısına birim atanmamış |
 | Erişim süresi yaklaşıyor | Bitiş tarihi 30 gün içinde |
 | Ayrıcalıklı hesap / Dış denetçi | Bilgi amaçlı: daha sık gözden geçirilir |
 
-Listede her hesabın girişteki **ikinci etkeni** de görünür: **TOTP** (yerel hesapta iki adımlı doğrulama açık), **Yok** (yalnızca parola) veya **Entra ID**. Gözden geçirme başlatıldığında bu bilgi de donar ve CSV kanıtında **İkinci etken** sütunundadır.
+Listede her hesabın girişteki **ikinci etkeni** de görünür: **TOTP** (yerel hesapta iki adımlı doğrulama açık), **Yok** (yalnızca parola) veya **Entra ID**. Gözden geçirme başlatıldığında bu bilgi de donar ve CSV kanıtında **İkinci etken** sütunundadır. İkinci etkeni olmayan yerel hesap işaretli olduğu için **İşaretsiz N hesabı uygun say** kapsamında toplu onaylanmaz; gözden geçiren her birine ayrı karar verir (TOTP'yi zorunlu yapmak için `auth.local_mfa` = `required`).
 
 Şeritteki bir işarete tıklamak listeyi süzer; **Güncel erişim listesi (CSV)** anlık listeyi indirir.
 

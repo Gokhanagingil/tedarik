@@ -675,6 +675,10 @@ class IkiAdim(Base):
         overview = self.send("GET", "/api/tdr/platform-access", cookie=self.admin)
         factors = {u["username"]: u["second_factor"] for u in overview["users"]}
         self.assertEqual((factors["zeynep"], factors["tdradmin"]), ("totp", "none"))
+        flags = {u["username"]: u["flags"] for u in overview["users"]}            # K-076: yerel girişte ikinci etken yok
+        self.assertIn("no_second_factor", flags["tdradmin"])
+        self.assertNotIn("no_second_factor", flags["zeynep"])
+        self.assertEqual(overview["counts"]["no_second_factor"], sum("no_second_factor" in f for f in flags.values()))
         self.assertEqual(overview["second_factors"]["totp"], "TOTP")
         csv = self.request("GET", "/api/tdr/platform-access?format=csv", cookie=self.admin)[1].content
         csv = csv.decode("utf-8") if isinstance(csv, bytes) else csv

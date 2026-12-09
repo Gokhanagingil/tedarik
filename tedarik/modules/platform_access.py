@@ -39,6 +39,7 @@ FLAGS = {   # kod: (Türkçe ad, ağırlık: risk sıralaması)
     "dormant": ("Uzun süredir giriş yok", 4),
     "never_logged_in": ("Hiç giriş yapmadı", 3),
     "temp_password": ("Geçici parola değiştirilmedi", 3),
+    "no_second_factor": ("İkinci etken yok (yerel hesap)", 3),       # K-076: yerel girişte TOTP açılmamış
     "unit_user_no_unit": ("Birim Kullanıcısı, birim yok", 2),
     "expiring": ("Erişim süresi yaklaşıyor", 2),
     "privileged": ("Ayrıcalıklı hesap", 1),
@@ -113,6 +114,7 @@ def role_holders(db, roles):
 def platform_users(db, app):
     """Etkin hesapların güncel erişimi ve risk işaretleri (en riskliden başlayarak)."""
     entra_mode = bool(app) and app.config.auth_mode == "entra"
+    local_login = bool(app) and app.config.auth_mode == "local"      # K-076: ikinci etken işareti yalnızca yerel girişte
     local_roles = {r["user_id"]: r["role"] for r in rows(db, "SELECT user_id, role FROM tdr_user_roles")}
     entra_roles = _latest_entra_roles(db)
     unit_names = {r["id"]: r["name"] for r in rows(db, "SELECT id, name FROM tdr_org_units")}
@@ -151,6 +153,9 @@ def platform_users(db, app):
             flags.append("unit_user_no_unit")
         if expires and today.isoformat() <= expires <= (today + timedelta(days=days["expiring"])).isoformat():
             flags.append("expiring")
+        factor = "entra" if kind == "entra" else "totp" if u["id"] in totp else "none"
+        if local_login and kind == "local" and factor == "none":
+            flags.append("no_second_factor")
         if role in PRIVILEGED:
             flags.append("privileged")
         if acc and acc["external"]:
@@ -159,7 +164,7 @@ def platform_users(db, app):
                     "account_kind": kind, "role": role, "role_label": authz.ROLES.get(role) if role else None,
                     "units": units.get(u["id"], []), "external": bool(acc and acc["external"]), "expires_on": expires,
                     "last_login_at": last, "created_on": created, "flags": flags,
-                    "second_factor": "entra" if kind == "entra" else "totp" if u["id"] in totp else "none",
+                    "second_factor": factor,
                     "risk": sum(FLAGS[f][1] for f in flags if f not in ("privileged", "external"))})
     out.sort(key=lambda x: (-x["risk"], x["display_name"].lower()))
     return out

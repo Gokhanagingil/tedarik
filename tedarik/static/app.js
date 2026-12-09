@@ -180,8 +180,20 @@ function relationChips(kinds) {
   if (!list.length) return h('span', {class: 'muted', text: 'İlişki yok'});
   return h('span', {class: 'chips rel-kinds'}, list.map(k => h('span', {class: 'pill rel-' + k, text: META.option('firm_relations', 'relation', k)})));
 }
+// Eski kurulumlarda parametre değeri ASCII kaçışlı saklanmış olabilir ("\u0130"); ekranda okunur gösterilir.
+// Biçim Python json.dumps varsayılanıyla aynıdır; değer değişmediği sürece formda "değişiklik" sayılmaz.
+function pyJson(v) {
+  if (Array.isArray(v)) return '[' + v.map(pyJson).join(', ') + ']';
+  if (v && typeof v === 'object') return '{' + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ': ' + pyJson(x)).join(', ') + '}';
+  return JSON.stringify(v);
+}
+function readableJson(text) {
+  if (typeof text !== 'string' || !/\\u[0-9a-fA-F]{4}/.test(text)) return text;
+  try { return pyJson(JSON.parse(text)); } catch { return text; }
+}
 function display(res, name, value) {
   if (name === 'relation_kinds') return relationChips(value);
+  if (res === 'policies' && name.endsWith('_json')) value = readableJson(value);
   if (value === null || value === undefined || value === '') return h('span', {class: 'muted', text: '—'});
   const f = META.field(res, name);
   if (!f) return String(value);
@@ -495,7 +507,7 @@ async function recordForm(res, record = null, {defaults = {}, only, skip, title,
   // PLT-AN-21: parametre kodu açıldıktan sonra değişmez (modüller parametreyi bu kodla okur)
   if (record && res === 'policies') {
     skip = [...(skip || []), 'code'];
-    record = {...record, change_reason: null};      // K-062: her değer değişikliği kendi gerekçesini ister; eski gerekçe öne gelmez
+    record = {...record, change_reason: null, value_json: readableJson(record.value_json)};      // K-062: her değer değişikliği kendi gerekçesini ister; eski gerekçe öne gelmez
   }
   const def = META.def(res); const fields = editableFields(res, {only, skip});
   await Promise.all([loadRefs(res, fields.map(f => f.name)), fields.some(f => isPerson(res, f.name)) ? ensurePeople() : null]);
@@ -2293,15 +2305,15 @@ DETAILS.controls = async function controlDetail(id) {
 };
 EXTRA_ACTIONS.executions = x => [btn('Ayrıntı', () => showExecution(x.id), 'secondary')];
 // K-062 (PLT-AN-23): gerekçe ve ikinci Yönetici onayı. Bekleyen öneri varken değer değiştirilemez.
-LOCKED.policies = p => p.pending_value_json ? `Onay bekleyen değişiklik: ${p.pending_value_json} (öneren ${personName(p.pending_by)}, ${fmt.date(p.pending_at)}). Gerekçe: ${p.pending_reason}. Başka bir Yönetici onaylayana veya reddedene kadar değer değiştirilemez.` : null;
+LOCKED.policies = p => p.pending_value_json ? `Onay bekleyen değişiklik: ${readableJson(p.pending_value_json)} (öneren ${personName(p.pending_by)}, ${fmt.date(p.pending_at)}). Gerekçe: ${p.pending_reason}. Başka bir Yönetici onaylayana veya reddedene kadar değer değiştirilemez.` : null;
 EXTRA_ACTIONS.policies = p => {
   if (!p.pending_value_json || S.me.role !== 'ADMIN') return [];
   const decide = async (decision, note = '') => { await api(`policies/${p.id}/decide`, {method: 'POST', body: {decision, note}}); invalidate('policies'); refreshList('policies'); openRecord('policies', p.id); };
-  if (p.pending_by === S.me.username) return [btn('Önerimi geri çek', async () => { if (await confirmDialog('Öneriyi geri çek', `${p.code} için önerdiğiniz ${p.pending_value_json} değeri geri çekilir; geçerli değer (${p.value_json}) aynen kalır.`, 'Geri çek')) { await decide('withdraw'); toast('Öneri geri çekildi'); } }, 'secondary')];
+  if (p.pending_by === S.me.username) return [btn('Önerimi geri çek', async () => { if (await confirmDialog('Öneriyi geri çek', `${p.code} için önerdiğiniz ${readableJson(p.pending_value_json)} değeri geri çekilir; geçerli değer (${readableJson(p.value_json)}) aynen kalır.`, 'Geri çek')) { await decide('withdraw'); toast('Öneri geri çekildi'); } }, 'secondary')];
   return [
-    btn('Reddet', () => transition('Değişikliği reddet: ' + p.code, `${personName(p.pending_by)} bu parametreyi ${p.value_json} değerinden ${p.pending_value_json} değerine değiştirmeyi önerdi. Red gerekçesi önerene bildirilir ve denetim izine yazılır.`,
+    btn('Reddet', () => transition('Değişikliği reddet: ' + p.code, `${personName(p.pending_by)} bu parametreyi ${readableJson(p.value_json)} değerinden ${readableJson(p.pending_value_json)} değerine değiştirmeyi önerdi. Red gerekçesi önerene bildirilir ve denetim izine yazılır.`,
       'Red gerekçesi (en az 10 karakter)', 'Reddet', async note => { await decide('reject', note); toast('Öneri reddedildi'); }), 'secondary'),
-    btn('Onayla', () => transition('Değişikliği onayla: ' + p.code, `Yeni değer (${p.pending_value_json}) onaylandığı anda geçerli olur. Öneren: ${personName(p.pending_by)}. Gerekçe: ${p.pending_reason}`,
+    btn('Onayla', () => transition('Değişikliği onayla: ' + p.code, `Yeni değer (${readableJson(p.pending_value_json)}) onaylandığı anda geçerli olur. Öneren: ${personName(p.pending_by)}. Gerekçe: ${p.pending_reason}`,
       'Not (isteğe bağlı)', 'Onayla', async note => { await decide('approve', note); toast('Değişiklik onaylandı ve geçerli oldu'); }, {required: false}))];
 };
 

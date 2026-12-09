@@ -218,6 +218,7 @@ class Parametreler(Base):
         with self.db() as db:
             flags = {u["username"]: u["flags"] for u in platform_users(db, self.app)}
         self.assertNotIn("never_logged_in", flags["yeni.kullanici"])          # varsayılan 14 gün
+        self.assertNotIn("no_second_factor", flags["yeni.kullanici"])         # K-076: yalnızca yerel girişte işaretlenir
         self.assertIn("expiring", flags["sureli.kullanici"])                   # varsayılan 30 gün
         self.patch("platform_access.flag_days", {"never_logged_in": 3, "temp_password": 7, "expiring": 10})
         with self.db() as db:

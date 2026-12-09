@@ -1648,3 +1648,16 @@ BCM-AN-26 (kriz görevlerinin ServiceNow'da izlenmesi) bu kararın dışındadı
 - Kurumun eklediği kategori, risk ve senaryo kayıtlarında, iştah beyanlarında ve anket sorularında kullanılır. Pasif kategori geçmiş kayıtları bozmaz.
 - Gizlilik kuralı açıkken yetkisiz kişi gizli riskin varlığını liste, sayı, arama, takvim, bağlam ekranı, hata iletisi veya denetim izi yoluyla öğrenmez. Denetçinin de bu riskleri görmesi gerekiyorsa kurum, iç denetim görevini Tedarikçi Yöneticisi rolüyle yürütür ya da kuralı kapatır.
 - Veri modeli değişmedi: yeni tablo veya sütun yok, yalnızca politika parametreleri eklendi.
+
+## K-076 Kurum kararları: gizli risk çemberi ve ikinci etkensiz yerel hesap (2026-12-09)
+
+**Bağlam.** K-075 ve K-073 uygulanırken üç soru kurumun seçimine bırakılmıştı: (a) iç Denetçi gizli müşteri risklerini görsün mü; (b) gizli riskte yetki çemberi dışındaki faaliyet veya KRİ sahibi kendi kaydını görsün mü; (c) platform erişim gözden geçirmesi, ikinci etkeni olmayan yerel hesabı risk olarak işaretlesin mi. Kurum 2026-12-09'da yanıtladı.
+
+**Karar.**
+1. Denetçi gizli müşteri risklerini görmez. Çember K-075 md. 2'deki gibi kalır: Yönetici, Tedarikçi Yöneticisi, riskin sahibi ve riskin biriminin kullanıcıları. Gizli müşteri riskini kapsayan bir iç denetim gerekirse görev Tedarikçi Yöneticisi rolüyle yürütülür ya da `risk.confidential_companies` denetim süresince boşaltılır (değişiklik gerekçeli ve denetim izindedir).
+2. Gizli riskin faaliyet veya KRİ sahibi çember dışındaysa kendi kaydını da görmez. Kayıt riskin içeriğini taşır; sahiplik tek başına çembere girme gerekçesi sayılmaz. Bu durumda faaliyet veya KRİ çember içindeki birine atanır; sahibine bildirim gitmez çünkü kayıt kendisine görünmez. Riskin sahibi çember içindedir (md. 1).
+3. Yerel girişli kurulumda (`TEDARIK_AUTH_MODE=local`) iki adımlı doğrulaması (TOTP) açık olmayan etkin yerel hesap erişim listesinde **"İkinci etken yok (yerel hesap)"** (`no_second_factor`, sıralama ağırlığı 3) ile işaretlenir. İşaret `auth.local_mfa` değerinden bağımsızdır: parametre `off` iken de hesap yalnızca parolayla girer ve işaretlenir. Entra ID hesapları ve geliştirme kipi işaretlenmez. İşaretli hesap "İşaretsiz N hesabı uygun say" toplu onayına girmez; gözden geçiren tek tek karar verir. Gözden geçirme başlatılınca işaret kalemde donar ve CSV kanıtında görünür.
+
+**Sonuç.**
+- (a) ve (b) davranış değişikliği getirmez; K-075'teki varsayılan kalıcı kurum kararıdır.
+- (c) ile erişim gözden geçirmesi ISO/IEC 27001 A.5.17 ve A.8.5 (güvenli kimlik doğrulama) için kanıt üretir. TOTP'yi herkese zorunlu kılmak için `auth.local_mfa` = `required` seçilir (K-073); o durumda işaret yalnızca henüz kaydolmamış hesaplarda görünür.

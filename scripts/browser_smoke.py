@@ -814,6 +814,13 @@ def exercise(page, out, base, errors):
     expect(page.locator("#content")).to_contain_text("Uygulandı")
     page.screenshot(path=str(out / "07-aktarim.png"), full_page=True)
     checks.append("aktarim")
+    # parametre değeri okunur: ASCII kaçışlı saklanan değer ("\\u015f") ekranda Türkçe harfle görünür (K-076)
+    escaped = [p for p in call(base, "GET", "policies?limit=500") if "\\u" in (p["value_json"] or "")]
+    if escaped:
+        page.goto(base + f"/#/r/policies/{escaped[0]['id']}")
+        expect(page.locator("#detail")).to_have_class("open")
+        expect(page.locator("#detail")).not_to_contain_text("\\u")
+        checks.append("parametre_okunur")
     # dar ekran
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(base + "/#/r/suppliers")
