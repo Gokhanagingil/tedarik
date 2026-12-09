@@ -79,6 +79,8 @@ class DeployScript(unittest.TestCase):
         err = self.base / ".demo-seed.err"
         self.assertIn("Traceback", err.read_text())
         self.assertEqual(err.stat().st_mode & 0o077, 0)                      # yalnızca sahibi okur
+        for secret in (self.base / "secrets").iterdir():                   # sunucuda root 0400 dosyayı yeniden yazar;
+            secret.chmod(0o600)                                              # root olmayan CI'da bunu taklit ederiz
         result = self.run_deploy(TEDARIK_SEED_DEMO="1", FAKE_DEMO="added")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("SENTETIK-GECICI", result.stdout + result.stderr)    # geçici parola günlüğe gitmez
