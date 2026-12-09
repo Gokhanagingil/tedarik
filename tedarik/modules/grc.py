@@ -184,10 +184,13 @@ EXECUTIONS = Resource("executions", "Kontrol Sonuçları", {
     "control_id": fk("controls"), "audit_id": fk("audits", False), "status": "TEXT NOT NULL",
     "source": "TEXT NOT NULL DEFAULT 'manual'", "details": "TEXT", "sample_size": "INTEGER", "exceptions": "INTEGER",
     "executed_at": "TIMESTAMP NOT NULL", "recorded_at": "TIMESTAMP NOT NULL", "recorded_by": "TEXT NOT NULL",
-    "definition_json": "TEXT NOT NULL", "provenance_json": "TEXT NOT NULL"},
+    "definition_json": "TEXT NOT NULL", "provenance_json": "TEXT NOT NULL",
+    "design_result": "TEXT"},             # KNT-AN-08 (K-067): tasarım değerlendirmesi; status işleyiş testidir
     module=M, api=("list", "get"), search=("details",), write_roles=ASSURANCE, machine="r", immutable=True,
     indexes=(("control_id", "executed_at"),),
-    enums={"status": RESULTS, "source": ("manual", "mcp", "system")})
+    # KNT-AN-21 (K-067): veri kalitesi kuralının sonucu ayrı kaynaktır (birinci hat ölçümü, denetçi testi değil)
+    enums={"status": RESULTS, "source": ("manual", "mcp", "system", "data_quality"),
+           "design_result": ("effective", "deficient", "not_assessed")})
 Resource("execution_evidence", "Çalışmaya bağlı kanıt sürümleri", {
     "execution_id": fk("executions"), "evidence_id": fk("evidence"), "version": "INTEGER", "sha256": "TEXT",
     "file_name": "TEXT"},
@@ -253,6 +256,7 @@ def _control_rules(db, data, current, principal):
     if merged.get("automation") and merged.get("execution_mode") != "automatic":
         raise crud.Invalid("İç otomatik kural yalnızca otomatik kontrolde seçilir")
     _tasks.control_rules(db, merged)
+    _tasks.person_rules(db, data, current, principal)          # KNT-AN-06 (K-067)
 
 
 def _clause_rules(db, data, current, principal):
@@ -659,7 +663,7 @@ def _as_date(value):
 def control_context_data(db, control_id, principal=None):
     control = crud.get(db, CONTROLS, control_id)
     control.update(control_links(db, control_id, principal))
-    control["executions"] = rows(db, "SELECT id, status, source, executed_at, recorded_by, audit_id, details "
+    control["executions"] = rows(db, "SELECT id, status, design_result, source, executed_at, recorded_by, audit_id, details "
                                      "FROM tdr_executions WHERE control_id=? ORDER BY executed_at DESC, id DESC "
                                      "LIMIT 25", (control_id,))
     last = control["executions"][0] if control["executions"] else None
@@ -673,6 +677,7 @@ def control_context_data(db, control_id, principal=None):
     control["evidence"] = rows(db, "SELECT e.* FROM tdr_evidence e JOIN tdr_evidence_controls m ON m.evidence_id=e.id "
                                    f"WHERE m.control_id=? AND {visible} ORDER BY e.id DESC", (control_id, *args))
     control["automation_info"] = AUTOMATIONS.get(control["automation"], {}).get("label") if control["automation"] else None
+    control["event_task_allowed"] = _tasks.event_allowed(db, control)          # KNT-AN-15 (K-067)
     if principal is not None:
         control["tasks"], control["task_stats"] = _tasks.control_tasks(db, principal, control_id)
     return control
@@ -706,7 +711,8 @@ def _timestamp(value):
 def record_execution(db, principal, data, source=None):
     """KS GRC execution_service.record + app._execute_base kuralları. (sonuç, bulgu) kimlikleri döner."""
     allowed = {"control_id", "audit_id", "status", "details", "executed_at", "provenance", "evidence_ids",
-               "evidence_versions", "severity", "sample_size", "exceptions", "source", "task_ids"}
+               "evidence_versions", "severity", "sample_size", "exceptions", "source", "task_ids", "design_result",
+               "sampling"}
     extra = set(data) - allowed
     if extra:
         raise crud.Invalid("Bilinmeyen alan: " + ", ".join(sorted(extra)))
@@ -722,8 +728,13 @@ def record_execution(db, principal, data, source=None):
         raise crud.Forbidden("MCP yalnızca otomatik kontrole MCP kaynaklı sonuç yazabilir")
     if not machine and source == "mcp":
         raise crud.Invalid("MCP kaynaklı sonucu yalnızca MCP anahtarı yazar")
-    if source == "system" and data.get("source"):
+    if source in ("system", "data_quality") and data.get("source"):
         raise crud.Invalid("Sistem kaynaklı sonuç yalnızca iç otomatik çalıştırmayla oluşur")
+    if source not in EXECUTIONS.enums["source"]:
+        raise crud.Invalid("Geçersiz sonuç kaynağı")
+    design = data.get("design_result")                      # KNT-AN-08 (K-067): tasarım değerlendirmesi ayrı alandır
+    if design is not None and design not in EXECUTIONS.enums["design_result"]:
+        raise crud.Invalid("Tasarım değerlendirmesi: effective (yeterli), deficient (yetersiz) veya not_assessed")
     audit_id = data.get("audit_id")
     if audit_id is not None:
         audit_row = one(db, "SELECT status FROM tdr_audits WHERE id=?", (audit_id,)) if type(audit_id) is int else None
@@ -742,6 +753,8 @@ def record_execution(db, principal, data, source=None):
         raise crud.Invalid("collection_status complete, partial veya error olmalı")
     if data.get("task_ids"):                    # denetçinin örneklemine giren icra kayıtları (K-038)
         provenance = {**provenance, "sampled_tasks": _tasks.sampled(db, control["id"], data["task_ids"])}
+    if data.get("sampling") is not None:        # KNT-AN-18 (K-067): popülasyon aralığı ve seçim yöntemi dondurulur
+        provenance = {**provenance, "sampling": _sampling(db, control, data["sampling"], provenance.get("sampled_tasks"))}
     if not machine and source == "manual" and policy(db, "control_test.independence", True):
         # üçüncü hat bağımsızlığı (KNT-AN-17): kontrolü işleten veya icrasını onaylayan kişi testini kaydedemez
         involved = [control["owner"], control["performer"]]
@@ -754,9 +767,17 @@ def record_execution(db, principal, data, source=None):
         raise crud.Invalid("Eksik veya hatalı veri toplama yalnızca belirsiz sonuç olarak kaydedilebilir")
     if status == "fail" and not (data.get("details") or "").strip():
         raise crud.Invalid("Başarısız sonuç için test sonucunu (bulguyu) açıklayın")
+    if design == "deficient" and not (data.get("details") or "").strip():
+        raise crud.Invalid("Tasarım yetersizse neyin eksik olduğunu test sonucunda açıklayın")
     for key in ("sample_size", "exceptions"):
         if data.get(key) is not None and (type(data[key]) is not int or data[key] < 0):
             raise crud.Invalid("Örnek ve istisna sayısı negatif olmayan tam sayı olmalı")
+    sampled_tasks = provenance.get("sampled_tasks") or []
+    if sampled_tasks and data.get("sample_size") is None:   # KNT-AN-18: örnek büyüklüğü seçilen icralarla karşılaştırılır
+        data = {**data, "sample_size": len(sampled_tasks)}
+    elif sampled_tasks and data["sample_size"] < len(sampled_tasks):
+        raise crud.Invalid(f"Örnek büyüklüğü ({data['sample_size']}) örnekleme seçilen icra kaydı sayısından "
+                           f"({len(sampled_tasks)}) küçük olamaz")
     if data.get("sample_size") is not None and (data.get("exceptions") or 0) > data["sample_size"]:
         raise crud.Invalid("İstisna sayısı örnek büyüklüğünü aşamaz")
     if data.get("severity") is not None and data["severity"] not in FINDINGS.enums["severity"]:
@@ -792,10 +813,12 @@ def record_execution(db, principal, data, source=None):
     now = utcnow()
     execution_id = db.execute(
         "INSERT INTO tdr_executions (control_id, audit_id, status, source, details, sample_size, exceptions, "
-        "executed_at, recorded_at, recorded_by, definition_json, provenance_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "executed_at, recorded_at, recorded_by, definition_json, provenance_json, design_result) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (control["id"], audit_id, status, source, (data.get("details") or "")[:20000], data.get("sample_size"),
          data.get("exceptions"), executed_at, now, principal.username,
-         json.dumps(definition, ensure_ascii=False, default=str), json.dumps(provenance, ensure_ascii=False))).lastrowid
+         json.dumps(definition, ensure_ascii=False, default=str), json.dumps(provenance, ensure_ascii=False),
+         design)).lastrowid
     for evidence_id, version, sha, name in snapshots:
         db.execute("INSERT INTO tdr_execution_evidence (execution_id, evidence_id, version, sha256, file_name) "
                    "VALUES (?,?,?,?,?)", (execution_id, evidence_id, version, sha, name))
@@ -805,9 +828,9 @@ def record_execution(db, principal, data, source=None):
             db.execute("INSERT INTO tdr_evidence_audits (evidence_id, audit_id) VALUES (?,?) ON CONFLICT DO NOTHING",
                        (evidence_id, audit_id))
     finding_id, repeated = None, False
-    if status == "fail":
+    if status == "fail" or design == "deficient":          # tasarım yetersizliği de bulgudur (KNT-AN-08)
         severity = data.get("severity") or control["criticality"]
-        if source in ("system", "mcp"):
+        if source in ("system", "mcp", "data_quality"):
             existing = one(db, "SELECT id FROM tdr_findings WHERE control_id=? AND status IN ('open','in_progress') "
                                "AND COALESCE(audit_id,0)=? AND created_by IN ('system','mcp') ORDER BY id LIMIT 1",
                            (control["id"], audit_id or 0))
@@ -821,10 +844,11 @@ def record_execution(db, principal, data, source=None):
                 "INSERT INTO tdr_findings (code, title, control_id, execution_id, audit_id, description, severity, "
                 "status, owner, due_date, recurrence, last_seen_at, created_by, created_at, source) "
                 "VALUES (?,?,?,?,?,?,?,'open',?,?,1,?,?,?,'control_test')",
-                (crud.next_code(db, FINDINGS), f"{control['name']} — test başarısız",
+                (crud.next_code(db, FINDINGS), f"{control['name']} — "
+                 + ("test başarısız" if status == "fail" else "kontrol tasarımı yetersiz"),
                  control["id"], execution_id, audit_id, data.get("details") or "", severity, control["owner"],
-                 due.isoformat(), now, "system" if source == "system" else principal.username if not machine else "mcp",
-                 now)).lastrowid
+                 due.isoformat(), now, "system" if source in ("system", "data_quality") else principal.username
+                 if not machine else "mcp", now)).lastrowid
         from .risks import flag_reassessment        # RSK-AN-20 (K-066): bağlı risk yeniden değerlendirilmeli
         for link in rows(db, "SELECT risk_id FROM tdr_control_risks WHERE control_id=?", (control["id"],)):
             flag_reassessment(db, link["risk_id"], f"Bağlı kontrol {control['code']} ({control['name']}) testi "
@@ -832,8 +856,32 @@ def record_execution(db, principal, data, source=None):
                               principal, dedupe=f"risk.reassessment_needed:control:{control['id']}:{link['risk_id']}:{executed_at[:10]}",
                               since=executed_at)
     audit.log(db, principal, "EXECUTE", CONTROLS.name, control["id"],
-              {"execution_id": execution_id, "status": status, "source": source, "finding_id": finding_id})
-    return {"execution_id": execution_id, "finding_id": finding_id, "finding_repeated": repeated}
+              {"execution_id": execution_id, "status": status, "design_result": design, "source": source,
+               "finding_id": finding_id})
+    out = {"execution_id": execution_id, "finding_id": finding_id, "finding_repeated": repeated}
+    if (provenance.get("sampling") or {}).get("below_suggested"):
+        out["sample_warning"] = (f"Örneklem ({provenance['sampling']['selected']}) önerilen büyüklüğün "
+                                 f"({provenance['sampling']['suggested']}) altında; gerekçesini test sonucuna yazın.")
+    return out
+
+
+def _sampling(db, control, sampling, sampled_tasks):
+    """KNT-AN-18 (K-067): {from, to, method}: popülasyon sunucuda yeniden sayılır; seçilen icralar aralıkta olmalı."""
+    if not isinstance(sampling, dict) or set(sampling) - {"from", "to", "method"}:
+        raise crud.Invalid("sampling: {from, to, method} nesnesi olmalı")
+    if sampling.get("method") not in ("random", "judgmental"):
+        raise crud.Invalid("Örneklem seçimi: random (rastgele) veya judgmental (denetçi seçimi)")
+    start, end = _tasks.sample_range(sampling.get("from"), sampling.get("to"))
+    population = _tasks.population_rows(db, control["id"], start, end)
+    ids = {t["id"] for t in population}
+    chosen = [t["id"] for t in sampled_tasks or []]
+    if not chosen:
+        raise crud.Invalid("Örneklem için en az bir icra kaydı seçin")
+    if any(i not in ids for i in chosen):
+        raise crud.Invalid("Örneklemdeki icra kayıtları seçilen dönem aralığında olmalı")
+    suggested = _tasks.suggested_sample(db, control, len(population))
+    return {"from": start, "to": end, "method": sampling["method"], "population": len(population),
+            "suggested": suggested, "selected": len(chosen), "below_suggested": len(chosen) < suggested}
 
 
 def create_execution(c):
@@ -1479,7 +1527,35 @@ def finding_context(c):
 
 # ------------------------------------------------------------------ uyum göstergesi ve pano
 
-def compliance_data(db, standard=None, process=None, audit_id=None):
+def _first_line(db, candidates, today=None):
+    """KNT-AN-19, KNT-AN-30 (K-067): kontrol bazında son dönem icra sonucu, testi geciken kontrolde son testten bu yana
+    istisnalı / yapılamayan icralar ve geçerli istisnalar."""
+    ids = [k["id"] for k in candidates] or [0]
+    marks = ",".join("?" * len(ids))
+    last, alerts = {}, {}
+    for t in rows(db, f"""SELECT control_id, id, code, period_key, result, exceptions, performed_at,
+            COALESCE(period_end, due_date) AS period_end FROM tdr_control_tasks WHERE status='completed'
+            AND control_id IN ({marks}) ORDER BY control_id, COALESCE(period_end, due_date) DESC, id DESC""", ids):
+        last.setdefault(t["control_id"], t)
+        alerts.setdefault(t["control_id"], []).append(t)
+    excepted = {}
+    for e in _compliance.active_exceptions(db, ids):
+        excepted.setdefault(e["control_id"], []).append({"id": e["id"], "code": e["code"], "end_date": e["end_date"]})
+    since_default = ((today or date.today()) - timedelta(days=365)).isoformat()
+    for k in candidates:
+        t = last.get(k["id"])
+        k["task_result"] = {"id": t["id"], "code": t["code"], "period_key": t["period_key"], "result": t["result"],
+                            "exceptions": t["exceptions"]} if t else None
+        k["exceptions"] = excepted.get(k["id"], [])
+        k["task_alerts"] = []
+        if k["test"]["state"] in ("overdue", "never"):
+            since = str(k["executed_at"])[:10] if k.get("executed_at") else since_default
+            k["task_alerts"] = [{"id": x["id"], "code": x["code"], "period_key": x["period_key"], "result": x["result"]}
+                                for x in alerts.get(k["id"], [])
+                                if x["result"] in ("exceptions", "not_performed") and str(x["performed_at"] or "")[:10] >= since][:10]
+
+
+def compliance_data(db, standard=None, process=None, audit_id=None, first_line=True):
     params = []
     where = []
     if process:
@@ -1516,6 +1592,8 @@ def compliance_data(db, standard=None, process=None, audit_id=None):
         # KNT-AN-41 (K-060): tamamlanmış test = sonucu olan ve test sıklığına göre vadesi geçmemiş test; denetim bazlı
         # görünümde denetimin kendi testi sayılır (zamanlama denetim planındadır)
         timely += status in ("pass", "fail") and (bool(audit_id) or control["test"]["state"] != "overdue")
+    if first_line:
+        _first_line(db, candidates)
     n = len(candidates)
     tested = counts["pass"] + counts["fail"]
     completed = timely
@@ -1552,6 +1630,8 @@ def compliance_data(db, standard=None, process=None, audit_id=None):
             "counts": counts, "overdue_tests": overdue, "clause_count": clause_count, "mapped_clauses": mapped,
             "framework_coverage_pct": round(100 * mapped / clause_count, 1) if clause_count else None,
             "evaluation_type": "Denetim bazlı test" if audit_id else "Çapraz kapsam ön değerlendirmesi",
+            "task_warnings": sum(1 for k in candidates if k.get("task_alerts")),
+            "with_exceptions": sum(1 for k in candidates if k.get("exceptions")),
             "disclaimer": DISCLAIMER, "controls": candidates}
 
 
@@ -1564,14 +1644,91 @@ def _positive(query, name):
     return int(value)
 
 
+def external_view(db, principal):
+    """KNT-AN-44 (K-067): dış denetçi izlenebilirliği ve Uyum Panosunu yalnızca `external.compliance_view` açıksa ve
+    yalnızca atandığı denetimlerin kapsamıyla görür."""
+    if not policy(db, "external.compliance_view", False):
+        raise crud.Forbidden("Dış denetçi izlenebilirliği ve Uyum Panosunu göremez (kurum kararı: "
+                             "Politika Parametreleri → external.compliance_view)")
+    return sorted(principal.audits)
+
+
 def compliance(c):
     authz.check(c.principal, CONTROLS, "read")
-    return compliance_data(c.db, _positive(c.query, "standard_id"), _positive(c.query, "process_id"),
-                           _positive(c.query, "audit_id"))
+    audit_id = _positive(c.query, "audit_id")
+    if _external(c.principal):
+        external_view(c.db, c.principal)
+        if not audit_id or audit_id not in c.principal.audits:
+            raise crud.Invalid("Size atanmış bir denetim seçin")
+        if _positive(c.query, "process_id"):
+            raise crud.Invalid("Dış denetçi görünümünde süreç süzgeci yoktur")
+        return compliance_data(c.db, _positive(c.query, "standard_id"), None, audit_id, first_line=False)
+    return compliance_data(c.db, _positive(c.query, "standard_id"), _positive(c.query, "process_id"), audit_id)
+
+
+# ------------------------------------------------------------------ aylık gösterge görüntüsü (KNT-AN-43, K-067)
+
+SNAPSHOTS = Resource("compliance_snapshots", "Uyum Göstergesi Geçmişi", {
+    "period": "TEXT NOT NULL", "scope": "TEXT NOT NULL", "standard_id": fk("standards", False),
+    "metrics_json": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, api=("list",), search=(), immutable=True, write_roles={"ADMIN"}, unique=(("period", "scope"),))
+
+
+def compliance_metrics(db):
+    """Kurum geneli göstergeler: aylık görüntü ve panodaki eğilim aynı hesabı kullanır."""
+    summary = compliance_data(db, first_line=False)
+    today = _today()
+    tasks = _tasks.stats(db)
+    states = {"compliant": 0, "partial": 0, "non_compliant": 0, "not_assessed": 0, "exception": 0}
+    for o in rows(db, "SELECT id FROM tdr_obligations WHERE status='active' AND applicability='applicable'"):
+        states[_compliance.obligation_state(db, o["id"])["state"]] += 1
+    return {"controls": summary["total_controls"], "completion_pct": summary["completion_pct"],
+            "pass_pct": summary["pass_pct"], "overdue_tests": summary["overdue_tests"],
+            "findings_open": one(db, "SELECT COUNT(*) AS n FROM tdr_findings WHERE status IN ('open','in_progress')")["n"],
+            "findings_overdue": one(db, "SELECT COUNT(*) AS n FROM tdr_findings WHERE status IN ('open','in_progress') "
+                                        "AND due_date < ?", (today,))["n"],
+            "actions_overdue": one(db, "SELECT COUNT(*) AS n FROM tdr_grc_actions WHERE status IN ('open','in_progress') "
+                                       "AND due_date < ?", (today,))["n"],
+            "task_on_time_pct": tasks["on_time_pct"], "task_overdue": tasks["overdue"],
+            "obligations": states,
+            "exceptions_active": one(db, "SELECT COUNT(*) AS n FROM tdr_policy_exceptions WHERE status='approved' "
+                                         "AND end_date >= ?", (today,))["n"]}
+
+
+def snapshot_compliance(db, principal, today=None):
+    """Ayda bir (ayın ilk çalışmasında) kurum geneli ve uyum kapsamındaki her standart için göstergeleri değişmez kayıt
+    olarak saklar; günlük iş (grc.run) çağırır. Dönüş: yazılan dönem (o ay zaten alındıysa None)."""
+    period = (today or date.today()).strftime("%Y-%m")
+    if one(db, "SELECT id FROM tdr_compliance_snapshots WHERE period=? AND scope='all'", (period,)):
+        return None
+    now = utcnow()
+    db.execute("INSERT INTO tdr_compliance_snapshots (period, scope, standard_id, metrics_json, created_at) "
+               "VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
+               (period, "all", None, json.dumps(compliance_metrics(db)), now))
+    for s in rows(db, "SELECT id FROM tdr_standards WHERE active=1 ORDER BY id"):
+        data = compliance_data(db, standard=s["id"], first_line=False)
+        metrics = {k: data[k] for k in ("total_controls", "completion_pct", "pass_pct", "overdue_tests",
+                                        "framework_coverage_pct", "clause_count", "mapped_clauses")}
+        db.execute("INSERT INTO tdr_compliance_snapshots (period, scope, standard_id, metrics_json, created_at) "
+                   "VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", (period, f"standard:{s['id']}", s["id"],
+                                                                 json.dumps(metrics), now))
+    audit.log(db, principal, "CREATE", "compliance_snapshots", None, {"period": period},
+              description="Aylık uyum göstergesi görüntüsü")
+    return period
+
+
+def compliance_trend(db, months=13):
+    out = []
+    for r in rows(db, "SELECT period, metrics_json FROM tdr_compliance_snapshots WHERE scope='all' "
+                      "ORDER BY period DESC LIMIT ?", (months,)):
+        out.append({"period": r["period"], **json.loads(r["metrics_json"])})
+    return list(reversed(out))
 
 
 def overview(c):
     authz.check(c.principal, CONTROLS, "read")
+    if _external(c.principal):
+        raise crud.Forbidden("Kurum geneli özet dış denetçiye açık değildir")
     db = c.db
     today = _today()
     warn = (date.today() + timedelta(days=int(policy(db, "grc.evidence_warning_days", 30)))).isoformat()
@@ -1600,6 +1757,7 @@ def overview(c):
         "audits_active": rows(db, "SELECT id, code, name, status, planned_end, kind FROM tdr_audits WHERE status IN "
                                   "('planned','in_progress') ORDER BY planned_start"),
         "standards": standards, "disclaimer": DISCLAIMER, "tasks": _tasks.stats(db),
+        "trend": compliance_trend(db),
     }
 
 
@@ -1648,6 +1806,10 @@ DEFAULT_POLICIES = {
     "control_test.independence": (True, "Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan "
                                         "kişi o kontrolün testini (kontrol sonucu) elle kaydedemez; üçüncü hat "
                                         "bağımsızlığı (KNT-AN-17). false yalnızca küçük ekiplerde bilinçli kabulle."),
+    "external.compliance_view": (False, "true: dış denetçi izlenebilirliği ve Uyum Panosunu yalnızca atandığı "
+                                        "denetimlerin standartları, maddeleri ve kontrolleriyle süzülmüş görür; risk, "
+                                        "doküman, yükümlülük ve istisna sütunları gizlidir. false (varsayılan): dış "
+                                        "denetçi yalnızca denetim kayıtlarını görür. Kurum kararıdır (KNT-AN-44)."),
 }
 
 
@@ -1673,7 +1835,7 @@ CONTROLS.after_update = _tasks._control_written
 
 def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
     from .core import bool_rule, int_rule, subset_rule
-    POLICY_RULES.update({"control_test.independence": bool_rule(),
+    POLICY_RULES.update({"control_test.independence": bool_rule(), "external.compliance_view": bool_rule(),
                          "finding.closure_requires_action": subset_rule(("low", "medium", "high", "critical"),
                                                                         "Bulgu önemleri"),
                          "grc.evidence_warning_days": int_rule(1, 365, "Uyarı süresi (gün)")})

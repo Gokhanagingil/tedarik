@@ -813,7 +813,7 @@ function navVisible([key, , , need]) {
   if (key === 'platform-access') return !!S.me && ['ADMIN', 'AUDITOR'].includes(S.me.role) && !S.me.external;
   if (key.startsWith('r/')) return !!META.def(key.slice(2));
   if (key === 'usage' && !META.def('engagements')) return false;
-  if (S.me && S.me.external && !EXTERNAL_NAV.has(key)) return false;
+  if (S.me && S.me.external && !EXTERNAL_NAV.has(key) && !(S.me.compliance_view && ['compliance', 'trace'].includes(key))) return false;   // KNT-AN-44
   const modules = {'my-surveys': 'surveys', compliance: 'grc', archive: 'grc', library: 'grc', trace: 'grc', obligations: 'grc', 'audit-plan': 'grc', crisis: 'continuity', risk: 'risks', bcm: 'continuity', cmdb: 'cmdb', schedule: 'dashboard', usage: 'core',
     calendar: 'insights', 'my-work': 'insights', health: 'insights', map: 'insights', 'process-map': 'insights', 'document-library': 'documents',
     datagov: 'datagov', glossary: 'datagov', catalog: 'datagov', stewardship: 'datagov', privacy: 'datagov', discovery: 'datagov', collectors: 'datagov', lineage: 'datagov', quality: 'datagov', regulation: 'datagov', ai: 'datagov'}[key];
@@ -2189,24 +2189,52 @@ function recordResult(control, {auditId = null, done} = {}) {
   const severity = h('select', {id: 'resSeverity'}, ['', 'low', 'medium', 'high', 'critical'].map(v => h('option', {value: v, text: v ? META.option('findings', 'severity', v) : 'Kontrol kritikliğine göre'})));
   const file = h('input', {type: 'file', id: 'resFile'});
   const evidence = (control.evidence || []).map(e => h('label', {}, h('input', {type: 'checkbox', value: e.id}), `${e.code} · ${e.title}${e.current_version ? ' (s' + e.current_version + ')' : ''}`));
-  const performed = (control.tasks || []).filter(t => t.status === 'completed').slice(0, 12).map(t => h('label', {}, h('input', {type: 'checkbox', value: t.id}),
-    h('span', {}, h('b', {text: t.code}), ` ${t.period_key || fmt.date(t.period_start)} · ${META.option('control_tasks', 'result', t.result)}` + (t.exceptions ? ` · ${t.exceptions} istisna` : ''))));
+  // KNT-AN-08 (K-067): tasarım değerlendirmesi işleyiş testinden ayrı kaydedilir
+  const design = h('select', {id: 'resDesign'}, h('option', {value: '', text: '— Seçilmedi —'}),
+    ['effective', 'deficient', 'not_assessed'].map(v => h('option', {value: v, text: META.option('executions', 'design_result', v)})));
+  // KNT-AN-18 (K-067): dönem aralığındaki bütün icra popülasyonu, önerilen örnek büyüklüğü ve rastgele seçim
+  const hasTasks = (control.tasks || []).some(t => t.status === 'completed');
+  const popFrom = h('input', {type: 'date', id: 'resPopFrom', value: today(-365)}); const popTo = h('input', {type: 'date', id: 'resPopTo', value: today()});
+  const popInfo = h('div', {class: 'small muted'}); const popBox = h('div', {class: 'choices tall'});
+  let population = null, method = 'judgmental';
+  const randomPick = () => {
+    const boxes = [...popBox.querySelectorAll('input')]; const n = Math.min(population.suggested, boxes.length);
+    const order = boxes.map(b => [crypto.getRandomValues(new Uint32Array(1))[0], b]).sort((a, b) => a[0] - b[0]);
+    boxes.forEach(b => { b.checked = false; }); order.slice(0, n).forEach(([, b]) => { b.checked = true; });
+    method = 'random'; popInfo.textContent = `${population.population} icradan ${n} tanesi rastgele seçildi (önerilen ${population.suggested}).`;
+  };
+  const loadPopulation = async () => {
+    population = await api(`controls/${control.id}/population?from=${popFrom.value}&to=${popTo.value}`);
+    method = 'judgmental';
+    popBox.replaceChildren(...(population.items.length ? population.items.map(t => h('label', {}, h('input', {type: 'checkbox', value: t.id, onchange: () => { method = 'judgmental'; }}),
+      h('span', {}, h('b', {text: t.code}), ` ${t.period_key || fmt.date(t.period_start)} · ${META.option('control_tasks', 'result', t.result)}` + (t.exceptions ? ` · ${t.exceptions} istisna` : '') +
+        (t.performed_by_name ? ` · ${t.performed_by_name}` : '')))) : [h('div', {class: 'muted small', text: 'Bu aralıkta tamamlanmış icra yok'})]));
+    popInfo.textContent = `Popülasyon: ${population.population} tamamlanmış icra · önerilen örnek büyüklüğü ${population.suggested} (${META.option('controls', 'frequency', population.frequency) || 'sıklık yok'}; Politika Parametreleri → control_test.sample_sizes).`;
+  };
+  const popPanel = hasTasks ? h('div', {class: 'field wide'}, 'Örnekleme (kontrol sahibinin dönemsel icrası)',
+    h('div', {class: 'toolbar'}, h('label', {class: 'small', for: 'resPopFrom'}, 'Başlangıç '), popFrom, h('label', {class: 'small', for: 'resPopTo'}, ' Bitiş '), popTo,
+      btn('Popülasyonu listele', () => loadPopulation(), 'secondary small'), btn('Rastgele seç', async () => { if (!population) await loadPopulation(); randomPick(); }, 'secondary small')),
+    popInfo, popBox) : null;
   const sevField = h('label', {class: 'field', for: 'resSeverity'}, 'Bulgu önemi', h('div', {class: 'control'}, severity));
-  const sync = () => { sevField.classList.toggle('hidden', status.value !== 'fail'); };
-  status.addEventListener('change', sync); sync();
+  const sync = () => { sevField.classList.toggle('hidden', status.value !== 'fail' && design.value !== 'deficient'); };
+  status.addEventListener('change', sync); design.addEventListener('change', sync); sync();
+  if (hasTasks) loadPopulation().catch(() => {});
   Modal.open('Test sonucu kaydet: ' + control.code, h('div', {class: 'formgrid'},
     h('div', {class: 'notice wide', text: (control.expected_result ? 'Beklenen sonuç: ' + control.expected_result + ' ' : '') + 'Kayıt değiştirilemez; kontrol tanımı ve eşlemeleri bu anki haliyle dondurulur. Başarısız sonuç bulgu açar.'}),
-    h('label', {class: 'field', for: 'resStatus'}, h('span', {}, 'Sonuç', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, status)),
+    h('label', {class: 'field', for: 'resStatus'}, h('span', {}, 'İşleyiş testi sonucu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, status)),
+    h('label', {class: 'field', for: 'resDesign'}, 'Tasarım değerlendirmesi', h('div', {class: 'control'}, design)),
     h('label', {class: 'field', for: 'resWhen'}, 'Kontrol zamanı', h('div', {class: 'control'}, when)),
     h('label', {class: 'field', for: 'resSample'}, 'Örnek büyüklüğü', h('div', {class: 'control'}, sample)),
     h('label', {class: 'field', for: 'resExc'}, 'İstisna sayısı', h('div', {class: 'control'}, exceptions)), sevField,
     h('label', {class: 'field wide', for: 'resDetails'}, 'Test sonucu', h('div', {class: 'control'}, details)),
-    performed.length ? h('div', {class: 'field wide'}, 'Örnekleme alınan icra kayıtları (kontrol sahibinin dönemsel icrası)', h('div', {class: 'choices'}, performed)) : null,
+    h('p', {class: 'small muted wide', text: 'Tasarım değerlendirmesi kontrolün riski karşılayacak biçimde tasarlanıp tasarlanmadığını, işleyiş testi dönem içinde tasarlandığı gibi çalışıp çalışmadığını gösterir. "Tasarım yetersiz" de bulgu açar.'}),
+    popPanel,
     evidence.length ? h('div', {class: 'field wide'}, 'Bağlı kanıtlar (güncel sürüm kayda geçer)', h('div', {class: 'choices'}, evidence)) : null,
     h('label', {class: 'field wide', for: 'resFile'}, 'Yeni kanıt dosyası (isteğe bağlı)', h('div', {class: 'control'}, file))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Sonucu kaydet', async () => {
       if (status.value === 'fail' && !details.value.trim()) { details.focus(); throw new Error('Başarısız sonuç için test sonucunu açıklayın'); }
+      if (design.value === 'deficient' && !details.value.trim()) { details.focus(); throw new Error('Tasarım yetersizliğini test sonucunda açıklayın'); }
       const ids = evidence.map(l => l.querySelector('input')).filter(i => i.checked).map(i => Number(i.value));
       if (file.files[0]) {
         const f = file.files[0];
@@ -2215,14 +2243,15 @@ function recordResult(control, {auditId = null, done} = {}) {
         ids.push(up.id);
       }
       const body = {control_id: control.id, status: status.value, details: details.value.trim(), executed_at: new Date(when.value).toISOString(), evidence_ids: ids};
-      const sampled = performed.map(l => l.querySelector('input')).filter(i => i.checked).map(i => Number(i.value));
-      if (sampled.length) body.task_ids = sampled;
+      const sampled = [...popBox.querySelectorAll('input')].filter(i => i.checked).map(i => Number(i.value));
+      if (sampled.length) { body.task_ids = sampled; body.sampling = {from: population.from, to: population.to, method}; }
+      if (design.value) body.design_result = design.value;
       if (auditId) body.audit_id = auditId;
       if (sample.value !== '') body.sample_size = Number(sample.value);
       if (exceptions.value !== '') body.exceptions = Number(exceptions.value);
-      if (status.value === 'fail' && severity.value) body.severity = severity.value;
+      if ((status.value === 'fail' || design.value === 'deficient') && severity.value) body.severity = severity.value;
       const result = await api('executions', {method: 'POST', body});
-      Modal.close(); toast(result.finding_id ? 'Sonuç kaydedildi; bulgu açıldı' : 'Sonuç kaydedildi'); invalidate('findings'); if (done) done();
+      Modal.close(); toast((result.finding_id ? 'Sonuç kaydedildi; bulgu açıldı' : 'Sonuç kaydedildi') + (result.sample_warning ? ' · ' + result.sample_warning : ''), !result.sample_warning); invalidate('findings'); if (done) done();
     })], true);
 }
 
@@ -2237,7 +2266,9 @@ async function showExecution(id) {
   const prov = x.provenance || {};
   const items = Array.isArray(prov.items) ? prov.items : [];
   Modal.open(`Kontrol sonucu #${x.id} · ${x.control.code}`, h('div', {},
-    h('div', {class: 'chips'}, resultPill(x.status), display('executions', 'source', x.source), x.audit_id ? h('span', {class: 'chip', text: 'Denetim: ' + titleOf(refRecord('audits', x.audit_id))}) : null), h('br'),
+    h('div', {class: 'chips'}, resultPill(x.status), x.design_result ? pill(META.option('executions', 'design_result', x.design_result), {effective: 'good', deficient: 'bad'}[x.design_result] || 'neutral') : null,
+      display('executions', 'source', x.source), x.audit_id ? h('span', {class: 'chip', text: 'Denetim: ' + titleOf(refRecord('audits', x.audit_id))}) : null), h('br'),
+    x.source === 'data_quality' ? h('div', {class: 'notice', text: 'Bu sonuç veri kalitesi kuralının ölçümüdür (birinci hat); bağımsız denetçi testi değildir.'}) : null,
     kv([['Kontrol zamanı', fmt.datetime(x.executed_at)], ['Kaydeden', x.recorded_by], ['Kayıt zamanı', fmt.datetime(x.recorded_at)],
       ['Örnek / istisna', x.sample_size === null ? null : `${x.sample_size} / ${x.exceptions ?? 0}`], ['Test sonucu', x.details],
       ['Bulgu', x.finding ? h('a', {href: '#/r/findings/' + x.finding.id, text: x.finding.code, onclick: () => Modal.close()}) : null]]),
@@ -2247,7 +2278,13 @@ async function showExecution(id) {
     x.evidence.length ? section('Kanıt sürümleri', h('ul', {class: 'mini'}, x.evidence.map(e => h('li', {}, h('strong', {text: `${e.code} · ${e.title}`}),
       e.version ? h('span', {class: 'cell-sub mono', text: `s${e.version} · SHA-256 ${e.sha256.slice(0, 16)}…`}) : h('span', {class: 'cell-sub', text: 'Dosyasız kanıt'}),
       e.version ? btn('İndir', () => download(`evidence/${e.evidence_id}/files/${e.version}`, e.file_name), 'ghost small') : null)))) : null,
-    Object.keys(prov).length ? section('Kaynak bilgisi', h('div', {},
+    prov.sampling || (prov.sampled_tasks || []).length ? section('Örneklem (dondurulmuş)', h('div', {},
+      prov.sampling ? kv([['Dönem aralığı', `${fmt.date(prov.sampling.from)} – ${fmt.date(prov.sampling.to)}`], ['Popülasyon', fmt.num(prov.sampling.population, 0)],
+        ['Seçilen / önerilen', `${prov.sampling.selected} / ${prov.sampling.suggested}` + (prov.sampling.below_suggested ? ' · önerilenin altında' : '')],
+        ['Seçim yöntemi', prov.sampling.method === 'random' ? 'Rastgele' : 'Denetçi seçimi']]) : null,
+      h('ul', {class: 'mini'}, (prov.sampled_tasks || []).map(t => h('li', {}, h('strong', {text: `${t.code} · ${t.period_key || ''}`}),
+        h('span', {class: 'cell-sub', text: [META.option('control_tasks', 'result', t.result), t.performed_by ? 'icra: ' + personName(t.performed_by) : '', t.reviewed_by ? 'onay: ' + personName(t.reviewed_by) + (t.reviewed_at ? ' ' + fmt.date(t.reviewed_at) : '') : ''].filter(Boolean).join(' · ')})))))) : null,
+    Object.keys(prov).filter(k => !['sampling', 'sampled_tasks'].includes(k)).length ? section('Kaynak bilgisi', h('div', {},
       kv([['Kural / sorgu', prov.query || prov.rule], ['Veri toplama', prov.collection_status], ['Denetlenen', prov.checked], ['İstisna', prov.exceptions],
         ['Sonuç özeti (SHA-256)', prov.result_sha256 ? h('span', {class: 'mono', text: prov.result_sha256}) : null]]),
       items.length ? h('ul', {class: 'mini'}, items.slice(0, 20).map(i => h('li', {text: Object.values(i).filter(Boolean).join(' · ')}))) : null)) : null), [btn('Kapat', () => Modal.close(), 'secondary')], true);
@@ -2713,7 +2750,33 @@ DETAILS.audits = id => Router.go('audit/' + id);
 // denetim çalışma alanı: grc.js (PAGES.audit)
 
 // uyum panosu
+/** KNT-AN-44 (K-067): dış denetçi (kurum açtıysa) yalnızca atandığı denetimin denetim bazlı görünümünü görür. */
+async function externalCompliancePage(params) {
+  const scope = await api('grc/external-scope');
+  const auditId = params.get('audit_id') || (scope.audits[0] && String(scope.audits[0].id)) || '';
+  const standardId = params.get('standard_id') || '';
+  setPage('Uyum Panosu', 'Atandığınız denetimin kontrol testlerine dayalı görünümü.');
+  if (!auditId) { content(empty('Atandığınız denetim yok', '')); return; }
+  const d = await api('grc/compliance?' + new URLSearchParams(Object.entries({audit_id: auditId, standard_id: standardId}).filter(([, v]) => v)));
+  const go = (k, v) => Router.go('compliance?' + new URLSearchParams(Object.entries({audit_id: auditId, standard_id: standardId, [k]: v}).filter(([, x]) => x)));
+  const sel = (name, items, label, all, value) => h('select', {class: 'compact', 'aria-label': label, onchange: e => go(name, e.target.value)}, all ? h('option', {value: '', text: all}) : null,
+    items.map(i => h('option', {value: i.id, text: i.code ? `${i.code} · ${i.title || i.name}` : titleOf(i), selected: String(i.id) === value})));
+  content(h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, h('h3', {text: d.evaluation_type}),
+      h('div', {class: 'filters'}, sel('audit_id', scope.audits, 'Denetim', null, auditId), sel('standard_id', scope.standards, 'Standart', 'Tüm standartlar', standardId))),
+    h('div', {class: 'grid four'},
+      gauge(d.completion_pct, 'Test tamamlanma', {suffix: '%', good: 90, mid: 60, sub: `${d.completed} / ${d.total_controls} kontrol`}),
+      gauge(d.pass_pct, 'Başarı oranı', {suffix: '%', good: 85, mid: 60, sub: 'Sonuçlanan testlerde'}),
+      gauge(d.indicative_pct, 'Gösterge', {suffix: '%', good: 85, mid: 60, sub: 'Başarılı / tüm kontroller'}),
+      gauge(d.framework_coverage_pct, 'Madde kapsaması', {suffix: '%', good: 90, mid: 60, sub: d.clause_count === null ? '' : `${d.mapped_clauses} / ${d.clause_count} madde`})),
+    d.controls.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Kontrol', 'Kritiklik', 'Bu denetimdeki sonuç', 'Test zamanı'].map(t => h('th', {text: t})))),
+      h('tbody', {}, d.controls.map(c => h('tr', {}, h('td', {class: 'cell-primary', text: c.code}), h('td', {text: c.name}), h('td', {}, display('controls', 'criticality', c.criticality)),
+        h('td', {}, resultPill(c.status)), h('td', {text: c.executed_at ? fmt.datetime(c.executed_at) : '—'}))))))
+      : empty('Bu denetimde planlanan kontrol yok', '')),
+    h('div', {class: 'notice', text: d.disclaimer}));
+}
+
 async function compliancePage(params) {
+  if (S.me && S.me.external) return externalCompliancePage(params);
   const [standards, processes, audits] = await Promise.all([list('standards'), list('processes'), list('audits')]);
   const filter = {standard_id: params.get('standard_id') || '', process_id: params.get('process_id') || '', audit_id: params.get('audit_id') || ''};
   const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v));
@@ -2747,14 +2810,35 @@ async function compliancePage(params) {
     gauge(d.pass_pct, 'Başarı oranı', {suffix: '%', good: 85, mid: 60, sub: 'Sonuçlanan testlerde'}),
     gauge(d.indicative_pct, 'Gösterge', {suffix: '%', good: 85, mid: 60, sub: 'Başarılı / tüm kontroller'}),
     gauge(d.framework_coverage_pct, 'Madde kapsaması', {suffix: '%', good: 90, mid: 60, sub: d.clause_count === null ? 'Standart veya denetim seçin' : `${d.mapped_clauses} / ${d.clause_count} madde`}));
+  const taskTone = {effective: 'good', exceptions: 'warn', not_performed: 'bad', not_applicable: 'neutral'};
   const ctlRows = d.controls.map(c => h('tr', {class: 'clickable', tabindex: '0', onclick: () => Router.go('r/controls/' + c.id)}, h('td', {class: 'cell-primary', text: c.code}), h('td', {text: c.name}),
-    h('td', {}, display('controls', 'criticality', c.criticality)), h('td', {}, resultPill(c.status)), h('td', {text: c.executed_at ? fmt.datetime(c.executed_at) : '—'}), h('td', {}, testPill(c.test))));
+    h('td', {}, display('controls', 'criticality', c.criticality)), h('td', {}, resultPill(c.status), (c.exceptions || []).length ? pill('İstisnalı', 'purple') : null),
+    h('td', {text: c.executed_at ? fmt.datetime(c.executed_at) : '—'}), h('td', {}, testPill(c.test),
+      (c.task_alerts || []).length ? h('div', {class: 'cell-sub', text: `Son testten beri ${c.task_alerts.length} istisnalı / yapılamayan icra: ${c.task_alerts.slice(0, 3).map(t => t.code).join(', ')}`}) : null),
+    h('td', {}, c.task_result ? h('span', {}, pill(META.option('control_tasks', 'result', c.task_result.result), taskTone[c.task_result.result] || 'neutral'), h('span', {class: 'cell-sub', text: c.task_result.period_key || c.task_result.code})) : h('span', {class: 'muted', text: '—'}))));
+  // KNT-AN-43 (K-067): aylık gösterge görüntülerinden eğilim
+  const trend = (o.trend || []).map(t => ({period: t.period, metrics: t}));
+  const series = key => trend.map(t => ({period: t.period + '-01', value: t.metrics[key] ?? null}));
+  const trendPanel = trend.length > 1 ? h('div', {class: 'panel'}, h('h3', {text: 'Aylık eğilim (gösterge görüntüleri)'}),
+    h('div', {class: 'grid two'},
+      h('div', {}, h('div', {class: 'small muted', text: 'Test tamamlanma (%)'}), sparkline(series('completion_pct'), {direction: 'higher_better', height: 90})),
+      h('div', {}, h('div', {class: 'small muted', text: 'Açık bulgu'}), sparkline(series('findings_open'), {height: 90}))),
+    h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Ay', 'Test tamamlanma', 'Başarı', 'Testi geciken', 'Açık bulgu', 'Geciken DÖF', 'Zamanında icra', 'Uyumlu / uyumsuz yükümlülük'].map((t, i) => h('th', {class: i ? 'num' : '', text: t})))),
+      h('tbody', {}, trend.slice().reverse().map(t => h('tr', {}, h('td', {text: t.period}), h('td', {class: 'num', text: fmt.pct(t.metrics.completion_pct)}), h('td', {class: 'num', text: fmt.pct(t.metrics.pass_pct)}),
+        h('td', {class: 'num', text: fmt.num(t.metrics.overdue_tests, 0)}), h('td', {class: 'num', text: fmt.num(t.metrics.findings_open, 0)}), h('td', {class: 'num', text: fmt.num(t.metrics.actions_overdue, 0)}),
+        h('td', {class: 'num', text: fmt.pct(t.metrics.task_on_time_pct)}),
+        h('td', {class: 'num', text: t.metrics.obligations ? `${t.metrics.obligations.compliant} / ${t.metrics.obligations.non_compliant}` : '—'})))))),
+    h('p', {class: 'small muted', text: 'Görüntü her ayın ilk günlük çalışmasında alınır ve değiştirilemez; yönetim gözden geçirmesinde dönemler arası karşılaştırma için kullanılır.'}))
+    : h('div', {class: 'panel'}, h('h3', {text: 'Aylık eğilim'}), h('p', {class: 'muted small', text: 'Eğilim için en az iki aylık gösterge görüntüsü gerekir; görüntü her ayın ilk günlük çalışmasında alınır.'}));
   content(cards, cards2,
     h('div', {class: 'panel'}, h('h3', {text: 'Standartlara göre'}), stdTable),
     h('div', {class: 'panel'}, h('div', {class: 'toolbar'}, h('h3', {text: d.evaluation_type}), filters), gauges,
       h('div', {class: 'chips'}, ['pass', 'fail', 'inconclusive', 'not_applicable', 'untested'].map(k => h('span', {class: 'chip', text: `${RESULT_LABEL[k]}: ${d.counts[k]}`}))), h('br'),
-      d.controls.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Kontrol', 'Kritiklik', 'Son sonuç', 'Test zamanı', 'Test durumu'].map(t => h('th', {text: t})))), h('tbody', {}, ctlRows)))
+      d.task_warnings || d.with_exceptions ? h('div', {class: 'notice warn', text: [d.task_warnings ? `${d.task_warnings} kontrolün testi gecikmiş ve son testten beri istisnalı / yapılamayan icrası var` : '',
+        d.with_exceptions ? `${d.with_exceptions} kontrolün geçerli politika istisnası var` : ''].filter(Boolean).join(' · ') + '.'}) : null,
+      d.controls.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Kontrol', 'Kritiklik', 'Son test sonucu', 'Test zamanı', 'Test durumu', 'Son dönem icrası'].map(t => h('th', {text: t})))), h('tbody', {}, ctlRows)))
         : empty('Bu filtrede kontrol yok', '')),
+    trendPanel,
     h('div', {class: 'notice', text: d.disclaimer}));
 }
 

@@ -203,7 +203,7 @@ class SonucVeGrc(KaliteBase):
         self.assertTrue(bad["finding_id"] and bad["action_id"])
         execs = self.ok("GET", f"/executions?control_id={control}")
         statuses = sorted((e["status"], e["source"], e["exceptions"]) for e in (execs["items"] if isinstance(execs, dict) else execs))
-        self.assertEqual(statuses, [("fail", "system", 4), ("pass", "system", 0)])
+        self.assertEqual(statuses, [("fail", "data_quality", 4), ("pass", "data_quality", 0)])     # KNT-AN-21 (K-067)
         finding = self.ok("GET", f"/findings/{bad['finding_id']}")
         self.assertEqual((finding["control_id"], finding["source"]), (control, "control_test"))
         again = self.result(rid, checked=10, failed=5)

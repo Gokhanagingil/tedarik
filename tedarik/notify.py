@@ -46,6 +46,12 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "exception.expiring": ("Politika istisnası sona eriyor / sona erdi (sahip, onaylayan, risk sahibi)", True, True),
     "attestation.assigned": ("Politika okundu beyanı bekleniyor", True, False),
     "access_review.assigned": ("Erişim gözden geçirmesi atandı", True, False),
+    # K-067 (Bölüm 05)
+    "obligation.change_review": ("Mevzuat değişikliği incelemesi / yükümlülük gözden geçirme zamanı (sahibine) ve "
+                                 "incelemenin etkilediği kontroller (kontrol sahibine)", True, False),
+    "attestation.overdue": ("Okundu beyanı gecikti (kişiye, birim yöneticisine ve kampanyayı açana) veya kampanya "
+                            "kendiliğinden kapandı", True, False),
+    "access_review.due": ("Erişim gözden geçirmesinin son tarihi yaklaştı / geçti (gözden geçirene ve açana)", True, False),
     "platform_access.review": ("Platform erişim gözden geçirmesi atandı / gecikti / zamanı geldi", True, False),
     "platform_access.expiring": ("Süreli platform erişimi bitmek üzere (hesap sahibine ve Yöneticilere)", True, False),
     "policy.change_requested": ("Parametre değişikliği ikinci Yönetici onayı bekliyor (K-062)", True, False),
@@ -302,6 +308,9 @@ DIGEST_SECTIONS = (("control_tasks", "Kontrol görevleriniz (icra)"),
                    ("plans_after_exercise", "Tatbikat sonrası gözden geçirilecek planlar"),
                    ("crisis_tasks", "Kriz görevleriniz"), ("exercises", "Tatbikatlar"), ("attestations", "Okundu beyanları"),
                    ("access_reviews", "Erişim gözden geçirmeleri"), ("rcsa", "Öz değerlendirmeler"),
+                   ("platform_access", "Platform erişim gözden geçirmeleri"),                         # KNT-AN-40
+                   ("exceptions_to_confirm", "Kapanış teyidi bekleyen politika istisnaları"),          # KNT-AN-29
+                   ("obligation_reviews", "Gözden geçirilecek yükümlülükler"),                       # KNT-AN-24
                    ("workpapers_to_review", "Gözden geçirilecek çalışma kâğıtları"),
                    ("exceptions_to_approve", "Onay bekleyen istisnalar"), ("surveys", "Anketler"),
                    ("reviews_to_approve", "Onayınızı bekleyen performans değerlendirmeleri"),

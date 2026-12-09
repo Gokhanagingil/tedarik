@@ -1004,3 +1004,20 @@ FIELDS.update({
 CHOICES.update({
     "kri_value_corrections.status": {"green": "Yeşil", "amber": "Sarı", "red": "Kırmızı"},
 })
+# K-067: kontrol ve uyum (Bölüm 05 [Eksik])
+FIELDS.update({
+    "control_task_reopenings.task_id": "Kontrol görevi", "control_task_reopenings.reason": "Yeniden açma gerekçesi",
+    "previous_json": "Önceki icra (dondurulmuş)", "reopened_by": "Yeniden açan", "reopened_at": "Yeniden açma zamanı",
+    "design_result": "Tasarım değerlendirmesi",
+    "compliance_snapshots.period": "Dönem (ay)", "compliance_snapshots.scope": "Kapsam",
+    "compliance_snapshots.standard_id": "Standart", "metrics_json": "Göstergeler",
+    "closure_confirmed_by": "Kapanışı teyit eden", "closure_confirmed_at": "Kapanış teyit zamanı",
+    "closure_note": "Kapanış teyidi notu", "followup_task_id": "Açılan kontrol görevi",
+    "matched_user": "Eşleşen platform kullanıcısı", "remediation_note": "Uygulama notu",
+    "remediated_by": "Uygulandı işaretleyen", "remediation_evidence_id": "Uygulama kanıtı",
+})
+CHOICES.update({
+    "executions.design_result": {"effective": "Tasarım yeterli", "deficient": "Tasarım yetersiz",
+                                 "not_assessed": "Değerlendirilmedi"},
+})
+CHOICES["executions.source"]["data_quality"] = "Veri kalitesi (birinci hat ölçümü)"

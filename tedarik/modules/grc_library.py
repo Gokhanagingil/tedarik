@@ -119,6 +119,8 @@ def library(c):
                     "version": pkg.get("version"), "issuer": pkg.get("issuer"), "license": pkg.get("license"),
                     "description": pkg.get("description"), "published": pkg.get("published"),
                     "language": pkg.get("language"), "clauses": len(pkg["clauses"]), "links": len(pkg.get("links") or ()),
+                    # KNT-AN-03 (K-067): resmî ilişkilerin türleri; hepsi "İlgili" ise ekran bunu açıkça söyler
+                    "link_types": dict(Counter(link.get("relation") or "related" for link in pkg.get("links") or ())),
                     "sources": pkg.get("sources") or [],
                     "installed": {"standard_id": std["id"], "clauses": count, "installed_at": std["installed_at"],
                                   "current": std["source_sha256"] == _digest(pkg)} if std else None})
@@ -131,6 +133,10 @@ def library(c):
           AND (a.standard_id=s.id OR b.standard_id=s.id)) AS cross_links
         FROM tdr_standards s ORDER BY s.code, s.version""")
     return {"packages": out, "standards": standards,
+            "crosswalk_note": "Paketler standartlar arası resmî çapraz eşleme içermez. NIST CSF 2.0 ↔ NIST SP 800-53 "
+                              "gibi yayımlanmış eşlemeleri kurumunuzun kopyasından 'Çapraz eşleme içe aktar' ile Eşdeğer, "
+                              "Alt küme, Üst küme veya Kesişir türüyle yükleyin; bulgu etkisi ve entegre denetim "
+                              "gruplaması bu türlerden gelir.",
             "unavailable": [
                 {"name": "ISO/IEC 27001, 27017, 27701, 20000-1; ISO 9001, 14001, 22301, 45001, 50001, 10002",
                  "reason": "ISO telif hakkı; tam metin yalnızca lisanslı kopyadan içe aktarılabilir."},

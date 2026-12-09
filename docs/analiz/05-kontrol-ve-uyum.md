@@ -59,7 +59,7 @@ flowchart LR
 
 **Kapsam.** Dahil: standart kaydı ve kurum kapsamına alma; madde ağacı ve uygulanabilirlik kararı; kütüphane paketlerinin kurulumu ve güncellenmesi; lisanslı metnin içe aktarımı; madde ilişkileri (elle, çapraz eşleme tablosu, metin benzerliği önerisi); ilişki türleri rehberi ve bulgu etkisi hesabı; ortak kontrol oluşturma. Hariç: uygulanabilirlik bildirimi (SoA) raporu, entegre denetim planı ve bulgu kaydı (bkz. Bölüm 06); KVKK/GDPR boşluk analizi (bkz. Bölüm 10); süreç kategorilerinin ISO/IEC 20000-1 yapısı (bkz. Bölüm 08).
 
-**Dayanak.** ISO/IEC 27001 md. 6.1.3 Bilgi güvenliği risk işleme (uygulanabilirlik bildirimi). NIST IR 8477 küme ilişkisi türleri. K-015, K-023, K-033, K-043.
+**Dayanak.** ISO/IEC 27001 md. 6.1.3 Bilgi güvenliği risk işleme (uygulanabilirlik bildirimi). NIST IR 8477 küme ilişkisi türleri. K-015, K-023, K-033, K-043, K-067.
 
 **Tetikleyiciler.** Her dağıtımda çalışan kütüphane kurulum komutu. Yöneticinin Standart Kütüphanesi ekranında **Kur**, **Güncelle**, **Yeniden kur**, **Lisanslı metni içe aktar** ve **Çapraz eşleme içe aktar** işlemleri. Madde ekranında **+ İlişki** ve **Öneriler**.
 
@@ -112,7 +112,7 @@ flowchart TD
 | KNT-İK-03 | Uygulanmayan madde için gerekçe zorunludur. İçe aktarımda "hayır" satırı gerekçesizse satır reddedilir. | Sistem engeller |
 | KNT-İK-04 | Kütüphaneden ilk kurulan standart "başvuru amaçlı"dır (`active=0`): maddeleri görülür ve eşlenir, ama pano, madde kapsaması ve sağlık kontrolünde sayılmaz. İçe aktarılan standart doğrudan kapsamdadır. Güncelleme kapsam kararını ve maddenin uygulanabilirlik kararını değiştirmez. Pakette olmayan madde silinmez. | Sistem otomatik yapar |
 | KNT-İK-05 | Paketten gelen künye alanları (`library_key`, `source_sha256`, `installed_at`) elle değiştirilemez. | Sistem engeller |
-| KNT-İK-06 | Yalnızca tam metniyle yasal olarak dağıtılabilen standartlar pakettedir: NIST SP 800-53 Rev. 5.2.0 (1034 madde, 3509 resmî ilişki), NIST CSF 2.0 (134 madde), KVKK (43 madde), GDPR (284 madde). ISO ailesi, TS EN 50600, PCI DSS ve CIS Controls kütüphane listesinde "yüklenemez" olarak gerekçesiyle görünür. | Sistem otomatik yapar (paket içeriği sabittir) |
+| KNT-İK-06 | Yalnızca tam metniyle yasal olarak dağıtılabilen standartlar pakettedir: NIST SP 800-53 Rev. 5.2.0 (1034 madde, 3509 resmî ilişki), NIST CSF 2.0 (134 madde), KVKK (43 madde), GDPR (284 madde). ISO ailesi, TS EN 50600, PCI DSS ve CIS Controls kütüphane listesinde "yüklenemez" olarak gerekçesiyle görünür. NIST SP 800-53'ün resmî ilişkilerinin tamamı "İlgili" türündedir; kütüphane kartı bunu ve paketlerde standartlar arası resmî çapraz eşleme bulunmadığını yazar (K-067). | Sistem otomatik yapar (paket içeriği sabittir) |
 | KNT-İK-07 | Lisanslı metin içe aktarımı en çok 20000 madde alır. Zorunlu sütun yoksa "Zorunlu sütun bulunamadı" iletisi verilir. | Sistem engeller |
 | KNT-İK-08 | Aynı iki madde arasında, hangi yönde olursa olsun, ikinci ilişki açılmaz. Madde kendisiyle ilişkilendirilemez. | Sistem engeller |
 | KNT-İK-09 | Var olan ilişkinin maddeleri değiştirilemez. Yanlış ilişki pasifleştirilir, yenisi eklenir. | Sistem engeller |
@@ -170,8 +170,8 @@ Madde → kontrol eşlemesi 5.2'de yapılır. Doküman → madde bağı doküman
 
 - `KNT-AN-01` **[Risk]** İlişki eklenirken istemci `source` alanına "Resmî kaynak" değerini gönderebilir. Bu durumda elle eklenmiş ilişkinin türü sonradan değiştirilemez ve resmî ilişki gibi görünür. Öneri: `official` kaynağını yalnızca kütüphane kurulumuna bırakın; API ve formdan gelen değeri reddedin. **Giderildi (2026-12-07):** İlişkinin kaynağı sunucuda belirlenir (K-054). API ve form yalnızca "Elle" (`manual`) veya "Onaylanmış öneri" (`suggested`) kaynağı kabul eder; "Resmî kaynak" ve "Çapraz eşleme tablosu" gönderilirse kayıt reddedilir (400). Bu iki kaynak yalnızca kütüphane kurulumu ve eşleme içe aktarımıyla yazılır. Kaydedilmiş ilişkinin kaynağı değiştirilemez; elle eklenen ilişki sonradan resmî görünemez. Test: `tests/test_bolum05_kontrol.py` (IliskiKaynagi).
 - `KNT-AN-02` **[Çelişki]** Resmî ilişki kodda pasifleştirilebilir, arayüz bu düğmeyi gizler. KNT-V-02 geçersiz olduğunda kurum yanlış resmî ilişkiyi arayüzden kapatamaz. Öneri: pasifleştirmeyi gerekçe zorunlu olarak arayüze açın veya koddan da kaldırın; karar K-023'e eklensin. **Giderildi (2026-12-08):** Resmî ilişkide **Pasifleştir** düğmesi gösterilir; pasifleştirme ve yeniden etkinleştirme en az 10 karakterlik yeni gerekçe ister, gerekçe tarih ve kişiyle ilişkinin açıklamasına eklenir; türü yine değişmez (KNT-İK-10, K-060 md. 16). Test: `tests/test_bolum01_05_celiski.py` (ResmiIliski).
-- `KNT-AN-03` **[Karar bekliyor]** NIST SP 800-53 paketindeki 3509 resmî ilişkinin tamamı "İlgili" türündedir. Bu tür bulgu etkisi ve entegre denetim gruplaması üretmez; standartlar arası etki yalnızca kurumun elle veya tabloyla eklediği ilişkilerden gelir. Öneri: kullanıcıya bu durum kütüphane ekranında açıkça söylensin. NIST CSF ↔ SP 800-53 gibi resmî çapraz eşlemeler kesin/olası türlerle paketlensin.
-- `KNT-AN-04` **[Eksik]** K-023 metni kütüphanede yalnızca NIST paketlerini sayar. KVKK ve GDPR paketleri K-033 ile eklenmiştir. Öneri: K-023'e K-033 atfı eklensin; kılavuzdaki kütüphane listesi de güncellensin.
+- `KNT-AN-03` **[Karar bekliyor]** NIST SP 800-53 paketindeki 3509 resmî ilişkinin tamamı "İlgili" türündedir. Bu tür bulgu etkisi ve entegre denetim gruplaması üretmez; standartlar arası etki yalnızca kurumun elle veya tabloyla eklediği ilişkilerden gelir. Öneri: kullanıcıya bu durum kütüphane ekranında açıkça söylensin. NIST CSF ↔ SP 800-53 gibi resmî çapraz eşlemeler kesin/olası türlerle paketlensin. **Giderildi (2026-12-09):** Kütüphane ekranı NIST SP 800-53 paketindeki resmî ilişkilerin tamamının "İlgili" olduğunu, bu türün bulgu etkisi ve entegre denetim gruplaması üretmediğini ve paketlerde standartlar arası resmî çapraz eşleme bulunmadığını açıkça yazar. Resmî eşlemeyi pakete koymak kurumun kararıdır; karar verilirse eşleme `scripts/build_standards.py` ile pakete eklenir, o zamana kadar yayımlanmış eşleme **Çapraz eşleme içe aktar** ile türüyle yüklenir (K-067 md. 1).
+- `KNT-AN-04` **[Eksik]** K-023 metni kütüphanede yalnızca NIST paketlerini sayar. KVKK ve GDPR paketleri K-033 ile eklenmiştir. Öneri: K-023'e K-033 atfı eklensin; kılavuzdaki kütüphane listesi de güncellensin. **Giderildi (2026-12-09):** K-023'ün sonucuna KVKK ve GDPR paketlerinin K-033 ile eklendiği yazıldı. Kılavuz 22'deki kütüphane bölümü dört paketi (NIST SP 800-53, NIST CSF 2.0, KVKK, GDPR) ve lisans nedeniyle gelmeyenleri sayar (K-067 md. 1).
 
 ## 5.2 Kontrol hedefleri ve kontrol kütüphanesi
 
@@ -179,7 +179,7 @@ Madde → kontrol eşlemesi 5.2'de yapılır. Doküman → madde bağı doküman
 
 **Kapsam.** Dahil: Kontrol Hedefleri (`tdr_objectives`); Kontroller (`tdr_controls`) ve eşlemeleri; iç otomatik kural seçimi; görev üretimi tanımı (ayrıntısı 5.3); hedef–risk bağı; ortak kontrol. Hariç: risk kaydı ve risk değerlendirmesi (bkz. Bölüm 04); süreç ve doküman kaydı (bkz. Bölüm 08); denetim kapsamına kontrol alma (bkz. Bölüm 06).
 
-**Dayanak.** ISO 31000 md. 6.5 Risk işleme. ISO/IEC 27001 md. 6.1.3 Bilgi güvenliği risk işleme. K-015, K-038, K-043.
+**Dayanak.** ISO 31000 md. 6.5 Risk işleme. ISO/IEC 27001 md. 6.1.3 Bilgi güvenliği risk işleme. K-015, K-038, K-043, K-067.
 
 **Tetikleyiciler.** Yöneticinin yeni kontrol veya hedef tanımlaması. Risk işleme kararı (bkz. Bölüm 04). Sağlık kontrolünün hedefsiz kontrol, kontrolsüz hedef veya kontrolsüz yüksek risk uyarısı. Madde ekranından ortak kontrol oluşturma.
 
@@ -192,8 +192,8 @@ Madde → kontrol eşlemesi 5.2'de yapılır. Doküman → madde bağı doküman
 | Yönetici | Kontrol ve hedef tanımlar, eşlemeleri kaydeder, kontrolü pasifleştirir. Görev üretimini açar (5.3). | Kontroller, Kontrol Hedefleri ve eşleme yazma yalnızca Yöneticidedir |
 | Tedarikçi Yöneticisi, Birim Kullanıcısı, Denetçi, Görüntüleyici | Kontrol kartını, eşlemeleri, görevleri ve test sonuçlarını görür. | Okuma; doküman–madde bağını doküman yazma yetkisiyle kurabilir |
 | MCP anahtarı | Kontrol tanımını okur. | Makine okuma (`machine="r"`) |
-| Kontrol sahibi (kayıt düzeyi, `owner`) | Kontrolün tasarımından ve sonucundan sorumludur. Görevin onaylayıcısıdır (5.3). Bulgu sahibi olarak atanır (5.4). | Sistem rolü değildir; serbest metin kullanıcı adı ya da görünen ad |
-| Uygulayıcı (kayıt düzeyi, `performer`) | Görevin kime açılacağını belirler. Boşsa görev sahibe açılır. | Sistem rolü değildir |
+| Kontrol sahibi (kayıt düzeyi, `owner`) | Kontrolün tasarımından ve sonucundan sorumludur. Görevin onaylayıcısıdır (5.3). Bulgu sahibi olarak atanır (5.4). | Sistem rolü değildir; listeden seçilen, `control_task.person_roles` rollerinden etkin bir iç kullanıcı (KNT-İK-17a) |
+| Uygulayıcı (kayıt düzeyi, `performer`) | Görevin kime açılacağını belirler. Boşsa görev sahibe açılır. | Sistem rolü değildir; sahiple aynı kural (KNT-İK-17a) |
 | Hedef sahibi (kayıt düzeyi) | Kontrol hedefinden sorumlu kişi | Sistem rolü değildir; yetki vermez |
 
 ### Süreç akışı
@@ -221,6 +221,7 @@ flowchart TD
 | 4 | Yönetici | Elle yapılan dönemsel kontrolde **Görev üretimi**, **Uygulayıcı (görev kime açılır)**, **Görev başlangıç tarihi**, **Ek süre (dönem sonundan sonra, gün)** ve **Başlatma koşulu / olay tanımı** alanlarını doldurur. | Görev üretim kurallarını uygular (5.3). |
 | 5 | Yönetici | Kontrol kartında **Eşlemeler** ile madde, süreç, hedef, risk ve dokümanları seçer. | Her bağ türünde kümeyi tümüyle değiştirir. Denetim izine `LINK` yazar. |
 | 6 | Herkes (okuma) | Kontrol kartını açar. | Bağları, son 25 test sonucunu, test durumunu, bulguları, DÖF'leri, kanıtları ve görevleri gösterir. Gerekirse görev üretir (5.3). |
+| 7 | Sistem | Sahip veya uygulayıcı değişince açık görevleri yeni kişilere geçirir. | KNT-İK-40c (5.3). |
 
 ### İş kuralları
 
@@ -230,6 +231,7 @@ flowchart TD
 | KNT-İK-15 | İç otomatik kural yalnızca tanımlı kurallardan seçilir ve yalnızca otomatik kontrolde seçilebilir. Tanımlı kurallar: tedarikçi sahibi, tedarikçi değerlendirmesi, tedarikçi risk gözden geçirmesi, sözleşme, SLA, anket. | Sistem engeller |
 | KNT-İK-16 | Otomatik kontrol görev üretmez. | Sistem engeller |
 | KNT-İK-17 | Görev üretimi açık kontrolde kontrol sahibi veya uygulayıcı zorunludur. | Sistem engeller |
+| KNT-İK-17a | Kontrol sahibi, uygulayıcı ve görevi devralan kişi `control_task.person_roles` rollerinden (varsayılan Yönetici, Denetçi, Tedarikçi Yöneticisi, Birim Kullanıcısı) etkin, erişim süresi dolmamış bir iç kullanıcı olmalıdır. Kural kişi alanı değiştiğinde uygulanır; sistem işlemleri ve geliştirme kimlik modu denetlenmez (K-050, K-067). | Sistem engeller (politika parametresi; boş liste denetimi kapatır) |
 | KNT-İK-18 | "Sıklığa göre dönemsel" görev üretimi günlük, haftalık, aylık, üç aylık, altı aylık veya yıllık sıklık ister. İhtiyaca göre ve sürekli sıklıkta "Olaya bağlı" seçilir. | Sistem engeller |
 | KNT-İK-19 | Ek süre 0–90 gündür. | Sistem engeller |
 | KNT-İK-20 | Sıklık hem görev dönemini hem denetçinin test aralığını belirler. Test aralıkları: sürekli ve günlük 1, haftalık 7, aylık 31, üç aylık 92, altı aylık 183, yıllık 366 gün. İhtiyaca göre kontrolün aralığı yoktur. | Sistem otomatik yapar |
@@ -245,12 +247,12 @@ flowchart TD
 
 ### Varsayımlar
 
-- `KNT-V-03` Kontrol sahibi ve uygulayıcı alanına platformdaki kullanıcı adı veya tek bir kullanıcıyla eşleşen görünen ad yazılır. Geçersizse: görev atanamaz veya bildirim gitmez; sahibin onay ve devretme yetkisi çalışmaz; aynı görünen adı taşıyan iki kullanıcıda eşleme başarısız olur.
-- `KNT-V-04` Kontrolün sahibi işten ayrıldığında Yönetici kontrolü günceller. Geçersizse: açık görevlerin onaylayıcısı eski kişide kalır, onay bekleyen icra yalnızca Yöneticiyle sonuçlanır.
+- `KNT-V-03` Kontrol sahibi ve uygulayıcı alanına platformdaki kullanıcı adı veya tek bir kullanıcıyla eşleşen görünen ad yazılır. Geçersizse: görev atanamaz veya bildirim gitmez; sahibin onay ve devretme yetkisi çalışmaz; aynı görünen adı taşıyan iki kullanıcıda eşleme başarısız olur. K-067 ile alan listeden seçilir ve doğrulanır (KNT-İK-17a).
+- `KNT-V-04` Kontrolün sahibi işten ayrıldığında Yönetici kontrolü günceller. Geçersizse: açık görevlerin onaylayıcısı eski kişide kalır, onay bekleyen icra yalnızca Yöneticiyle sonuçlanır. K-067 ile sahip değişince açık görevler ve onaylayıcı kendiliğinden güncellenir (KNT-İK-40c).
 
 ### İstisnalar ve hata durumları
 
-Ret iletileri: "Tanımsız otomatik kural: …" "İç otomatik kural yalnızca otomatik kontrolde seçilir." "Otomatik kontrol görev üretmez; sonucu sistem veya MCP kaydeder." "Görev üretimi için kontrol sahibi veya uygulayıcı gerekli." "Dönemsel görev için sıklık günlük, … yıllık olmalı; ihtiyaca göre yapılan kontrolde 'olaya bağlı' seçin." "Ek süre 0–90 gün olmalı."
+Ret iletileri: "Tanımsız otomatik kural: …" "İç otomatik kural yalnızca otomatik kontrolde seçilir." "Otomatik kontrol görev üretmez; sonucu sistem veya MCP kaydeder." "Görev üretimi için kontrol sahibi veya uygulayıcı gerekli." "Dönemsel görev için sıklık günlük, … yıllık olmalı; ihtiyaca göre yapılan kontrolde 'olaya bağlı' seçin." "Ek süre 0–90 gün olmalı." "Kontrol sahibi: «…» kontrol görevi yazabilen etkin bir kullanıcı değil (izin verilen roller: …; dış denetçi olamaz). Listeden başka bir kullanıcı seçin."
 
 ### Veri
 
@@ -271,9 +273,9 @@ Kontrol–risk bağı risk kaydındaki kontrol etkinliğini besler (bkz. Bölüm
 ### Açık noktalar ve öneriler
 
 - `KNT-AN-05` **[Risk]** Tek sıklık alanı denetçinin test aralığını da belirler. Günlük icra edilen bir kontrol her gün test bekler ve son testten bir gün sonra "Testi geciken" sayılır. Oysa üçüncü hat testi genellikle yıllık veya denetim döngüsüne bağlıdır. Öneri: kontrol tanımına ayrı "test sıklığı" alanı ekleyin; boşsa icra sıklığı kullanılsın. Karar K-038'e eklensin. **Giderildi (2026-12-07):** Kontrol tanımına ayrı **Test sıklığı** alanı eklendi (`controls.test_frequency`; K-054, K-038'e not). Boşsa icra sıklığı kullanılır. Test durumu ve Uyum Panosu'ndaki "Testi geciken" sayısı test sıklığından hesaplanır. Kontrol ekranı iki sıklık farklıysa "Test: …" etiketini gösterir. Demo verisinde günlük, haftalık ve sürekli icra edilen 12 kontrol çeyreklik veya altı aylık test edilir. Test: `tests/test_bolum05_kontrol.py` (TestSikligi).
-- `KNT-AN-06` **[Eksik]** Kontrol sahibi ve uygulayıcı serbest metindir. Kullanıcı seçicisi ve var olma/rol denetimi yoktur. Öneri: alanları kullanıcı seçicisine bağlayın. Etkin ve yazma yetkili kullanıcı olmayan değeri reddedin.
-- `KNT-AN-07` **[Eksik]** Kontrolün sahibi, uygulayıcısı veya görev üretimi değiştiğinde açık görevlerin atananı ve onaylayıcısı güncellenmez; görevde eski değer kalır. Öneri: kontrol güncellenince açık görevleri listeleyip devretme önerin veya otomatik yeniden atayın; değişikliği görev geçmişine yazın.
-- `KNT-AN-08` **[Eksik]** Kontrol tasarım etkinliği (tasarım yeterli mi) ile işleyiş etkinliği ayrı kaydedilmez. Test sonucu tek alanda tutulur. Öneri: test kaydına "tasarım değerlendirmesi" ve "işleyiş testi" ayrımı eklensin.
+- `KNT-AN-06` **[Eksik]** Kontrol sahibi ve uygulayıcı serbest metindir. Kullanıcı seçicisi ve var olma/rol denetimi yoktur. Öneri: alanları kullanıcı seçicisine bağlayın. Etkin ve yazma yetkili kullanıcı olmayan değeri reddedin. **Giderildi (2026-12-09):** Kontrol sahibi ve uygulayıcı listeden seçilir; kişi `control_task.person_roles` rollerinden etkin bir iç kullanıcı olmalıdır, Görüntüleyici, dış denetçi ve devre dışı hesap reddedilir. Kural kişi alanı değiştiğinde uygulanır (K-067 md. 2).
+- `KNT-AN-07` **[Eksik]** Kontrolün sahibi, uygulayıcısı veya görev üretimi değiştiğinde açık görevlerin atananı ve onaylayıcısı güncellenmez; görevde eski değer kalır. Öneri: kontrol güncellenince açık görevleri listeleyip devretme önerin veya otomatik yeniden atayın; değişikliği görev geçmişine yazın. **Giderildi (2026-12-09):** Kontrolün sahibi veya uygulayıcısı değişince önceki kişideki açık görevler yeni kişiye geçer, açık ve onay bekleyen görevlerin onaylayıcısı yeni sahip olur; elle devredilmiş görev devralanda kalır. Değişiklik görev geçmişine yazılır ve yeni kişiye bildirim gider (`control_task.reassign_on_change`) (K-067 md. 3).
+- `KNT-AN-08` **[Eksik]** Kontrol tasarım etkinliği (tasarım yeterli mi) ile işleyiş etkinliği ayrı kaydedilmez. Test sonucu tek alanda tutulur. Öneri: test kaydına "tasarım değerlendirmesi" ve "işleyiş testi" ayrımı eklensin. **Giderildi (2026-12-09):** Test sonucuna ayrı **Tasarım değerlendirmesi** (yeterli, yetersiz, değerlendirilmedi) eklendi; var olan sonuç alanı işleyiş testidir. Tasarım yetersizse açıklama zorunludur ve işleyiş başarılı olsa da bulgu açılır (K-067 md. 6).
 
 ## 5.3 Kontrol görevleri: icra ve kontrol sahibinin onayı
 
@@ -281,7 +283,7 @@ Kontrol–risk bağı risk kaydındaki kontrol etkinliğini besler (bkz. Bölüm
 
 **Kapsam.** Dahil: dönemsel ve olaya bağlı görev üretimi, atama, icra, onay ve iade, devretme, iptal, icradan bulgu açılması, gecikme ve onay bekleme takibi, zamanında icra göstergesi. Hariç: otomatik kontrollerin sonucu (5.4), denetçinin testi (5.4), bulgu ve DÖF yaşam döngüsü (bkz. Bölüm 06).
 
-**Dayanak.** ISO/IEC 27001 md. 8.1 Operasyonel planlama ve kontrol; md. 9.1 İzleme, ölçme, analiz ve değerlendirme. K-038.
+**Dayanak.** ISO/IEC 27001 md. 8.1 Operasyonel planlama ve kontrol; md. 9.1 İzleme, ölçme, analiz ve değerlendirme. K-038, K-067.
 
 **Tetikleyiciler.** Takvim: dönemsel görev Kontrol Görevleri ekranı, İşlerim veya kontrol kartı açıldığında ve günlük hatırlatma işinde üretilir. Olay: kontrol sahibi, uygulayıcı veya Yönetici **Olaya bağlı görev başlat** ile olayı yazar. Yönetici işlemleri: **Görevleri şimdi üret** (elle üretim) ve **Seçilenler için görev üretimini aç** (kontrollerde dönemsel üretimi topluca açma).
 
@@ -291,9 +293,9 @@ Kontrol–risk bağı risk kaydındaki kontrol etkinliğini besler (bkz. Bölüm
 
 | Rol | Bu süreçteki sorumluluğu | Sistem yetkisi |
 |---|---|---|
-| Yönetici | Görev üretimini açar ve elle üretir. Her görevi onaylayabilir (kendi icrası hariç), devreder, iptal eder, olaya bağlı görev başlatır. | Görev yazma rolü. Elle üretim ve toplu açma yalnızca Yöneticide. |
+| Yönetici | Görev üretimini açar ve elle üretir. Her görevi onaylayabilir (kendi icrası hariç), devreder, iptal eder, olaya bağlı görev başlatır. Tamamlanmış görevi gerekçeyle yeniden açar (K-067). | Görev yazma rolü. Elle üretim ve toplu açma yalnızca Yöneticide. |
 | Tedarikçi Yöneticisi, Birim Kullanıcısı, Denetçi | Kayıtta atanan veya kontrol sahibi olduklarında icra eder ya da onaylar. Diğer görevleri izler. | Görev yazma rolü (Yönetici, Denetçi, Tedarikçi Yöneticisi, Birim Kullanıcısı). Yetki birim kapsamıyla değil, kişiyle sınırlıdır. |
-| Görüntüleyici | Görevleri izler. Atanmış olsa da icra edemez. | Okuma |
+| Görüntüleyici | Görevleri izler. Kontrol sahibi, uygulayıcı veya devralan olamaz (KNT-İK-17a). | Okuma |
 | Dış denetçi, MCP anahtarı, toplayıcı anahtarı | İşlem yapamaz. Dış denetçi görev ekranına erişemez. | Uç noktalar insan oturumu ister; dış denetçi reddedilir |
 | Uygulayıcı / atanan (kayıt düzeyi, `assignee`) | Görevi icra eder, sonucu ve kanıtı kaydeder. | Sistem rolü değildir |
 | Kontrol sahibi / onaylayacak (kayıt düzeyi, `reviewer`) | Uygulayıcının icrasını onaylar veya gerekçeyle iade eder. Kendisi de icra edebilir. Görevi devreder ve iptal eder. | Sistem rolü değildir |
@@ -312,6 +314,7 @@ flowchart TD
   H -- "Onayla" --> F
   H -- "İade et" --> I["Sistem: görevi İade edildi yapar, uygulayıcıya bildirir"]
   I --> D
+  F -- "Yönetici yeniden açar (gerekçeli)" --> I
   F --> J{"Sistem: sonuç Kontrol yapılamadı mı ya da bulgu istendi mi?"}
   J -- "Evet" --> K["Sistem: control_task kaynaklı bulgu açar"]
   J -- "Hayır" --> L["Sistem: görev denetçinin örneklemine girebilir"]
@@ -322,14 +325,16 @@ flowchart TD
 |---|---|---|---|
 | 1 | Sistem | Dönemsel görev açar. | Şu kontrolleri seçer: aktif, elle yapılan, "Sıklığa göre dönemsel", sıklığı dönemsel, sahibi veya uygulayıcısı olan ve başlangıç tarihi gelmiş. Görev yalnızca içinde bulunulan dönem için açılır. Son tarih dönem sonu + ek süredir. (kontrol, dönem) çifti tekildir. Kilit altında çalışır, `GENERATE` yazar. |
 | 2 | Sistem | Atananı ve onaylayıcıyı belirler. | Atanan = uygulayıcı, boşsa sahip. Onaylayıcı = sahip, atanandan farklıysa; aynıysa onaylayıcı yoktur. Atanana "Yapılacak / Beklenen sonuç" içeren bildirim gider. |
-| 3 | Sahip, uygulayıcı veya Yönetici | **Olaya bağlı görev başlat** ile olayı yazar. İsterse son tarih ve atanan seçer. | Olay metni zorunludur. Son tarih varsayılanı bugün + `control_task.event_due_days`; geçmiş tarih olamaz. Pasif veya otomatik kontrolde reddeder. Denetim izine `CREATE` yazılır. |
+| 3 | Sahip, uygulayıcı veya Yönetici | **Olaya bağlı görev başlat** ile olayı yazar. İsterse son tarih ve atanan seçer. | Olay metni zorunludur. Son tarih varsayılanı bugün + `control_task.event_due_days`; geçmiş tarih olamaz. Pasif veya otomatik kontrolde ve görev üretimi kapalı kontrolde reddeder (KNT-İK-40a). Seçilen atanan KNT-İK-17a'ya uymalıdır. Denetim izine `CREATE` yazılır. |
 | 4 | Atanan veya kontrol sahibi | **İcra et ve sonucu kaydet** der. Sonuç, icra tarihi, incelenen ve istisna sayısı, not, kanıt seçimi veya yeni dosya, **Bulgu açılsın** ve **Bulgu önemi** girer. | Tutarlılığı denetler (KNT-İK-27–31). Yeni dosyayı kontrolün biriminde kanıt olarak açar, göreve ve kontrole bağlar. Denetim izine `PERFORM` yazar. |
 | 5 | Sistem | Durumu belirler. | Sahip icra ettiyse veya onaylayıcı yoksa görev "Tamamlandı" olur; onaylayan alanına icra eden yazılır. Aksi halde "Onay bekliyor" olur ve onaylayıcıya bildirim gider. |
 | 6 | Kontrol sahibi veya Yönetici | **Onayla** veya **İade et** (gerekçeli) der. | İcra edenin onaylamasını engeller. İadede gerekçe ister. Denetim izine yazar, icra edene bildirir. |
 | 7 | Uygulayıcı | İade edilen görevi **Yeniden icra et** ile günceller. | Adım 4–5 tekrarlanır. |
-| 8 | Kontrol sahibi veya Yönetici | **Devret** veya **İptal et** (gerekçeli) der. | Devir yalnızca icra bekleyen görevde yapılır, onaylayıcı yeniden hesaplanır (`ASSIGN`). İptal sonuçlanmamış görevde yapılır (`CANCEL`). |
+| 8 | Kontrol sahibi veya Yönetici | **Devret** veya **İptal et** (gerekçeli) der. | Devir yalnızca icra bekleyen görevde ve KNT-İK-17a'ya uyan kişiye yapılır, onaylayıcı yeniden hesaplanır (`ASSIGN`). İptal sonuçlanmamış görevde yapılır (`CANCEL`). |
 | 9 | Sistem | Tamamlanan görevden bulgu açar. | Koşul: "Kontrol yapılamadı" veya **Bulgu açılsın**. Bulgu önemi seçilen önem, yoksa kontrol kritikliği, yoksa orta. Hedef tarih: kritik 15, yüksek 30, orta 60, düşük 90 gün. Bulgu sahibi kontrol sahibidir, yoksa atanan (bkz. Bölüm 06). |
 | 10 | Sistem | Günlük hatırlatma işi çalışır. | Görev üretir. Geciken görev için atanana günde bir hatırlatma gönderir. `control_task.review_days` aşan onay için onaylayıcıya hatırlatma gönderir. |
+| 11 | Yönetici | Tamamlanmış görevde **Yeniden aç** der; gerekçe (en az 10 karakter) ve isteğe bağlı yeni son tarih yazar. | İlk icrayı değiştirilemez yeniden açma geçmişine yazar, görevi "İade edildi" yapar, atanana bildirir; denetim izine `REOPEN` yazar. Görevden açılmış bulgu kalır; yeniden tamamlanınca ikinci bulgu açılmaz (KNT-İK-40b). |
+| 12 | Sistem | Kontrolün sahibi veya uygulayıcısı değişince açık görevleri yeniden atar. | Önceki varsayılan kişideki açık görevler yeni uygulayıcıya, yoksa yeni sahibe geçer; elle devredilmiş görev kalır. Açık ve onay bekleyen görevlerin onaylayıcısı yeni sahip olur. Görev geçmişine `ASSIGN` yazılır, yeni kişiye bildirim gider (KNT-İK-40c). |
 
 ### Durumlar ve geçişler
 
@@ -342,6 +347,7 @@ stateDiagram-v2
   returned --> completed: Sahip yeniden icra eder
   submitted --> completed: Sahip veya Yönetici onaylar
   submitted --> returned: Sahip veya Yönetici iade eder
+  completed --> returned: Yönetici yeniden açar (gerekçeli)
   open --> cancelled: Sahip veya Yönetici iptal eder
   returned --> cancelled: İptal
   submitted --> cancelled: İptal
@@ -353,8 +359,8 @@ stateDiagram-v2
 |---|---|---|---|
 | İcra bekliyor (`open`) | Görev açık, icra yapılmadı | Sistem; olayda sahip, uygulayıcı veya Yönetici | Son tarih geçince "geciken" sayılır |
 | Onay bekliyor (`submitted`) | Uygulayıcı icra etti, sahip onayı bekleniyor | Atanan | Gecikme sayılmaz. `control_task.review_days` aşılınca hatırlatılır. |
-| İade edildi (`returned`) | Sahip icrayı gerekçeyle geri gönderdi | Kontrol sahibi veya Yönetici | Son tarih geçmişse hemen "geciken" sayılır |
-| Tamamlandı (`completed`) | İcra kabul edildi | Sahip (kendi icrasında) veya onaylayan | Kapanış durumu; değişmez |
+| İade edildi (`returned`) | Sahip icrayı gerekçeyle geri gönderdi ya da Yönetici tamamlanmış görevi yeniden açtı | Kontrol sahibi veya Yönetici | Son tarih geçmişse hemen "geciken" sayılır |
+| Tamamlandı (`completed`) | İcra kabul edildi | Sahip (kendi icrasında) veya onaylayan | Kapanış durumu. Yalnızca Yönetici gerekçeyle yeniden açar; ilk icra geçmişte kalır (KNT-İK-40b) |
 | İptal (`cancelled`) | Görev gerekçeyle kapatıldı | Kontrol sahibi veya Yönetici | Aynı dönem için yeni görev açılmaz |
 
 Sonuç seçenekleri: "Kontrol yapıldı, istisna yok", "İstisna bulundu", "Kontrol yapılamadı", "Dönemde işlem yok".
@@ -367,19 +373,22 @@ Sonuç seçenekleri: "Kontrol yapıldı, istisna yok", "İstisna bulundu", "Kont
 | KNT-İK-25 | Aynı kontrol ve dönem için ikinci görev açılmaz. Olaya bağlı görevde dönem yoktur ve tekillik uygulanmaz. | Sistem engeller |
 | KNT-İK-26 | Olaya bağlı görev için son tarih varsayılanı. | Politika parametresi (`control_task.event_due_days`, 5 gün, Yönetici değiştirir) |
 | KNT-İK-27 | Görevi yalnızca atanan kişi veya kontrol sahibi icra eder. Yalnızca "İcra bekliyor" veya "İade edildi" görev icra edilir. | Sistem engeller |
-| KNT-İK-28 | "İstisna bulundu" ve "Kontrol yapılamadı" sonuçları açıklama ister. | Sistem engeller |
+| KNT-İK-28 | "İstisna bulundu", "Kontrol yapılamadı" ve "Dönemde işlem yok" sonuçları açıklama ister (K-067). | Politika parametresi (`control_task.note_required_results`, varsayılan bu üç sonuç, Yönetici değiştirir) |
 | KNT-İK-29 | İstisna sayısı incelenen sayıyı aşamaz. İstisna sayısı sıfırdan büyükse sonuç "İstisna bulundu" olmalıdır. | Sistem engeller |
 | KNT-İK-30 | İcra tarihi gelecekte olamaz. Dönemsel görevde dönem başından önce olamaz. Bugünden farklı tarihte icra zamanı o günün 12.00'si kaydedilir. | Sistem engeller |
 | KNT-İK-31 | "Kontrol yapılamadı" sonucu her zaman bulgu açar. Diğer sonuçlarda **Bulgu açılsın** seçilirse bulgu açılır. Bulgu, görev tamamlandığında açılır. | Sistem otomatik yapar |
 | KNT-İK-32 | Kontrol sahibi icra ederse veya görevde onaylayıcı yoksa görev onaysız tamamlanır. | Sistem otomatik yapar |
 | KNT-İK-33 | Kişi kendi icra kaydını onaylayamaz. Onayı yalnızca onaylayıcı (sahip) veya Yönetici verir. | Sistem engeller |
 | KNT-İK-34 | İade gerekçe ister. İptal gerekçe ister. | Sistem engeller |
-| KNT-İK-35 | Devretme ve iptal yalnızca kontrol sahibi veya Yönetici tarafından yapılır. Devir yalnızca icra bekleyen görevde yapılır. | Sistem engeller |
+| KNT-İK-35 | Devretme ve iptal yalnızca kontrol sahibi veya Yönetici tarafından yapılır. Devir yalnızca icra bekleyen görevde ve KNT-İK-17a'ya uyan kişiye yapılır (K-067). | Sistem engeller |
 | KNT-İK-36 | Onay bekleme süresi. Aşılınca onaylayıcıya hatırlatma gider ve sağlık kontrolünde görünür. | Politika parametresi (`control_task.review_days`, 5 gün, Yönetici değiştirir) |
 | KNT-İK-37 | Görev yalnızca "İcra bekliyor" veya "İade edildi" iken son tarihi geçmişse "geciken" sayılır. Onay bekleyen görev gecikmiş sayılmaz. | Sistem otomatik yapar |
 | KNT-İK-38 | Zamanında icra oranı son 12 ayın görevlerinden hesaplanır. Pay, icra tarihi son tarihe eşit veya önce olan tamamlanmış ya da gönderilmiş görevlerdir. Payda, iptal edilmemiş ve son tarihi geçmiş ya da icra edilmiş görevlerdir. | Sistem otomatik yapar |
 | KNT-İK-39 | Görev kaydı genel API'den yazılmaz. Tüm yazmalar iş akışı uç noktalarındadır ve denetim izine girer. | Sistem engeller |
 | KNT-İK-40 | Toplu açmada pasif, otomatik, sıklığı dönemsel olmayan ve sahipsiz kontroller atlanır ve nedeni gösterilir. Ek süre 0–90 gündür. | Sistem engeller |
+| KNT-İK-40a | Olaya bağlı görev yalnızca görev üretimi "Olaya bağlı" veya "Sıklığa göre dönemsel" olan kontrolde başlatılır; ekran düğmeyi diğerlerinde göstermez (K-067). | Politika parametresi (`control_task.event_requires_trigger`, açık, Yönetici değiştirir) |
+| KNT-İK-40b | Tamamlanmış görevi yalnızca Yönetici gerekçeyle (en az 10 karakter) yeniden açar; yeni son tarih geçmişte olamaz. İlk icra değiştirilemez geçmişe yazılır, görev "İade edildi" olur, ikinci bulgu açılmaz (K-067). | Sistem engeller |
+| KNT-İK-40c | Kontrolün sahibi veya uygulayıcısı değişince açık görevler ve onaylayıcı yeni kişilere geçer; elle devredilmiş görev devralanda kalır (K-067). | Politika parametresi (`control_task.reassign_on_change`, açık, Yönetici değiştirir) |
 
 ### Kabuller
 
@@ -393,14 +402,14 @@ Sonuç seçenekleri: "Kontrol yapıldı, istisna yok", "İstisna bulundu", "Kont
 
 - `KNT-V-05` Uygulayıcı ile kontrol sahibi, dört göz istenen kontrollerde farklı kişiler olarak tanımlanır. Geçersizse: görevler onaysız tamamlanır ve birinci hatta ikinci göz olmaz.
 - `KNT-V-06` Uygulayıcı icra tarihini doğru beyan eder. Geçersizse: zamanında icra oranı geriye tarihli beyanla yüksek görünür (bkz. KNT-AN-11).
-- `KNT-V-07` Atanan kişi görev yazma yetkili bir rolde etkin bir kullanıcıdır. Geçersizse: görev icra edilemez ve son tarih geçince geciken olarak kalır. Görüntüleyiciye atanan görev bu durumdadır.
+- `KNT-V-07` Atanan kişi görev yazma yetkili bir rolde etkin bir kullanıcıdır. Geçersizse: görev icra edilemez ve son tarih geçince geciken olarak kalır. Görüntüleyiciye atanan görev bu durumdadır. K-067 ile atama ve devir KNT-İK-17a ile denetlenir; varsayım yalnızca sonradan rolü değişen kişi için sürer.
 
 ### İstisnalar ve hata durumları
 
-Ret iletileri: "Bu görev icra beklemiyor." "Görevi yalnızca atanan kişi veya kontrol sahibi icra eder." "Sonuç seçin: …" "İstisnaları veya kontrolün neden yapılamadığını açıklayın." "İstisna sayısı incelenen sayıyı aşamaz." "İstisna bulunduysa sonucu 'İstisna bulundu' seçin." "İcra tarihi YYYY-AA-GG olmalı ve gelecekte olmamalı." "İcra tarihi görev döneminden önce olamaz." "Onay bekleyen bir icra kaydı yok." "İcrayı kontrol sahibi veya Yönetici onaylar." "Kendi icra kaydınızı onaylayamazsınız." "İade gerekçesi gerekli." "Bu işlemi kontrol sahibi veya Yönetici yapar." "Yalnızca icra bekleyen görev devredilir." "Görev zaten sonuçlanmış." "İptal gerekçesi gerekli." "Pasif kontrol için görev başlatılamaz." "Otomatik kontrol görev üretmez; 'Şimdi çalıştır' kullanın." "Görevi kontrol sahibi, uygulayıcı veya Yönetici başlatır." "Görevi başlatan olayı yazın (ör. yeni personel girişi, sistem değişikliği)." "Dış denetçi kontrol görevi işlemi yapamaz."
+Ret iletileri: "Bu görev icra beklemiyor." "Görevi yalnızca atanan kişi veya kontrol sahibi icra eder." "Sonuç seçin: …" "İstisnaları veya kontrolün neden yapılamadığını açıklayın." "İstisna sayısı incelenen sayıyı aşamaz." "İstisna bulunduysa sonucu 'İstisna bulundu' seçin." "İcra tarihi YYYY-AA-GG olmalı ve gelecekte olmamalı." "İcra tarihi görev döneminden önce olamaz." "Onay bekleyen bir icra kaydı yok." "İcrayı kontrol sahibi veya Yönetici onaylar." "Kendi icra kaydınızı onaylayamazsınız." "İade gerekçesi gerekli." "Bu işlemi kontrol sahibi veya Yönetici yapar." "Yalnızca icra bekleyen görev devredilir." "Görev zaten sonuçlanmış." "İptal gerekçesi gerekli." "Pasif kontrol için görev başlatılamaz." "Otomatik kontrol görev üretmez; 'Şimdi çalıştır' kullanın." "Görevi kontrol sahibi, uygulayıcı veya Yönetici başlatır." "Görevi başlatan olayı yazın (ör. yeni personel girişi, sistem değişikliği)." "Dış denetçi kontrol görevi işlemi yapamaz." "Bu kontrolde görev üretimi kapalı; olaya bağlı görev yalnızca görev üretimi 'Olaya bağlı' … olan kontrolde başlatılır." "Tamamlanmış görevi yalnızca Yönetici yeniden açar." "Yalnızca tamamlanmış görev yeniden açılır." "Yeniden açma gerekçesini yazın (en az 10 karakter): ne hatalıydı, ne düzeltilecek?" "Yeni son tarih YYYY-AA-GG olmalı ve geçmişte olmamalı."
 
 - Elle üretim ve toplu açmada: "Görevleri yalnızca Yönetici elle üretir", "Görev üretimini Yönetici açar".
-- Geri dönüş: iade edilen görev yeniden icra edilir. Yanlış tamamlanan görev geri açılamaz; düzeltme bulgu veya yeni olaya bağlı görevle yapılır.
+- Geri dönüş: iade edilen görev yeniden icra edilir. Yanlış tamamlanan görevi Yönetici gerekçeyle yeniden açar (KNT-İK-40b).
 
 ### Veri
 
@@ -408,12 +417,13 @@ Ret iletileri: "Bu görev icra beklemiyor." "Görevi yalnızca atanan kişi veya
 |---|---|---|---|
 | Kontrol Görevleri (`tdr_control_tasks`) | Birinci hat icra kaydı | `control_id`, `trigger`, `trigger_note`, `period_key`, `period_start`, `period_end`, `due_date`, `assignee`, `reviewer`, `status`, `result`, `population`, `exceptions`, `notes`, `raise_finding`, `finding_severity`, `finding_id`, `performed_by`, `performed_at`, `reviewed_by`, `reviewed_at`, `review_note`, `status_note` | Veritabanında değiştirilemez işaretli değil. Durum ve sonuç alanları salt okunur; yalnızca iş akışı uç noktaları yazar. Kod öneki KGR (yıllık). |
 | Kontrol görevine bağlı kanıtlar (`tdr_control_task_evidence`) | Görev–kanıt bağı | `task_id`, `evidence_id` | Genel API'ye kapalı |
+| Kontrol görevi yeniden açma geçmişi (`tdr_control_task_reopenings`) | Yeniden açılan görevin ilk icrası | `task_id`, `reason`, `previous_json` (sonuç, sayılar, not, icra eden, onaylayan, zamanlar, kanıtlar), `reopened_by`, `reopened_at` | Değiştirilemez; genel API'de yalnızca okunur (K-067) |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
 Görev ayrılığı kuralları, üç adımlı akışın tamamıyla birlikte 5.4'teki tabloda verilir.
 
-- **Denetim izi.** `GENERATE`, `CREATE`, `PERFORM`, `REVIEW` (onay ve iade), `ASSIGN`, `CANCEL`, `TASKS_ENABLE`. Görev kartındaki **Geçmiş** bu izden gelir; kart önceki tamamlanmış görevleri de gösterir.
+- **Denetim izi.** `GENERATE`, `CREATE`, `PERFORM`, `REVIEW` (onay ve iade), `ASSIGN` (devir ve kontrol değişikliğinde yeniden atama), `CANCEL`, `REOPEN`, `TASKS_ENABLE`. Görev kartındaki **Geçmiş** bu izden gelir; kart önceki tamamlanmış görevleri de gösterir.
 - **Kontrol Görevleri ekranı.** Sekmeler **Bana atanan**, **Onayımı bekleyen**, **Açık**, **Geciken**, **Sonuçlanan**, **Tümü**. Şeritte **Zamanında icra (12 ay)** ve **İstisnalı / yapılamayan (12 ay)**. Görev üretimi kapalı elle yapılan dönemsel kontroller kurulum kutusunda listelenir.
 - **Uyum Panosu.** **Zamanında kontrol icrası (12 ay)** kartı.
 - **İşlerim ve özet e-postası.** "Görevlerim" ve "Onayımı bekleyen" listeleri; onay için gösterilen son tarih = gönderim + `control_task.review_days`.
@@ -431,10 +441,10 @@ Tamamlanmış görevler denetçinin örneklem popülasyonudur (5.4). "Kontrol ya
 - `KNT-AN-10` **[Risk]** Yönetici her görevde onaylayıcının yerine onay verebilir. Onay kaydı Yöneticinin sahip yerine onayladığını ayrıca işaretlemez. Öneri: Yönetici onayında gerekçe isteyin ve kayıtta "vekâleten onay" olarak ayırın. **Giderildi (2026-12-07):** Yönetici atanmış onaylayıcının yerine karar verirse gerekçe (en az 5 karakter) zorunludur. Görev kaydı `review_on_behalf` ile işaretlenir; denetim izine kimin yerine onaylandığı (`on_behalf_of`) yazılır. Ekranda **Vekâleten onayla** düğmesi ayrıdır (K-047).
 - `KNT-AN-11` **[Çelişki]** K-038 ve kılavuz 22 zamanında icra oranının gönderim tarihine göre hesaplandığını söyler. Kod ise kullanıcının beyan ettiği icra tarihini (`performed_at`) kullanır. Bu tarih geçmişe çekilebilir; olaya bağlı görevde alt sınır yoktur. Öneri: oranı sunucu kayıt zamanına göre hesaplayın; beyan edilen icra tarihini ayrı alanda tutun. **Giderildi (2026-12-07):** Zamanında icra oranı sunucunun kayıt zamanına (`submitted_at`) göre hesaplanır; beyan edilen icra tarihi kartta "İcra tarihi (beyan)" olarak ayrı görünür. K-038 metni ve kılavuz 22 güncellendi (K-048).
 - `KNT-AN-12` **[Risk]** İptal edilen görev zamanında icra oranının paydasından çıkar ve aynı dönem için yeni görev açılmaz. Gecikmiş görevi iptal etmek oranı yükseltir. Öneri: iptali paydada "yapılmadı" sayın veya iptal oranını ayrı gösterin. Gecikmiş görevin iptalini Yöneticiye bırakın. **Giderildi (2026-12-07):** Son tarihten sonra iptal edilen görev paydada "zamanında yapılmadı" sayılır; son tarihten önce iptal edilen paydaya girmez. İptal sayısı ve oranı göstergede ayrıca verilir ("İptal edilen (12 ay)") (K-048).
-- `KNT-AN-13` **[Eksik]** "Dönemde işlem yok" sonucu açıklama istemez ve kanıt gerektirmez. Öneri: bu sonuç için kısa gerekçe zorunlu olsun.
-- `KNT-AN-14` **[Eksik]** Devretmede hedef kişinin var olan, etkin ve görev yazma yetkili bir kullanıcı olduğu denetlenmez. Öneri: devri kullanıcı seçicisine bağlayın, yetkisiz kişiye devri reddedin.
-- `KNT-AN-15` **[Eksik]** Olaya bağlı görev, görev üretimi "Görev açılmaz" olan elle yapılan her kontrolde başlatılabilir. Öneri: yalnızca "Olaya bağlı" veya dönemsel kontrolde izin verin ya da bu durumu kılavuzda açıkça yazın.
-- `KNT-AN-16` **[Eksik]** Tamamlanmış görev geri açılamaz ve düzeltilemez. Hatalı onayın düzeltme yolu tanımlı değildir. Öneri: Yöneticiye gerekçeli "yeniden aç" işlemi ekleyin; ilk icra geçmişte korunsun.
+- `KNT-AN-13` **[Eksik]** "Dönemde işlem yok" sonucu açıklama istemez ve kanıt gerektirmez. Öneri: bu sonuç için kısa gerekçe zorunlu olsun. **Giderildi (2026-12-09):** "Dönemde işlem yok" sonucu da not ister. Notun zorunlu olduğu sonuçlar `control_task.note_required_results` politikasındadır (K-067 md. 4).
+- `KNT-AN-14` **[Eksik]** Devretmede hedef kişinin var olan, etkin ve görev yazma yetkili bir kullanıcı olduğu denetlenmez. Öneri: devri kullanıcı seçicisine bağlayın, yetkisiz kişiye devri reddedin. **Giderildi (2026-12-09):** Devir listeden seçilen kişiye yapılır; devralan `control_task.person_roles` rollerinden etkin bir iç kullanıcı değilse devir reddedilir. Aynı kural olaya bağlı görevde seçilen atanana da uygulanır (K-067 md. 2).
+- `KNT-AN-15` **[Eksik]** Olaya bağlı görev, görev üretimi "Görev açılmaz" olan elle yapılan her kontrolde başlatılabilir. Öneri: yalnızca "Olaya bağlı" veya dönemsel kontrolde izin verin ya da bu durumu kılavuzda açıkça yazın. **Giderildi (2026-12-09):** Olaya bağlı görev yalnızca görev üretimi "Olaya bağlı" veya "Sıklığa göre dönemsel" olan kontrolde başlatılır; ekran düğmeyi diğer kontrollerde göstermez. Kural `control_task.event_requires_trigger` politikasıyla kapatılabilir (K-067 md. 4).
+- `KNT-AN-16` **[Eksik]** Tamamlanmış görev geri açılamaz ve düzeltilemez. Hatalı onayın düzeltme yolu tanımlı değildir. Öneri: Yöneticiye gerekçeli "yeniden aç" işlemi ekleyin; ilk icra geçmişte korunsun. **Giderildi (2026-12-09):** Yönetici tamamlanmış görevi gerekçeyle yeniden açar (**Yeniden aç**); görev "İade edildi" olarak atanana döner. İlk icra değiştirilemez yeniden açma geçmişinde (`tdr_control_task_reopenings`) kalır; görevden açılan bulgu korunur, ikinci bulgu açılmaz (K-067 md. 5).
 
 ## 5.4 Kontrol testi ve etkinlik değerlendirmesi
 
@@ -442,7 +452,7 @@ Tamamlanmış görevler denetçinin örneklem popülasyonudur (5.4). "Kontrol ya
 
 **Kapsam.** Dahil: elle test sonucu kaydı; icra kayıtlarının örneklemesi; otomatik kontrolün iç kuralla veya MCP ile çalıştırılması; veri kalitesi kuralından gelen sistem sonucu; test durumu ve bulguya bağlantı. Hariç: denetim planı, çalışma kâğıdı, kanıt talebi; bulgu ve DÖF yaşam döngüsü; denetim raporu. Hariç tutulan konular için bkz. Bölüm 06.
 
-**Dayanak.** IIA Uluslararası Standartları (2017) md. 2310 Bilgiyi belirleme ve md. 2320 Analiz ve değerlendirme. ISO 19011 md. 6.4.7 Bilgi toplama ve doğrulama. K-015, K-038.
+**Dayanak.** IIA Uluslararası Standartları (2017) md. 2310 Bilgiyi belirleme ve md. 2320 Analiz ve değerlendirme. ISO 19011 md. 6.4.7 Bilgi toplama ve doğrulama. K-015, K-038, K-067.
 
 **Tetikleyiciler.** Test vadesi: son test + sıklık süresi. Denetim kapsamındaki kontroller (bkz. Bölüm 06). Kontrol kartında **Test sonucu kaydet** veya **Şimdi çalıştır**. Uyum Panosunda **Otomatik kontrolleri çalıştır**. MCP anahtarının sonuç göndermesi. Veri kalitesi kuralının kontrole bağlı sonucu.
 
@@ -467,14 +477,14 @@ flowchart TD
   A["Sistem: test vadesini ve geciken testleri gösterir"] --> B{"Kontrol otomatik mi?"}
   B -- "Evet, iç kural" --> C["Denetçi veya Yönetici: Şimdi çalıştır"]
   B -- "Evet, MCP" --> D["MCP anahtarı: sonucu gönderir"]
-  B -- "Hayır" --> E["Denetçi: tamamlanmış icra kayıtlarından örneklem seçer"]
-  E --> F["Denetçi: sonucu, örnek ve istisna sayısını, açıklamayı, kanıtı girer"]
+  B -- "Hayır" --> E["Denetçi: dönem aralığındaki icra popülasyonunu listeler, örneklem seçer"]
+  E --> F["Denetçi: işleyiş sonucunu, tasarım değerlendirmesini, örnek ve istisna sayısını, açıklamayı, kanıtı girer"]
   C --> G{"Sistem: kayıt kurala uygun mu?"}
   D --> G
   F --> G
   G -- "Hayır" --> H["Sistem: ret iletisi verir"]
   G -- "Evet" --> I["Sistem: tanımı, örneklemi ve kanıt sürümünü dondurur, değiştirilemez sonuç yazar"]
-  I --> J{"Sonuç Başarısız mı?"}
+  I --> J{"Sonuç Başarısız mı ya da tasarım yetersiz mi?"}
   J -- "Hayır" --> K["Sistem: test durumunu Güncel yapar"]
   J -- "Evet" --> L["Sistem: bulgu açar veya otomatik bulgunun tekrarını artırır"]
   L --> M["Bölüm 06: bulgu ve DÖF süreci"]
@@ -483,10 +493,10 @@ flowchart TD
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
 | 1 | Sistem | Test durumunu hesaplar. | Durumlar: "Pasif", "İhtiyaca göre", "Hiç test edilmedi", "Testi gecikti", "Güncel". Vade = son test + sıklık süresi. |
-| 2 | Denetçi | Kontrol kartında **Test sonucu kaydet** der. | Pencere beklenen sonucu ve kaydın değiştirilemeyeceğini gösterir. Kontrolün son 12 tamamlanmış görevini örneklem seçeneği olarak sunar. |
-| 3 | Denetçi | Sonuç (Başarılı, Başarısız, Belirsiz, Uygulanamaz), kontrol zamanı, örnek büyüklüğü, istisna sayısı, test sonucu metni, bulgu önemi, kanıt seçimi veya yeni dosya girer. Örneklem alınan icra kayıtlarını işaretler. Denetimden açıldıysa denetim bağı eklenir. | KNT-İK-41–49 kurallarını uygular. Kontrol kilidini alır. |
-| 4 | Sistem | Kaydı yazar. | Kontrol tanımını ve eşlemelerini `definition_json` alanına dondurur. Seçilen icra kayıtlarının kimlik, kod, dönem, sonuç, istisna, icra eden ve icra zamanını `provenance.sampled_tasks` alanına dondurur. Kanıtın sürümünü, SHA-256 değerini ve dosya adını kaydeder. Kanıtı kontrole ve denetime bağlar. Denetim izine `EXECUTE` yazar. |
-| 5 | Sistem | Başarısız sonuçta bulgu açar. | Elle kayıtta her başarısız sonuç yeni bulgu açar. Sistem ve MCP kaynağında aynı kontrol ve denetimde açık otomatik bulgu varsa yeni bulgu açılmaz, tekrar sayısı artar. Bulgu: kaynak `control_test`, önem seçilen veya kontrol kritikliği, hedef tarih önem derecesine göre, sahip kontrol sahibi. |
+| 2 | Denetçi | Kontrol kartında **Test sonucu kaydet** der. | Pencere beklenen sonucu ve kaydın değiştirilemeyeceğini gösterir. **Örnekleme** bölümünde dönem aralığındaki bütün tamamlanmış icraları (popülasyon, en çok 1000), sonuç dağılımını ve sıklığa göre önerilen örnek büyüklüğünü (`control_test.sample_sizes`) gösterir; **Rastgele seç** önerilen sayıda icra seçer (K-067). |
+| 3 | Denetçi | İşleyiş testi sonucu (Başarılı, Başarısız, Belirsiz, Uygulanamaz), **Tasarım değerlendirmesi** (yeterli, yetersiz, değerlendirilmedi), kontrol zamanı, örnek büyüklüğü, istisna sayısı, test sonucu metni, bulgu önemi, kanıt seçimi veya yeni dosya girer. Örneklem alınan icra kayıtlarını işaretler. Denetimden açıldıysa denetim bağı eklenir. | KNT-İK-41–49 kurallarını uygular. Kontrol kilidini alır. |
+| 4 | Sistem | Kaydı yazar. | Kontrol tanımını ve eşlemelerini `definition_json` alanına dondurur. Seçilen icra kayıtlarının kimlik, kod, dönem, sonuç, istisna, icra eden, icra zamanı, onaylayan ve onay zamanını `provenance.sampled_tasks` alanına; dönem aralığını, popülasyon büyüklüğünü, önerilen ve seçilen sayıyı ve seçim yöntemini `provenance.sampling` alanına dondurur (popülasyon sunucuda yeniden sayılır, K-067). Kanıtın sürümünü, SHA-256 değerini ve dosya adını kaydeder. Kanıtı kontrole ve denetime bağlar. Denetim izine `EXECUTE` yazar. |
+| 5 | Sistem | Başarısız sonuçta bulgu açar. | Elle kayıtta her başarısız sonuç ve tasarımı yetersiz sonuç yeni bulgu açar. Sistem ve MCP kaynağında aynı kontrol ve denetimde açık otomatik bulgu varsa yeni bulgu açılmaz, tekrar sayısı artar. Bulgu: kaynak `control_test`, önem seçilen veya kontrol kritikliği, hedef tarih önem derecesine göre, sahip kontrol sahibi. |
 | 6 | Denetçi veya Yönetici | Otomatik kontrolde **Şimdi çalıştır** veya panoda **Otomatik kontrolleri çalıştır** der. | İç kuralı portal verisi üzerinde çalıştırır. Sonuç kalemlerinin özetini (`result_sha256`) kaynağa yazar. İlgili modül kapalıysa sonuç "Belirsiz", veri toplama durumu "hata" olur. |
 | 7 | MCP anahtarı | Otomatik kontrole sonuç gönderir. | Yalnızca otomatik kontrol ve MCP kaynağı kabul edilir. |
 
@@ -501,11 +511,13 @@ flowchart TD
 | KNT-İK-45 | Örnek ve istisna sayısı negatif olmayan tam sayıdır. İstisna sayısı örnek büyüklüğünü aşamaz. | Sistem engeller |
 | KNT-İK-46 | Kontrol zamanı saat dilimli olmalı ve gelecekte olmamalıdır (5 dakika tolerans). | Sistem engeller |
 | KNT-İK-47 | Veri toplama "kısmi" veya "hata" ise sonuç yalnızca "Belirsiz" olabilir. Kaynak bilgisi en çok 32 KB'tır. | Sistem engeller |
-| KNT-İK-48 | Örneklem en çok 200 icra kaydıdır. Kayıtlar aynı kontrolün tamamlanmış görevleri olmalıdır. | Sistem engeller |
+| KNT-İK-48 | Örneklem en çok 200 icra kaydıdır. Kayıtlar aynı kontrolün tamamlanmış görevleri olmalıdır; dönem aralığı verilmişse bu aralıkta olmalıdır (K-067). | Sistem engeller |
 | KNT-İK-49 | Kayıt değiştirilemez. Kontrol tanımı, örneklem ve kanıt sürümü kayıt anındaki haliyle dondurulur. | Sistem engeller (veritabanı tetikleyicisi) |
 | KNT-İK-50 | Başarısız sonuçta bulgu açılır. Hedef tarih: kritik 15, yüksek 30, orta 60, düşük 90 gün. Otomatik kaynaklı tekrar eden başarısızlık yeni bulgu açmaz. | Sistem otomatik yapar |
 | KNT-İK-51 | Test vadesi kontrol sıklığından hesaplanır. İhtiyaca göre kontrolün vadesi yoktur. | Sistem otomatik yapar |
-| KNT-İK-52 | Test sonucunun örnek büyüklüğü ile işaretlenen icra kaydı sayısı arasında tutarlılık aranmaz. İstisnalı örneklemde "Başarılı" sonuç kabul edilir. Tolerans kararı denetçidedir. | Prosedürel |
+| KNT-İK-52 | Örnek büyüklüğü işaretlenen icra kaydı sayısından küçük olamaz; boşsa seçilen sayı yazılır. Önerilen büyüklüğün altındaki seçim kaydedilir, uyarı verilir ve kaynağa işaretlenir (`below_suggested`). İstisnalı örneklemde "Başarılı" sonuç kabul edilir; tolerans kararı denetçidedir (K-067). | Sistem engeller (büyüklük); öneri politika parametresi (`control_test.sample_sizes`, Yönetici değiştirir) |
+| KNT-İK-52a | Tasarım değerlendirmesi (`design_result`: yeterli, yetersiz, değerlendirilmedi) işleyiş sonucundan ayrı kaydedilir. Tasarım yetersizse açıklama zorunludur ve işleyiş sonucundan bağımsız olarak bulgu açılır (K-067). | Sistem engeller |
+| KNT-İK-52b | Kontrole bağlı veri kalitesi kuralının sonucu "Veri kalitesi (birinci hat ölçümü)" kaynağıyla (`data_quality`) yazılır; bu kaynak yalnızca veri kalitesi işleminden gelir (K-067). | Sistem engeller |
 
 ### Kabuller
 
@@ -516,11 +528,11 @@ flowchart TD
 ### Varsayımlar
 
 - `KNT-V-08` Testi kaydeden Denetçi, test ettiği kontrolün sahibi veya uygulayıcısı değildir. Geçersizse: aynı kişi icra eder, onaylar ve test eder; bağımsızlık sistemce yakalanmaz (bkz. KNT-AN-17).
-- `KNT-V-09` Denetçi örneklem büyüklüğünü ve seçimini kurumun örnekleme yöntemine göre yapar. Geçersizse: sistem rastgele seçim veya yeterlilik denetimi yapmadığı için örneklem yanlı olabilir.
+- `KNT-V-09` Denetçi örneklem büyüklüğünü ve seçimini kurumun örnekleme yöntemine göre yapar. Geçersizse: denetçi seçimiyle örneklem yanlı olabilir. Sistem rastgele seçim ve önerilen büyüklük sunar, önerilenin altını işaretler ama engellemez (K-067).
 
 ### İstisnalar ve hata durumları
 
-Ret iletileri: "Aktif ve geçerli kontrol gerekli." "MCP yalnızca otomatik kontrole MCP kaynaklı sonuç yazabilir." "MCP kaynaklı sonucu yalnızca MCP anahtarı yazar." "Sistem kaynaklı sonuç yalnızca iç otomatik çalıştırmayla oluşur." "Sonuçlandırılmış denetime yeni kontrol çalışması eklenemez." "Eksik veya hatalı veri toplama yalnızca belirsiz sonuç olarak kaydedilebilir." "Başarısız sonuç için test sonucunu (bulguyu) açıklayın." "Örnek ve istisna sayısı negatif olmayan tam sayı olmalı." "İstisna sayısı örnek büyüklüğünü aşamaz." "Kontrol zamanı saat dilimli ISO 8601 olmalı ve gelecekte olmamalı." "Örneklemdeki icra kayıtları bu kontrolün tamamlanmış görevleri olmalı." "Bilinmeyen alan: …"
+Ret iletileri: "Aktif ve geçerli kontrol gerekli." "MCP yalnızca otomatik kontrole MCP kaynaklı sonuç yazabilir." "MCP kaynaklı sonucu yalnızca MCP anahtarı yazar." "Sistem kaynaklı sonuç yalnızca iç otomatik çalıştırmayla oluşur." "Sonuçlandırılmış denetime yeni kontrol çalışması eklenemez." "Eksik veya hatalı veri toplama yalnızca belirsiz sonuç olarak kaydedilebilir." "Başarısız sonuç için test sonucunu (bulguyu) açıklayın." "Örnek ve istisna sayısı negatif olmayan tam sayı olmalı." "İstisna sayısı örnek büyüklüğünü aşamaz." "Kontrol zamanı saat dilimli ISO 8601 olmalı ve gelecekte olmamalı." "Örneklemdeki icra kayıtları bu kontrolün tamamlanmış görevleri olmalı." "Bilinmeyen alan: …" "Tasarım yetersizse neyin eksik olduğunu test sonucunda açıklayın." "Örnek büyüklüğü (…) örnekleme seçilen icra kaydı sayısından (…) küçük olamaz." "Örneklem için en az bir icra kaydı seçin." "Örneklemdeki icra kayıtları seçilen dönem aralığında olmalı." "Dönem aralığı YYYY-AA-GG olmalı ve başlangıç bitişten sonra olmamalı."
 
 - Yanlış kaydedilmiş test silinemez ve düzeltilemez. Doğru sonuç yeni kayıtla girilir. Gereksiz açılan bulgu Bölüm 06'daki akışla kapatılır.
 
@@ -528,7 +540,7 @@ Ret iletileri: "Aktif ve geçerli kontrol gerekli." "MCP yalnızca otomatik kont
 
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
-| Kontrol Sonuçları, ekranda "Test sonuçları" (`tdr_executions`) | Üçüncü hat testi veya otomatik sonuç | `control_id`, `audit_id`, `status`, `source` (Elle, MCP, Sistem (iç otomatik)), `details`, `sample_size`, `exceptions`, `executed_at`, `recorded_at`, `recorded_by`, `definition_json`, `provenance_json` (`sampled_tasks`, `collection_status`, `result_sha256`) | Değiştirilemez; kod öneki yok |
+| Kontrol Sonuçları, ekranda "Test sonuçları" (`tdr_executions`) | Üçüncü hat testi veya otomatik sonuç | `control_id`, `audit_id`, `status` (işleyiş testi), `design_result` (tasarım değerlendirmesi), `source` (Elle, MCP, Sistem (iç otomatik), Veri kalitesi), `details`, `sample_size`, `exceptions`, `executed_at`, `recorded_at`, `recorded_by`, `definition_json`, `provenance_json` (`sampled_tasks`, `sampling`, `collection_status`, `result_sha256`) | Değiştirilemez; kod öneki yok |
 | Sonuç–kanıt bağı (`tdr_execution_evidence`) | Testte kullanılan kanıt sürümü | `execution_id`, `evidence_id`, sürüm, `sha256`, dosya adı | Değiştirilemez |
 
 ### Kontroller, izlenebilirlik ve raporlama
@@ -559,15 +571,15 @@ Raporlama ve izler:
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
-Başarısız sonuç `control_test` kaynaklı bulgu açar; DÖF ve doğrulama Bölüm 06'dadır. Kontrole bağlı veri kalitesi kuralının "geçti" veya "kaldı" sonucu sistem kaynaklı test sonucu olarak yazılır; kontrolün elle mi otomatik mi olduğuna bakılmaz (bkz. Bölüm 09). MCP anahtarı ITSM veya izleme araçlarından otomatik kontrol sonucu yazar (bkz. Bölüm 01). Son test sonucu şu hesaplara girer: yükümlülük uyum durumu (5.5), istisnanın telafi edici kontrol izlemesi (5.6), izlenebilirlik boşlukları (5.10), risk kaydındaki kontrol etkinliği (bkz. Bölüm 04), uygulanabilirlik bildirimi (bkz. Bölüm 06).
+Başarısız sonuç `control_test` kaynaklı bulgu açar; DÖF ve doğrulama Bölüm 06'dadır. Kontrole bağlı veri kalitesi kuralının "geçti" veya "kaldı" sonucu "Veri kalitesi (birinci hat ölçümü)" kaynaklı test sonucu olarak yazılır ve denetçi testinden ayrı görünür (K-067; bkz. Bölüm 09). MCP anahtarı ITSM veya izleme araçlarından otomatik kontrol sonucu yazar (bkz. Bölüm 01). Son test sonucu şu hesaplara girer: yükümlülük uyum durumu (5.5), istisnanın telafi edici kontrol izlemesi (5.6), izlenebilirlik boşlukları (5.10), risk kaydındaki kontrol etkinliği (bkz. Bölüm 04), uygulanabilirlik bildirimi (bkz. Bölüm 06).
 
 ### Açık noktalar ve öneriler
 
 - `KNT-AN-17` **[Risk]** Üçüncü hattın birinci hattan bağımsızlığı sistemce sağlanmaz. Denetçi rolündeki kişi kontrol sahibi veya uygulayıcı olabilir; görevi icra edip onaylayabilir ve aynı kontrolün testini kaydedebilir. Yönetici de hem onaylayıcı hem test kaydedici olabilir. Öneri: test kaydında kaydedenin kontrol sahibi, uygulayıcı veya örneklemdeki icrayı yapan ya da onaylayan olmasını reddedin. Kural rol ve yetki matrisinin görev ayrılığı listesine eklensin. **Giderildi (2026-12-07):** Elle test kaydında kaydeden kişi kontrol sahibi, uygulayıcı ya da örneklemdeki icrayı yapan veya onaylayan kişiyse kayıt reddedilir. Kural `control_test.independence` politikasıyla yönetilir (varsayılan açık) ve rol/yetki matrisinin görev ayrılığı listesine eklendi (K-047).
-- `KNT-AN-18` **[Eksik]** Örnekleme desteği sınırlıdır. Pencere yalnızca son 12 tamamlanmış görevi gösterir. Rastgele seçim, popülasyon büyüklüğü ve sıklığa göre önerilen örnek büyüklüğü yoktur. Örnek büyüklüğü işaretlenen görev sayısıyla karşılaştırılmaz. Dondurulan örneklem onaylayanı (`reviewed_by`) içermez; kılavuz 22 ise "onaylayan"ın donduğunu söyler. Öneri: dönem aralığına göre tüm popülasyonu listeleyin, rastgele seçim ve önerilen büyüklük ekleyin, onaylayanı ve onay zamanını dondurun.
-- `KNT-AN-19` **[Eksik]** Test sonucu birinci hat sonuçlarını kendiliğinden hesaba katmaz. Kontrol Görevlerinde "Kontrol yapılamadı" veya "İstisna bulundu" sonuçları yükümlülük durumu, uygulanabilirlik bildirimi ve izlenebilirliğe yalnızca açılan bulgu üzerinden yansır. Öneri: Uyum Panosunda kontrol bazında "son dönem icra sonucu" sütunu gösterin. Testi geciken kontrolde istisnalı icraları denetçiye uyarı olarak sunun.
+- `KNT-AN-18` **[Eksik]** Örnekleme desteği sınırlıdır. Pencere yalnızca son 12 tamamlanmış görevi gösterir. Rastgele seçim, popülasyon büyüklüğü ve sıklığa göre önerilen örnek büyüklüğü yoktur. Örnek büyüklüğü işaretlenen görev sayısıyla karşılaştırılmaz. Dondurulan örneklem onaylayanı (`reviewed_by`) içermez; kılavuz 22 ise "onaylayan"ın donduğunu söyler. Öneri: dönem aralığına göre tüm popülasyonu listeleyin, rastgele seçim ve önerilen büyüklük ekleyin, onaylayanı ve onay zamanını dondurun. **Giderildi (2026-12-09):** Denetçi dönem aralığındaki bütün tamamlanmış icraları listeler; sıklığa göre önerilen örnek büyüklüğü (`control_test.sample_sizes`) ve **Rastgele seç** vardır. Örnek büyüklüğü seçilen icra sayısından küçük olamaz, önerilenin altı uyarı verir; aralık, popülasyon, yöntem, onaylayan ve onay zamanı test kaydına dondurulur (K-067 md. 7).
+- `KNT-AN-19` **[Eksik]** Test sonucu birinci hat sonuçlarını kendiliğinden hesaba katmaz. Kontrol Görevlerinde "Kontrol yapılamadı" veya "İstisna bulundu" sonuçları yükümlülük durumu, uygulanabilirlik bildirimi ve izlenebilirliğe yalnızca açılan bulgu üzerinden yansır. Öneri: Uyum Panosunda kontrol bazında "son dönem icra sonucu" sütunu gösterin. Testi geciken kontrolde istisnalı icraları denetçiye uyarı olarak sunun. **Giderildi (2026-12-09):** Uyum Panosu her kontrol için **Son dönem icrası** sonucunu gösterir. Testi gecikmiş veya hiç test edilmemiş kontrolde son testten bu yana istisnalı ve yapılamayan icralar denetçiye uyarı olarak listelenir (K-067 md. 8).
 - `KNT-AN-20` **[Risk]** Sistemde ikinci hat için ayrı rol yoktur. Denetçi rolü yükümlülük envanterini ve erişim gözden geçirmelerini de yazar (5.5, 5.8). İç denetimin yönetim faaliyetini üstlenmesi bağımsızlığı zayıflatır. Öneri: ikinci hat (uyum fonksiyonu) için ayrı rol veya yetki tanımı kararı verin (yeni K kararı). **Giderildi (2026-12-07):** İkinci hat için **Uyum Sorumlusu** rolü (`COMPLIANCE`, Entra `KS.TDR.Compliance`) eklendi (K-054). Rol yükümlülük envanterini, eşlemelerini, mevzuat değişikliği incelemesini ve diğer sistemlerin erişim gözden geçirmelerini yazar; diğer kayıtlarda salt okurdur. Denetçi bu kayıtları okur ve test eder; yazması yalnızca `roles.auditor_second_line` politikası (varsayılan kapalı) açılınca mümkündür. Kural kaynağın `write_guard` kancasıyla form, özel uç noktalar, meta veri (`can_write`) ve Rol ve Yetki Matrisi'nde ("politikaya bağlı") aynı şekilde uygulanır. Rol kılavuzu: "Uyum Sorumlusu kılavuzu". Test: `tests/test_bolum05_kontrol.py` (IkinciHat).
-- `KNT-AN-21` **[Eksik]** Veri kalitesi kuralı, elle yapılan kontrole de sistem kaynaklı test sonucu yazar. Böylece birinci hat ölçümü üçüncü hat testi gibi görünür. Öneri: veri kalitesi bağını yalnızca otomatik kontrollere izin verin veya sonucu ayrı kaynak türüyle ("veri kalitesi") işaretleyin.
+- `KNT-AN-21` **[Eksik]** Veri kalitesi kuralı, elle yapılan kontrole de sistem kaynaklı test sonucu yazar. Böylece birinci hat ölçümü üçüncü hat testi gibi görünür. Öneri: veri kalitesi bağını yalnızca otomatik kontrollere izin verin veya sonucu ayrı kaynak türüyle ("veri kalitesi") işaretleyin. **Giderildi (2026-12-09):** Veri kalitesi kuralının sonucu ayrı **Veri kalitesi (birinci hat ölçümü)** kaynağıyla (`data_quality`) yazılır. Bu sonuç denetçi testinden ve iç otomatik sonuçtan ayrı görünür ve API ile gönderilemez (K-067 md. 9).
 - `KNT-AN-22` **[Çelişki]** Rol ve Yetki Matrisi ekranındaki görev ayrılığı listesinde şu kurallar yoktur: "kendi icrasını onaylayamaz" (5.3), platform erişim gözden geçirmesindeki kendi hesabına karar ve uygulama yasağı (5.9), okundu beyanını yalnızca kişinin kendisinin vermesi (5.7). Liste erişim gözden geçirme kuralını "risk" modülü altında gösterir; kod `grc` modülündedir. Öneri: listeyi koddaki kurallarla eşitleyin. **Giderildi (2026-12-08):** Rol ve Yetki Matrisi'ndeki görev ayrılığı listesine "kendi icra kaydını onaylayamaz", "okundu beyanını yalnızca kişinin kendisi verir" ve platform erişim gözden geçirmesinde "kimse kendi hesabı hakkında karar veremez" eklendi; uygulama erişim gözden geçirmesi kuralı Uyum modülüne taşındı (K-060 md. 17). Test: `tests/test_bolum01_05_celiski.py` (GorevAyriligiListesi).
 
 ## 5.5 Yükümlülük yönetimi
@@ -576,7 +588,7 @@ Başarısız sonuç `control_test` kaynaklı bulgu açar; DÖF ve doğrulama Bö
 
 **Kapsam.** Dahil: Yükümlülükler (`tdr_obligations`), kontrol ve madde eşlemesi, uyum durumu hesabı, mevzuat değişikliği incelemesi, Yükümlülük Envanteri ekranı. Hariç: KVKK/GDPR madde bazlı boşluk analizi (bkz. Bölüm 10); sözleşme kaydı (bkz. Bölüm 02).
 
-**Dayanak.** ISO 37301 md. 4.5 Uyum yükümlülükleri. ISO/IEC 27001 md. 4.2 İlgili tarafların ihtiyaç ve beklentileri. K-026.
+**Dayanak.** ISO 37301 md. 4.5 Uyum yükümlülükleri. ISO/IEC 27001 md. 4.2 İlgili tarafların ihtiyaç ve beklentileri. K-026, K-067.
 
 **Tetikleyiciler.** Yeni mevzuat, tebliğ veya sözleşme. Mevzuat değişikliği. Sağlık kontrolünün "Kontrolle karşılanmayan yükümlülükler" uyarısı. GRC Takviminde gözden geçirme tarihi.
 
@@ -595,47 +607,55 @@ Başarısız sonuç `control_test` kaynaklı bulgu açar; DÖF ve doğrulama Bö
 ```mermaid
 flowchart TD
   A["Yönetici veya Denetçi: yükümlülüğü kaydeder"] --> B["Yönetici veya Denetçi: Eşlemeler ile kontrol ve madde bağlar"]
-  B --> C{"Sistem: bağlı kontrol var mı?"}
+  B --> C{"Sistem: bağlı etkin kontrol var mı?"}
   C -- "Hayır" --> D["Sistem: Değerlendirilmedi; sağlık kontrolünde yüksek uyarı"]
-  C -- "Evet" --> E{"Sistem: başarısız son sonuç veya açık bulgu var mı?"}
+  C -- "Evet" --> E{"Sistem: başarısız güncel sonuç veya açık bulgu var mı?"}
   E -- "Evet" --> F["Sistem: Uyumsuz"]
-  E -- "Hayır" --> G{"Sistem: tüm aktif kontrollerin son sonucu başarılı mı?"}
+  E -- "Hayır" --> G{"Sistem: tüm etkin kontrollerin güncel sonucu başarılı mı?"}
   G -- "Evet" --> H["Sistem: Uyumlu"]
-  G -- "Hayır" --> I["Sistem: Kısmen"]
+  G -- "Hayır" --> I["Sistem: Kısmen veya Değerlendirilmedi"]
+  H --> X{"Sistem: geçerli istisna var mı?"}
+  I --> X
+  X -- "Evet" --> Y["Sistem: İstisnalı"]
   J["Yönetici veya Denetçi: Değişiklik incelemesi"] --> K["Sistem: uygulanabilirliği İnceleniyor yapar, sahibe bildirir"]
-  K --> L["Yönetici veya Denetçi: Düzenle ile uygulanabilirliği yeniden belirler"]
+  K --> L["Uyum Sorumlusu veya Yönetici: İncelemeyi tamamla (sonuç, etkilenen kontroller, yeni tarihler)"]
+  L --> M["Sistem: uygulanabilirliği yazar, etkilenen kontrol sahiplerine bildirir"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
 | 1 | Yönetici veya Denetçi | Başlık, kaynak türü, kaynak, madde, düzenleyici, sahip, uygulanabilirlik, kritiklik, yürürlük ve gözden geçirme tarihi, uymamanın sonucu, kaynak bağlantısı girer. | YKM kodunu verir. Kaynak bağlantısının `https://` ile başlamasını denetler. |
 | 2 | Yönetici veya Denetçi | **Eşlemeler** ile kontrolleri ve standart maddelerini seçer. | Kümeyi tümüyle değiştirir. Denetim izine `LINK` yazar. |
-| 3 | Sistem | Uyum durumunu hesaplar. | Kart karşılayan kontrolleri ve son sonuçlarını gösterir. Ayrıca madde, açık bulgu, geçerli istisna, etkilenen süreç ve dokümanları listeler. |
-| 4 | Yönetici veya Denetçi | **Değişiklik incelemesi** ile değişikliği yazar. | En az 10 karakter ister. Uygulanabilirliği "İnceleniyor" yapar. Denetim izine `CHANGE_REVIEW` yazar, sahibe bildirim gönderir. |
-| 5 | Yönetici veya Denetçi | İnceleme bitince **Düzenle** ile uygulanabilirliği değiştirir. | Genel güncelleme kuralları uygulanır; inceleme sonucu ayrıca kaydedilmez. |
+| 3 | Sistem | Uyum durumunu hesaplar. | Kart karşılayan kontrolleri ve son sonuçlarını gösterir. Ayrıca madde, açık bulgu, geçerli istisna, etkilenen süreç ve dokümanları listeler. Testi gecikmiş ve pasif kontrolleri ayrıca uyarır; durum "İstisnalı" ise istisnasız durumu da yazar (K-067). |
+| 4 | Yönetici veya Denetçi | **Değişiklik incelemesi** ile değişikliği yazar. | En az 10 karakter ister. Uygulanabilirliği "İnceleniyor" yapar. Denetim izine `CHANGE_REVIEW` yazar, sahibe `obligation.change_review` bildirimi gönderir (K-067). |
+| 5 | Uyum Sorumlusu veya Yönetici | İnceleme bitince **İncelemeyi tamamla** der: sonuç (uygulanır / uygulanmaz), açıklama, yeni yürürlük ve sonraki gözden geçirme tarihi, etkilenen kontroller. | KNT-İK-58a'yı uygular. Uygulanabilirliği ve tarihleri yazar, denetim izine `REVIEW_COMPLETE` yazar (**İnceleme geçmişi**), etkilenen kontrollerin sahiplerine `obligation.change_review` bildirimi gönderir (K-067). |
+| 6 | Sistem | Günlük hatırlatma işi çalışır. | Gözden geçirme tarihi `obligation.review_warning_days` içine girince ve tarih geçince sahibine birer kez hatırlatma gönderir (KNT-İK-58b). |
 
 ### Durumlar ve geçişler
 
-Yükümlülüğün iş akışı yoktur. Uyum durumu hesaplanır; uygulanabilirlik ve yürürlük alanları elle değişir.
+Yükümlülüğün iş akışı yoktur. Uyum durumu hesaplanır; uygulanabilirlik ve yürürlük alanları elle veya **İncelemeyi tamamla** ile değişir.
 
 | Durum (ekrandaki ad) | Anlamı | Kim geçirir | Koşul / kural |
 |---|---|---|---|
-| Değerlendirilmedi | Bağlı kontrol yok | Sistem | Kontrol eşlenince değişir |
-| Uyumsuz | Bağlı aktif bir kontrolün son sonucu başarısız ya da bağlı kontrolde açık bulgu var | Sistem | Geçerli istisna durumu değiştirmez |
-| Kısmen | Aktif kontrollerden en az biri hiç test edilmemiş veya son sonucu Belirsiz ya da Uygulanamaz; bağlı kontrollerin hepsi pasifse de bu durum | Sistem | |
-| Uyumlu | Tüm aktif bağlı kontrollerin son sonucu başarılı, açık bulgu yok | Sistem | |
-| Uygulanabilirlik: Uygulanır / Uygulanmaz / İnceleniyor | Yükümlülüğün kuruma uygulanıp uygulanmadığı | Yönetici, Denetçi; değişiklik incelemesi "İnceleniyor" yapar | Özet sayımlara yalnızca "Uygulanır" ve "Yürürlükte" olanlar girer |
+| Değerlendirilmedi | Bağlı etkin kontrol yok ya da hiçbirinin güncel (test sıklığına göre vadesi geçmemiş) sonucu yok | Sistem | Etkin kontrol eşlenip test edilince değişir |
+| Uyumsuz | Bağlı etkin bir kontrolün güncel sonucu başarısız ya da bağlı kontrolde açık bulgu var | Sistem | Geçerli istisna durumu değiştirmez |
+| Kısmen | En az bir etkin kontrolün güncel sonucu var; ama biri hiç test edilmemiş, testi gecikmiş ya da sonucu Belirsiz veya Uygulanamaz | Sistem | |
+| Uyumlu | Tüm etkin bağlı kontrollerin güncel sonucu başarılı, açık bulgu yok | Sistem | |
+| İstisnalı | Uyumsuz değil ve yükümlülüğün ya da bağlı kontrollerinden birinin geçerli politika istisnası var | Sistem | İstisnasız durum ayrıca gösterilir (`base_state`) (K-067) |
+| Uygulanabilirlik: Uygulanır / Uygulanmaz / İnceleniyor | Yükümlülüğün kuruma uygulanıp uygulanmadığı | Yönetici, Denetçi; değişiklik incelemesi "İnceleniyor" yapar, **İncelemeyi tamamla** sonucu yazar | Özet sayımlara yalnızca "Uygulanır" ve "Yürürlükte" olanlar girer; "İnceleniyor" ayrıca sayılır (K-067) |
 
 ### İş kuralları
 
 | No | Kural | Uygulama |
 |---|---|---|
 | KNT-İK-53 | Yükümlülük kodu sunucuda verilir (YKM-). Kaynak bağlantısı https olmalıdır. | Sistem engeller |
-| KNT-İK-54 | Uyum durumu yukarıdaki tabloya göre hesaplanır. Test sonucu her zaman kontrolün en son sonucudur; tarih penceresi yoktur. | Sistem otomatik yapar |
-| KNT-İK-55 | Geçerli istisna yükümlülük kartında listelenir, durumu değiştirmez. | Sistem otomatik yapar |
+| KNT-İK-54 | Uyum durumu yukarıdaki tabloya göre yalnızca etkin kontrollerden hesaplanır. Test sıklığına göre vadesi geçmiş testin sonucu sayılmaz (K-067). | Politika parametresi (`obligation.stale_test_unassessed`, açık, Yönetici değiştirir) |
+| KNT-İK-55 | Geçerli istisna yükümlülük kartında listelenir. Uyumsuz olmayan yükümlülüğü "İstisnalı" yapar; uyumsuzluğu örtmez (K-067). | Sistem otomatik yapar |
 | KNT-İK-56 | Değişiklik incelemesi en az 10 karakterlik açıklama ister. Uygulanabilirliği "İnceleniyor" yapar. | Sistem engeller |
-| KNT-İK-57 | Envanter özeti yalnızca yürürlükteki ve uygulanır yükümlülükleri sayar. | Sistem otomatik yapar |
+| KNT-İK-57 | Envanter özeti yalnızca yürürlükteki ve uygulanır yükümlülükleri sayar; incelemedeki yükümlülükler "İnceleniyor" olarak ayrıca sayılır ve listelenir (K-067). | Sistem otomatik yapar |
 | KNT-İK-58 | Yükümlülük–kontrol ve yükümlülük–madde eşlemesi küme olarak yazılır. | Sistem otomatik yapar |
+| KNT-İK-58a | İnceleme yalnızca "İnceleniyor" yükümlülükte tamamlanır. Sonuç uygulanır veya uygulanmaz olmalı, açıklama en az 10 karakterdir, etkilenen kontroller yükümlülüğe eşli kontrollerden seçilir (K-067). | Sistem engeller |
+| KNT-İK-58b | Gözden geçirme hatırlatması tarihten önce ve tarih geçince birer kez gider. Tarihi geçmiş veya 30 günden uzun süredir incelemede olan yükümlülük sağlık kontrolünde görünür (K-067). | Politika parametresi (`obligation.review_warning_days`, 14 gün, aralık 1–180) |
 
 ### Kabuller
 
@@ -648,7 +668,7 @@ Yükümlülüğün iş akışı yoktur. Uyum durumu hesaplanır; uygulanabilirli
 
 ### İstisnalar ve hata durumları
 
-Ret iletileri: "Kaynak bağlantısı https:// ile başlamalı." "Değişikliği kısaca açıklayın (ne değişti, yürürlük tarihi)."
+Ret iletileri: "Kaynak bağlantısı https:// ile başlamalı." "Değişikliği kısaca açıklayın (ne değişti, yürürlük tarihi)." "Yükümlülük incelemede değil; önce değişiklik incelemesi başlatın." "İnceleme sonucunu seçin: uygulanır veya uygulanmaz." "İnceleme sonucunu açıklayın (en az 10 karakter): ne değişti, ne yapılacak?" "Etkilenen kontroller yükümlülüğe eşli kontrollerden seçilir; önce eşlemeyi güncelleyin."
 
 Yükümlülük silinmez. Yürürlükten kalkan yükümlülük "Yürürlükten kalktı" yapılır.
 
@@ -661,7 +681,7 @@ Yükümlülük silinmez. Yürürlükten kalkan yükümlülük "Yürürlükten ka
 
 ### Kontroller, izlenebilirlik ve raporlama
 
-Yükümlülük Envanteri şunları gösterir: Uyumlu, Kısmen, Uyumsuz ve Değerlendirilmedi sayıları; düzenleyiciye göre tablo; "Dikkat gerektirenler" listesi. Sağlık kontrolü "Kontrolle karşılanmayan yükümlülükler" (`obligations_no_control`, yüksek) maddesini taşır. GRC Takvimi gözden geçirme tarihini `obligation_review` türüyle gösterir. Değişiklikler denetim izine `CREATE`, `UPDATE`, `LINK` ve `CHANGE_REVIEW` olarak yazılır.
+Yükümlülük Envanteri şunları gösterir: Uyumlu, Kısmen, Uyumsuz, İstisnalı, Değerlendirilmedi ve İnceleniyor sayıları; incelemedeki yükümlülükler; düzenleyiciye göre tablo; "Dikkat gerektirenler" listesi. Sağlık kontrolü "Kontrolle karşılanmayan yükümlülükler" (`obligations_no_control`, yüksek) ve "Gözden geçirme tarihi geçmiş veya incelemesi uzayan yükümlülükler" (`obligations_review_overdue`, orta) maddelerini taşır. GRC Takvimi gözden geçirme tarihini `obligation_review` türüyle gösterir. Sahibin İşlerim'inde ve günlük özetinde **Gözden geçirmem gereken yükümlülükler** listesi vardır. Bildirim olayı `obligation.change_review`. Değişiklikler denetim izine `CREATE`, `UPDATE`, `LINK`, `CHANGE_REVIEW` ve `REVIEW_COMPLETE` olarak yazılır.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -669,9 +689,9 @@ Yükümlülük politika istisnasının konusu olabilir (5.6). Bağlı kontrolün
 
 ### Açık noktalar ve öneriler
 
-- `KNT-AN-23` **[Eksik]** Değişiklik incelemesi bildirimi `exception.requested` (istisna talebi) olay türüyle gönderilir. Bildirim ayarları ve özet e-postası bu nedenle yanlış sınıflanır. Öneri: `obligation.change_review` olay türü tanımlayın.
-- `KNT-AN-24` **[Eksik]** İncelemeyi sonuçlandıran bir adım yoktur. "İnceleniyor" yükümlülükler envanter özetinden düşer ve izlenmez. Gözden geçirme tarihi için hatırlatma gitmez; tarih yalnızca takvimde görünür. Öneri: "İncelemeyi tamamla" işlemi (sonuç, etkilenen kontroller, yeni yürürlük tarihi) ekleyin. Özette "İnceleniyor" sayısını gösterin. Gözden geçirme tarihi için günlük hatırlatma ekleyin.
-- `KNT-AN-25` **[Eksik]** Uyum durumu, sonucu çok eski olan testi de geçerli sayar ve geçerli istisnayı hesaba katmaz. Bağlı kontrollerin hepsi pasif olan yükümlülük "Kısmen" görünür. Öneri: testi gecikmiş kontrolü "değerlendirilmedi" sayın. Geçerli istisnası olan yükümlülüğü "istisnalı" olarak ayırın. Pasif kontrolleri ayrıca uyarın.
+- `KNT-AN-23` **[Eksik]** Değişiklik incelemesi bildirimi `exception.requested` (istisna talebi) olay türüyle gönderilir. Bildirim ayarları ve özet e-postası bu nedenle yanlış sınıflanır. Öneri: `obligation.change_review` olay türü tanımlayın. **Giderildi (2026-12-09):** Değişiklik incelemesi ve yükümlülük hatırlatmaları kendi olay türüyle (`obligation.change_review`) gider. Bildirim ayarları ve özet e-postası bunu ayrı sınıflar (K-067 md. 10).
+- `KNT-AN-24` **[Eksik]** İncelemeyi sonuçlandıran bir adım yoktur. "İnceleniyor" yükümlülükler envanter özetinden düşer ve izlenmez. Gözden geçirme tarihi için hatırlatma gitmez; tarih yalnızca takvimde görünür. Öneri: "İncelemeyi tamamla" işlemi (sonuç, etkilenen kontroller, yeni yürürlük tarihi) ekleyin. Özette "İnceleniyor" sayısını gösterin. Gözden geçirme tarihi için günlük hatırlatma ekleyin. **Giderildi (2026-12-09):** **İncelemeyi tamamla** sonucu, açıklamayı, yeni yürürlük ve gözden geçirme tarihini ve etkilenen kontrolleri kaydeder; etkilenen kontrol sahiplerine bildirim gider, sonuç **İnceleme geçmişi**nde kalır. Özet "İnceleniyor" sayısını gösterir; gözden geçirme tarihi için hatırlatma (`obligation.review_warning_days`), İşlerim listesi ve sağlık maddesi eklendi (K-067 md. 10).
+- `KNT-AN-25` **[Eksik]** Uyum durumu, sonucu çok eski olan testi de geçerli sayar ve geçerli istisnayı hesaba katmaz. Bağlı kontrollerin hepsi pasif olan yükümlülük "Kısmen" görünür. Öneri: testi gecikmiş kontrolü "değerlendirilmedi" sayın. Geçerli istisnası olan yükümlülüğü "istisnalı" olarak ayırın. Pasif kontrolleri ayrıca uyarın. **Giderildi (2026-12-09):** Durum yalnızca etkin kontrollerden hesaplanır; testi gecikmiş kontrolün eski sonucu sayılmaz (`obligation.stale_test_unassessed`). Geçerli istisnası olan ve uyumsuz olmayan yükümlülük "İstisnalı" görünür; pasif ve testi gecikmiş kontroller ayrıca uyarılır (K-067 md. 11).
 - `KNT-AN-26` **[Risk]** Yükümlülük envanteri (ikinci hat) Denetçi rolüyle yazılır (bkz. KNT-AN-20). Öneri: ikinci hat rolü kararıyla birlikte ele alın. **Giderildi (2026-12-07):** Yükümlülük kaydı, kontrol/madde eşlemesi ve mevzuat değişikliği incelemesi Uyum Sorumlusu ve Yönetici tarafından yazılır; Denetçi yalnızca `roles.auditor_second_line` açıksa yazar (K-054, bkz. KNT-AN-20). Demo verisinde Uyum Sorumlusu (`nur.celik`) yeni yükümlülükleri kaydedip kontrollere eşler.
 
 ## 5.6 Politika istisnası
@@ -680,7 +700,7 @@ Yükümlülük politika istisnasının konusu olabilir (5.6). Bağlı kontrolün
 
 **Kapsam.** Dahil: talep, onay ve ret, risk bağı, telafi edici önlem ve kontrol, süre ve yenileme, kapanış, geri alma, otomatik sona erme, izleme şeridi. Hariç: risk değerlendirmesi ve risk iştahı tanımı (bkz. Bölüm 04); doküman yaşam döngüsü (bkz. Bölüm 08).
 
-**Dayanak.** ISO/IEC 27001 md. 6.1.3 Bilgi güvenliği risk işleme. ISO 31000 md. 6.5.3 Risk işleme planlarının hazırlanması ve uygulanması. K-042.
+**Dayanak.** ISO/IEC 27001 md. 6.1.3 Bilgi güvenliği risk işleme. ISO 31000 md. 6.5.3 Risk işleme planlarının hazırlanması ve uygulanması. K-042, K-067.
 
 **Tetikleyiciler.** Bir birimin bir gereksinimi belirli süre karşılayamaması. Yaklaşan bitiş tarihi (`exceptions.warning_days`). Süresi dolan istisna. Yenileme ihtiyacı.
 
@@ -695,7 +715,7 @@ Yükümlülük politika istisnasının konusu olabilir (5.6). Bağlı kontrolün
 | Birim Kullanıcısı | Kendi birimi için talep açar ve düzenler. | İstisna yazma; birim kapsamı uygulanır |
 | Görüntüleyici | Görür. | Okuma |
 | Talep eden (kayıt düzeyi, `requested_by`) | Talebi açan kişi; onaylayamaz. | Sistem rolü değildir |
-| İstisna sahibi (kayıt düzeyi, `owner`) | Sapmayı yönetir, kapatabilir; onaylayamaz. | Sistem rolü değildir; kapatma yetkisi verir |
+| İstisna sahibi (kayıt düzeyi, `owner`) | Sapmayı yönetir, kapatabilir; süresi dolan istisnanın kapanışını teyit eder; onaylayamaz. | Sistem rolü değildir; kapatma yetkisi verir |
 | Risk sahibi (kayıt düzeyi) | Bağlanan riskin sahibi olarak bilgilendirilir. | Sistem rolü değildir |
 
 ### Süreç akışı
@@ -718,6 +738,8 @@ flowchart TD
   K -- "Uyum sağlandı" --> M["Sahip veya Yönetici: Kapatıldı"]
   K -- "Koşul bozuldu" --> N["Yönetici: Geri alındı"]
   L --> O["Talep eden: Yenileme talebi açar"]
+  L --> P["Sahip veya Yönetici: Kapanışı teyit et"]
+  L --> Q["Sistem: konu görev üreten kontrolse olaya bağlı kontrol görevi açar"]
   J --> O
 ```
 
@@ -726,10 +748,11 @@ flowchart TD
 | 1 | Talep eden | Formun dört adımını doldurur: "1. Neden sapılıyor?", "2. Kapsam ve gerekçe", "3. Risk ve telafi", "4. Süre". Sonra **Onaya gönder** der. | Tek konu kuralını, süreyi, risk bağını ve telafi kuralını denetler. Diğer konu alanlarını temizler. Talep edeni kaydeder. IST kodunu verir. |
 | 2 | Sistem | Onaycıları bilgilendirir. | Talep eden ve sahip dışındaki Yöneticilere `exception.requested` gönderir. İşlerim'de onay bekleyen istisnalar listesi oluşur. |
 | 3 | Yönetici | **Onayla** veya **Reddet** der, gerekçe yazar. | Dört gözü ve bitiş tarihini denetler. "Onayda risk kaydı aç" seçiliyse risk açar. Sahibe ve talep edene bildirir. |
-| 4 | Sistem | Her gün süreyi izler. | `exceptions.warning_days` içinde biten istisna için sahibe ve onaylayana uyarı gönderir. Bitişi geçen onaylı istisnayı "Süresi doldu" yapar. |
+| 4 | Sistem | Her gün süreyi izler. | `exceptions.warning_days` içinde biten istisna için sahibe ve onaylayana uyarı gönderir. Bitişi geçen onaylı istisnayı "Süresi doldu" yapar; sahibe kapanış teyidi bildirimi gönderir, konu görev üreten manuel kontrolse olaya bağlı kontrol görevi açar (KNT-İK-71a). |
 | 5 | Sahip veya Yönetici | **Uyum sağlandı, kapat** der (gerekçeli). | Kapanış zamanını yazar. Bağlı risk sahibini bilgilendirir. |
 | 6 | Yönetici | **Geri al** der (gerekçeli). | Kapanış zamanını yazar. Risk sahibini bilgilendirir. |
 | 7 | Talep eden | **Yenileme talebi** açar. | Önceki kayda bağlı yeni talep oluşturur. Yenileme kurallarını uygular. |
+| 8 | Sahip veya Yönetici | Süresi dolan istisnada **Kapanışı teyit et** der, gereksinimin nasıl yeniden uygulandığını yazar. | Yalnızca süresi dolmuş, teyit edilmemiş ve açık yenilemesi olmayan istisnada; en az 10 karakter. Teyit edeni, zamanı ve notu yazar; denetim izine `CONFIRM_CLOSURE` yazar. Teyit edilene veya yenileme açılana kadar istisna sahibin İşlerim'inde ve sağlık kontrolünde kalır (K-067). |
 
 ### Durumlar ve geçişler
 
@@ -752,7 +775,7 @@ stateDiagram-v2
 | Onay bekliyor (`requested`) | Talep karar bekliyor | Talep eden | Yalnızca bu durumda düzenlenir |
 | Onaylı (`approved`) | Sapma geçerli | Yönetici | Talep eden veya sahip olamaz. Bitiş geçmemiş olmalı. |
 | Reddedildi (`rejected`) | Talep kabul edilmedi | Yönetici | Gerekçe zorunlu |
-| Süresi doldu (`expired`) | Bitiş tarihi geçti | Sistem (günlük iş) | Yenilenebilir |
+| Süresi doldu (`expired`) | Bitiş tarihi geçti | Sistem (günlük iş) | Yenilenebilir. Sahip veya Yönetici kapanışı teyit eder; durum değişmez, teyit alanları yazılır (K-067) |
 | Kapatıldı (uyum sağlandı) (`closed`) | Gereksinim yeniden karşılanıyor | Sahip veya Yönetici | Geçerli istisnada; gerekçe zorunlu |
 | Geri alındı (`revoked`) | Onay kaldırıldı | Yönetici | Geçerli istisnada; gerekçe zorunlu |
 
@@ -774,6 +797,7 @@ stateDiagram-v2
 | KNT-İK-69 | Bitişe yaklaşma uyarısı. | Politika parametresi (`exceptions.warning_days`, 14 gün, aralık 1–180, Yönetici değiştirir) |
 | KNT-İK-70 | Bitişi geçen onaylı istisna her gün "Süresi doldu" yapılır. Kapanış zamanı yazılır. | Sistem otomatik yapar |
 | KNT-İK-71 | Kapatma sahibin veya Yöneticinin, geri alma Yöneticinindir. İkisi de yalnızca geçerli istisnada yapılır ve gerekçe ister. | Sistem engeller |
+| KNT-İK-71a | Süresi dolan ve yenilenmeyen istisnada sahipten kapanış teyidi istenir; teyidi sahip veya Yönetici gerekçeyle (en az 10 karakter) verir. Konu, olaya bağlı görev başlatılabilen manuel bir kontrolse süre dolunca kontrolün uygulayıcısına (yoksa sahibine) olaya bağlı kontrol görevi açılır (K-067). | Sistem engeller (teyit); görev politika parametresine bağlı (`exceptions.expiry_followup`, açık, Yönetici değiştirir) |
 
 ### Kabuller
 
@@ -794,11 +818,13 @@ Karar aşamasındaki ret iletileri: "İstisnayı Yönetici onaylar." "İstisna k
 
 Yenileme aşamasındaki ret iletileri: "Bu istisna için açık bir yenileme talebi zaten var." "Yenileme aynı gereksinim için açılır…" "İstisna en çok N kez yenilenebilir; kalıcı çözüm veya politika değişikliği gerekir."
 
+Kapanış teyidindeki ret iletileri: "Kapanışı istisna sahibi veya Yönetici teyit eder." "Yalnızca süresi dolmuş istisnanın kapanışı teyit edilir." "Kapanış zaten teyit edildi." "Açık yenileme talebi var; kapanış teyidi gerekmez." "Gereksinimin nasıl yeniden uygulandığını yazın (en az 10 karakter)."
+
 ### Veri
 
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
-| Politika İstisnaları (`tdr_policy_exceptions`) | Süreli ve onaylı sapma | `subject_type`, `control_id` / `obligation_id` / `document_id`, `scope`, `justification`, `risk_level`, `risk_link`, `risk_id`, `compensating_controls`, `compensating_control_id`, `owner`, `org_unit_id`, `start_date`, `end_date`, `renewal_of`, `status`, `requested_by`, `approver`, `decided_at`, `decision_note`, `closed_at` | Kararla değişmez hale gelir (iş kuralı; tetikleyici yok) / IST (yıllık) |
+| Politika İstisnaları (`tdr_policy_exceptions`) | Süreli ve onaylı sapma | `subject_type`, `control_id` / `obligation_id` / `document_id`, `scope`, `justification`, `risk_level`, `risk_link`, `risk_id`, `compensating_controls`, `compensating_control_id`, `owner`, `org_unit_id`, `start_date`, `end_date`, `renewal_of`, `status`, `requested_by`, `approver`, `decided_at`, `decision_note`, `closed_at`, `closure_confirmed_by`, `closure_confirmed_at`, `closure_note`, `followup_task_id` (K-067; salt okunur) | Kararla değişmez hale gelir (iş kuralı; tetikleyici yok) / IST (yıllık) |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
@@ -807,8 +833,8 @@ Yenileme aşamasındaki ret iletileri: "Bu istisna için açık bir yenileme tal
 - **İzlenecek istisnalar.** Bu liste üç gerekçeyi bir arada gösterir: telafi edici kontrolün son test sonucu başarısız; bağlı risk iştah üstünde; bitiş yaklaşıyor.
 - **İstisna kartı.** Kart şunları hesaplar: konunun bağlı kayıtlarını; risk iştahı karşılaştırmasını; telafi edici kontrolün son sonucunu; yenileme zincirini.
 - **Bildirimler.** `exception.requested` ve `exception.expiring` olayları kullanılır.
-- **İşlerim ve takvim.** İşlerim'de onay bekleyen istisnalar Yöneticiye listelenir. GRC Takviminde bitiş tarihi `exception_end` türüyle görünür.
-- **Sağlık kontrolü.** "Süresi geçmiş ama kapanmamış politika istisnaları" (`exceptions_expired_open`, orta) maddesini taşır.
+- **İşlerim ve takvim.** İşlerim'de onay bekleyen istisnalar Yöneticiye, kapanış teyidi bekleyen istisnalar sahibine (**Kapanış teyidimi bekleyen istisnalar**, günlük özette de) listelenir. GRC Takviminde bitiş tarihi `exception_end` türüyle görünür.
+- **Sağlık kontrolü.** "Süresi geçmiş, yenilenmemiş ve kapanışı teyit edilmemiş politika istisnaları" (`exceptions_expired_open`, orta) maddesini taşır; madde istisna "Süresi doldu" olunca boşalmaz (K-067).
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -818,8 +844,8 @@ Onayda açılan veya bağlanan risk ve risk kaydındaki "İstisnalar" sekmesi (b
 
 - `KNT-AN-27` **[Çelişki]** Kılavuz 22, "Onay bekliyor" durumundaki istisnayı yalnızca talep eden veya sahibin düzenleyebileceğini söyler. Kod, istisna yazma yetkili her rolün düzenlemesine izin verir; Birim Kullanıcısı için birim kapsamı uygulanır. Öneri: düzenlemeyi talep eden, sahip ve Yöneticiyle sınırlayın. **Giderildi (2026-12-08):** "Onay bekliyor" istisnayı yalnızca talep eden, istisna sahibi veya Yönetici düzenler; diğer yazma yetkilileri 403 alır ve ekran **Düzenle** düğmesini göstermez (KNT-İK-60a, K-060 md. 18). Test: `tests/test_bolum01_05_celiski.py` (IstisnaDuzenleme).
 - `KNT-AN-28` **[Risk]** Risk düzeyi talep edenin beyanıdır. Bağlı riskin değerlendirilmiş düzeyiyle karşılaştırılmaz; yalnızca iştah karşılaştırması izleme listesinde görünür. Öneri: bağlı riskin düzeyi beyan edilenden yüksekse onayda uyarı verin. **Giderildi (2026-12-07):** Bağlı riskin değerlendirilmiş düzeyi beyan edilen düzeyden yüksekse (K-054) istisna ekranı uyarı gösterir, izleme listesi ("Bağlı risk beyandan yüksek düzeyde") ve özet (`level_gap`) bunu sayar. **Onayla** farkın açıkça kabul edilmesini ister (`accept_level_gap`); kabul edilmeden onay 409 ile reddedilir. Kabul, karar kaydıyla birlikte denetim izine yazılır. Ret için kabul gerekmez. Test: `tests/test_bolum05_kontrol.py` (DuzeyFarki).
-- `KNT-AN-29` **[Eksik]** "Süresi geçmiş ama kapanmamış" sağlık maddesi günlük iş çalıştığında boşalır. Süresi dolan istisnanın konusu yeniden uygulanıyor mu sorusu takip edilmez. Öneri: süresi dolan ve yenilenmeyen istisnalar için konu kontrolün bir sonraki testini veya görevini zorunlu kılın ya da sahibe kapanış teyidi görevi açın.
-- `KNT-AN-30` **[Eksik]** Onaylı istisna yükümlülük durumunu (5.5), uygulanabilirlik bildirimini ve izlenebilirliği (5.10) değiştirmez; yalnızca kartta listelenir. Öneri: istisnalı kontrolleri panoda ve izlenebilirlikte ayrı işaretleyin.
+- `KNT-AN-29` **[Eksik]** "Süresi geçmiş ama kapanmamış" sağlık maddesi günlük iş çalıştığında boşalır. Süresi dolan istisnanın konusu yeniden uygulanıyor mu sorusu takip edilmez. Öneri: süresi dolan ve yenilenmeyen istisnalar için konu kontrolün bir sonraki testini veya görevini zorunlu kılın ya da sahibe kapanış teyidi görevi açın. **Giderildi (2026-12-09):** Süresi dolan ve yenilenmeyen istisna, sahibi **Kapanışı teyit et** ile gereksinimin nasıl yeniden uygulandığını yazana kadar İşlerim'de ve sağlık kontrolünde kalır. Konu görev üreten manuel bir kontrolse süre dolunca olaya bağlı kontrol görevi açılır (`exceptions.expiry_followup`) (K-067 md. 12).
+- `KNT-AN-30` **[Eksik]** Onaylı istisna yükümlülük durumunu (5.5), uygulanabilirlik bildirimini ve izlenebilirliği (5.10) değiştirmez; yalnızca kartta listelenir. Öneri: istisnalı kontrolleri panoda ve izlenebilirlikte ayrı işaretleyin. **Giderildi (2026-12-09):** Geçerli istisnası olan kontrol Uyum Panosunda ve izlenebilirlikte mor **İstisnalı** etiketiyle işaretlenir; yükümlülük durumu "İstisnalı" olur. Uygulanabilirlik bildiriminin "İstisnalar" sütunu zaten vardı (K-067 md. 8, 11, 13).
 
 ## 5.7 Okundu beyanı kampanyaları
 
@@ -827,7 +853,7 @@ Onayda açılan veya bağlanan risk ve risk kaydındaki "İstisnalar" sekmesi (b
 
 **Kapsam.** Dahil: Okundu Beyanı Kampanyaları (`tdr_attestation_campaigns`), hedef kitle, beyan kaydı (`tdr_attestations`), kapanış ve kanıt. Hariç: doküman yaşam döngüsü ve korumalı dokümana erişim (bkz. Bölüm 08).
 
-**Dayanak.** ISO/IEC 27001 md. 7.3 Farkındalık. ISO 9001 md. 7.5.3 Dokümante edilmiş bilginin kontrolü. K-026.
+**Dayanak.** ISO/IEC 27001 md. 7.3 Farkındalık. ISO 9001 md. 7.5.3 Dokümante edilmiş bilginin kontrolü. K-026, K-067.
 
 **Tetikleyiciler.** Politikanın yeni revizyonunun yayımlanması; dönemsel farkındalık programı; denetim kanıtı ihtiyacı.
 
@@ -853,6 +879,10 @@ flowchart TD
   E --> F["Kullanıcı: politikayı açar ve Beyan ver"]
   F --> G["Yönetici: Kapat ve kanıt üret"]
   G --> H["Sistem: CSV sonucu kanıt kaydeder, dokümana eşli kontrollere bağlar"]
+  E --> R["Sistem: son tarihten önce hatırlatır; geçince kişiye, birim yöneticisine ve açana bildirir"]
+  R --> S["Sistem: son tarihten N gün sonra kendiliğinden kapatır"]
+  S --> H
+  E --> T["Yönetici: Yeni katılanları ekle"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
@@ -862,6 +892,8 @@ flowchart TD
 | 3 | Yönetici | **Başlat** der. | Hedef kitledeki etkin kullanıcılar için "bekliyor" satırları açar. Dokümanın güncel revizyonunu satıra yazar. `attestation.assigned` bildirimi gönderir. |
 | 4 | Kullanıcı | İşlerim veya bildirimden açar. Politikayı okur, onay kutusunu işaretleyip **Beyan ver** der. | Yalnızca kişinin kendisi, açık kampanyada ve bir kez beyan verebilir. Beyan zamanını yazar. |
 | 5 | Yönetici | **Kapat ve kanıt üret** der. | Kullanıcı, ad, durum, beyan zamanı ve doküman revizyonunu içeren CSV dosyasını sistem kaynaklı kanıt olarak kaydeder. Kanıtı dokümana eşli kontrollere bağlar. Kampanyayı kapatır. |
+| 6 | Yönetici | Açık kampanyada **Yeni katılanları ekle** der. | Başlatmadan sonra işe başlayan veya hedef birime katılan etkin kullanıcılar için satır açar, revizyonu yazar, `attestation.assigned` gönderir; eklenecek kişi yoksa reddeder. Denetim izine `ADD_MEMBERS` yazar (K-067). |
+| 7 | Sistem | Günlük hatırlatma işi çalışır. | Son tarihten `attestation.reminder_days` gün önce bekleyenlere bir kez hatırlatır. Son tarih geçince kişiye, birim yöneticisine ve kampanyayı açana bir kez `attestation.overdue` gönderir. Son tarih + `attestation.auto_close_days` gün sonra kampanyayı kapatır ve sonuç dosyasını kanıt yapar (K-067). |
 
 ### Durumlar ve geçişler
 
@@ -876,8 +908,8 @@ stateDiagram-v2
 | Durum (ekrandaki ad) | Anlamı | Kim geçirir | Koşul / kural |
 |---|---|---|---|
 | Taslak | Hazırlanıyor | Yönetici | Tüm alanlar ve birimler değişir |
-| Açık | Beyan toplanıyor | Yönetici (Başlat) | Hedef kitlede etkin kullanıcı olmalı. Yalnızca son tarih değişir. |
-| Kapandı | Sonuç kanıta dönüştü | Yönetici | Beyan verilemez |
+| Açık | Beyan toplanıyor | Yönetici (Başlat) | Hedef kitlede etkin kullanıcı olmalı. Yalnızca son tarih değişir; yeni katılanlar eklenebilir. |
+| Kapandı | Sonuç kanıta dönüştü | Yönetici veya sistem (kendiliğinden kapanış) | Beyan verilemez |
 
 Beyan satırının durumu "Bekliyor" veya "Okudu, kabul etti"dir.
 
@@ -887,12 +919,13 @@ Beyan satırının durumu "Bekliyor" veya "Okudu, kabul etti"dir.
 |---|---|---|
 | KNT-İK-72 | Yalnızca yayımlanmış doküman için okundu beyanı istenir. | Sistem engeller |
 | KNT-İK-73 | Başlamış kampanyada yalnızca son tarih değişir. Hedef birimler yalnızca taslakta değişir. | Sistem engeller |
-| KNT-İK-74 | Hedef kitle başlatma anındaki etkin kullanıcılardır. Sonradan eklenen kullanıcı kampanyaya girmez. | Sistem otomatik yapar |
+| KNT-İK-74 | Hedef kitle başlatma anındaki etkin kullanıcılardır. Sonradan işe başlayan veya hedef birime katılan kullanıcıyı Yönetici açık kampanyaya **Yeni katılanları ekle** ile ekler (K-067). | Sistem otomatik yapar; ekleme elle |
 | KNT-İK-75 | Beyanı yalnızca kişinin kendisi, açık kampanyada, bir kez ve onay kutusunu işaretleyerek verir. | Sistem engeller |
 | KNT-İK-76 | Beyan satırı başlatma anındaki doküman revizyonunu taşır. | Sistem otomatik yapar |
 | KNT-İK-77 | Yönetici ve Denetçi dışındaki kullanıcı yalnızca kendi beyan satırını görür. | Sistem engeller |
 | KNT-İK-78 | Kapanışta sonuç dosyası kanıt olur ve dokümana eşli kontrollere bağlanır. | Sistem otomatik yapar |
-| KNT-İK-79 | Son tarih geçince hatırlatma veya otomatik kapanış yoktur. | Prosedürel |
+| KNT-İK-79 | Son tarihten önce hatırlatma, son tarih geçince kişiye, birim yöneticisine ve açana gecikme bildirimi gider; kampanya son tarihten belirli gün sonra kendiliğinden kapanır (K-067). | Politika parametresi (`attestation.reminder_days`, 3 gün, 0–60; `attestation.auto_close_days`, 30 gün, 0–365, 0 kapatmaz) |
+| KNT-İK-79a | Doküman kampanyadan sonra yeni revizyona geçtiyse kampanya ekranı uyarır; son kampanyası eski revizyonda kalan politika sağlık kontrolünde görünür. Eski beyanlar silinmez; yeni kampanya önerilir (K-067). | Sistem otomatik yapar (uyarı) |
 
 ### Kabuller
 
@@ -904,7 +937,7 @@ Beyan satırının durumu "Bekliyor" veya "Okudu, kabul etti"dir.
 
 ### İstisnalar ve hata durumları
 
-Ret iletileri: "Yalnızca yayımlanmış doküman için okundu beyanı istenir." "Başlamış kampanyada yalnızca son tarih değiştirilebilir." "Hedef kitlede etkin kullanıcı yok." "Beyanı yalnızca kişinin kendisi verir." "Kampanya açık değil." "Beyan zaten verildi." "Beyan onayı gerekli."
+Ret iletileri: "Yalnızca yayımlanmış doküman için okundu beyanı istenir." "Başlamış kampanyada yalnızca son tarih değiştirilebilir." "Hedef kitlede etkin kullanıcı yok." "Beyanı yalnızca kişinin kendisi verir." "Kampanya açık değil." "Beyan zaten verildi." "Beyan onayı gerekli." "Yalnızca açık kampanyaya kişi eklenir." "Kampanyaya eklenecek yeni kişi yok; hedef kitledeki herkes listede."
 
 ### Veri
 
@@ -916,7 +949,7 @@ Ret iletileri: "Yalnızca yayımlanmış doküman için okundu beyanı istenir."
 
 ### Kontroller, izlenebilirlik ve raporlama
 
-Kampanya kartı hedef kişi, beyan veren, oran ve son tarihi gösterir. Kullanıcı tarafında: İşlerim ve günlük özet e-postası bekleyen beyanları listeler; GRC Takvimi son tarihi `attestation` türüyle gösterir; kişinin kendi beyanlarını döndüren ayrı bir uç nokta (`/my/attestations`) vardır. Başlatma, beyan ve kapanış denetim izine yazılır. Sonuç CSV dosyası değiştirilemez kanıt sürümü olarak saklanır (bkz. Bölüm 06).
+Kampanya kartı hedef kişi, beyan veren, oran ve son tarihi gösterir. Kullanıcı tarafında: İşlerim ve günlük özet e-postası bekleyen beyanları listeler; GRC Takvimi son tarihi `attestation` türüyle gösterir; kişinin kendi beyanlarını döndüren ayrı bir uç nokta (`/my/attestations`) vardır. Başlatma, beyan, yeni katılan ekleme ve kapanış denetim izine yazılır. Sonuç CSV dosyası değiştirilemez kanıt sürümü olarak saklanır (bkz. Bölüm 06). Kampanya kartı yeni katılan sayısını ve revizyon uyarısını gösterir. Sağlık kontrolü "Okundu beyanı eski revizyonda kalan politikalar" (`attestations_outdated`, düşük) maddesini taşır. Bildirim olayları `attestation.assigned` ve `attestation.overdue` (K-067).
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -924,8 +957,8 @@ Kampanyaya dahil edilen kişi, korumalı gizlilik düzeyindeki dokümanın dosya
 
 ### Açık noktalar ve öneriler
 
-- `KNT-AN-31` **[Eksik]** Son tarih yaklaşınca veya geçince beyan vermeyenlere hatırlatma ve yöneticilerine üst bildirim gitmez. Kampanya kendiliğinden kapanmaz. Öneri: son tarih hatırlatması ve gecikme üst bildirimi ekleyin. Son tarih + N gün sonra otomatik kapanışı politika parametresine bağlayın.
-- `KNT-AN-32` **[Eksik]** Kampanya başladıktan sonra işe başlayan veya birime katılan kullanıcı kapsama girmez. Doküman yeni revizyona geçince eski beyanlar geçersiz sayılmaz. Öneri: açık kampanyaya "yeni katılanları ekle" işlemi ekleyin. Revizyon yayımlandığında yeni kampanya öneren uyarı gösterin.
+- `KNT-AN-31` **[Eksik]** Son tarih yaklaşınca veya geçince beyan vermeyenlere hatırlatma ve yöneticilerine üst bildirim gitmez. Kampanya kendiliğinden kapanmaz. Öneri: son tarih hatırlatması ve gecikme üst bildirimi ekleyin. Son tarih + N gün sonra otomatik kapanışı politika parametresine bağlayın. **Giderildi (2026-12-09):** Son tarihten `attestation.reminder_days` gün önce hatırlatma, son tarih geçince kişiye, birim yöneticisine ve kampanyayı açana gecikme bildirimi gider. Kampanya son tarihten `attestation.auto_close_days` gün sonra kendiliğinden kapanır ve sonuç kanıt olur (K-067 md. 14).
+- `KNT-AN-32` **[Eksik]** Kampanya başladıktan sonra işe başlayan veya birime katılan kullanıcı kapsama girmez. Doküman yeni revizyona geçince eski beyanlar geçersiz sayılmaz. Öneri: açık kampanyaya "yeni katılanları ekle" işlemi ekleyin. Revizyon yayımlandığında yeni kampanya öneren uyarı gösterin. **Giderildi (2026-12-09):** Açık kampanyada **Yeni katılanları ekle** sonradan işe başlayan veya hedef birime katılan kişileri ekler. Doküman yeni revizyona geçtiyse kampanya ekranı uyarır ve sağlık kontrolü eski revizyonda kalan politikaları listeler (K-067 md. 14).
 - `KNT-AN-33` **[Çelişki]** Kılavuz 22 hedef birimlerin seçildiğini anlatır. Kod "Tüm kullanıcılar" kitlesini de destekler. Öneri: kılavuz güncellensin. **Giderildi (2026-12-08):** Kılavuz okundu beyanı kampanyasında hedef birimlerin yanında "Tüm kullanıcılar" kitlesini de anlatır (K-060 md. 20). Metin düzeltmesi; davranış değişmedi.
 
 ## 5.8 Uygulama erişim gözden geçirmesi
@@ -934,7 +967,7 @@ Kampanyaya dahil edilen kişi, korumalı gizlilik düzeyindeki dokümanın dosya
 
 **Kapsam.** Dahil: Erişim Gözden Geçirmeleri (`tdr_access_reviews`), liste yükleme, karar, toplu "kalsın", uygulandı işareti, tamamlanma ve kanıt. Hariç: platformun kendi kullanıcıları (5.9); ServiceNow görev aktarımı (bkz. Bölüm 01).
 
-**Dayanak.** ISO/IEC 27001 Ek A md. 5.18 Erişim hakları. K-027, K-042.
+**Dayanak.** ISO/IEC 27001 Ek A md. 5.18 Erişim hakları. K-027, K-042, K-067.
 
 **Tetikleyiciler.** Kontrolün sıklığı veya denetim talebi. Gözden geçirmeyi Yönetici veya Denetçi elle açar; sistem kendiliğinden açmaz.
 
@@ -946,7 +979,7 @@ Kampanyaya dahil edilen kişi, korumalı gizlilik düzeyindeki dokümanın dosya
 |---|---|---|
 | Yönetici, Denetçi | Gözden geçirmeyi açar, listeyi yükler, başlatır, uygulandı işaretler. Yönetici gözden geçiren yerine karar verebilir ve tamamlayabilir. | Gözden geçirme yazma (Yönetici ve Denetçi) |
 | Tedarikçi Yöneticisi, Birim Kullanıcısı, Görüntüleyici | Gözden geçiren olarak atanmışsa karar verir ve tamamlar. Değilse yalnızca görür. | Karar için yazma rolü aranmaz; atanmış olmak yeterlidir |
-| Gözden geçiren (kayıt düzeyi, `reviewer`) | Kalemlere karar verir, gözden geçirmeyi tamamlar. | Sistem rolü değildir; tek kişidir |
+| Gözden geçiren (kayıt düzeyi, `reviewer`) | Kalemlere karar verir, gözden geçirmeyi tamamlar. | Sistem rolü değildir; tek kişidir. Listeden seçilen, `access_review.reviewer_roles` rollerinden etkin bir iç kullanıcı (KNT-İK-87a) |
 
 ### Süreç akışı
 
@@ -956,21 +989,23 @@ flowchart TD
   B --> C["Yönetici veya Denetçi: Başlat"]
   C --> D["Sistem: gözden geçirene bildirir"]
   D --> E["Gözden geçiren: her kaleme Kalsın, Kaldır veya Değiştir der"]
+  D --> R["Sistem: son tarih yaklaşınca ve geçince hatırlatır"]
   E --> F{"Bekleyen kalem kaldı mı?"}
   F -- "Evet" --> E
   F -- "Hayır" --> G["Gözden geçiren: Tamamla ve kanıt üret"]
   G --> H["Sistem: CSV kanıtı kontrole bağlar"]
-  H --> I["Yönetici veya Denetçi: kaynak sistemde uygulanan kararı Uygulandı işaretler"]
+  H --> I["Kararı vermeyen ikinci hat kullanıcısı: kaynak sistemde uygulanan kararı not ve kanıtla Uygulandı işaretler"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Yönetici veya Denetçi | Başlık, sistem, kontrol, şirket, gözden geçiren, son tarih, açıklama girer. | ERG kodunu verir. |
-| 2 | Yönetici veya Denetçi | **Liste yükle** ile dosyayı yükler. | Yalnızca taslakta yükler. 1–20000 satır kabul eder; her satırda hesap ve yetki ister. Aynı (hesap, yetki) satırını atlar. Platform kullanıcı kaynağını reddeder. |
+| 1 | Yönetici veya Denetçi | Başlık, sistem, kontrol, şirket, gözden geçiren, son tarih, açıklama girer. | ERG kodunu verir. Gözden geçirenin `access_review.reviewer_roles` rollerinden etkin bir iç kullanıcı olmasını denetler (K-067). |
+| 2 | Yönetici veya Denetçi | **Liste yükle** ile dosyayı yükler. | Yalnızca taslakta yükler. 1–20000 satır kabul eder; her satırda hesap ve yetki ister. Aynı (hesap, yetki) satırını atlar. Platform kullanıcı kaynağını reddeder. Her satırın hesap adını veya kişisini platform kullanıcısıyla eşleştirip `matched_user` alanına yazar (K-067). |
 | 3 | Yönetici veya Denetçi | **Başlat** der. | Kalem yoksa reddeder. `access_review.assigned` bildirimi gönderir. |
-| 4 | Gözden geçiren veya Yönetici | Kalem başına karar verir veya **Kalanlara "kalsın"** der. | Kaldırma ve değişiklik için açıklama ister. Kendi hesabına karar vermeyi engeller; toplu kararda kendi hesabını atlar. |
+| 4 | Gözden geçiren veya Yönetici | Kalem başına karar verir veya **Kalanlara "kalsın"** der. | Kaldırma ve değişiklik için açıklama ister. Kendi hesabına (hesap adı veya eşleşen platform kullanıcısı) karar vermeyi engeller; toplu kararda bu satırları atlar. |
 | 5 | Gözden geçiren veya Yönetici | **Tamamla ve kanıt üret** der. | Bekleyen kalem varsa reddeder. Sonucu gizli sınıfta, sistem kaynaklı kanıt olarak kaydeder ve kontrole bağlar. |
-| 6 | Yönetici veya Denetçi | Kaynak sistemde yapılan işlemi **Uygulandı** ile işaretler. | Yalnızca kaldırma ve değişiklik kararında işaretlenir; zamanı yazılır (`REMEDIATE`). |
+| 6 | Uyum Sorumlusu veya Yönetici (kararı vermeyen) | Kaynak sistemde yapılan işlemi **Uygulandı** ile işaretler; ne yapıldığını yazar, isteğe bağlı kanıt bağlar. | Yalnızca kaldırma ve değişiklik kararında; not en az 5 karakter. Kararı veren kişi işaretleyemez (`access_review.remediation_separation`). Notu, işaretleyeni, kanıtı ve zamanı yazar (`REMEDIATE`) (K-067). |
+| 7 | Sistem | Günlük hatırlatma işi çalışır. | Son tarihten `access_review.reminder_days` gün önce gözden geçirene bir kez, son tarih geçince haftada bir gözden geçirene ve açana `access_review.due` gönderir (K-067). |
 
 ### Durumlar ve geçişler
 
@@ -998,10 +1033,12 @@ Kalem kararları: "Karar bekliyor", "Kalsın", "Kaldırılsın", "Değiştirilsi
 | KNT-İK-81 | (Gözden geçirme, hesap, yetki) üçlüsü tekildir. | Sistem engeller |
 | KNT-İK-82 | Kararı atanan gözden geçiren veya Yönetici verir. Karar yalnızca açık gözden geçirmede verilir. | Sistem engeller |
 | KNT-İK-83 | Kaldırma ve değişiklik kararı açıklama ister. | Sistem engeller |
-| KNT-İK-84 | Kişi kendi hesabına karar veremez. Denetim, kalemdeki hesap adının platform kullanıcı adına eşitliğine bakar. | Sistem engeller |
+| KNT-İK-84 | Kişi kendi hesabına karar veremez. Denetim, kalemdeki hesap adına ve hesap ya da kişinin eşleştiği platform kullanıcısına (kullanıcı adı veya tek eşleşen görünen ad) bakar (K-067). | Sistem engeller |
 | KNT-İK-85 | Bekleyen kalem varken gözden geçirme tamamlanmaz. | Sistem engeller |
 | KNT-İK-86 | Tamamlanınca sonuç gizli sınıfta kanıt olur ve seçilen kontrole bağlanır. | Sistem otomatik yapar |
-| KNT-İK-87 | Kararın kaynak sistemde uygulanması platform dışındadır. "Uygulandı" işareti beyandır. | Prosedürel |
+| KNT-İK-87 | Kararın kaynak sistemde uygulanması platform dışındadır. "Uygulandı" işareti not ve isteğe bağlı kanıtla verilen beyandır; kararı veren kişi işaretleyemez (K-067). | Sistem engeller (not, ayrılık); politika parametresi (`access_review.remediation_separation`, açık) |
+| KNT-İK-87a | Gözden geçiren `access_review.reviewer_roles` rollerinden etkin bir iç kullanıcıdır; dış denetçi olamaz (K-067). | Sistem engeller (politika parametresi, varsayılan bütün roller) |
+| KNT-İK-87b | Son tarih hatırlatması ve gecikme bildirimi gider; son tarihi geçen gözden geçirme sağlık kontrolünde görünür (K-067). | Politika parametresi (`access_review.reminder_days`, 3 gün, 0–60) |
 
 ### Kabuller
 
@@ -1010,22 +1047,22 @@ Kalem kararları: "Karar bekliyor", "Kalsın", "Kaldırılsın", "Değiştirilsi
 ### Varsayımlar
 
 - `KNT-V-14` Yüklenen liste kaynak sistemin tam ve güncel dökümüdür. Geçersizse: eksik hesaplar gözden geçirilmeden "tamamlandı" kanıtı üretilir.
-- `KNT-V-15` Gözden geçiren, listedeki hesapların sahibi değildir ve hesap adları platform kullanıcı adlarından farklı olsa da kendi hesabına karar vermez. Geçersizse: kendine onay sistemce yakalanmaz.
+- `KNT-V-15` Gözden geçiren, listedeki hesapların sahibi değildir ve hesap adları platform kullanıcı adlarından farklı olsa da kendi hesabına karar vermez. Geçersizse: kendine onay sistemce yakalanmaz. K-067 ile eşleşen platform kullanıcısı da denetlenir; varsayım yalnızca eşleşmeyen hesap adı için sürer.
 
 ### İstisnalar ve hata durumları
 
-Ret iletileri: "Kalemler yalnızca taslakta yüklenir." "Platform kullanıcıları Yönetim → Platform Erişim Gözden Geçirmesi ekranında gözden geçirilir." "1–20000 satır gerekli (hesap ve yetki sütunları)." "Her satırda hesap ve yetki gerekli." "Önce hesap–yetki listesini yükleyin." "Gözden geçirme zaten başlamış." "Kararı atanan gözden geçiren verir." "Gözden geçirme açık değil." "Kaldırma veya değişiklik için açıklama gerekli." "Kendi erişiminiz hakkında karar veremezsiniz." "Gözden geçirmeyi atanan kişi tamamlar." "N satırda karar bekleniyor." "Yalnızca kaldırma/değişiklik kararı uygulanır." "Başlamış gözden geçirmede yalnızca son tarih ve açıklama değişir."
+Ret iletileri: "Kalemler yalnızca taslakta yüklenir." "Platform kullanıcıları Yönetim → Platform Erişim Gözden Geçirmesi ekranında gözden geçirilir." "1–20000 satır gerekli (hesap ve yetki sütunları)." "Her satırda hesap ve yetki gerekli." "Önce hesap–yetki listesini yükleyin." "Gözden geçirme zaten başlamış." "Kararı atanan gözden geçiren verir." "Gözden geçirme açık değil." "Kaldırma veya değişiklik için açıklama gerekli." "Kendi erişiminiz hakkında karar veremezsiniz." "Gözden geçirmeyi atanan kişi tamamlar." "N satırda karar bekleniyor." "Yalnızca kaldırma/değişiklik kararı uygulanır." "Başlamış gözden geçirmede yalnızca son tarih ve açıklama değişir." "Gözden geçiren: «…» bu işe atanamaz. Etkin bir iç kullanıcı ve şu rollerden biri …" "Bu kararın uygulandığı zaten işaretlendi." "Kararı veren kişi uygulandığını işaretleyemez; uygulamayı başka bir ikinci hat kullanıcısı teyit eder." "Hedef sistemde ne yapıldığını yazın (ör. talep numarası, kaldırılan rol)."
 
 ### Veri
 
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
 | Erişim Gözden Geçirmeleri (`tdr_access_reviews`) | Kampanya | `system`, `control_id`, `company_id`, `reviewer`, `due_date`, `status`, `source`, `instructions`, `launched_at`, `completed_at`, `evidence_id` | Başladıktan sonra yalnızca son tarih ve açıklama / ERG (yıllık) |
-| Erişim Gözden Geçirme Kalemleri (`tdr_access_review_items`) | Hesap–yetki satırı ve kararı | `account`, `person`, `entitlement`, `last_login`, `decision`, `comment`, `decided_by`, `decided_at`, `remediated`, `remediated_at` | Karar açık gözden geçirmede değişebilir |
+| Erişim Gözden Geçirme Kalemleri (`tdr_access_review_items`) | Hesap–yetki satırı ve kararı | `account`, `person`, `entitlement`, `last_login`, `decision`, `comment`, `decided_by`, `decided_at`, `remediated`, `remediated_at`, `remediated_by`, `remediation_note`, `remediation_evidence_id`, `matched_user` (K-067) | Karar açık gözden geçirmede değişebilir |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
-Gözden geçirme kartı erişim, bekleyen, kalsın, kaldır/değiştir sayılarını ve uygulanmamış kaldırma/değişiklik uyarısını gösterir. İşlerim ve günlük özet e-postası atanan gözden geçirmeleri listeler. GRC Takvimi son tarihi `access_review` türüyle gösterir. Kararlar, tamamlanma ve uygulandı işareti denetim izine yazılır. Sonuç CSV dosyası kanıt sürümü olarak saklanır.
+Gözden geçirme kartı erişim, bekleyen, kalsın, kaldır/değiştir sayılarını ve uygulanmamış kaldırma/değişiklik uyarısını gösterir. İşlerim ve günlük özet e-postası atanan gözden geçirmeleri listeler. GRC Takvimi son tarihi `access_review` türüyle gösterir. Kararlar, tamamlanma ve uygulandı işareti denetim izine yazılır. Sonuç CSV dosyası (uygulama notu sütunuyla) kanıt sürümü olarak saklanır. Sağlık kontrolü "Son tarihi geçmiş erişim gözden geçirmeleri" (`access_reviews_overdue`, yüksek) maddesini taşır. Bildirim olayları `access_review.assigned` ve `access_review.due` (K-067).
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -1034,8 +1071,8 @@ Sonuç kanıtı seçilen kontrole bağlanır; denetçi testte kullanır (5.4, bk
 ### Açık noktalar ve öneriler
 
 - `KNT-AN-34` **[Çelişki]** Kılavuz 22 "gözden geçirenler" der ve yalnızca kaldırma için gerekçe istendiğini söyler. Kodda tek gözden geçiren vardır; değişiklik kararı da açıklama ister. Öneri: kılavuz düzeltilsin. Büyük listeler için kalem bazında gözden geçiren (ör. kişinin yöneticisi) atanması değerlendirilsin. **Giderildi (2026-12-08):** Kılavuz tek gözden geçireni ve değişiklik kararında da açıklama istendiğini anlatır. Kalem bazında gözden geçiren eklenmedi; kılavuz büyük listelerin birden çok kampanyaya bölünmesini önerir (K-060 md. 20). Metin düzeltmesi; davranış değişmedi.
-- `KNT-AN-35` **[Eksik]** Gözden geçiren serbest metindir. Var olma, etkinlik ve rol denetimi yoktur. Kendi hesabı denetimi yalnızca hesap adı eşitliğine dayanır. Öneri: gözden geçireni kullanıcı seçicisine bağlayın. Kalemde "kişi" alanını kullanıcıyla eşleştirip kendine karar yasağını buna göre uygulayın.
-- `KNT-AN-36` **[Eksik]** Son tarih yaklaşınca veya geçince hatırlatma gitmez; tamamlanmamış gözden geçirme sağlık kontrolünde görünmez. "Uygulandı" işareti kanıt veya not istemez ve kararı veren kişi tarafından da işaretlenebilir. Öneri: son tarih hatırlatması ve sağlık maddesi ekleyin; uygulandı işaretinde not ve isteğe bağlı kanıt isteyin.
+- `KNT-AN-35` **[Eksik]** Gözden geçiren serbest metindir. Var olma, etkinlik ve rol denetimi yoktur. Kendi hesabı denetimi yalnızca hesap adı eşitliğine dayanır. Öneri: gözden geçireni kullanıcı seçicisine bağlayın. Kalemde "kişi" alanını kullanıcıyla eşleştirip kendine karar yasağını buna göre uygulayın. **Giderildi (2026-12-09):** Gözden geçiren listeden seçilir ve `access_review.reviewer_roles` rollerinden etkin bir iç kullanıcı olmalıdır. Kalemdeki hesap veya kişi platform kullanıcısıyla eşleştirilir (`matched_user`); kendine karar yasağı eşleşen kullanıcıya da uygulanır (K-067 md. 15).
+- `KNT-AN-36` **[Eksik]** Son tarih yaklaşınca veya geçince hatırlatma gitmez; tamamlanmamış gözden geçirme sağlık kontrolünde görünmez. "Uygulandı" işareti kanıt veya not istemez ve kararı veren kişi tarafından da işaretlenebilir. Öneri: son tarih hatırlatması ve sağlık maddesi ekleyin; uygulandı işaretinde not ve isteğe bağlı kanıt isteyin. **Giderildi (2026-12-09):** Son tarih yaklaşınca ve geçince hatırlatma gider (`access_review.reminder_days`); son tarihi geçen gözden geçirme sağlık kontrolünde görünür. **Uygulandı** not ve isteğe bağlı kanıt ister; kararı veren kişi işaretleyemez (`access_review.remediation_separation`) (K-067 md. 16).
 - `KNT-AN-37` **[Risk]** Gözden geçirmeyi Denetçi açar ve yürütür; bu ikinci hat faaliyetidir (bkz. KNT-AN-20). **Giderildi (2026-12-07):** Erişim gözden geçirmesi kampanyasını Uyum Sorumlusu veya Yönetici açar, listeyi yükler, başlatır ve tamamlar (K-054, bkz. KNT-AN-20). Denetçi atandığı gözden geçirmede gözden geçiren olarak karar verir; kampanya yazması `roles.auditor_second_line` ile açılır. Demo verisindeki erişim gözden geçirmeleri Uyum Sorumlusu adına açılmıştır.
 
 ## 5.9 Platform erişim gözden geçirmesi
@@ -1044,7 +1081,7 @@ Sonuç kanıtı seçilen kontrole bağlanır; denetçi testte kullanır (5.4, bk
 
 **Kapsam.** Dahil: Platform Erişim Gözden Geçirmesi ekranı (Yönetim menüsü), güncel erişim listesi ve risk işaretleri, sıklık takibi, gözden geçirme, karar, uygulama, kanıt. Hariç: kullanıcı, rol ve birim yönetimi; Entra ID ile kimlik doğrulama (bkz. Bölüm 01).
 
-**Dayanak.** ISO/IEC 27001 Ek A md. 5.18 Erişim hakları ve md. 8.2 Ayrıcalıklı erişim hakları. K-042.
+**Dayanak.** ISO/IEC 27001 Ek A md. 5.18 Erişim hakları ve md. 8.2 Ayrıcalıklı erişim hakları. K-042, K-051, K-067.
 
 **Tetikleyiciler.** Sıklık politikası (`platform_access.review_months`, `platform_access.privileged_review_months`) dolduğunda Yöneticilere bildirim. Yöneticinin **+ Gözden geçirme başlat** işlemi.
 
@@ -1082,7 +1119,7 @@ flowchart TD
 | 2 | Yönetici | Kapsam ("Tüm hesaplar", "Ayrıcalıklı hesaplar", "Dış denetçi ve süreli hesaplar"), gözden geçiren, son tarih, kanıtın bağlanacağı kontrol ve yönerge girer. | Gözden geçirenin etkin, iç, Yönetici veya Denetçi rolünde olmasını denetler. PEG kodunu verir. |
 | 3 | Yönetici | **Şimdi başlat** veya **Oluştur ve başlat** der. | Kapsamdaki etkin hesapları rol, birim, erişim sonu, son giriş ve işaretleriyle dondurur. `platform_access.review` bildirimi gönderir. |
 | 4 | Gözden geçiren veya Yönetici | Hesap başına karar verir veya işaretsiz hesapları **Uygun say** ile toplu onaylar. | Değişiklik ve devre dışı kararında açıklama ister (en çok 2000 karakter). Kendi hesabına kararı ve uygulanmış kararın değişmesini engeller. Toplu onay, ayrıcalıklı ve dış denetçi dışında bir risk işareti taşıyan hesapları ve kişinin kendi hesabını atlar. |
-| 5 | Yönetici | Devre dışı kararında **Devre dışı bırak** der. Değişiklik kararını kullanıcı formunda yapar ve **Değişikliği uygulandı olarak işaretle** ile not yazar. | Kendi hesabına ilişkin kararı uygulamayı engeller. Devre dışı bırakmada hesabı kapatır ve açık oturumları siler. Denetim izine kullanıcı güncellemesi ve `REMEDIATE` yazar. |
+| 5 | Yönetici | Devre dışı kararında **Devre dışı bırak** der. Değişiklik kararını kullanıcı formunda yapar ve **Değişikliği uygulandı olarak işaretle** ile not yazar. | Kendi hesabına ilişkin kararı uygulamayı engeller. Değişiklik kararında hesabın güncel rolünü, birimini, dış denetçi işaretini, erişim sonunu ve etkinliğini başlangıç görüntüsüyle karşılaştırır; fark yoksa işareti reddeder (K-051). Devre dışı bırakmada hesabı kapatır ve açık oturumları siler. Denetim izine kullanıcı güncellemesi ve `REMEDIATE` yazar. |
 | 6 | Gözden geçiren veya Yönetici | **Tamamla ve kanıt üret** der. | Bekleyen hesap varsa reddeder. GRC modülü açıksa CSV sonucu kanıt yapar ve kontrole bağlar. Özet sayıları kaydeder. |
 
 Risk işaretleri (sıralama ağırlığı): Süresi geçmiş ama aktif (6); Rol atanmamış (4); Uzun süredir giriş yok, `platform_access.dormant_days` (4); Hiç giriş yapmadı, 14 günden eski hesap (3); Geçici parola değiştirilmedi, 7 günden uzun (3); İkinci etken yok, yerel girişte TOTP açılmamış hesap (3, K-076); Birim Kullanıcısı, birim yok (2); Erişim süresi yaklaşıyor, 30 gün (2); Ayrıcalıklı hesap: Yönetici, Tedarikçi Yöneticisi (1); Dış denetçi (1).
@@ -1113,7 +1150,7 @@ Kalem kararları: "Karar bekleyen", "Uygun", "Değiştirilsin", "Devre dışı b
 | KNT-İK-89 | Gözden geçiren etkin, iç, Yönetici veya Denetçi rolünde bir kullanıcı olmalıdır. | Sistem engeller |
 | KNT-İK-90 | Başlatma anındaki erişim donar. Sonradan değişen rol, birim veya süre kartta "Sonradan değişti" olarak işaretlenir. | Sistem otomatik yapar |
 | KNT-İK-91 | Değişiklik ve devre dışı kararı açıklama ister. Kişi kendi hesabına karar veremez. Uygulanmış karar değişmez. | Sistem engeller |
-| KNT-İK-92 | Kararı Yönetici uygular. Kendi hesabına ilişkin kararı başka bir Yönetici uygular. Değişiklik kararı not ister. | Sistem engeller |
+| KNT-İK-92 | Kararı Yönetici uygular. Kendi hesabına ilişkin kararı başka bir Yönetici uygular. Değişiklik kararı not ister ve hesapta değişiklik görülmeden uygulandı işaretlenemez (K-051). | Sistem engeller |
 | KNT-İK-93 | Devre dışı kararı uygulanınca hesap kapanır ve oturumları silinir. | Sistem otomatik yapar |
 | KNT-İK-94 | Tüm hesaplar gözden geçirme sıklığı. | Politika parametresi (`platform_access.review_months`, 6 ay, aralık 1–24, Yönetici değiştirir) |
 | KNT-İK-95 | Ayrıcalıklı hesap gözden geçirme sıklığı. "Tüm hesaplar" gözden geçirmesi ayrıcalıklıyı da karşılar. Dış denetçi kapsamının sıklığı yoktur. | Politika parametresi (`platform_access.privileged_review_months`, 3 ay, aralık 1–24) |
@@ -1142,7 +1179,7 @@ Ret iletileri: "Platform erişimlerini Yönetici ve iç denetçi görür." "Göz
 
 ### Kontroller, izlenebilirlik ve raporlama
 
-Görev ayrılığı: gözden geçiren kendi hesabına karar veremez. Yönetici kendi hesabına ilişkin kararı uygulayamaz. Gözden geçiren Yönetici veya Denetçi rolündedir. Ekran işaretli hesap sayısını, karar bekleyen ve uygulanacak sayılarını, sıklık durumunu ve son tamamlanan gözden geçirmeyi gösterir; güncel erişim listesi CSV olarak indirilir. İşlerim ve GRC Takvimi (`platform_access`) gözden geçirmeyi gösterir; günlük özet e-postasında bu bölüm yoktur.
+Görev ayrılığı: gözden geçiren kendi hesabına karar veremez. Yönetici kendi hesabına ilişkin kararı uygulayamaz. Gözden geçiren Yönetici veya Denetçi rolündedir. Ekran işaretli hesap sayısını, karar bekleyen ve uygulanacak sayılarını, sıklık durumunu ve son tamamlanan gözden geçirmeyi gösterir; güncel erişim listesi CSV olarak indirilir. İşlerim, GRC Takvimi (`platform_access`) ve günlük özet e-postası ("Platform erişim gözden geçirmeleri" bölümü, K-067) gözden geçirmeyi gösterir.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -1151,20 +1188,20 @@ Kullanıcı, rol, birim ve Entra oturum verisi Bölüm 01'dendir. Sonuç kanıt�
 ### Açık noktalar ve öneriler
 
 - `KNT-AN-38` **[Risk]** Aynı Yönetici gözden geçirmeyi başlatabilir, gözden geçiren olabilir, karar verebilir ve kararı uygulayabilir; yalnızca kendi hesabı hariçtir. Yönetici ayrıca atanan gözden geçiren yerine karar verebilir. Öneri: gözden geçireni başlatandan farklı kişi yapın. Yönetici vekâleten kararında gerekçe isteyin. Devre dışı dışındaki kararlarda uygulayanın karar verenden farklı olmasını politika parametresine bağlayın. **Giderildi (2026-12-07):** Görev ayrılığı (K-054): gözden geçiren, gözden geçirmeyi oluşturan kişiden farklı olmalıdır ve gözden geçirmeyi başlatamaz. Yönetici atanan gözden geçiren yerine karar verirse "uygun" dahil her karar ve toplu onay gerekçe ister; kalem ve CSV kanıtı "Vekâleten" olarak işaretlenir (`decided_on_behalf`). "Değiştirilsin" kararını veren kişi o kararı uygulayamaz; kural `platform_access.apply_separation` (varsayılan açık) politikasındadır. Devre dışı bırakma riski azalttığı için kurala bağlı değildir. Test: `tests/test_bolum05_kontrol.py` (PlatformGorevAyriligi).
-- `KNT-AN-39` **[Eksik]** "Değiştirilsin" kararı platformda değişikliği yapmaz. Yönetici kullanıcı formunda elle değiştirir ve not yazar. Notla gerçek değişiklik karşılaştırılmaz. Öneri: uygulandı işaretinde kullanıcının güncel rolünü ve birimini dondurulmuş değerle karşılaştırın; değişiklik yoksa uyarın.
-- `KNT-AN-40` **[Eksik]** Platform erişim gözden geçirmesi günlük özet e-postasına girmez. Bildirim yalnızca başlatmada ve gecikmede gider. Öneri: özet e-postasına ekleyin.
+- `KNT-AN-39` **[Eksik]** "Değiştirilsin" kararı platformda değişikliği yapmaz. Yönetici kullanıcı formunda elle değiştirir ve not yazar. Notla gerçek değişiklik karşılaştırılmaz. Öneri: uygulandı işaretinde kullanıcının güncel rolünü ve birimini dondurulmuş değerle karşılaştırın; değişiklik yoksa uyarın. **Giderildi (2026-12-09):** "Değiştirilsin" kararı uygulandı işaretlenirken hesabın güncel rolü, birimi, dış denetçi işareti, erişim sonu ve etkinliği başlangıç görüntüsüyle karşılaştırılır; fark yoksa işaret reddedilir. Kural K-051 md. 1 ile gelmişti (PLT-AN-12); davranışı yeni bir test doğrular (K-067 md. 17).
+- `KNT-AN-40` **[Eksik]** Platform erişim gözden geçirmesi günlük özet e-postasına girmez. Bildirim yalnızca başlatmada ve gecikmede gider. Öneri: özet e-postasına ekleyin. **Giderildi (2026-12-09):** Kişinin gözden geçireni olduğu açık platform erişim gözden geçirmeleri günlük özet e-postasında ayrı bölümdür (K-067 md. 17).
 
 ## 5.10 Uyum izlenebilirliği ve Uyum Panosu
 
-**Amaç.** Standart maddesinden kontrole, kontrol hedefine, riske, dokümana ve açık bulguya uzanan zinciri tek ekranda göstermek ve boşlukları işaretlemek. Uyum durumunu kontrol ve test sonuçlarına dayalı göstergelerle özetlemek (K-043, K-015).
+**Amaç.** Standart maddesinden kontrole, kontrol hedefine, riske, yükümlülüğe ve geçerli istisnaya, dokümana ve açık bulguya uzanan zinciri tek ekranda göstermek ve boşlukları işaretlemek. Uyum durumunu kontrol ve test sonuçlarına dayalı göstergelerle özetlemek (K-043, K-015).
 
 **Kapsam.** Dahil: İzlenebilirlik ekranı ve dışa aktarımı, Uyum Panosu, GRC genel görünümü, uyumla ilgili sağlık kontrolü maddeleri, GRC Takvimi ve İşlerim bağı. Hariç: uygulanabilirlik bildirimi (SoA) ve denetim raporu (bkz. Bölüm 06); ortak pano altyapısı (bkz. Bölüm 01).
 
-**Dayanak.** ISO/IEC 27001 md. 9.1 İzleme, ölçme, analiz ve değerlendirme; md. 9.3 Yönetimin gözden geçirmesi. K-015, K-043.
+**Dayanak.** ISO/IEC 27001 md. 9.1 İzleme, ölçme, analiz ve değerlendirme; md. 9.3 Yönetimin gözden geçirmesi. K-015, K-043, K-067.
 
 **Tetikleyiciler.** Kullanıcının ekranı açması; yönetim gözden geçirmesi; denetim hazırlığı; **Otomatik kontrolleri çalıştır** işlemi.
 
-**Girdiler / çıktılar.** Girdi: 5.1–5.9 kayıtları, bulgu ve DÖF (bkz. Bölüm 06), riskler (bkz. Bölüm 04), dokümanlar (bkz. Bölüm 08). Çıktı: hesaplanmış zincir ve boşluklar, göstergeler, CSV/XLSX dışa aktarım. Bu süreç kalıcı kayıt üretmez.
+**Girdiler / çıktılar.** Girdi: 5.1–5.9 kayıtları, bulgu ve DÖF (bkz. Bölüm 06), riskler (bkz. Bölüm 04), dokümanlar (bkz. Bölüm 08). Çıktı: hesaplanmış zincir ve boşluklar, göstergeler, CSV/XLSX dışa aktarım. Tek kalıcı kayıt aylık gösterge görüntüsüdür (`tdr_compliance_snapshots`, K-067).
 
 ### Roller
 
@@ -1172,7 +1209,7 @@ Kullanıcı, rol, birim ve Entra oturum verisi Bölüm 01'dendir. Sonuç kanıt�
 |---|---|---|
 | Tüm iç roller | İzlenebilirliği ve panoyu görür. Risk okuma yetkisi olmayan kullanıcıda risk halkası gizlenir. | Madde ve kontrol okuma |
 | Yönetici, Denetçi | Panodan otomatik kontrolleri çalıştırır. | Test sonucu yazma (5.4) |
-| Dış denetçi | İzlenebilirlik ve pano yollarına erişemez. | İzin listesinde değil |
+| Dış denetçi | Varsayılan olarak izlenebilirlik ve panoyu göremez. Kurum `external.compliance_view` politikasını açarsa yalnızca atandığı denetimlerle süzülmüş izlenebilirliği ve denetim bazlı panoyu görür (K-067). | Politikaya bağlı salt okuma; kurum geneli özet kapalı |
 | MCP ve toplayıcı anahtarı | Dışa aktarım yapamaz. | Dışa aktarım insan oturumu ister |
 
 ### Süreç akışı
@@ -1180,22 +1217,25 @@ Kullanıcı, rol, birim ve Entra oturum verisi Bölüm 01'dendir. Sonuç kanıt�
 ```mermaid
 flowchart TD
   A["Kullanıcı: İzlenebilirlik ekranında standart seçer"] --> B["Sistem: son düzey maddeleri belge sırasıyla listeler"]
-  B --> C["Sistem: madde başına kontrol, son sonuç, hedef, risk, doküman ve açık bulgu zincirini kurar"]
+  B --> C["Sistem: madde başına kontrol, son sonuç, hedef, risk, yükümlülük, geçerli istisna, doküman ve açık bulgu zincirini kurar"]
   C --> D{"Sistem: uygulanabilir maddede boşluk var mı?"}
   D -- "Evet" --> E["Sistem: boşluğu işaretler"]
   D -- "Hayır" --> F["Sistem: tam zincir gösterir"]
   E --> G["Kullanıcı: CSV veya XLSX dışa aktarır"]
   F --> G
   H["Kullanıcı: Uyum Panosunu standart, süreç veya denetimle süzer"] --> I["Sistem: göstergeleri son test sonuçlarından hesaplar"]
+  J["Sistem: her ayın ilk günlük işinde gösterge görüntüsünü saklar"] --> K["Kullanıcı: panoda aylık eğilimi görür"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
 | 1 | Kullanıcı | **İzlenebilirlik** ekranında standart seçer. | Yapısal türleri (aile, işlev, kategori) satır yapmaz. Kardeşleri konum, sonra doğal kod sırasıyla dizer. |
-| 2 | Sistem | Zinciri kurar. | Risk, kontrole doğrudan veya hedef üzerinden bağlıysa gelir; bağın kaynağı yazılır. |
+| 2 | Sistem | Zinciri kurar. | Risk, kontrole doğrudan veya hedef üzerinden bağlıysa gelir; bağın kaynağı yazılır. Maddeye veya kontrollerine bağlı etkin yükümlülükler ile kontrollerin ve bu yükümlülüklerin geçerli istisnaları eklenir (KNT-İK-104a). |
 | 3 | Sistem | Boşlukları işaretler. | Boşluk türleri: "Kontrol yok", "Kontrol hedefi yok", "Risk bağı yok", "Test edilmemiş", "Son sonuç başarısız". Uygulanmayan madde boşluk sayılmaz. |
 | 4 | Kullanıcı | Dışa aktarır. | Madde × kontrol başına bir satır yazar. Hücreleri formül enjeksiyonuna karşı korur. |
-| 5 | Kullanıcı | **Uyum Panosu**nu açar, süzer. | Aday kontroller ve göstergeler aşağıdaki kurallara göre hesaplanır. Pano uyarı metnini gösterir: "Kontrol ve kanıta dayalı ön gösterge; sertifikasyon veya standart uygunluğu kararı değildir." |
+| 5 | Kullanıcı | **Uyum Panosu**nu açar, süzer. | Aday kontroller ve göstergeler aşağıdaki kurallara göre hesaplanır. Pano uyarı metnini gösterir: "Kontrol ve kanıta dayalı ön gösterge; sertifikasyon veya standart uygunluğu kararı değildir." Kontrol tablosunda son dönem icrası, geçerli istisna (**İstisnalı**) ve testi gecikmiş kontrolde istisnalı veya yapılamayan icralar gösterilir (K-067). |
+| 6 | Sistem | Her ayın ilk GRC günlük işinde gösterge görüntüsü alır. | KNT-İK-104b. Pano ve genel görünüm son 13 ayın eğilimini gösterir. |
+| 7 | Dış denetçi | Politika açıksa atandığı denetimi seçip izlenebilirliği veya panoyu açar. | KNT-İK-104c. Politika kapalıyken veya atama yoksa reddeder. |
 
 ### İş kuralları
 
@@ -1208,6 +1248,9 @@ flowchart TD
 | KNT-İK-102 | Standart bazında tablo yalnızca kapsamdaki standartları gösterir. Değerlendirme türü denetim seçilince "Denetim bazlı test", aksi halde "Çapraz kapsam ön değerlendirmesi"dir. | Sistem otomatik yapar |
 | KNT-İK-103 | Süresi dolacak kanıt uyarı penceresi. | Politika parametresi (`grc.evidence_warning_days`, 30 gün, Yönetici değiştirir) |
 | KNT-İK-104 | Boşluklar yalnızca uygulanabilir son düzey maddeler için hesaplanır. Risk okuma yetkisi olmayan kullanıcıda risk halkası gizlenir ve bu durum belirtilir. | Sistem otomatik yapar |
+| KNT-İK-104a | İzlenebilirlik satırı maddeye veya kontrollerine bağlı etkin yükümlülükleri ve geçerli istisnaları taşır; süzgeçte "Geçerli istisnası olan" ve "Yükümlülüğe bağlı" seçenekleri, dışa aktarımda "Yükümlülükler" ve "Geçerli istisnalar" sütunları vardır (K-067). | Sistem otomatik yapar |
+| KNT-İK-104b | Gösterge görüntüsü ayda bir, kurum geneli ve kapsamdaki her standart için alınır ve değiştirilmez; (dönem, kapsam) tekildir (K-067). | Sistem otomatik yapar |
+| KNT-İK-104c | Dış denetçinin uyum görünümü kurumun kararıdır. Açıkken yalnızca atandığı denetimlerin standartları, kapsam maddeleri, planlanan kontrolleri, test sonuçları ve bulguları görünür; hedef, risk, doküman, yükümlülük, istisna, birinci hat bilgisi ve kurum geneli özet görünmez (K-067). | Politika parametresi (`external.compliance_view`, kapalı, Yönetici değiştirir) |
 
 ### Kabuller
 
@@ -1222,14 +1265,15 @@ flowchart TD
 
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
-| Kalıcı kayıt yok; kaynaklar: Maddeler, Kontroller, eşleme tabloları, Kontrol Sonuçları, Bulgular, Kontrol Hedefleri, Risk Kaydı, Dokümanlar, Kontrol Görevleri | Hesaplanan görünüm | Madde, kontrol, son sonuç, hedef, risk, doküman, açık bulgu, boşluk kodları (`no_control`, `no_objective`, `no_risk`, `untested`, `failing`) | Uygulanmaz |
+| Hesaplanan görünümün kaynakları: Maddeler, Kontroller, eşleme tabloları, Kontrol Sonuçları, Bulgular, Kontrol Hedefleri, Risk Kaydı, Dokümanlar, Kontrol Görevleri, Yükümlülükler, Politika İstisnaları | Hesaplanan görünüm | Madde, kontrol, son sonuç, hedef, risk, doküman, açık bulgu, boşluk kodları (`no_control`, `no_objective`, `no_risk`, `untested`, `failing`) | Uygulanmaz |
+| Uyum Göstergesi Geçmişi (`tdr_compliance_snapshots`) | Aylık gösterge görüntüsü | `period` (YYYY-AA), `scope` (`all` veya `standard:<id>`), `standard_id`, `metrics_json`, `created_at` | Değiştirilemez; (dönem, kapsam) tekil; genel API'de yalnızca okunur (K-067) |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
-- **Uyum Panosu.** Kartlar: **Aktif kontrol**, **Testi geciken**, **Açık bulgu**, **DÖF**, **Zamanında kontrol icrası (12 ay)**, **Süresi dolan kanıt**, **Gözden geçirilecek doküman**, **Süren denetim**, **Başarı oranı**. "Standartlara göre" tablosu (**Madde kapsaması**, **Test tamamlanma**, **Başarı**) ve dört gösterge saati.
-- **GRC Sağlık Kontrolü.** Bu bölümle ilgili maddeler: `controls_no_objective`, `controls_no_clause`, `control_tasks_overdue`, `control_tasks_review_waiting`, `controls_no_tasks`, `objectives_no_control`, `clauses_uncovered`, `obligations_no_control`, `exceptions_expired_open`, `high_risks_no_control`.
+- **Uyum Panosu.** Kartlar: **Aktif kontrol**, **Testi geciken**, **Açık bulgu**, **DÖF**, **Zamanında kontrol icrası (12 ay)**, **Süresi dolan kanıt**, **Gözden geçirilecek doküman**, **Süren denetim**, **Başarı oranı**. "Standartlara göre" tablosu (**Madde kapsaması**, **Test tamamlanma**, **Başarı**) ve dört gösterge saati. Kontrol tablosunda **Son dönem icrası** ve **İstisnalı** etiketi; **Aylık eğilim (gösterge görüntüleri)** paneli (K-067).
+- **GRC Sağlık Kontrolü.** Bu bölümle ilgili maddeler: `controls_no_objective`, `controls_no_clause`, `control_tasks_overdue`, `control_tasks_review_waiting`, `controls_no_tasks`, `objectives_no_control`, `clauses_uncovered`, `obligations_no_control`, `obligations_review_overdue`, `exceptions_expired_open`, `access_reviews_overdue`, `attestations_outdated`, `high_risks_no_control`.
 - **GRC Takvimi.** Türler: `control_test`, `control_task`, `exception_end`, `attestation`, `access_review`, `platform_access`, `obligation_review`.
-- **İşlerim.** Sahibi olunan kontroller, görevler, onay bekleyen icralar, onay bekleyen istisnalar, erişim gözden geçirmeleri, platform erişim gözden geçirmeleri ve okundu beyanları listelenir.
+- **İşlerim.** Sahibi olunan kontroller, görevler, onay bekleyen icralar, onay bekleyen istisnalar, erişim gözden geçirmeleri, platform erişim gözden geçirmeleri, okundu beyanları, kapanış teyidi bekleyen istisnalar ve gözden geçirilecek yükümlülükler listelenir.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -1238,21 +1282,21 @@ Bulgu ve DÖF sayıları Bölüm 06'dan, risk zinciri Bölüm 04'ten, doküman g
 ### Açık noktalar ve öneriler
 
 - `KNT-AN-41` **[Çelişki]** Kılavuz 22, **Test tamamlanma**yı "kontrollerin kaçı sıklığına göre zamanında test edilmiş" diye tanımlar. Kod testin yaşına bakmaz; yıllar önceki başarılı sonuç da tamamlanmış sayılır. Zamanlama yalnızca **Testi geciken** kartındadır. Öneri: tamamlanmayı yalnızca vadesi geçmemiş testlerle hesaplayın veya kılavuzu düzeltin. **Giderildi (2026-12-08):** **Test tamamlanma** artık zamanında test edilmiş kontrolleri sayar: en son sonucu Başarılı veya Başarısız olan ve test sıklığına göre vadesi geçmemiş test; denetim bazlı görünümde denetimin kendi testi sayılır. **Başarı oranı** testin yaşından bağımsızdır ve yanıt test edilen sayısını (`tested`) da verir (KNT-İK-99, K-060 md. 19). Test: `tests/test_bolum01_05_celiski.py` (TestTamamlanma).
-- `KNT-AN-42` **[Eksik]** İzlenebilirlik zincirinde yükümlülükler ve geçerli istisnalar yoktur; yükümlülük–madde bağı kayıtlı olduğu halde görünmez. Öneri: zincire "yükümlülük" ve "istisna" sütunlarını ekleyin.
-- `KNT-AN-43` **[Eksik]** Göstergelerin geçmişi saklanmaz; dönemler arası eğilim ve yönetim gözden geçirmesi için anlık görüntü yoktur. Öneri: aylık gösterge anlık görüntüsü kaydedin ve panoda eğilim gösterin.
-- `KNT-AN-44` **[Karar bekliyor]** Dış denetçi izlenebilirlik ve Uyum Panosu yollarına erişemez; yalnızca denetim kayıtlarını görür. Öneri: dış denetçinin atandığı denetimle süzülmüş izlenebilirliği görüp görmeyeceğine karar verin.
+- `KNT-AN-42` **[Eksik]** İzlenebilirlik zincirinde yükümlülükler ve geçerli istisnalar yoktur; yükümlülük–madde bağı kayıtlı olduğu halde görünmez. Öneri: zincire "yükümlülük" ve "istisna" sütunlarını ekleyin. **Giderildi (2026-12-09):** İzlenebilirliğe **Yükümlülük / istisna** sütunu eklendi: maddeye veya kontrollerine bağlı etkin yükümlülükler ve geçerli istisnalar. Süzgeçte "Geçerli istisnası olan" ve "Yükümlülüğe bağlı" seçenekleri, dışa aktarımda **Yükümlülükler** ve **Geçerli istisnalar** sütunları vardır (K-067 md. 13).
+- `KNT-AN-43` **[Eksik]** Göstergelerin geçmişi saklanmaz; dönemler arası eğilim ve yönetim gözden geçirmesi için anlık görüntü yoktur. Öneri: aylık gösterge anlık görüntüsü kaydedin ve panoda eğilim gösterin. **Giderildi (2026-12-09):** GRC günlük işi her ayın ilk çalışmasında kurum geneli ve kapsamdaki her standart için göstergelerin değiştirilemez görüntüsünü (`tdr_compliance_snapshots`) alır. Uyum Panosu son 13 ayın eğilimini **Aylık eğilim** panelinde gösterir (K-067 md. 18).
+- `KNT-AN-44` **[Karar bekliyor]** Dış denetçi izlenebilirlik ve Uyum Panosu yollarına erişemez; yalnızca denetim kayıtlarını görür. Öneri: dış denetçinin atandığı denetimle süzülmüş izlenebilirliği görüp görmeyeceğine karar verin. **Giderildi (2026-12-09):** Yeni `external.compliance_view` politikası (varsayılan kapalı) açılırsa dış denetçi izlenebilirliği ve denetim bazlı Uyum Panosunu yalnızca atandığı denetimlerin standartları, kapsam maddeleri, planlanan kontrolleri, test sonuçları ve bulgularıyla görür; hedef, risk, doküman, yükümlülük ve istisna gizlenir, kurum geneli özet kapalı kalır. Açıp açmamak kurumun kararıdır; değer Yönetim → Politika Parametreleri'nden değiştirilir (K-067 md. 19).
 
 ## 5.11 İzlenebilirlik
 
 | Alt süreç | Kod (modül / kaynak) | Kararlar | Kılavuz |
 |---|---|---|---|
-| 5.1 Standart ve madde kütüphanesi, çapraz eşleme | `tedarik/modules/grc.py` (`standards`, `clauses`, `clause_links`), `grc_library.py`, `grc_trace.py` (ilişki rehberi), `tedarik/data/standards/`, `tedarik/static/grc.js` | K-015, K-023, K-033, K-043 | 22-uyum-ve-denetim, 13-denetci |
-| 5.2 Kontrol hedefleri ve kontrol kütüphanesi | `grc.py` (`objectives`, `controls`, eşleme tabloları, `AUTOMATIONS`), `grc_library.py` (ortak kontrol), `insights.py` (hedef bağlamı, sağlık), `tedarik/static/app.js` (kontrol kartı) | K-015, K-038, K-043 | 22-uyum-ve-denetim |
-| 5.3 Kontrol görevleri | `tedarik/modules/control_tasks.py` (`control_tasks`), `tedarik/static/controltasks.js`, `insights.py`, `notify.py` | K-038 | 22-uyum-ve-denetim |
-| 5.4 Kontrol testi ve etkinlik değerlendirmesi | `grc.py` (`executions`, `record_execution`, `test_state`, otomatik kurallar), `control_tasks.py` (örneklem), `quality.py` (sistem sonucu), `app.js` (Test sonucu kaydet) | K-015, K-038 | 22-uyum-ve-denetim, 13-denetci |
-| 5.5 Yükümlülük yönetimi | `tedarik/modules/compliance.py` (`obligations`), `tedarik/static/assurance.js` | K-026 | 22-uyum-ve-denetim |
-| 5.6 Politika istisnası | `compliance.py` (`policy_exceptions`), `assurance.js` | K-042 | 22-uyum-ve-denetim |
-| 5.7 Okundu beyanı kampanyaları | `compliance.py` (`attestation_campaigns`, `attestations`), `assurance.js` | K-026, K-040 | 22-uyum-ve-denetim |
-| 5.8 Uygulama erişim gözden geçirmesi | `tedarik/modules/access_reviews.py`, `tedarik/static/ops.js` | K-027, K-042 | 22-uyum-ve-denetim |
-| 5.9 Platform erişim gözden geçirmesi | `tedarik/modules/platform_access.py` (`core` modülü), `tedarik/static/admin.js`, `core.py` (politikalar) | K-042, K-037 | 22-uyum-ve-denetim |
-| 5.10 Uyum izlenebilirliği ve Uyum Panosu | `grc_trace.py` (izlenebilirlik), `grc.py` (`compliance_data`, genel görünüm), `insights.py` (takvim, İşlerim, sağlık), `grc.js` | K-015, K-043 | 22-uyum-ve-denetim |
+| 5.1 Standart ve madde kütüphanesi, çapraz eşleme | `tedarik/modules/grc.py` (`standards`, `clauses`, `clause_links`), `grc_library.py`, `grc_trace.py` (ilişki rehberi), `tedarik/data/standards/`, `tedarik/static/grc.js` | K-015, K-023, K-033, K-043, K-067 | 22-uyum-ve-denetim, 13-denetci |
+| 5.2 Kontrol hedefleri ve kontrol kütüphanesi | `grc.py` (`objectives`, `controls`, eşleme tabloları, `AUTOMATIONS`), `grc_library.py` (ortak kontrol), `insights.py` (hedef bağlamı, sağlık), `tedarik/static/app.js` (kontrol kartı) | K-015, K-038, K-043, K-067 | 22-uyum-ve-denetim |
+| 5.3 Kontrol görevleri | `tedarik/modules/control_tasks.py` (`control_tasks`), `tedarik/static/controltasks.js`, `insights.py`, `notify.py` | K-038, K-067 | 22-uyum-ve-denetim |
+| 5.4 Kontrol testi ve etkinlik değerlendirmesi | `grc.py` (`executions`, `record_execution`, `test_state`, otomatik kurallar), `control_tasks.py` (örneklem), `quality.py` (sistem sonucu), `app.js` (Test sonucu kaydet) | K-015, K-038, K-067 | 22-uyum-ve-denetim, 13-denetci |
+| 5.5 Yükümlülük yönetimi | `tedarik/modules/compliance.py` (`obligations`), `tedarik/static/assurance.js` | K-026, K-067 | 22-uyum-ve-denetim |
+| 5.6 Politika istisnası | `compliance.py` (`policy_exceptions`), `assurance.js` | K-042, K-067 | 22-uyum-ve-denetim |
+| 5.7 Okundu beyanı kampanyaları | `compliance.py` (`attestation_campaigns`, `attestations`), `assurance.js` | K-026, K-040, K-067 | 22-uyum-ve-denetim |
+| 5.8 Uygulama erişim gözden geçirmesi | `tedarik/modules/access_reviews.py`, `tedarik/static/ops.js` | K-027, K-042, K-067 | 22-uyum-ve-denetim |
+| 5.9 Platform erişim gözden geçirmesi | `tedarik/modules/platform_access.py` (`core` modülü), `tedarik/static/admin.js`, `core.py` (politikalar) | K-042, K-037, K-051, K-067 | 22-uyum-ve-denetim |
+| 5.10 Uyum izlenebilirliği ve Uyum Panosu | `grc_trace.py` (izlenebilirlik), `grc.py` (`compliance_data`, genel görünüm), `insights.py` (takvim, İşlerim, sağlık), `grc.js` | K-015, K-043, K-067 | 22-uyum-ve-denetim |

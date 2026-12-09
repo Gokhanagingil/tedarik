@@ -388,7 +388,7 @@ def record_result(db, rule, *, checked=None, failed=None, measured=None, source,
                                "measured": str(measured)[:100] if measured is not None else None,
                                "sampled": bool(sampled), "population": population,
                                "entered_by": entered_by, "confirmed_by": confirmed_by,
-                               "evidence_id": evidence_id}}, source="system")
+                               "evidence_id": evidence_id}}, source="data_quality")   # KNT-AN-21 (K-067)
             execution_id, finding_id = r["execution_id"], r["finding_id"]
             if finding_id and not r["finding_repeated"]:
                 action_id = _action(db, rule, finding_id, now)

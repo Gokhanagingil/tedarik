@@ -62,6 +62,11 @@ TASKS = Resource("control_tasks", "Kontrol Görevleri", {
 Resource("control_task_evidence", "Kontrol görevine bağlı kanıtlar", {
     "task_id": fk("control_tasks", cascade=True), "evidence_id": fk("evidence", cascade=True)},
     module=M, unique=(("task_id", "evidence_id"),), api=(), search=())
+# KNT-AN-16 (K-067): tamamlanmış görev Yöneticinin gerekçesiyle yeniden açılır; ilk icra burada değişmez olarak saklanır
+REOPENINGS = Resource("control_task_reopenings", "Kontrol görevi yeniden açma geçmişi", {
+    "task_id": fk("control_tasks"), "reason": "TEXT NOT NULL", "previous_json": "TEXT NOT NULL",
+    "reopened_by": "TEXT NOT NULL", "reopened_at": "TIMESTAMP NOT NULL"},
+    module=M, api=("list",), search=("reason",), immutable=True, write_roles={"ADMIN"}, indexes=(("task_id",),))
 
 DEFAULT_POLICIES = {
     "control_task.event_due_days": (5, "Olaya bağlı kontrol görevinde varsayılan tamamlama süresi (gün)."),
@@ -70,6 +75,23 @@ DEFAULT_POLICIES = {
     "control_task.four_eyes_criticality": (["critical", "high"], "Bu kritiklikteki kontrollerde icra her zaman ikinci "
                                            "kişinin onayına gider: kontrol sahibi kendi icrasını tek başına tamamlamaz, "
                                            "onaylayan yoksa Yönetici onaylar (KNT-AN-09). Boş liste kuralı kapatır."),
+    # K-067 (Bölüm 05 [Eksik])
+    "control_task.person_roles": (sorted(CONTRIBUTORS), "Kontrol sahibi, uygulayıcı ve görev devralacak kişi bu rollerden "
+                                  "birinde etkin kullanıcı olmalı (KNT-AN-06, KNT-AN-14). Boş liste rol denetimini kapatır; "
+                                  "kişinin platform kullanıcısı olması ayrıca people.require_user ile denetlenir."),
+    "control_task.note_required_results": (["exceptions", "not_performed", "not_applicable"], "Bu icra sonuçlarında icra "
+                                           "notu (gerekçe) zorunludur (KNT-AN-13). not_applicable: dönemde işlem yoksa "
+                                           "nedeni kısaca yazılır."),
+    "control_task.event_requires_trigger": (True, "true: olaya bağlı görev yalnızca görev üretimi 'Olaya bağlı' veya "
+                                                  "'Sıklığa göre dönemsel' olan kontrolde başlatılır; false: görev üretimi "
+                                                  "kapalı manuel kontrolde de başlatılabilir (KNT-AN-15)."),
+    "control_task.reassign_on_change": (True, "true: kontrolün sahibi veya uygulayıcısı değişince açık görevler yeni "
+                                              "kişiye, onay bekleyen icralar yeni sahibe geçer ve görev geçmişine yazılır. "
+                                              "Elle devredilmiş görev devralanda kalır (KNT-AN-07)."),
+    "control_test.sample_sizes": ({"daily": 25, "weekly": 10, "monthly": 2, "quarterly": 2, "semiannual": 1, "yearly": 1,
+                                   "on_demand": 25}, "Denetçi testinde kontrol sıklığına göre önerilen örnek büyüklüğü "
+                                  "(icra kaydı sayısı); popülasyondan büyükse popülasyon kadar önerilir. on_demand: "
+                                  "ihtiyaca göre / olaya bağlı kontroller (KNT-AN-18)."),
 }
 
 
@@ -165,6 +187,28 @@ def admins(db):
     return authz.role_holders(db, ("ADMIN",))           # Entra'da oturum rolü (DNT-AN-13)
 
 
+def require_contributor(db, username, label, principal):
+    """KNT-AN-06, KNT-AN-14 (K-067): kontrol sahibi, uygulayıcı ve görevi devralan kişi görevi yazabilen bir rolde
+    (`control_task.person_roles`) etkin, süresi dolmamış ve kurum içi bir kullanıcı olmalı. Kişinin arayüz/API işleminde
+    denetlenir; sistem yolları ve yerel geliştirici kimliği (kişi alanlarıyla aynı kural, K-050) reddedilmez."""
+    if not username or not person_fields._strict(principal):
+        return
+    roles = policy(db, "control_task.person_roles", sorted(CONTRIBUTORS))
+    if not isinstance(roles, list) or not roles:
+        return
+    if username not in authz.role_holders(db, roles):
+        allowed = ", ".join(authz.ROLES.get(r, r) for r in roles)
+        raise crud.Invalid(f"{label}: «{username}» kontrol görevi yazabilen etkin bir kullanıcı değil (izin verilen "
+                           f"roller: {allowed}; dış denetçi olamaz). Listeden başka bir kullanıcı seçin.")
+
+
+def person_rules(db, data, current, principal):
+    """grc._control_rules çağırır: değişen sahip ve uygulayıcı görev yazabilen kullanıcı olmalı (KNT-AN-06)."""
+    for name, label in (("owner", "Kontrol sahibi"), ("performer", "Uygulayıcı")):
+        if name in data and data[name] and data[name] != (current or {}).get(name):
+            require_contributor(db, data[name], label, principal)
+
+
 # ------------------------------------------------------------------ kontrol tanımı kuralları
 
 def control_rules(db, merged):
@@ -255,8 +299,47 @@ TASK_FIELDS = ("task_trigger", "task_start", "task_due_days", "frequency", "acti
 
 
 def _control_written(db, control_id, data, current, principal):
+    if current is not None and any(f in data and (data[f] or None) != (current.get(f) or None)
+                                   for f in ("owner", "performer")):
+        reassign_open(db, control_id, current, principal)
     if current is None or any(f in data for f in TASK_FIELDS):
         generate(db, principal=principal, control_id=control_id)
+
+
+def reassign_open(db, control_id, previous, principal):
+    """KNT-AN-07 (K-067): kontrolün sahibi veya uygulayıcısı değişti. Önceki varsayılan kişiye (uygulayıcı, yoksa sahip)
+    açık olan görevler yeni varsayılan kişiye geçer; elle devredilmiş görev devralanda kalır. Açık ve onay bekleyen
+    görevlerin onaylayıcısı yeni sahiptir. Her değişiklik görev geçmişine (denetim izi) yazılır, yeni kişiye bildirilir."""
+    if not policy(db, "control_task.reassign_on_change", True):
+        return []
+    control = one(db, "SELECT * FROM tdr_controls WHERE id=?", (control_id,))
+    old_default = previous.get("performer") or previous.get("owner")
+    new_default = control["performer"] or control["owner"]
+    changed = []
+    actor = principal or _system()
+    for task in rows(db, "SELECT * FROM tdr_control_tasks WHERE control_id=? AND status IN ('open','returned','submitted') "
+                         "ORDER BY id", (control_id,)):
+        assignee = task["assignee"]
+        if task["status"] in OPEN and new_default and _same(db, assignee, old_default) \
+                and not _same(db, assignee, new_default):
+            assignee = username_of(db, new_default) or new_default
+        reviewer = control["owner"] if control["owner"] and not _same(db, assignee, control["owner"]) else None
+        reviewer = username_of(db, reviewer) if reviewer else None
+        if assignee == task["assignee"] and (reviewer or None) == (task["reviewer"] or None):
+            continue
+        db.execute("UPDATE tdr_control_tasks SET assignee=?, reviewer=?, updated_at=? WHERE id=?",
+                   (assignee, reviewer, utcnow(), task["id"]))
+        audit.log(db, actor, "ASSIGN", "control_tasks", task["id"],
+                  {"from": task["assignee"], "to": assignee, "reviewer_from": task["reviewer"], "reviewer_to": reviewer,
+                   "reason": "control_changed"},
+                  description=f"{task['code']}: kontrolün sahibi / uygulayıcısı değişti")
+        if assignee != task["assignee"]:
+            _notify(db, "control_task.assigned", f"Kontrol görevi size geçti: {task['title']}",
+                    f"{control['code']} kontrolünün uygulayıcısı veya sahibi değişti; açık görev size atandı. "
+                    f"Son tarih: {task['due_date']}.", users=[assignee], link=f"#/control-tasks?task={task['id']}",
+                    object_type="control_tasks", object_id=task["id"])
+        changed.append(task["id"])
+    return changed
 
 
 # ------------------------------------------------------------------ görünüm
@@ -404,7 +487,8 @@ def board(c):
                     "scheduled": one(db, "SELECT COUNT(*) AS n FROM tdr_controls WHERE active=1 AND task_trigger='schedule'")["n"],
                     "event": one(db, "SELECT COUNT(*) AS n FROM tdr_controls WHERE active=1 AND task_trigger='event'")["n"]})
     return {"view": view, "items": items, "summary": summary, "eligible": eligible,
-            "can_generate": c.principal.role == "ADMIN" and authz_human(c.principal)}
+            "can_generate": c.principal.role == "ADMIN" and authz_human(c.principal),
+            "event_requires_trigger": bool(policy(db, "control_task.event_requires_trigger", True))}   # KNT-AN-15
 
 
 def context(c):
@@ -431,6 +515,16 @@ def context(c):
     task["history"] = [{**h, "actor_name": names.get(h["actor"], h["actor"])} for h in rows(
         c.db, "SELECT occurred_at, actor, method, description FROM tdr_audit_log WHERE object_type='control_tasks' AND "
               "object_id=? ORDER BY occurred_at, id", (str(task["id"]),))]
+    task["reopenings"] = []
+    for r in rows(c.db, "SELECT id, reason, previous_json, reopened_by, reopened_at FROM tdr_control_task_reopenings "
+                        "WHERE task_id=? ORDER BY id DESC", (task["id"],)):
+        previous = json.loads(r.pop("previous_json") or "{}")
+        task["reopenings"].append({**r, "reopened_by_name": names.get(r["reopened_by"], r["reopened_by"]),
+                                   "previous": previous,
+                                   "performed_by_name": names.get(previous.get("performed_by"), previous.get("performed_by")),
+                                   "reviewed_by_name": names.get(previous.get("reviewed_by"), previous.get("reviewed_by"))})
+    task["can_reopen"] = task["status"] == "completed" and c.principal.role == "ADMIN" and authz_human(c.principal)
+    task["note_required"] = note_required(c.db)
     task["previous"] = rows(c.db, """SELECT id, code, title, status, result, due_date, performed_at, exceptions
         FROM tdr_control_tasks WHERE control_id=? AND id<>? AND status='completed' ORDER BY performed_at DESC LIMIT 6""",
                             (task["control_id"], task["id"]))
@@ -506,6 +600,12 @@ def _finding(db, task, control, principal):
     return finding_id
 
 
+def note_required(db):
+    """İcra notu zorunlu sonuçlar (KNT-AN-13, `control_task.note_required_results`)."""
+    value = policy(db, "control_task.note_required_results", ["exceptions", "not_performed", "not_applicable"])
+    return value if isinstance(value, list) else ["exceptions", "not_performed", "not_applicable"]
+
+
 def perform(c):
     """İcra kaydı: {result, population?, exceptions?, notes, performed_on?, evidence_ids?, file_name?+content_base64?,
     raise_finding?, finding_severity?}. Sahip icra ederse görev tamamlanır; uygulayıcı icra ederse sahibin onayına gider."""
@@ -518,8 +618,11 @@ def perform(c):
     if result not in RESULTS:
         raise crud.Invalid("Sonuç seçin: " + ", ".join(RESULTS))
     notes = str(c.body.get("notes") or "").strip()
-    if result in ("exceptions", "not_performed") and not notes:
-        raise crud.Invalid("İstisnaları veya kontrolün neden yapılamadığını açıklayın")
+    if result in note_required(c.db) and not notes:
+        raise crud.Invalid({"exceptions": "İstisnaları açıklayın: hangi kayıtlar beklenen sonucu karşılamadı, ne yapıldı?",
+                            "not_performed": "Kontrolün neden yapılamadığını açıklayın",
+                            "not_applicable": "Dönemde neden işlem olmadığını kısaca yazın (ör. bu ay ayrılan personel "
+                                              "yok)"}.get(result, "İcra notu gerekli"))
     population, exceptions = _count(c.body.get("population"), "İncelenen sayı"), _count(c.body.get("exceptions"), "İstisna sayısı")
     if population is not None and exceptions is not None and exceptions > population:
         raise crud.Invalid("İstisna sayısı incelenen sayıyı aşamaz")
@@ -551,7 +654,7 @@ def perform(c):
               {"result": result, "status": status, "evidence": evidence, "exceptions": exceptions},
               description=f"{task['code']}: {result}")
     finding_id = None
-    if status == "completed" and raise_finding:
+    if status == "completed" and raise_finding and not task["finding_id"]:   # yeniden açılan görev ikinci bulgu açmaz
         finding_id = _finding(c.db, crud.get(c.db, TASKS, task["id"]), control, c.principal)
     if status == "submitted":
         approver = designated(c.db, {**task, "performed_by": c.principal.username}, control)
@@ -598,7 +701,7 @@ def review(c):
     audit.log(c.db, c.principal, "REVIEW", "control_tasks", task["id"],
               {"decision": decision, "note": note, "on_behalf_of": approver if on_behalf else None})
     finding_id = None
-    if status == "completed" and task["raise_finding"]:
+    if status == "completed" and task["raise_finding"] and not task["finding_id"]:
         finding_id = _finding(c.db, crud.get(c.db, TASKS, task["id"]), control, c.principal)
     _notify(c.db, "control_task.review", f"Kontrol icranız {'onaylandı' if status == 'completed' else 'iade edildi'}: "
             f"{task['title']}", note or "İcra kaydınız onaylandı.", users=[username_of(c.db, task["performed_by"])],
@@ -623,6 +726,7 @@ def assign(c):
     if not assignee or len(assignee) > 200:
         raise crud.Invalid("Görevin devredileceği kişiyi seçin")
     assignee = person_fields.require(c.db, assignee, "Görevi devralacak kişi", c.principal)       # kullanıcı adı (K-050)
+    require_contributor(c.db, assignee, "Görevi devralacak kişi", c.principal)                     # KNT-AN-14 (K-067)
     reviewer = control["owner"] if control["owner"] and not _same(c.db, assignee, control["owner"]) else None
     c.db.execute("UPDATE tdr_control_tasks SET assignee=?, reviewer=?, updated_at=? WHERE id=?",
                  (assignee, username_of(c.db, reviewer) if reviewer else None, utcnow(), task["id"]))
@@ -659,6 +763,9 @@ def start(c):
         raise crud.Conflict("Pasif kontrol için görev başlatılamaz")
     if control["execution_mode"] == "automatic":
         raise crud.Conflict("Otomatik kontrol görev üretmez; 'Şimdi çalıştır' kullanın")
+    if not event_allowed(c.db, control):
+        raise crud.Conflict("Bu kontrolde görev üretimi kapalı; olaya bağlı görev yalnızca görev üretimi 'Olaya bağlı' "
+                            "veya 'Sıklığa göre dönemsel' olan kontrolde başlatılır (Yönetici kontrolü düzenleyerek açar)")
     if not (c.principal.role == "ADMIN" or _is(c.db, c.principal, control["owner"])
             or _is(c.db, c.principal, control["performer"])):
         raise crud.Forbidden("Görevi kontrol sahibi, uygulayıcı veya Yönetici başlatır")
@@ -675,9 +782,63 @@ def start(c):
               "period_start": date.today().isoformat(), "due_date": due}
     if c.body.get("assignee"):
         values["assignee"] = person_fields.require(c.db, str(c.body["assignee"]).strip()[:200], "Görevi yapacak kişi", c.principal)
+        require_contributor(c.db, values["assignee"], "Görevi yapacak kişi", c.principal)
     task = _open_task(c.db, control, values, c.principal, notify_text=f"Olay: {note[:500]}\n")
     audit.log(c.db, c.principal, "CREATE", "control_tasks", task["id"], {"trigger": "event", "note": note[:500]})
     return 201, context_data(c, task["id"])
+
+
+def event_allowed(db, control):
+    """KNT-AN-15 (K-067): olaya bağlı görev görev üretimi açık kontrolde başlatılır (politika kapatabilir)."""
+    if not control or not control.get("active") or control.get("execution_mode") == "automatic":
+        return False
+    if not policy(db, "control_task.event_requires_trigger", True):
+        return True
+    return (control.get("task_trigger") or "none") in ("event", "schedule")
+
+
+PREVIOUS_FIELDS = ("status", "result", "population", "exceptions", "notes", "raise_finding", "finding_severity",
+                   "finding_id", "performed_by", "performed_at", "submitted_at", "reviewed_by", "reviewed_at",
+                   "review_note", "review_on_behalf", "due_date")
+
+
+def reopen(c):
+    """KNT-AN-16 (K-067): {reason, due_date?}: Yönetici tamamlanmış görevi gerekçeyle yeniden açar (hatalı onay veya
+    eksik icra). İlk icra değişmez geçmişe yazılır; görev "İade edildi" durumunda atanana döner ve yeniden icra edilir.
+    Açılmış bulgu kalır; yeniden tamamlanınca ikinci bulgu açılmaz."""
+    task, control = _task(c)
+    if c.principal.role != "ADMIN":
+        raise crud.Forbidden("Tamamlanmış görevi yalnızca Yönetici yeniden açar")
+    if task["status"] != "completed":
+        raise crud.Conflict("Yalnızca tamamlanmış görev yeniden açılır")
+    reason = str(c.body.get("reason") or "").strip()
+    if len(reason) < 10:
+        raise crud.Invalid("Yeniden açma gerekçesini yazın (en az 10 karakter): ne hatalıydı, ne düzeltilecek?")
+    due = c.body.get("due_date") or None
+    if due is not None:
+        try:
+            if date.fromisoformat(due) < date.today() or date.fromisoformat(due).isoformat() != due:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise crud.Invalid("Yeni son tarih YYYY-AA-GG olmalı ve geçmişte olmamalı") from None
+    now = utcnow()
+    previous = {k: (str(task[k]) if task[k] is not None and k.endswith(("_at", "_date")) else task[k])
+                for k in PREVIOUS_FIELDS}
+    previous["evidence_ids"] = [r["evidence_id"] for r in rows(c.db, "SELECT evidence_id FROM tdr_control_task_evidence "
+                                                                     "WHERE task_id=? ORDER BY evidence_id", (task["id"],))]
+    c.db.execute("INSERT INTO tdr_control_task_reopenings (task_id, reason, previous_json, reopened_by, reopened_at) "
+                 "VALUES (?,?,?,?,?)", (task["id"], reason[:2000], json.dumps(previous, ensure_ascii=False, default=str),
+                                        c.principal.username, now))
+    c.db.execute("UPDATE tdr_control_tasks SET status='returned', status_note=?, reviewed_by=NULL, reviewed_at=NULL, "
+                 "review_note=NULL, review_on_behalf=0, due_date=?, updated_at=? WHERE id=?",
+                 (f"Yeniden açıldı: {reason}"[:2000], due or task["due_date"], now, task["id"]))
+    audit.log(c.db, c.principal, "REOPEN", "control_tasks", task["id"], {"reason": reason, "previous": previous},
+              description=f"{task['code']}: yeniden açıldı")
+    _notify(c.db, "control_task.assigned", f"Kontrol görevi yeniden açıldı: {task['title']}",
+            f"Yönetici görevi yeniden açtı: {reason}\nİcrayı düzeltip yeniden kaydedin. Son tarih: {due or task['due_date']}.",
+            users=[username_of(c.db, task["assignee"])], link=f"#/control-tasks?task={task['id']}",
+            object_type="control_tasks", object_id=task["id"])
+    return context_data(c, task["id"])
 
 
 def generate_route(c):
@@ -829,13 +990,65 @@ def sampled(db, control_id, task_ids):
         raise crud.Invalid("task_ids pozitif tam sayı listesi olmalı")
     if not task_ids:
         return []
-    found = rows(db, f"""SELECT id, code, period_key, result, exceptions, performed_by, performed_at, reviewed_by
-        FROM tdr_control_tasks
+    found = rows(db, f"""SELECT id, code, period_key, result, exceptions, performed_by, performed_at, reviewed_by,
+        reviewed_at, review_on_behalf FROM tdr_control_tasks
         WHERE control_id=? AND status='completed' AND id IN ({','.join('?' * len(task_ids))}) ORDER BY id""",
                  (control_id, *task_ids))
     if len(found) != len(set(task_ids)):
         raise crud.Invalid("Örneklemdeki icra kayıtları bu kontrolün tamamlanmış görevleri olmalı")
-    return [{**f, "performed_at": str(f["performed_at"]) if f["performed_at"] else None} for f in found]
+    # KNT-AN-18 (K-067): onaylayan ve onay zamanı da dondurulur
+    return [{**f, "performed_at": str(f["performed_at"]) if f["performed_at"] else None,
+             "reviewed_at": str(f["reviewed_at"]) if f["reviewed_at"] else None} for f in found]
+
+
+SAMPLE_KEYS = ("daily", "weekly", "monthly", "quarterly", "semiannual", "yearly", "on_demand")
+SAMPLE_SIZES = {"daily": 25, "weekly": 10, "monthly": 2, "quarterly": 2, "semiannual": 1, "yearly": 1, "on_demand": 25}
+
+
+def suggested_sample(db, control, population):
+    """Sıklığa göre önerilen örnek büyüklüğü (`control_test.sample_sizes`), popülasyonla sınırlı (KNT-AN-18)."""
+    sizes = policy(db, "control_test.sample_sizes", SAMPLE_SIZES)
+    sizes = sizes if isinstance(sizes, dict) else SAMPLE_SIZES
+    key = control.get("frequency") if control.get("frequency") in SAMPLE_KEYS else "on_demand"
+    return min(int(sizes.get(key) or SAMPLE_SIZES[key]), population)
+
+
+def population_rows(db, control_id, start, end):
+    """Dönem aralığındaki tamamlanmış icralar (dönem başlangıcı, yoksa son tarih aralıkta); en çok 1000."""
+    return rows(db, """SELECT id, code, title, trigger, period_key, period_start, period_end, result, exceptions,
+        performed_by, performed_at, reviewed_by, reviewed_at FROM tdr_control_tasks WHERE control_id=? AND status='completed'
+        AND COALESCE(period_start, due_date) BETWEEN ? AND ? ORDER BY COALESCE(period_start, due_date), id LIMIT 1000""",
+                (control_id, start, end))
+
+
+def sample_range(start, end):
+    today = date.today()
+    start = start or (today - timedelta(days=365)).isoformat()
+    end = end or today.isoformat()
+    try:
+        if date.fromisoformat(start).isoformat() != start or date.fromisoformat(end).isoformat() != end or start > end:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise crud.Invalid("Dönem aralığı YYYY-AA-GG olmalı ve başlangıç bitişten sonra olmamalı") from None
+    return start, end
+
+
+def population(c):
+    """KNT-AN-18 (K-067): denetçinin örneklemi için popülasyon. GET ?from&to: aralıktaki tüm tamamlanmış icralar,
+    önerilen örnek büyüklüğü ve sonuç dağılımı. Rastgele seçimi ekran yapar; test kaydı aralığı, popülasyonu ve seçim
+    yöntemini dondurur."""
+    authz.check(c.principal, TASKS, "read")
+    control = crud.get(c.db, RESOURCES["controls"], c.params["id"])
+    start, end = sample_range(c.query.get("from"), c.query.get("to"))
+    items = population_rows(c.db, control["id"], start, end)
+    names = people(c.db)
+    by_result = {}
+    for t in items:
+        t["performed_by_name"] = names.get(t["performed_by"], t["performed_by"])
+        by_result[t["result"]] = by_result.get(t["result"], 0) + 1
+    return {"from": start, "to": end, "items": items, "population": len(items),
+            "suggested": suggested_sample(c.db, control, len(items)), "by_result": by_result,
+            "frequency": control["frequency"]}
 
 
 def register(app):
@@ -848,6 +1061,8 @@ def register(app):
     app.route("POST", API + "/control_tasks/generate", generate_route)
     app.route("POST", API + "/control_tasks/enable", enable)
     app.route("POST", API + "/controls/{id}/tasks", start)
+    app.route("POST", API + "/control_tasks/{id}/reopen", reopen)
+    app.route("GET", API + "/controls/{id}/population", population)
 
 
 def seed(db):
@@ -857,11 +1072,16 @@ def seed(db):
 
 
 def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
-    from .core import POLICY_RULES, int_rule, subset_rule
+    from .core import POLICY_RULES, bool_rule, int_rule, keyed_ints_rule, subset_rule
     POLICY_RULES.update({"control_task.event_due_days": int_rule(1, 90, "Tamamlama süresi (gün)"),
                          "control_task.review_days": int_rule(1, 90, "Onay süresi (gün)"),
                          "control_task.four_eyes_criticality": subset_rule(("low", "medium", "high", "critical"),
-                                                                           "Kritiklikler")})
+                                                                           "Kritiklikler"),
+                         "control_task.person_roles": subset_rule(tuple(sorted(CONTRIBUTORS)), "Roller"),
+                         "control_task.note_required_results": subset_rule(RESULTS, "Sonuçlar"),
+                         "control_task.event_requires_trigger": bool_rule(),
+                         "control_task.reassign_on_change": bool_rule(),
+                         "control_test.sample_sizes": keyed_ints_rule(SAMPLE_KEYS, 1, 250, "Örnek büyüklükleri")})
 
 
 _register_policy_rules()

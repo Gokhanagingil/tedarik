@@ -49,7 +49,10 @@ EXTERNAL_PATHS = re.compile(
     r"|/api/tdr/evidence(/\d+(/context|/files/\d+)?)?"
     r"|/api/tdr/executions/\d+(/context)?"
     r"|/api/tdr/(evidence_requests|workpapers|certifications)(/\d+)?"
-    r"|/api/tdr/standards(/\d+(/tree)?)?|/api/tdr/clauses(/\d+)?|/api/tdr/controls(/\d+)?)$")
+    r"|/api/tdr/standards(/\d+(/tree)?)?|/api/tdr/clauses(/\d+)?|/api/tdr/controls(/\d+)?"
+    # KNT-AN-44 (K-067): `external.compliance_view` açıksa atanmış denetimlerle süzülmüş izlenebilirlik ve Uyum Panosu
+    # (politika ve süzgeç uç noktanın kendisinde uygulanır; kapalıyken 403)
+    r"|/api/tdr/standards/\d+/traceability|/api/tdr/grc/compliance|/api/tdr/grc/external-scope)$")
 MFA_SETUP_MESSAGE = "İki adımlı doğrulamayı kurmanız gerekiyor"
 EXTERNAL_WRITES = {"/api/logout", "/api/change-password", "/api/mfa/setup", "/api/mfa/confirm", "/api/mfa/disable"}
 

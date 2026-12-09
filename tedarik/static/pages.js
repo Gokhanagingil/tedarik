@@ -212,6 +212,9 @@ const WORK_GROUPS = [
   ['evidence_to_review', 'İncelememi bekleyen kanıtlar', 'evidence_requests', r => [h('span', {class: 'chip', text: 'Teslim eden: ' + personName((r.submitted_by || r.assignee))})], 'due_date'],
   ['workpapers_to_review', 'Gözden geçirmemi bekleyen çalışma kâğıtları', 'workpapers', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.preparer || '—'))})], null],
   ['exceptions_to_approve', 'Onayımı bekleyen politika istisnaları', 'policy_exceptions', r => [display('policy_exceptions', 'risk_level', r.risk_level)], 'due_date'],
+  // K-067 (Bölüm 05): süresi dolan istisnanın kapanış teyidi; incelemedeki / gözden geçirilecek yükümlülükler
+  ['exceptions_to_confirm', 'Kapanış teyidimi bekleyen istisnalar', 'policy_exceptions', r => [pill('Süresi doldu, yenilenmedi', 'warn'), r.followup_task_id ? pill('Kontrol görevi açıldı', 'neutral') : null], 'due_date'],
+  ['obligation_reviews', 'Gözden geçirmem gereken yükümlülükler', 'obligations', r => [r.applicability === 'under_review' ? pill('Değişiklik incelemesi', 'warn') : pill('Gözden geçirme zamanı', 'neutral')], 'due_date'],
   ['glossary_to_approve', 'Onayımı bekleyen sözlük terimleri', 'glossary_terms', r => [pill(r.kind === 'change' ? 'Değişiklik önerisi' : 'Yeni terim', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + personName((r.proposer || '—'))})], null],
   ['levels_to_approve', 'Onayımı bekleyen kritiklik seviyesi değişiklikleri', 'data_criticality_levels', r => [pill('Dört göz', 'purple'), h('span', {class: 'chip', text: 'Öneren: ' + personName((r.proposer || '—'))})], null],
   ['glossary_returned', 'İade edilen sözlük terimlerim', 'glossary_terms', r => [h('span', {class: 'chip', text: (r.review_note || '').slice(0, 80)})], null],

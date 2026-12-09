@@ -292,15 +292,20 @@ DETAILS.access_reviews = async function accessReviewDetail(id) {
   const body = h('div', {}, h('div', {class: 'chips'}, display('access_reviews', 'status', k.status), h('span', {class: 'chip', text: k.system})), h('br'),
     statStrip([['Erişim', fmt.num(k.items.length, 0)], ['Bekleyen', fmt.num(c.pending || 0, 0), c.pending ? 'warn' : ''], ['Kalsın', fmt.num(c.keep || 0, 0), 'good'],
       ['Kaldır / değiştir', fmt.num((c.revoke || 0) + (c.modify || 0), 0), c.revoke || c.modify ? 'bad' : '']]),
-    k.open_remediation ? h('div', {class: 'notice warn', text: `${k.open_remediation} kaldırma/değişiklik kararı henüz uygulanmadı.`}) : null,
+    k.overdue ? h('div', {class: 'notice bad', text: `Son tarih (${fmt.date(k.due_date)}) geçti; gözden geçirme tamamlanmadı.`}) : null,
+    k.open_remediation ? h('div', {class: 'notice warn', text: `${k.open_remediation} kaldırma/değişiklik kararı henüz uygulanmadı.` + (k.remediation_separation ? ' Uygulandı işaretini kararı veren kişi koyamaz.' : '')}) : null,
     section('Gözden geçirme', kv([['Gözden geçiren', k.reviewer], ['Son tarih', fmt.date(k.due_date)], ['Kontrol', display('access_reviews', 'control_id', k.control_id)],
       ['Sonuç kanıtı', k.evidence_id ? h('a', {href: '#/r/evidence/' + k.evidence_id, text: 'Kanıtı aç'}) : null], ['Açıklama', k.instructions]])),
     k.items.length ? section('Erişimler', h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Hesap', 'Yetki', 'Son giriş', 'Karar', ''].map(t => h('th', {text: t})))),
       h('tbody', {}, k.items.map(i => h('tr', {}, h('td', {class: 'cell-primary'}, i.account, i.person ? h('span', {class: 'cell-sub', text: i.person}) : null), h('td', {text: i.entitlement}),
         h('td', {text: i.last_login || '—'}), h('td', {}, display('access_review_items', 'decision', i.decision), i.comment ? h('span', {class: 'cell-sub', text: i.comment}) : null,
-          i.remediated ? pill('Uygulandı', 'good') : null),
-        h('td', {class: 'no-print row-actions'}, k.status === 'open' && me && i.account !== S.me.username ? [btn('Kalsın', () => decideItem(i, 'keep'), 'ghost small'), btn('Kaldır', () => decideItem(i, 'revoke'), 'ghost small'), btn('Değiştir', () => decideItem(i, 'modify'), 'ghost small')] : null,
-          k.status === 'completed' && can && ['revoke', 'modify'].includes(i.decision) && !i.remediated ? btn('Uygulandı', async () => { await api(`access_review_items/${i.id}/remediated`, {method: 'POST', body: {}}); reload(); }, 'ghost small') : null))))))) : h('div', {class: 'muted small', text: 'Henüz erişim listesi yüklenmedi.'}));
+          i.remediated ? pill('Uygulandı', 'good') : null,
+          i.remediated && i.remediation_note ? h('span', {class: 'cell-sub', text: `${i.remediation_note} · ${personName(i.remediated_by)}`}) : null,
+          i.matched_user && i.matched_user !== i.account ? h('span', {class: 'cell-sub', text: 'Platform kullanıcısı: ' + personName(i.matched_user)}) : null),
+        h('td', {class: 'no-print row-actions'}, k.status === 'open' && me && i.account !== S.me.username && i.matched_user !== S.me.username ? [btn('Kalsın', () => decideItem(i, 'keep'), 'ghost small'), btn('Kaldır', () => decideItem(i, 'revoke'), 'ghost small'), btn('Değiştir', () => decideItem(i, 'modify'), 'ghost small')] : null,
+          k.status === 'completed' && can && ['revoke', 'modify'].includes(i.decision) && !i.remediated && !(k.remediation_separation && i.decided_by === S.me.username)
+            ? btn('Uygulandı', () => transition('Uygulandı: ' + i.account, 'Hedef sistemde ne yapıldığını yazın (ör. talep numarası, kaldırılan rol). Not kanıt dosyasına ve denetim izine yazılır.', 'Ne yapıldı?', 'Kaydet',
+              note => api(`access_review_items/${i.id}/remediated`, {method: 'POST', body: {note}}).then(reload)), 'ghost small') : null))))))) : h('div', {class: 'muted small', text: 'Henüz erişim listesi yüklenmedi.'}));
   const buttons = [can && k.status === 'draft' ? btn('Liste yükle', load, 'secondary') : null,
     can && k.status === 'draft' && k.items.length ? btn('Başlat', async () => { await api(`access_reviews/${id}/launch`, {method: 'POST', body: {}}); toast('Gözden geçiren bilgilendirildi'); reload(); }) : null,
     k.status === 'open' && me && pending.length ? btn(`Kalanlara "kalsın" (${pending.length})`, async () => { if (!await confirmDialog('Toplu karar', `${pending.length} erişim için "kalsın" kararı verilecek. Listeyi gözden geçirdiğinizi onaylıyor musunuz?`, 'Onaylıyorum')) return;

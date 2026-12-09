@@ -271,7 +271,8 @@ PAGES['audit-plan'] = async function auditPlanPage(parts, params) {
 };
 
 // ------------------------------------------------------------------ yükümlülükler
-const OBL_STATE = {compliant: ['Uyumlu', 'good'], partial: ['Kısmen', 'warn'], non_compliant: ['Uyumsuz', 'bad'], not_assessed: ['Değerlendirilmedi', 'neutral']};
+const OBL_STATE = {compliant: ['Uyumlu', 'good'], partial: ['Kısmen', 'warn'], non_compliant: ['Uyumsuz', 'bad'], not_assessed: ['Değerlendirilmedi', 'neutral'],
+  exception: ['İstisnalı', 'purple']};      // KNT-AN-25 (K-067): geçerli istisnası olan ve uyumsuz olmayan yükümlülük
 const oblPill = s => pill(OBL_STATE[s][0], OBL_STATE[s][1]);
 PAGES.obligations = async function obligationsPage() {
   const d = await api('obligations/summary');
@@ -279,15 +280,19 @@ PAGES.obligations = async function obligationsPage() {
     [canWrite('obligations') ? btn('+ Yeni yükümlülük', () => createRecord('obligations')) : null, btn('Liste görünümü', () => Router.go('r/obligations'), 'secondary')]);
   const c = d.counts;
   const regs = Object.entries(d.by_regulator).map(([reg, v]) => h('tr', {}, h('td', {class: 'cell-primary', text: META.option('obligations', 'regulator', reg)}),
-    ...['compliant', 'partial', 'non_compliant', 'not_assessed'].map(k => h('td', {class: 'num', text: v[k] || '·'}))));
+    ...['compliant', 'partial', 'non_compliant', 'not_assessed', 'exception'].map(k => h('td', {class: 'num', text: v[k] || '·'}))));
   content(
     statStrip([['Uyumlu', fmt.num(c.compliant, 0), 'good'], ['Kısmen', fmt.num(c.partial, 0), c.partial ? 'warn' : ''], ['Uyumsuz', fmt.num(c.non_compliant, 0), c.non_compliant ? 'bad' : ''],
-      ['Değerlendirilmedi', fmt.num(c.not_assessed, 0), c.not_assessed ? 'warn' : '']]),
+      ['Değerlendirilmedi', fmt.num(c.not_assessed, 0), c.not_assessed ? 'warn' : ''], ['İstisnalı', fmt.num(c.exception || 0, 0), c.exception ? 'warn' : ''],
+      ['İnceleniyor', fmt.num(c.under_review || 0, 0), c.under_review ? 'warn' : '']]),
+    (d.under_review || []).length ? panel(`Mevzuat değişikliği incelemesindeki yükümlülükler (${d.under_review.length})`, h('ul', {class: 'mini'}, d.under_review.map(o => h('li', {class: 'link', onclick: () => openRecord('obligations', o.id)},
+      h('strong', {text: `${o.code} · ${o.title}`}), h('span', {class: 'cell-sub', text: `İnceleme başladı: ${fmt.date(o.updated_at)}${o.owner ? ' · sahibi ' + personName(o.owner) : ''}`}))))) : null,
     h('div', {class: 'grid two'},
-      panel('Düzenleyiciye göre', regs.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Düzenleyici', 'Uyumlu', 'Kısmen', 'Uyumsuz', 'Bekleyen'].map((t, i) => h('th', {class: i ? 'num' : '', text: t})))), h('tbody', {}, regs))) : empty('Yükümlülük yok', '')),
-      panel('Dikkat gerektirenler', h('ul', {class: 'mini'}, d.items.filter(o => o.state !== 'compliant').slice(0, 12).map(o => h('li', {class: 'link', onclick: () => openRecord('obligations', o.id)},
+      panel('Düzenleyiciye göre', regs.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Düzenleyici', 'Uyumlu', 'Kısmen', 'Uyumsuz', 'Bekleyen', 'İstisnalı'].map((t, i) => h('th', {class: i ? 'num' : '', text: t})))), h('tbody', {}, regs))) : empty('Yükümlülük yok', '')),
+      panel('Dikkat gerektirenler', h('ul', {class: 'mini'}, d.items.filter(o => o.state !== 'compliant' || o.stale || o.inactive).slice(0, 12).map(o => h('li', {class: 'link', onclick: () => openRecord('obligations', o.id)},
         h('strong', {text: `${o.code} · ${o.title}`}), h('span', {class: 'cell-sub', text: `${o.source}${o.article ? ' ' + o.article : ''}`}), h('div', {class: 'chips'}, oblPill(o.state),
-          o.findings ? pill(o.findings + ' açık bulgu', 'bad') : null, o.controls ? null : pill('Kontrol yok', 'warn'))))))),
+          o.findings ? pill(o.findings + ' açık bulgu', 'bad') : null, o.controls ? null : pill('Kontrol yok', 'warn'),
+          o.stale ? pill(o.stale + ' kontrolün testi gecikmiş', 'warn') : null, o.inactive ? pill(o.inactive + ' pasif kontrol', 'neutral') : null)))))),
     panel(`Tüm yükümlülükler (${d.items.length})`, h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Yükümlülük', 'Kaynak', 'Düzenleyici', 'Kontrol', 'Durum'].map(t => h('th', {text: t})))),
       h('tbody', {}, d.items.map(o => h('tr', {class: 'clickable', onclick: () => openRecord('obligations', o.id)}, h('td', {class: 'cell-primary', text: o.code}), h('td', {text: o.title}),
         h('td', {class: 'small', text: `${o.source}${o.article ? ' · ' + o.article : ''}`}), h('td', {}, display('obligations', 'regulator', o.regulator)), h('td', {class: 'num', text: o.controls}), h('td', {}, oblPill(o.state)))))))));
@@ -305,7 +310,10 @@ DETAILS.obligations = async function obligationDetail(id) {
       btn('Kaydet', async () => { await api(`obligations/${id}/links`, {method: 'POST', body: {controls: box.value(), clauses: picker.value()}}); Modal.close(); toast('Eşlemeler kaydedildi'); reload(); })], true);
   };
   const body = h('div', {}, h('div', {class: 'chips'}, oblPill(o.state), display('obligations', 'regulator', o.regulator), display('obligations', 'applicability', o.applicability), display('obligations', 'criticality', o.criticality)), h('br'),
-    o.applicability === 'under_review' ? h('div', {class: 'notice warn', text: 'Mevzuat değişikliği nedeniyle inceleniyor: etkilenen kontrol, süreç ve dokümanlar aşağıda.'}) : null,
+    o.applicability === 'under_review' ? h('div', {class: 'notice warn', text: 'Mevzuat değişikliği nedeniyle inceleniyor: etkilenen kontrol, süreç ve dokümanlar aşağıda. Sonuçlandırmak için "İncelemeyi tamamla".'}) : null,
+    o.state === 'exception' ? h('div', {class: 'notice', text: `Geçerli istisna nedeniyle "İstisnalı": istisna olmasaydı durum "${OBL_STATE[o.base_state][0]}" olurdu.`}) : null,
+    (o.stale_controls || []).length ? h('div', {class: 'notice warn', text: `Testi sıklığına göre gecikmiş kontroller (eski sonuçları uyum durumunda sayılmaz): ${o.stale_controls.map(k => k.code).join(', ')}.`}) : null,
+    (o.inactive_controls || []).length ? h('div', {class: 'notice warn', text: `Pasif kontroller yükümlülüğü karşılamaz: ${o.inactive_controls.map(k => k.code).join(', ')}. Eşlemeyi güncelleyin.`}) : null,
     section('Yükümlülük', kv([['Kaynak', `${o.source}${o.article ? ' · ' + o.article : ''}`], ['Türü', display('obligations', 'source_type', o.source_type)], ['Açıklama', o.description],
       ['Uymamanın sonucu', o.penalty], ['Sahip', o.owner], ['Şirket', display('obligations', 'company_id', o.company_id)], ['Yürürlük', fmt.date(o.effective_date)], ['Gözden geçirme', fmt.date(o.review_date)],
       ['Kaynak bağlantısı', o.reference_url ? extLink(o.reference_url) : null]])),
@@ -315,8 +323,31 @@ DETAILS.obligations = async function obligationDetail(id) {
     o.findings.length ? section(`Açık bulgular (${o.findings.length})`, recordList('findings', o.findings, {chips: f => [display('findings', 'severity', f.severity)]})) : null,
     o.exceptions.length ? section(`Geçerli istisnalar (${o.exceptions.length})`, recordList('policy_exceptions', o.exceptions, {sub: e => 'Bitiş ' + fmt.date(e.end_date)})) : null,
     o.processes.length ? section('Etkilenen süreçler', h('div', {class: 'chips'}, o.processes.map(p => h('a', {class: 'chip', href: '#/r/processes/' + p.id, text: p.name})))) : null,
-    o.documents.length ? section('İlgili dokümanlar', recordList('documents', o.documents)) : null);
-  Drawer.open(`${o.code} · ${o.title}`, body, can ? [btn('Değişiklik incelemesi', () => transition('Mevzuat değişikliği: ' + o.code, 'Ne değişti ve ne zaman yürürlüğe giriyor? Yükümlülük "inceleniyor" olur, sahibine bildirilir.', 'Değişiklik',
+    o.documents.length ? section('İlgili dokümanlar', recordList('documents', o.documents)) : null,
+    (o.reviews || []).length ? section('İnceleme geçmişi', h('ul', {class: 'mini'}, o.reviews.map(r => h('li', {},
+      h('strong', {text: `${fmt.datetime(r.occurred_at)} · ${personName(r.actor)} · ${r.method === 'REVIEW_COMPLETE' ? 'İnceleme tamamlandı' : 'Değişiklik incelemesi başladı'}`}),
+      h('span', {class: 'cell-sub', text: [(r.changes || {}).note, (r.changes || {}).applicability ? 'Sonuç: ' + META.option('obligations', 'applicability', r.changes.applicability) : '',
+        (r.changes || {}).effective_date ? 'Yeni yürürlük: ' + fmt.date(r.changes.effective_date) : '', ((r.changes || {}).affected_controls || []).length ? 'Etkilenen: ' + r.changes.affected_controls.join(', ') : ''].filter(Boolean).join(' · ')}))))) : null);
+  const completeReview = () => {        // KNT-AN-24 (K-067)
+    const result = h('select', {id: 'obResult'}, [['applicable', 'Uygulanır (kontroller güncellendi / güncellenecek)'], ['not_applicable', 'Uygulanmaz (değişiklik kurumu etkilemiyor)']].map(([v, l]) => h('option', {value: v, text: l})));
+    const note = h('textarea', {id: 'obNote', placeholder: 'Ör. Yönetmelik değişikliği 30 günlük saklama süresini 60 güne çıkardı; yedekleme ve log kontrolleri güncellenecek.'});
+    const eff = h('input', {type: 'date', id: 'obEff', value: o.effective_date || ''}); const rev = h('input', {type: 'date', id: 'obRev', value: o.review_date || ''});
+    const box = o.controls.length ? checklist(o.controls, [], {label: k => `${k.code} ${k.name}`}) : null;
+    Modal.open('İncelemeyi tamamla: ' + o.code, h('div', {class: 'formgrid'},
+      h('p', {class: 'intro wide', text: 'İnceleme sonucu ve gerekçesi yükümlülüğün inceleme geçmişine yazılır; seçilen kontrollerin sahiplerine bildirim gider.'}),
+      h('label', {class: 'field wide', for: 'obResult'}, h('span', {}, 'Sonuç', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, result)),
+      h('label', {class: 'field wide', for: 'obNote'}, h('span', {}, 'Ne değişti, ne yapılacak?', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note)),
+      h('label', {class: 'field', for: 'obEff'}, 'Yeni yürürlük tarihi', h('div', {class: 'control'}, eff)), h('label', {class: 'field', for: 'obRev'}, 'Sonraki gözden geçirme', h('div', {class: 'control'}, rev)),
+      box ? h('div', {class: 'field wide'}, 'Değişiklikten etkilenen kontroller', box.node) : null), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'),
+      btn('Tamamla', async () => {
+        if (note.value.trim().length < 10) { note.focus(); throw new Error('İnceleme sonucunu en az 10 karakterle açıklayın'); }
+        await api(`obligations/${id}/complete-review`, {method: 'POST', body: {applicability: result.value, note: note.value.trim(), effective_date: eff.value || null, review_date: rev.value || null, control_ids: box ? box.value() : []}});
+        Modal.close(); toast('İnceleme tamamlandı'); reload();
+      })], true);
+  };
+  Drawer.open(`${o.code} · ${o.title}`, body, can ? [o.applicability === 'under_review' ? btn('İncelemeyi tamamla', completeReview) : null,
+    o.applicability === 'under_review' ? null : btn('Değişiklik incelemesi', () => transition('Mevzuat değişikliği: ' + o.code, 'Ne değişti ve ne zaman yürürlüğe giriyor? Yükümlülük "inceleniyor" olur, sahibine bildirilir.', 'Değişiklik',
     'Kaydet', note => api(`obligations/${id}/change-review`, {method: 'POST', body: {note}}).then(reload)), 'ghost'),
     btn('Düzenle', () => recordForm('obligations', o, {onsaved: reload}), 'secondary')] : [], 'Yükümlülük');
 };
@@ -478,7 +509,12 @@ DETAILS.policy_exceptions = async function exceptionDetail(id) {
       x.renewals.slice().reverse().map(o => h('li', {class: 'link', onclick: () => DETAILS.policy_exceptions(o.id)}, h('strong', {text: o.code}), ` ${fmt.date(o.start_date)} – ${fmt.date(o.end_date)} · `, display('policy_exceptions', 'status', o.status))),
       h('li', {class: 'ex-current'}, h('strong', {text: x.code}), ` ${fmt.date(x.start_date)} – ${fmt.date(x.end_date)} · bu kayıt`),
       x.renewed_by.map(o => h('li', {class: 'link', onclick: () => DETAILS.policy_exceptions(o.id)}, h('strong', {text: o.code}), ` ${fmt.date(o.start_date)} – ${fmt.date(o.end_date)} · `, display('policy_exceptions', 'status', o.status))))) : null,
-    section('Karar', kv([['Talep eden', x.requested_by], ['Onaylayan', x.approver], ['Karar zamanı', fmt.datetime(x.decided_at)], ['Notlar', x.decision_note]])));
+    section('Karar', kv([['Talep eden', x.requested_by], ['Onaylayan', x.approver], ['Karar zamanı', fmt.datetime(x.decided_at)], ['Notlar', x.decision_note]])),
+    x.needs_confirmation ? h('div', {class: 'notice warn', text: 'İstisnanın süresi doldu ve yenilenmedi. Gereksinim yeniden uygulanıyorsa sahibi "Kapanışı teyit et" ile ne yapıldığını yazar; teyit edilene kadar istisna İşlerim\'de ve sağlık kontrolünde kalır.'}) : null,
+    x.closure_confirmed_at || x.followup_task ? section('Süre sonu takibi', kv([
+      ['Açılan kontrol görevi', x.followup_task ? h('a', {href: '#/control-tasks?task=' + x.followup_task.id, text: x.followup_task.code}) : null],
+      ['Görev durumu', x.followup_task ? display('control_tasks', 'status', x.followup_task.status) : null],
+      ['Kapanışı teyit eden', x.closure_confirmed_by ? personName(x.closure_confirmed_by) : null], ['Teyit zamanı', fmt.datetime(x.closure_confirmed_at)], ['Teyit notu', x.closure_note]])) : null);
   const admin = S.me.role === 'ADMIN'; const self = [x.requested_by, x.owner].includes(S.me.username);
   const active = x.effective_status === 'approved'; const openRenewal = x.renewed_by.some(o => ['requested', 'approved'].includes(o.status));
   const canRenew = canWrite('policy_exceptions') && ['approved', 'expired'].includes(x.effective_status) && !openRenewal && x.renewal_count < x.max_renewals;
@@ -494,6 +530,8 @@ DETAILS.policy_exceptions = async function exceptionDetail(id) {
       note => api(`policy_exceptions/${id}/close`, {method: 'POST', body: {note}}).then(reload)), 'secondary') : null,
     canRenew ? btn('Yenileme talebi', () => exceptionForm(null, {...Object.fromEntries(['title', 'subject_type', 'control_id', 'obligation_id', 'document_id', 'scope', 'justification', 'risk_level', 'risk_link', 'risk_id', 'compensating_controls', 'compensating_control_id', 'owner', 'org_unit_id'].map(k => [k, x[k]])),
       risk_link: x.risk_id ? 'existing' : x.risk_link, renewal_of: x.id, renewal_code: x.code, start_date: x.end_date >= ymd() ? x.end_date : ymd(), end_date: ymd(Math.max(30, x.days_left + 90))}), 'secondary') : null,
+    x.needs_confirmation && (admin || S.me.username === x.owner) ? btn('Kapanışı teyit et', () => transition('Kapanışı teyit et: ' + x.code, 'İstisnanın konusu olan gereksinim yeniden uygulanıyor mu? Ne yapıldığını yazın (ör. MFA tüm yönetici hesaplarında açıldı).', 'Ne yapıldı?', 'Teyit et',
+      note => api(`policy_exceptions/${id}/confirm-closure`, {method: 'POST', body: {note}}).then(reload))) : null,
     active && admin ? btn('Geri al', () => transition('İstisnayı geri al: ' + x.code, 'İstisna hemen sona erer; bağlı riskin sahibine bildirilir.', 'Gerekçe', 'Geri al',
       note => api(`policy_exceptions/${id}/revoke`, {method: 'POST', body: {note}}).then(reload)), 'ghost') : null];
   Drawer.open(x.code + ' · ' + x.title, body, buttons, 'Politika istisnası');
@@ -523,6 +561,9 @@ DETAILS.attestation_campaigns = async function campaignDetail(id) {
   const reload = () => { refreshList('attestation_campaigns'); DETAILS.attestation_campaigns(id); };
   const can = canWrite('attestation_campaigns'); const p = k.progress;
   const body = h('div', {}, h('div', {class: 'chips'}, display('attestation_campaigns', 'status', k.status), display('attestation_campaigns', 'audience', k.audience)), h('br'),
+    k.revision_changed ? h('div', {class: 'notice warn', text: `Politika bu kampanyadan sonra yeni revizyona geçti (kampanya revizyon ${k.revision_changed.campaign}, geçerli revizyon ${k.revision_changed.current}). Bu beyanlar eski metne aittir; yeni revizyon için yeni kampanya başlatın.`}) : null,
+    k.new_eligible ? h('div', {class: 'notice', text: `Kampanya başladıktan sonra hedef kitleye ${k.new_eligible} kişi katıldı (işe başlayan veya birime eklenen). "Yeni katılanları ekle" ile beyan görevi atayın.`}) : null,
+    k.status === 'open' && k.auto_close_days ? h('p', {class: 'small muted', text: `Son tarihten önce beyan vermeyenlere hatırlatma, son tarih geçince kişiye, birim yöneticisine ve kampanyayı açana bildirim gider; kampanya son tarihten ${k.auto_close_days} gün sonra kendiliğinden kapanır.`}) : null,
     p.total ? statStrip([['Hedef kişi', fmt.num(p.total, 0)], ['Beyan veren', fmt.num(p.acknowledged, 0), 'good'], ['Oran', fmt.pct(p.pct), p.pct >= 95 ? 'good' : 'warn'], ['Son tarih', fmt.date(k.due_date)]]) : null,
     section('Kampanya', kv([['Politika', k.document ? h('a', {href: '#/r/documents/' + k.document.id, text: `${k.document.code} · ${k.document.title}`}) : null], ['Revizyon', k.revision],
       ['Beyan metni', k.statement], ['Hedef birimler', k.units.map(u => u.name).join(', ')], ['Sonuç kanıtı', k.evidence_id ? h('a', {href: '#/r/evidence/' + k.evidence_id, text: 'Kanıtı aç'}) : null]])),
@@ -535,6 +576,8 @@ DETAILS.attestation_campaigns = async function campaignDetail(id) {
       if (ids) { await api(`attestation_campaigns/${id}/units`, {method: 'POST', body: {org_unit_ids: ids}}); reload(); } }, 'secondary') : null,
     k.status === 'draft' ? btn('Başlat', async () => { if (!await confirmDialog('Kampanyayı başlat', 'Hedef kişilere beyan görevi atanır ve bildirim gider.', 'Başlat')) return;
       await api(`attestation_campaigns/${id}/launch`, {method: 'POST', body: {}}); toast('Kampanya başladı'); reload(); }) : null,
+    k.status === 'open' && k.new_eligible ? btn(`Yeni katılanları ekle (${k.new_eligible})`, async () => {
+      await api(`attestation_campaigns/${id}/add-members`, {method: 'POST', body: {}}); toast('Yeni katılanlara beyan görevi atandı'); reload(); }, 'secondary') : null,
     k.status === 'open' ? btn('Kapat ve kanıt üret', async () => { if (!await confirmDialog('Kampanyayı kapat', 'Sonuç dosyası kanıt olarak kaydedilir ve politikaya eşli kontrollere bağlanır.', 'Kapat')) return;
       await api(`attestation_campaigns/${id}/close`, {method: 'POST', body: {}}); toast('Kampanya kapandı'); reload(); }) : null];
   Drawer.open(k.code + ' · ' + k.title, body, buttons, 'Okundu beyanı');

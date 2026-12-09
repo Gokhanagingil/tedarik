@@ -42,11 +42,11 @@ Denetim ekranında kapsamı belirleyin: standartlar ve maddeler, süreçler, ted
 
 ### 4. Test etmek ve sonuç yazmak
 
-Kontrol satırında sonucu kaydedin: **başarılı, başarısız, belirsiz, uygulanamaz**; örneklem büyüklüğü, istisna sayısı, açıklama ve kanıt. Sonuç **değiştirilemez** kayıttır: kontrolün o anki tanımı ve kanıt sürümleri (SHA-256) sonuçla birlikte dondurulur. Yanlış sonuç girdiyseniz yeni bir sonuç kaydedin; eski kayıt iz olarak kalır.
+Kontrol satırında sonucu kaydedin: **başarılı, başarısız, belirsiz, uygulanamaz** (işleyiş testi); ayrıca **tasarım değerlendirmesi** (yeterli, yetersiz, değerlendirilmedi), örneklem büyüklüğü, istisna sayısı, açıklama ve kanıt. Tasarım yetersizse işleyiş başarılı olsa da bulgu açılır. Sonuç **değiştirilemez** kayıttır: kontrolün o anki tanımı ve kanıt sürümleri (SHA-256) sonuçla birlikte dondurulur. Yanlış sonuç girdiyseniz yeni bir sonuç kaydedin; eski kayıt iz olarak kalır.
 
 Otomatik kontroller (portal verisinden veya MCP ile) **Otomatik kontrolleri çalıştır** ile çalışır; sonuçları "sistem" kaynaklıdır.
 
-Kontrol sahibi kontrolü dönem dönem icra ediyorsa (kontrol görevleri), kontrol ekranının **İcra (görevler)** sekmesi dönemlerin sonucunu, icra edeni, onaylayanı ve kanıtları gösterir. Bu kayıtlar sizin test popülasyonunuzdur: **Test sonucu kaydet** formunda **Örnekleme alınan icra kayıtları** listesinden test ettiğiniz dönemleri işaretleyin; seçim test sonucuyla birlikte dondurulur. Zamanında yapılmayan, istisnalı veya "yapılamadı" icralar örneklem seçiminde öncelikli adaylardır.
+Kontrol sahibi kontrolü dönem dönem icra ediyorsa (kontrol görevleri), kontrol ekranının **İcra (görevler)** sekmesi dönemlerin sonucunu, icra edeni, onaylayanı ve kanıtları gösterir. Bu kayıtlar sizin test popülasyonunuzdur: **Test sonucu kaydet** formunda dönem aralığını seçip **Popülasyonu listele** deyin: aralıktaki bütün tamamlanmış icralar ve sıklığa göre önerilen örnek büyüklüğü görünür. **Rastgele seç** önerilen sayıda icra seçer veya siz işaretlersiniz; aralık, popülasyon, seçim yöntemi ve seçilen icralar (onaylayan ve onay zamanıyla) test sonucuyla birlikte dondurulur. Önerilenin altındaki seçim uyarı verir. Zamanında yapılmayan, istisnalı veya "yapılamadı" icralar örneklem seçiminde öncelikli adaylardır.
 
 Kontrolün sahibi, uygulayıcısı veya örneklemdeki icrayı yapan ya da onaylayan kişi o kontrolün test sonucunu kaydedemez (görev ayrılığı).
 
@@ -112,5 +112,6 @@ Dış denetçi işaretli hesaplar (yalnızca Denetçi rolünde açılır):
 
 - **Salt okunurdur**; hiçbir kaydı yazamaz.
 - **Yalnızca atandığı denetimleri** ve bu denetimlerin bulgularını, kanıtlarını, kanıt taleplerini, çalışma kâğıtlarını ve kontrollerini (plan, kapsam eşlemesi, test ve bulgu) görür; ayrıca son denetimi kendisine atanmış sertifikaları ve standart kütüphanesini okur. Diğer denetimler, başka denetimlerin bulguları ("Kapsamdaki diğer açık bulgular" boş görünür) ve kontrol kütüphanesinin geri kalanı görünmez.
+- **İzlenebilirlik** ve **Uyum Panosu** kurum kararıyla açılır (Yönetici: Politika Parametreleri → `external.compliance_view`; varsayılan kapalı). Açıkken yalnızca atandığınız denetimlerin standartları ve kapsam maddeleri, bu denetimlerde planlanan kontroller, bu denetimlerdeki test sonuçları ve bulgular görünür; kontrol hedefi, risk, doküman, yükümlülük ve istisna bilgisi gelmez. Uyum Panosu yalnızca atandığınız denetimin denetim bazlı görünümüdür; kurum geneli özet görünmez.
 - Hesabın bitiş tarihi vardır; tarih geçince giriş yapılamaz.
 - Rol ve yetki matrisini göremez.

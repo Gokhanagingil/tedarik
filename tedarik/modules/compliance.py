@@ -20,10 +20,11 @@ from ..files import SafeCsv
 from ..http import API, Raw
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
-from .core import POLICY_RULES, SECOND_LINE_ROLES, policy, second_line_guard
-from .grc import ASSURANCE, CONTRIBUTORS, _date, _ids, store_file
+from .core import POLICY_RULES, SECOND_LINE_ROLES, _bool_rule, policy, second_line_guard
+from .grc import ASSURANCE, CONTRIBUTORS, _date, _ids, store_file, test_state
 
 M = "grc"
+SYSTEM = authz.Principal("system", "ADMIN", "system", "Zamanlanmış görev")   # günlük iş (hatırlatma, kendiliğinden kapanış)
 REGULATORS = ("kvkk", "bddk", "spk", "tcmb", "btk", "epdk", "masak", "sgk", "customer", "other")
 
 OBLIGATIONS = Resource("obligations", "Yükümlülükler", {
@@ -52,9 +53,13 @@ EXCEPTIONS = Resource("policy_exceptions", "Politika İstisnaları", {
     "compensating_control_id": fk("controls", False), "owner": "TEXT NOT NULL", "org_unit_id": fk("org_units", False),
     "start_date": "DATE NOT NULL", "end_date": "DATE NOT NULL", "renewal_of": fk("policy_exceptions", False),
     "status": "TEXT NOT NULL DEFAULT 'requested'", "requested_by": "TEXT", "approver": "TEXT", "decided_at": "TIMESTAMP",
-    "decision_note": "TEXT", "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "decision_note": "TEXT", "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP",
+    # KNT-AN-29 (K-067): süresi dolan ve yenilenmeyen istisnada sahibin kapanış teyidi ve açılan kontrol görevi
+    "closure_confirmed_by": "TEXT", "closure_confirmed_at": "TIMESTAMP", "closure_note": "TEXT",
+    "followup_task_id": fk("control_tasks", False)},
     module=M, code_prefix="IST", code_yearly=True, search=("code", "title", "scope"), write_roles=CONTRIBUTORS,
-    readonly=("status", "requested_by", "approver", "decided_at", "decision_note", "closed_at"),
+    readonly=("status", "requested_by", "approver", "decided_at", "decision_note", "closed_at", "closure_confirmed_by",
+              "closure_confirmed_at", "closure_note", "followup_task_id"),
     enums={"subject_type": ("control", "obligation", "document"), "risk_link": ("existing", "new", "none"),
            "risk_level": ("low", "medium", "high", "critical"),
            "status": ("requested", "approved", "rejected", "expired", "revoked", "closed")})
@@ -87,6 +92,18 @@ DEFAULT_POLICIES = {
     "exceptions.warning_days": (14, "İstisna bitişinden bu kadar gün önce sahibine ve onaylayana hatırlatılır."),
     "exceptions.max_renewals": (2, "Bir istisnanın en çok kaç kez yenilenebileceği; sonrası kalıcı çözüm veya politika "
                                    "değişikliği ister."),
+    # K-067 (Bölüm 05 [Eksik])
+    "exceptions.expiry_followup": (True, "Süresi dolan ve yenilenmeyen istisnada sahipten kapanış teyidi istenir; konu "
+                                         "görev üreten manuel bir kontrolse ayrıca olaya bağlı kontrol görevi açılır "
+                                         "(KNT-AN-29). false: yalnızca kapanış teyidi istenir."),
+    "obligation.stale_test_unassessed": (True, "true: testi sıklığına göre gecikmiş kontrolün eski sonucu yükümlülüğün "
+                                               "uyum durumunda sayılmaz (değerlendirilmedi gibi) (KNT-AN-25)."),
+    "obligation.review_warning_days": (14, "Yükümlülüğün gözden geçirme tarihinden bu kadar gün önce ve tarih geçince "
+                                           "sahibine günlük hatırlatma gider (KNT-AN-24)."),
+    "attestation.reminder_days": (3, "Okundu beyanı son tarihinden bu kadar gün önce beyan vermeyenlere hatırlatma "
+                                     "gider; son tarih geçince kişiye ve birim yöneticisine üst bildirim gider (KNT-AN-31)."),
+    "attestation.auto_close_days": (30, "Okundu beyanı kampanyası son tarihten bu kadar gün sonra kendiliğinden kapanır "
+                                        "ve sonuç kanıtı üretilir. 0: kendiliğinden kapanmaz (KNT-AN-31)."),
 }
 RISK_SCORES = {"low": (2, 2), "medium": (3, 3), "high": (3, 5), "critical": (5, 5)}   # onayda açılan riskin ilk puanı
 
@@ -100,7 +117,12 @@ def _int_between(low, high, label):
 
 POLICY_RULES.update({"exceptions.max_days": _int_between(1, 1095, "En uzun süre (gün)"),
                      "exceptions.warning_days": _int_between(1, 180, "Hatırlatma (gün)"),
-                     "exceptions.max_renewals": _int_between(0, 10, "En çok yenileme")})
+                     "exceptions.max_renewals": _int_between(0, 10, "En çok yenileme"),
+                     "exceptions.expiry_followup": lambda v: _bool_rule(v, "Değer"),
+                     "obligation.stale_test_unassessed": lambda v: _bool_rule(v, "Değer"),
+                     "obligation.review_warning_days": _int_between(1, 180, "Hatırlatma (gün)"),
+                     "attestation.reminder_days": _int_between(0, 60, "Hatırlatma (gün)"),
+                     "attestation.auto_close_days": _int_between(0, 365, "Kendiliğinden kapanış (gün)")})
 
 
 def _today():
@@ -126,27 +148,44 @@ OBLIGATIONS.before_save = _obligation_rules
 
 
 def obligation_state(db, obligation_id):
-    """Yükümlülüğün uyum durumu: kontrol yoksa değerlendirilmedi; başarısız sonuç veya açık bulgu uyumsuz; hepsi
-    başarılıysa uyumlu; aksi kısmen. Etkin istisna varsa ayrıca belirtilir."""
-    controls = rows(db, """SELECT k.id, k.code, k.name, k.active, (SELECT x.status FROM tdr_executions x WHERE
-        x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC LIMIT 1) AS last_status FROM tdr_controls k
+    """Yükümlülüğün uyum durumu (KNT-AN-25, K-067): etkin kontrolü yoksa veya hiçbirinin geçerli test sonucu yoksa
+    değerlendirilmedi; başarısız sonuç veya açık bulgu uyumsuz; etkin kontrollerin hepsi geçerli testle başarılıysa
+    uyumlu; aksi kısmen. Testi sıklığına göre gecikmiş kontrolün eski sonucu sayılmaz (`obligation.stale_test_unassessed`).
+    Geçerli istisnası olan ve uyumsuz olmayan yükümlülük "istisnalı"dır; istisnasız durum `base_state`te kalır.
+    Pasif ve testi gecikmiş kontroller ayrıca listelenir."""
+    controls = rows(db, """SELECT k.id, k.code, k.name, k.active, k.frequency, k.test_frequency,
+        (SELECT x.status FROM tdr_executions x WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC LIMIT 1)
+        AS last_status, (SELECT x.executed_at FROM tdr_executions x WHERE x.control_id=k.id ORDER BY x.executed_at DESC,
+        x.id DESC LIMIT 1) AS last_executed_at FROM tdr_controls k
         JOIN tdr_obligation_controls m ON m.control_id=k.id WHERE m.obligation_id=? ORDER BY k.code""", (obligation_id,))
+    for k in controls:
+        k["test_state"] = test_state(k, {"executed_at": k["last_executed_at"]} if k["last_executed_at"] else None)["state"]
     ids = [k["id"] for k in controls] or [0]
     findings = rows(db, f"""SELECT id, code, title, severity, status FROM tdr_findings WHERE status IN ('open','in_progress')
         AND control_id IN ({','.join('?' * len(ids))}) ORDER BY id DESC""", ids)
     exceptions = rows(db, """SELECT id, code, title, end_date, status FROM tdr_policy_exceptions WHERE status='approved'
         AND end_date >= ? AND (obligation_id=? OR control_id IN (SELECT control_id FROM tdr_obligation_controls
         WHERE obligation_id=?))""", (_today(), obligation_id, obligation_id))
-    statuses = [k["last_status"] for k in controls if k["active"]]
-    if not controls:
-        state = "not_assessed"
+    stale_rule = policy(db, "obligation.stale_test_unassessed", True)
+    active = [k for k in controls if k["active"]]
+    stale = [k for k in active if k["last_status"] and k["test_state"] == "overdue"]
+    fresh = [k for k in active if k["last_status"] and not (stale_rule and k["test_state"] == "overdue")]
+    statuses = [k["last_status"] for k in fresh]
+    if not active:
+        base = "not_assessed"
     elif "fail" in statuses or findings:
-        state = "non_compliant"
-    elif statuses and all(s == "pass" for s in statuses):
-        state = "compliant"
+        base = "non_compliant"
+    elif not statuses:
+        base = "not_assessed"
+    elif len(fresh) == len(active) and all(s == "pass" for s in statuses):
+        base = "compliant"
     else:
-        state = "partial"
-    return {"state": state, "controls": controls, "findings": findings, "exceptions": exceptions}
+        base = "partial"
+    state = "exception" if exceptions and base != "non_compliant" else base
+    return {"state": state, "base_state": base, "controls": controls, "findings": findings, "exceptions": exceptions,
+            "inactive_controls": [{"id": k["id"], "code": k["code"], "name": k["name"]} for k in controls if not k["active"]],
+            "stale_controls": [{"id": k["id"], "code": k["code"], "name": k["name"], "last_executed_at": k["last_executed_at"]}
+                               for k in stale]}
 
 
 def obligation_context(c):
@@ -162,6 +201,10 @@ def obligation_context(c):
         ON m.process_id=p.id WHERE m.control_id IN ({marks}) ORDER BY p.name""", ids)
     item["documents"] = rows(c.db, f"""SELECT DISTINCT d.id, d.code, d.title, d.status FROM tdr_documents d JOIN
         tdr_control_documents m ON m.document_id=d.id WHERE m.control_id IN ({marks}) ORDER BY d.code""", ids)
+    item["reviews"] = [{**r, "changes": json.loads(r.pop("changes_json") or "null")} for r in rows(
+        c.db, """SELECT occurred_at, actor, method, changes_json FROM tdr_audit_log WHERE object_type='obligations'
+        AND object_id=? AND method IN ('CHANGE_REVIEW','REVIEW_COMPLETE') ORDER BY occurred_at DESC, id DESC LIMIT 20""",
+        (str(item["id"]),))]
     return item
 
 
@@ -185,20 +228,28 @@ def obligation_links(c):
     return obligation_context(c)
 
 
+STATES = ("compliant", "partial", "non_compliant", "not_assessed", "exception")
+
+
 def obligations_summary(c):
     authz.check(c.principal, OBLIGATIONS, "read")
-    out, by_regulator = {"compliant": 0, "partial": 0, "non_compliant": 0, "not_assessed": 0}, {}
+    out, by_regulator = {s: 0 for s in STATES}, {}
     items = []
     for o in rows(c.db, "SELECT id, code, title, regulator, source, article, criticality, owner, review_date FROM "
                         "tdr_obligations WHERE status='active' AND applicability='applicable' ORDER BY code"):
         st = obligation_state(c.db, o["id"])
         out[st["state"]] += 1
-        reg = by_regulator.setdefault(o["regulator"] or "other", {"compliant": 0, "partial": 0, "non_compliant": 0,
-                                                                  "not_assessed": 0})
+        reg = by_regulator.setdefault(o["regulator"] or "other", {s: 0 for s in STATES})
         reg[st["state"]] += 1
-        items.append({**o, "state": st["state"], "controls": len(st["controls"]), "findings": len(st["findings"]),
-                      "exceptions": len(st["exceptions"])})
-    return {"counts": out, "by_regulator": by_regulator, "items": items}
+        items.append({**o, "state": st["state"], "base_state": st["base_state"], "controls": len(st["controls"]),
+                      "findings": len(st["findings"]), "exceptions": len(st["exceptions"]),
+                      "stale": len(st["stale_controls"]), "inactive": len(st["inactive_controls"])})
+    # KNT-AN-24 (K-067): incelemedeki yükümlülükler özetten düşmez, ayrıca izlenir
+    under_review = rows(c.db, """SELECT id, code, title, regulator, owner, review_date, updated_at FROM tdr_obligations
+        WHERE status='active' AND applicability='under_review' ORDER BY updated_at, code""")
+    out["under_review"] = len(under_review)
+    return {"counts": out, "by_regulator": by_regulator, "items": items, "under_review": under_review,
+            "review_overdue": [o for o in items if o["review_date"] and str(o["review_date"]) < _today()]}
 
 
 def change_review(c):
@@ -212,10 +263,70 @@ def change_review(c):
         raise crud.Invalid("Değişikliği kısaca açıklayın (ne değişti, yürürlük tarihi)")
     c.db.execute("UPDATE tdr_obligations SET applicability='under_review', updated_at=? WHERE id=?", (utcnow(), o["id"]))
     audit.log(c.db, c.principal, "CHANGE_REVIEW", "obligations", o["id"], {"note": note})
-    if o["owner"]:
-        _notify(c.db, "exception.requested", f"Mevzuat değişikliği incelemesi: {o['code']} {o['title']}", note,
+    if o["owner"]:                                           # KNT-AN-23 (K-067): kendi olay türüyle
+        _notify(c.db, "obligation.change_review", f"Mevzuat değişikliği incelemesi: {o['code']} {o['title']}", note,
                 users=[o["owner"]], link=f"#/r/obligations/{o['id']}", object_type="obligations", object_id=o["id"])
     return obligation_context(c)
+
+
+def complete_review(c):
+    """KNT-AN-24 (K-067): {applicability: applicable|not_applicable, note, effective_date?, review_date?, control_ids?}:
+    değişiklik incelemesini sonuçlandırır. Etkilenen kontroller yükümlülüğe eşli kontrollerden seçilir; sahiplerine
+    bildirilir. Sonuç ve gerekçe yükümlülüğün inceleme geçmişinde (denetim izi) kalır."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, OBLIGATIONS, "write")
+    second_line_guard(c.db, c.principal)
+    o = crud.get(c.db, OBLIGATIONS, c.params["id"])
+    if o["applicability"] != "under_review":
+        raise crud.Conflict("Yükümlülük incelemede değil; önce değişiklik incelemesi başlatın")
+    result = c.body.get("applicability")
+    if result not in ("applicable", "not_applicable"):
+        raise crud.Invalid("İnceleme sonucunu seçin: uygulanır veya uygulanmaz")
+    note = str(c.body.get("note") or "").strip()
+    if len(note) < 10:
+        raise crud.Invalid("İnceleme sonucunu açıklayın (en az 10 karakter): ne değişti, ne yapılacak?")
+    effective = _date(c.body.get("effective_date"), "Yeni yürürlük tarihi")
+    review = _date(c.body.get("review_date"), "Sonraki gözden geçirme tarihi")
+    affected = _ids(c.body.get("control_ids") or [], "Etkilenen kontroller")
+    linked = {r["control_id"] for r in rows(c.db, "SELECT control_id FROM tdr_obligation_controls WHERE obligation_id=?",
+                                            (o["id"],))}
+    if set(affected) - linked:
+        raise crud.Invalid("Etkilenen kontroller yükümlülüğe eşli kontrollerden seçilir; önce eşlemeyi güncelleyin")
+    controls = rows(c.db, f"SELECT id, code, name, owner FROM tdr_controls WHERE id IN ({','.join('?' * len(affected))})",
+                    affected) if affected else []
+    c.db.execute("UPDATE tdr_obligations SET applicability=?, effective_date=COALESCE(?, effective_date), "
+                 "review_date=COALESCE(?, review_date), updated_at=? WHERE id=?", (result, effective, review, utcnow(), o["id"]))
+    audit.log(c.db, c.principal, "REVIEW_COMPLETE", "obligations", o["id"],
+              {"applicability": result, "note": note, "effective_date": effective, "review_date": review,
+               "affected_controls": [k["code"] for k in controls]}, description=f"{o['code']}: inceleme tamamlandı")
+    for k in controls:
+        if k["owner"]:
+            _notify(c.db, "obligation.change_review", f"Mevzuat değişikliği kontrolünüzü etkiliyor: {k['code']} {k['name']}",
+                    f"{o['code']} {o['title']} incelemesi tamamlandı: {note}"
+                    + (f"\nYeni yürürlük tarihi: {effective}." if effective else "")
+                    + "\nKontrol tanımını ve icra adımlarını gözden geçirin.", users=[k["owner"]],
+                    link=f"#/r/controls/{k['id']}", object_type="controls", object_id=k["id"])
+    return obligation_context(c)
+
+
+@reminder
+def obligation_reminders(db, app):
+    """KNT-AN-24 (K-067): gözden geçirme tarihi yaklaşan veya geçen yükümlülük için sahibine günlük hatırlatma
+    (aynı tarih ve aşama için bir kez)."""
+    if not app.enabled("grc"):
+        return 0
+    limit = (date.today() + timedelta(days=int(policy(db, "obligation.review_warning_days", 14)))).isoformat()
+    n = 0
+    for o in rows(db, "SELECT id, code, title, owner, review_date FROM tdr_obligations WHERE status='active' AND "
+                      "review_date IS NOT NULL AND review_date <= ? AND owner IS NOT NULL ORDER BY review_date", (limit,)):
+        late = str(o["review_date"])[:10] < _today()
+        n += _notify(db, "obligation.change_review",
+                     f"Yükümlülük gözden geçirme {'tarihi geçti' if late else 'zamanı yaklaştı'}: {o['code']} {o['title']}",
+                     f"Gözden geçirme tarihi: {str(o['review_date'])[:10]}. Kaynağın güncelliğini kontrol edin; değişiklik "
+                     "varsa 'Değişiklik incelemesi' başlatın, yoksa sonraki gözden geçirme tarihini güncelleyin.",
+                     users=[o["owner"]], link=f"#/r/obligations/{o['id']}", object_type="obligations", object_id=o["id"],
+                     dedupe=f"ykm-gg:{o['id']}:{str(o['review_date'])[:10]}:{'gecti' if late else 'yaklasti'}")
+    return n
 
 
 # ------------------------------------------------------------------ politika istisnaları
@@ -476,7 +587,71 @@ def expire_exceptions(db):
                    (utcnow(), utcnow(), r["id"]))
         _risk_owner_note(db, r, "İstisna süresi doldu", f"{r['code']} {r['title']} {r['end_date']} itibarıyla sona erdi. "
                          "Gereksinim uygulanıyor değilse yenileme talebi açılmalı veya risk yeniden değerlendirilmeli.")
+        _expiry_followup(db, r)
     return len(expired)
+
+
+def open_renewal(db, exception_id):
+    return one(db, "SELECT id, code, status FROM tdr_policy_exceptions WHERE renewal_of=? AND status IN "
+                   "('requested','approved') ORDER BY id DESC LIMIT 1", (exception_id,))
+
+
+def _expiry_followup(db, ex):
+    """KNT-AN-29 (K-067): süresi dolan ve yenilenmeyen istisna için sahipten kapanış teyidi istenir; konu görev üreten
+    manuel kontrolse olaya bağlı kontrol görevi açılır (gereksinimin yeniden uygulandığı icrayla kanıtlanır)."""
+    if ex.get("closure_confirmed_at") or open_renewal(db, ex["id"]):
+        return None
+    if ex.get("followup_task_id"):                      # takip görevi zaten açıldı (iş yinelenirse ikinci görev açılmaz)
+        return ex["followup_task_id"]
+    task_id = None
+    if policy(db, "exceptions.expiry_followup", True) and ex.get("control_id"):
+        from .control_tasks import _open_task, event_allowed
+        control = one(db, "SELECT * FROM tdr_controls WHERE id=?", (ex["control_id"],))
+        if control and event_allowed(db, control) and (control["performer"] or control["owner"]):
+            days = int(policy(db, "control_task.event_due_days", 5))
+            note = (f"{ex['code']} politika istisnası {str(ex['end_date'])[:10]} tarihinde sona erdi; kontrolün yeniden "
+                    "uygulandığını icrayla kanıtlayın.")
+            task = _open_task(db, control, {"title": f"{control['name']} — istisna sona erdi ({ex['code']})"[:300],
+                                            "trigger": "event", "trigger_note": note, "period_start": _today(),
+                                            "due_date": (date.today() + timedelta(days=days)).isoformat()},
+                              None, notify_text=f"Olay: {note}\n")
+            task_id = task["id"]
+            db.execute("UPDATE tdr_policy_exceptions SET followup_task_id=? WHERE id=?", (task_id, ex["id"]))
+            audit.log(db, SYSTEM, "CREATE", "control_tasks", task_id, {"trigger": "event", "exception": ex["code"]})
+    _notify(db, "exception.expiring", f"İstisna sona erdi, kapanış teyidi bekleniyor: {ex['code']} {ex['title']}",
+            "Gereksinim yeniden uygulanıyorsa istisna kaydında 'Kapanışı teyit et' ile ne yapıldığını yazın; sürmesi "
+            "gerekiyorsa yenileme talebi açın." + (" Kontrolün icrası için olaya bağlı görev açıldı." if task_id else ""),
+            users=[ex["owner"]], link=f"#/r/policy_exceptions/{ex['id']}", object_type="policy_exceptions",
+            object_id=ex["id"], dedupe=f"ist-teyit:{ex['id']}")
+    return task_id
+
+
+def needs_confirmation(db, ex):
+    return (_effective_status(ex) == "expired" and not ex.get("closure_confirmed_at")
+            and not open_renewal(db, ex["id"]))
+
+
+def confirm_closure(c):
+    """KNT-AN-29 (K-067): {note}: istisna sahibi veya Yönetici, süresi dolan istisnanın konusunun yeniden uygulandığını
+    teyit eder. Teyit edilmeyen ve yenilenmeyen istisna İşlerim'de ve sağlık kontrolünde kalır."""
+    authz.require_human(c.principal)
+    ex = crud.get(c.db, EXCEPTIONS, c.params["id"])
+    if c.principal.role != "ADMIN" and c.principal.username != ex["owner"]:
+        raise crud.Forbidden("Kapanışı istisna sahibi veya Yönetici teyit eder")
+    if _effective_status(ex) != "expired":
+        raise crud.Conflict("Yalnızca süresi dolmuş istisnanın kapanışı teyit edilir")
+    if ex["closure_confirmed_at"]:
+        raise crud.Conflict("Kapanış zaten teyit edildi")
+    if open_renewal(c.db, ex["id"]):
+        raise crud.Conflict("Açık yenileme talebi var; kapanış teyidi gerekmez")
+    note = str(c.body.get("note") or "").strip()
+    if len(note) < 10:
+        raise crud.Invalid("Gereksinimin nasıl yeniden uygulandığını yazın (en az 10 karakter)")
+    now = utcnow()
+    c.db.execute("UPDATE tdr_policy_exceptions SET closure_confirmed_by=?, closure_confirmed_at=?, closure_note=?, "
+                 "updated_at=? WHERE id=?", (c.principal.username, now, note[:2000], now, ex["id"]))
+    audit.log(c.db, c.principal, "CONFIRM_CLOSURE", "policy_exceptions", ex["id"], {"note": note})
+    return exception_context_data(c.db, ex["id"])
 
 
 @reminder
@@ -561,6 +736,9 @@ def exception_context_data(db, exception_id, principal=None):
     ex["max_renewals"] = int(policy(db, "exceptions.max_renewals", 2))
     ex["max_days"] = int(policy(db, "exceptions.max_days", 365))
     ex["warning_days"] = int(policy(db, "exceptions.warning_days", 14))
+    ex["needs_confirmation"] = needs_confirmation(db, ex)
+    ex["followup_task"] = one(db, "SELECT id, code, status, result FROM tdr_control_tasks WHERE id=?",
+                              (ex["followup_task_id"],)) if ex["followup_task_id"] else None
     return ex
 
 
@@ -700,9 +878,16 @@ def close_campaign(c):
     authz.check(c.principal, CAMPAIGNS, "write")
     if campaign["status"] != "open":
         raise crud.Conflict("Yalnızca açık kampanya kapatılır")
-    doc = crud.get(c.db, RESOURCES["documents"], campaign["document_id"])
-    people = rows(c.db, "SELECT username, display_name, status, acknowledged_at, revision FROM tdr_attestations "
-                        "WHERE campaign_id=? ORDER BY username", (campaign["id"],))
+    _close_campaign(c.db, campaign, c.principal)
+    return campaign_context_data(c.db, campaign["id"])
+
+
+def _close_campaign(db, campaign, principal, auto_days=None):
+    """Kapanış: sonuç dosyası kanıt olur, politikaya eşli kontrollere bağlanır. auto_days: son tarihten bu kadar gün
+    sonra günlük işin kendiliğinden kapatması (KNT-AN-31)."""
+    doc = crud.get(db, RESOURCES["documents"], campaign["document_id"])
+    people = rows(db, "SELECT username, display_name, status, acknowledged_at, revision FROM tdr_attestations "
+                      "WHERE campaign_id=? ORDER BY username", (campaign["id"],))
     buffer = io.StringIO()
     writer = SafeCsv(buffer)
     writer.writerow(["Kullanıcı", "Ad", "Durum", "Beyan zamanı", "Doküman revizyonu"])
@@ -710,20 +895,124 @@ def close_campaign(c):
         writer.writerow([p["username"], p["display_name"] or "", "Okudu, kabul etti" if p["status"] == "acknowledged" else
                          "Beyan vermedi", p["acknowledged_at"] or "", p["revision"] or ""])
     done = sum(1 for p in people if p["status"] == "acknowledged")
-    evidence_id = crud.insert(c.db, RESOURCES["evidence"], {
+    evidence_id = crud.insert(db, RESOURCES["evidence"], {
         "title": f"Okundu beyanı sonuçları — {doc['title']} ({campaign['code']})",
-        "description": f"{len(people)} kişiden {done} beyan ({round(100 * done / len(people)) if people else 0}%).",
-        "source": "system", "period_start": str(campaign["launched_at"])[:10], "period_end": _today()}, c.principal)
-    store_file(c.db, evidence_id, f"okundu-beyani-{campaign['code']}.csv", ("﻿" + buffer.getvalue()).encode("utf-8"),
-               c.principal.username)
-    for r in rows(c.db, "SELECT control_id FROM tdr_control_documents WHERE document_id=?", (doc["id"],)):
-        c.db.execute("INSERT INTO tdr_evidence_controls (evidence_id, control_id) VALUES (?,?) ON CONFLICT DO NOTHING",
-                     (evidence_id, r["control_id"]))
-    c.db.execute("UPDATE tdr_attestation_campaigns SET status='closed', closed_at=?, evidence_id=?, updated_at=? WHERE id=?",
-                 (utcnow(), evidence_id, utcnow(), campaign["id"]))
-    audit.log(c.db, c.principal, "CLOSE", "attestation_campaigns", campaign["id"], {"acknowledged": done,
-                                                                                    "people": len(people)})
+        "description": f"{len(people)} kişiden {done} beyan ({round(100 * done / len(people)) if people else 0}%)."
+                       + (f" Son tarihten {auto_days} gün sonra kendiliğinden kapandı." if auto_days else ""),
+        "source": "system", "period_start": str(campaign["launched_at"])[:10], "period_end": _today()}, principal)
+    store_file(db, evidence_id, f"okundu-beyani-{campaign['code']}.csv", ("﻿" + buffer.getvalue()).encode("utf-8"),
+               principal.username)
+    for r in rows(db, "SELECT control_id FROM tdr_control_documents WHERE document_id=?", (doc["id"],)):
+        db.execute("INSERT INTO tdr_evidence_controls (evidence_id, control_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                   (evidence_id, r["control_id"]))
+    db.execute("UPDATE tdr_attestation_campaigns SET status='closed', closed_at=?, evidence_id=?, updated_at=? WHERE id=?",
+               (utcnow(), evidence_id, utcnow(), campaign["id"]))
+    audit.log(db, principal, "CLOSE", "attestation_campaigns", campaign["id"], {"acknowledged": done,
+                                                                                "people": len(people), "auto": bool(auto_days)})
+    return evidence_id
+
+
+def _new_people(db, campaign):
+    have = {r["username"] for r in rows(db, "SELECT username FROM tdr_attestations WHERE campaign_id=?", (campaign["id"],))}
+    return [p for p in _audience(db, campaign) if p["username"] not in have]
+
+
+def add_members(c):
+    """KNT-AN-32 (K-067): açık kampanyaya, başlatıldıktan sonra işe başlayan veya hedef birime katılan kişileri ekler."""
+    authz.require_human(c.principal)
+    campaign = crud.get(c.db, CAMPAIGNS, c.params["id"])
+    authz.check(c.principal, CAMPAIGNS, "write")
+    if campaign["status"] != "open":
+        raise crud.Conflict("Yalnızca açık kampanyaya kişi eklenir")
+    people = _new_people(c.db, campaign)
+    if not people:
+        raise crud.Conflict("Kampanyaya eklenecek yeni kişi yok; hedef kitledeki herkes listede")
+    now = utcnow()
+    for p in people:
+        c.db.execute("INSERT INTO tdr_attestations (campaign_id, username, display_name, status, revision, created_at) "
+                     "VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                     (campaign["id"], p["username"], p["display_name"], "pending", campaign["revision"], now))
+    audit.log(c.db, c.principal, "ADD_MEMBERS", "attestation_campaigns", campaign["id"],
+              {"added": [p["username"] for p in people]})
+    doc = crud.get(c.db, RESOURCES["documents"], campaign["document_id"])
+    _notify(c.db, "attestation.assigned", f"Okundu beyanı: {doc['title']}",
+            f"{campaign['title']}\n{campaign['statement']}\nSon tarih: {campaign['due_date']}",
+            users=[p["username"] for p in people], link="#/my-work", object_type="attestation_campaigns",
+            object_id=campaign["id"])
     return campaign_context_data(c.db, campaign["id"])
+
+
+def _managers(db, usernames):
+    """Kişilerin birim yöneticileri: yönetici kullanıcı adı → geciken kişiler."""
+    if not usernames:
+        return {}
+    out = {}
+    for r in rows(db, f"""SELECT DISTINCT o.manager, u.username, u.display_name FROM users u JOIN tdr_user_units m
+            ON m.user_id=u.id JOIN tdr_org_units o ON o.id=m.org_unit_id WHERE o.manager IS NOT NULL AND o.manager<>''
+            AND u.username IN ({','.join('?' * len(usernames))})""", list(usernames)):
+        out.setdefault(r["manager"], []).append(r["display_name"] or r["username"])
+    return out
+
+
+@reminder
+def attestation_reminders(db, app):
+    """KNT-AN-31 (K-067): son tarihten önce beyan vermeyenlere hatırlatma; son tarih geçince kişiye, birim yöneticisine
+    ve kampanyayı açana üst bildirim (bir kez); son tarih + `attestation.auto_close_days` gün sonra kendiliğinden kapanış."""
+    if not app.enabled("grc"):
+        return 0
+    today = date.today()
+    days, auto = int(policy(db, "attestation.reminder_days", 3)), int(policy(db, "attestation.auto_close_days", 30))
+    n = 0
+    for k in rows(db, "SELECT * FROM tdr_attestation_campaigns WHERE status='open' ORDER BY id"):
+        due = date.fromisoformat(str(k["due_date"])[:10])
+        pending = rows(db, "SELECT username, display_name FROM tdr_attestations WHERE campaign_id=? AND status='pending' "
+                           "ORDER BY username", (k["id"],))
+        link = f"#/r/attestation_campaigns/{k['id']}"
+        if auto and today > due + timedelta(days=auto):
+            _close_campaign(db, k, SYSTEM, auto_days=auto)
+            n += _notify(db, "attestation.overdue", f"Okundu beyanı kampanyası kendiliğinden kapandı: {k['title']}",
+                         f"Son tarihten {auto} gün sonra kapandı; {len(pending)} kişi beyan vermedi. Sonuç dosyası "
+                         "kanıt olarak kaydedildi.", users=[k["created_by"]], link=link,
+                         object_type="attestation_campaigns", object_id=k["id"], dedupe=f"okb-kapanis:{k['id']}")
+            continue
+        if not pending:
+            continue
+        users = [p["username"] for p in pending]
+        if today <= due:
+            if days and (due - today).days <= days:
+                n += _notify(db, "attestation.assigned", f"Okundu beyanı son tarihi yaklaşıyor: {k['title']}",
+                             f"{k['statement']}\nSon tarih: {k['due_date']}.", users=users, link="#/my-work",
+                             object_type="attestation_campaigns", object_id=k["id"],
+                             dedupe=f"okb-hatirlatma:{k['id']}:{k['due_date']}")
+            continue
+        n += _notify(db, "attestation.overdue", f"Okundu beyanınız gecikti: {k['title']}",
+                     f"Son tarih {k['due_date']} idi. Politikayı okuyup beyanınızı İşlerim ekranından verin.",
+                     users=users, link="#/my-work", object_type="attestation_campaigns", object_id=k["id"],
+                     dedupe=f"okb-gecikme:{k['id']}:{k['due_date']}")
+        for manager, names in _managers(db, users).items():
+            n += _notify(db, "attestation.overdue", f"Ekibinizde okundu beyanı geciken kişiler: {k['title']}",
+                         f"Son tarih {k['due_date']} idi. Beyan vermeyenler: {', '.join(sorted(names)[:50])}.",
+                         users=[manager], link=link, object_type="attestation_campaigns", object_id=k["id"],
+                         dedupe=f"okb-ust:{k['id']}:{k['due_date']}")
+        n += _notify(db, "attestation.overdue", f"Okundu beyanı gecikti: {k['title']}",
+                     f"{len(pending)} kişi son tarihe ({k['due_date']}) kadar beyan vermedi."
+                     + (f" Kampanya son tarihten {auto} gün sonra kendiliğinden kapanır." if auto else ""),
+                     users=[k["created_by"]], link=link, object_type="attestation_campaigns", object_id=k["id"],
+                     dedupe=f"okb-ust:{k['id']}:{k['due_date']}")
+    return n
+
+
+def outdated_attestations(db):
+    """KNT-AN-32 (K-067): son okundu beyanı kampanyası eski revizyon için yapılmış yayımlanmış politikalar."""
+    out = []
+    for r in rows(db, """SELECT d.id, d.code, d.title, d.current_revision, MAX(k.revision) AS revision
+            FROM tdr_documents d JOIN tdr_attestation_campaigns k ON k.document_id=d.id
+            WHERE d.status IN ('published','active') AND k.status IN ('open','closed') AND k.revision IS NOT NULL
+            GROUP BY d.id, d.code, d.title, d.current_revision ORDER BY d.code"""):
+        if r["current_revision"] and r["revision"] < r["current_revision"]:
+            out.append({"id": r["id"], "code": r["code"], "title": r["title"],
+                        "detail": f"Son beyan revizyon {r['revision']} için; geçerli revizyon {r['current_revision']}"})
+    return out
 
 
 def campaign_context_data(db, campaign_id):
@@ -736,6 +1025,13 @@ def campaign_context_data(db, campaign_id):
     total = len(item["people"])
     done = sum(1 for p in item["people"] if p["status"] == "acknowledged")
     item["progress"] = {"total": total, "acknowledged": done, "pct": round(100 * done / total, 1) if total else None}
+    item["new_eligible"] = len(_new_people(db, item)) if item["status"] == "open" else 0          # KNT-AN-32
+    current = one(db, "SELECT current_revision FROM tdr_documents WHERE id=?", (item["document_id"],))
+    current = current["current_revision"] if current else None
+    item["revision_changed"] = ({"campaign": item["revision"], "current": current}
+                                if item["status"] != "draft" and item["revision"] and current
+                                and current != item["revision"] else None)
+    item["auto_close_days"] = int(policy(db, "attestation.auto_close_days", 30))
     return item
 
 
@@ -833,6 +1129,9 @@ def register(app):
     app.route("GET", API + "/obligations/{id}/context", obligation_context)
     app.route("POST", API + "/obligations/{id}/links", obligation_links)
     app.route("POST", API + "/obligations/{id}/change-review", change_review)
+    app.route("POST", API + "/obligations/{id}/complete-review", complete_review)
+    app.route("POST", API + "/policy_exceptions/{id}/confirm-closure", confirm_closure)
+    app.route("POST", API + "/attestation_campaigns/{id}/add-members", add_members)
     app.route("POST", API + "/policy_exceptions/{id}/decide", decide_exception)
     app.route("POST", API + "/policy_exceptions/{id}/revoke", revoke_exception)
     app.route("POST", API + "/policy_exceptions/{id}/close", close_exception)

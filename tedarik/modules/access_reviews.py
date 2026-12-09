@@ -11,14 +11,15 @@ parametreyle ve yalnızca görev tablosuna yapılır.
 """
 import io
 import json
+from datetime import date, timedelta
 
-from .. import audit, auth as authz, crud
+from .. import audit, auth as authz, crud, people as person_fields
 from ..db import one, rows, utcnow
 from ..files import SafeCsv
 from ..http import API, MAX_UPLOAD_BODY
 from ..schema import RESOURCES, Resource, fk
-from . import reminder  # noqa: F401
-from .core import SECOND_LINE_ROLES, policy, second_line_guard
+from . import reminder
+from .core import POLICY_RULES, SECOND_LINE_ROLES, bool_rule, int_rule, policy, second_line_guard, subset_rule
 from .grc import _date, store_file
 
 M = "grc"
@@ -36,14 +37,63 @@ ITEMS = Resource("access_review_items", "Erişim Gözden Geçirme Kalemleri", {
     "review_id": fk("access_reviews"), "account": "TEXT NOT NULL", "person": "TEXT", "entitlement": "TEXT NOT NULL",
     "last_login": "TEXT", "decision": "TEXT NOT NULL DEFAULT 'pending'", "comment": "TEXT", "decided_by": "TEXT",
     "decided_at": "TIMESTAMP", "remediated": "INTEGER NOT NULL DEFAULT 0", "remediated_at": "TIMESTAMP",
-    "created_at": "TIMESTAMP NOT NULL"},
+    "created_at": "TIMESTAMP NOT NULL",
+    # KNT-AN-35/36 (K-067): hesabın eşleştiği platform kullanıcısı; uygulandı işaretinin notu, işaretleyeni ve kanıtı
+    "matched_user": "TEXT", "remediation_note": "TEXT", "remediated_by": "TEXT",
+    "remediation_evidence_id": fk("evidence", False)},
     module=M, api=("list", "get"), search=("account", "person", "entitlement"), write_roles=SECOND_LINE_ROLES,
     unique=(("review_id", "account", "entitlement"),),
     enums={"decision": ("pending", "keep", "revoke", "modify")})
 
 
+ALL_ROLES = ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER", "AUDITOR", "COMPLIANCE", "VIEWER")
+DEFAULT_POLICIES = {
+    "access_review.reviewer_roles": (list(ALL_ROLES), "Erişim gözden geçireni olabilecek roller. Gözden geçiren etkin bir "
+                                                      "iç kullanıcı olmalıdır; dış denetçi hiçbir zaman olamaz (KNT-AN-35)."),
+    "access_review.reminder_days": (3, "Erişim gözden geçirmesinin son tarihinden bu kadar gün önce gözden geçirene "
+                                       "hatırlatma gider; son tarih geçince haftada bir gözden geçirene ve açana gecikme "
+                                       "bildirimi gider. 0: önceden hatırlatma yok (KNT-AN-36)."),
+    "access_review.remediation_separation": (True, "true: kaldırma/değiştirme kararını veren kişi 'Uygulandı' işaretini "
+                                                   "koyamaz; uygulamayı başka bir ikinci hat kullanıcısı teyit eder (KNT-AN-36)."),
+}
+POLICY_RULES.update({
+    "access_review.reviewer_roles": subset_rule(ALL_ROLES, "Roller", allow_empty=False),
+    "access_review.reminder_days": int_rule(0, 60, "Hatırlatma (gün)"),
+    "access_review.remediation_separation": bool_rule("Değer"),
+})
+
+
+def reviewer_allowed(db, username, principal):
+    """KNT-AN-35 (K-067): kişinin işleminde gözden geçiren, politikadaki rollerden birine sahip etkin iç kullanıcı
+    olmalıdır (kişi alanı denetimi kullanıcının var olduğunu ve etkin olduğunu ayrıca sağlar)."""
+    if not username or not person_fields._strict(principal):
+        return
+    roles = policy(db, "access_review.reviewer_roles", list(ALL_ROLES)) or list(ALL_ROLES)
+    if username not in authz.role_holders(db, roles):
+        names = ", ".join(authz.ROLES.get(r, r) for r in roles)
+        raise crud.Invalid(f"Gözden geçiren: «{username}» bu işe atanamaz. Etkin bir iç kullanıcı ve şu rollerden biri "
+                           f"olmalı: {names}")
+
+
+def matched_user(db, account, person=None):
+    """KNT-AN-35 (K-067): kalemdeki hesabın veya kişinin eşleştiği platform kullanıcısı (kendine karar yasağı için)."""
+    for value in (account, person):
+        username, _ = person_fields.lookup(db, value, any_state=True)
+        if username:
+            return username
+    return None
+
+
+def _own(db, item, principal):
+    """Kalem karar verenin kendisine mi ait? Hesap adı, eşleşen kullanıcı veya (eski kayıtta) anlık eşleşme."""
+    who = item.get("matched_user") or matched_user(db, item["account"], item.get("person"))
+    return principal.username in (item["account"], who)
+
+
 def _review_rules(db, data, current, principal):
     _date({**(current or {}), **data}.get("due_date"), "Son tarih")
+    if data.get("reviewer") and (current is None or data["reviewer"] != current.get("reviewer")):
+        reviewer_allowed(db, data["reviewer"], principal)
     if current is None:
         data["created_by"] = principal.username if principal else "system"
         data["status"] = "draft"
@@ -89,9 +139,10 @@ def load_items(c):
                (review["id"], account, entitlement)):
             continue
         c.db.execute("INSERT INTO tdr_access_review_items (review_id, account, person, entitlement, last_login, decision, "
-                     "created_at) VALUES (?,?,?,?,?,?,?)", (review["id"], account[:200], (item.get("person") or None),
-                                                             entitlement[:300], item.get("last_login") or None,
-                                                             "pending", now))
+                     "created_at, matched_user) VALUES (?,?,?,?,?,?,?,?)",
+                     (review["id"], account[:200], (item.get("person") or None), entitlement[:300],
+                      item.get("last_login") or None, "pending", now,
+                      matched_user(c.db, account, item.get("person"))))
         added += 1
     audit.log(c.db, c.principal, "IMPORT", "access_reviews", review["id"], {"added": added})
     return context_data(c.db, review["id"])
@@ -106,6 +157,7 @@ def launch(c):
         raise crud.Conflict("Gözden geçirme zaten başlamış")
     if not one(c.db, "SELECT id FROM tdr_access_review_items WHERE review_id=? LIMIT 1", (review["id"],)):
         raise crud.Invalid("Önce hesap–yetki listesini yükleyin")
+    reviewer_allowed(c.db, review["reviewer"], c.principal)
     c.db.execute("UPDATE tdr_access_reviews SET status='open', launched_at=?, updated_at=? WHERE id=?",
                  (utcnow(), utcnow(), review["id"]))
     audit.log(c.db, c.principal, "LAUNCH", "access_reviews", review["id"], None)
@@ -130,7 +182,7 @@ def decide(c):
         raise crud.Invalid("Karar: kalsın, kaldırılsın veya değiştirilsin")
     if decision in ("revoke", "modify") and not comment:
         raise crud.Invalid("Kaldırma veya değişiklik için açıklama gerekli")
-    if item["account"] == c.principal.username:
+    if _own(c.db, item, c.principal):
         raise crud.Forbidden("Kendi erişiminiz hakkında karar veremezsiniz")
     c.db.execute("UPDATE tdr_access_review_items SET decision=?, comment=?, decided_by=?, decided_at=? WHERE id=?",
                  (decision, comment or None, c.principal.username, utcnow(), item["id"]))
@@ -150,7 +202,7 @@ def bulk_keep(c):
     n = 0
     for item_id in ids:
         item = one(c.db, "SELECT * FROM tdr_access_review_items WHERE id=? AND review_id=?", (item_id, review["id"]))
-        if item and item["decision"] == "pending" and item["account"] != c.principal.username:
+        if item and item["decision"] == "pending" and not _own(c.db, item, c.principal):
             c.db.execute("UPDATE tdr_access_review_items SET decision='keep', decided_by=?, decided_at=? WHERE id=?",
                          (c.principal.username, utcnow(), item_id))
             n += 1
@@ -159,14 +211,34 @@ def bulk_keep(c):
 
 
 def remediated(c):
+    """{note, evidence_id?}: kaldırma/değiştirme kararının hedef sistemde uygulandığı işaretlenir (KNT-AN-36, K-067):
+    ne yapıldığı yazılır, isteğe bağlı kanıt bağlanır; kararı veren kişi işaretleyemez (politika)."""
     authz.require_human(c.principal)
     item = crud.get(c.db, ITEMS, c.params["id"])
     authz.check(c.principal, REVIEWS, "write")
     second_line_guard(c.db, c.principal)
     if item["decision"] not in ("revoke", "modify"):
         raise crud.Invalid("Yalnızca kaldırma/değişiklik kararı uygulanır")
-    c.db.execute("UPDATE tdr_access_review_items SET remediated=1, remediated_at=? WHERE id=?", (utcnow(), item["id"]))
-    audit.log(c.db, c.principal, "REMEDIATE", "access_review_items", item["id"], None)
+    if item["remediated"]:
+        raise crud.Conflict("Bu kararın uygulandığı zaten işaretlendi")
+    if policy(c.db, "access_review.remediation_separation", True) and item["decided_by"] == c.principal.username:
+        raise crud.Forbidden("Kararı veren kişi uygulandığını işaretleyemez; uygulamayı başka bir ikinci hat kullanıcısı "
+                             "teyit eder")
+    note = str(c.body.get("note") or "").strip()
+    if len(note) < 5:
+        raise crud.Invalid("Hedef sistemde ne yapıldığını yazın (ör. talep numarası, kaldırılan rol)")
+    evidence_id = c.body.get("evidence_id")
+    if evidence_id not in (None, ""):
+        if type(evidence_id) is not int:
+            raise crud.Invalid("Kanıt kimliği geçersiz")
+        crud.get(c.db, RESOURCES["evidence"], evidence_id)
+    else:
+        evidence_id = None
+    now = utcnow()
+    c.db.execute("UPDATE tdr_access_review_items SET remediated=1, remediated_at=?, remediated_by=?, remediation_note=?, "
+                 "remediation_evidence_id=? WHERE id=?", (now, c.principal.username, note[:2000], evidence_id, item["id"]))
+    audit.log(c.db, c.principal, "REMEDIATE", "access_review_items", item["id"],
+              {"note": note, "evidence_id": evidence_id})
     return crud.get(c.db, ITEMS, item["id"])
 
 
@@ -183,11 +255,13 @@ def complete(c):
         raise crud.Conflict(f"{pending} satırda karar bekleniyor")
     buffer = io.StringIO()
     writer = SafeCsv(buffer)
-    writer.writerow(["Hesap", "Kişi", "Yetki", "Son giriş", "Karar", "Açıklama", "Karar veren", "Karar zamanı", "Uygulandı"])
+    writer.writerow(["Hesap", "Kişi", "Yetki", "Son giriş", "Karar", "Açıklama", "Karar veren", "Karar zamanı", "Uygulandı",
+                     "Uygulama notu"])
     labels = {"keep": "Kalsın", "revoke": "Kaldırılsın", "modify": "Değiştirilsin"}
     for i in items:
         writer.writerow([i["account"], i["person"] or "", i["entitlement"], i["last_login"] or "", labels[i["decision"]],
-                         i["comment"] or "", i["decided_by"], i["decided_at"], "Evet" if i["remediated"] else ""])
+                         i["comment"] or "", i["decided_by"], i["decided_at"], "Evet" if i["remediated"] else "",
+                         i["remediation_note"] or ""])
     revoke = sum(1 for i in items if i["decision"] == "revoke")
     evidence_id = crud.insert(c.db, RESOURCES["evidence"], {
         "title": f"Erişim gözden geçirmesi — {review['system']} ({review['code']})",
@@ -214,7 +288,46 @@ def context_data(db, review_id):
         counts[i["decision"]] = counts.get(i["decision"], 0) + 1
     item["counts"] = counts
     item["open_remediation"] = sum(1 for i in item["items"] if i["decision"] in ("revoke", "modify") and not i["remediated"])
+    item["remediation_separation"] = bool(policy(db, "access_review.remediation_separation", True))
+    item["overdue"] = item["status"] in ("draft", "open") and str(item["due_date"])[:10] < date.today().isoformat()
     return item
+
+
+def overdue_reviews(db, today=None):
+    """KNT-AN-36 (K-067): son tarihi geçmiş, tamamlanmamış erişim gözden geçirmeleri (sağlık kontrolü)."""
+    today = (today or date.today()).isoformat()
+    return rows(db, "SELECT id, code, title, system, reviewer, due_date, status FROM tdr_access_reviews WHERE status "
+                    "IN ('draft','open') AND due_date < ? ORDER BY due_date", (today,))
+
+
+@reminder
+def access_review_reminders(db, app):
+    """KNT-AN-36 (K-067): son tarih yaklaşınca gözden geçirene bir kez; geçince haftada bir gözden geçirene ve açana."""
+    if not app.enabled("grc"):
+        return 0
+    from .. import notify
+    today = date.today()
+    days = int(policy(db, "access_review.reminder_days", 3))
+    n = 0
+    for r in rows(db, "SELECT * FROM tdr_access_reviews WHERE status='open' ORDER BY due_date"):
+        due = date.fromisoformat(str(r["due_date"])[:10])
+        pending = one(db, "SELECT COUNT(*) AS n FROM tdr_access_review_items WHERE review_id=? AND decision='pending'",
+                      (r["id"],))["n"]
+        link, left = f"#/r/access_reviews/{r['id']}", (due - today).days
+        if left >= 0:
+            if days and left <= days:
+                n += notify.enqueue(db, "access_review.due", f"Erişim gözden geçirmesi son tarihi yaklaşıyor: {r['title']}",
+                                    f"{r['system']} erişimleri — son tarih {r['due_date']}; {pending} satırda karar "
+                                    "bekleniyor.", users=[r["reviewer"]], link=link, object_type="access_reviews",
+                                    object_id=r["id"], dedupe=f"erg-hatirlatma:{r['id']}:{r['due_date']}")
+            continue
+        week = (-left - 1) // 7
+        n += notify.enqueue(db, "access_review.due", f"Erişim gözden geçirmesi gecikti: {r['title']}",
+                            f"{r['system']} erişimlerinin son tarihi {r['due_date']} idi; {pending} satırda karar "
+                            "bekleniyor. Gözden geçirmeyi tamamlayın.", users=sorted({r["reviewer"], r["created_by"]} - {None}),
+                            link=link, object_type="access_reviews", object_id=r["id"],
+                            dedupe=f"erg-gecikme:{r['id']}:{r['due_date']}:{week}")
+    return n
 
 
 def context(c):
@@ -329,3 +442,6 @@ def seed(db):
     db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                ("servicenow.tasks", json.dumps(TASK_DEFAULTS),
                 "DÖF'lerin ServiceNow'da görev olarak açılması (isteğe bağlı; hesabın görev tablosuna yazma yetkisi gerekir)."))
+    for code, (value, description) in DEFAULT_POLICIES.items():
+        db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                   (code, json.dumps(value), description))

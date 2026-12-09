@@ -155,7 +155,10 @@ class ErisimGozdenGecirme(Base):
         self.assertEqual((done["status"], done["open_remediation"]), ("completed", 1))
         ev = self.ok("GET", f"/evidence/{done['evidence_id']}/context")
         self.assertEqual([c["id"] for c in ev["controls"]], [ctl])
-        self.ok("POST", f"/access_review_items/{ids['eski.calisan']}/remediated", {})
+        self.assertEqual(self.call("POST", f"/access_review_items/{ids['eski.calisan']}/remediated", {})[0], 400)  # not
+        done = self.ok("POST", f"/access_review_items/{ids['eski.calisan']}/remediated",
+                       {"note": "Hesap kapatıldı, talep 4711"})                     # KNT-AN-36 (K-067)
+        self.assertEqual((done["remediated"], done["remediated_by"]), (1, "dev"))
 
 
 class Kriz(Base):

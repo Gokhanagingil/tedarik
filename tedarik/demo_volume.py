@@ -3638,6 +3638,139 @@ class VolumeSections:
                 rel_id = crud.insert(db, C.RELATIONS, relation, admin)
                 audit_log.log(db, admin, "CREATE", C.RELATIONS.name, rel_id, relation)
 
+    def volume_compliance_k067(self):
+        """K-067 (Bölüm 05 [Eksik]) uygulamanın kendi işlevleriyle:
+        - Uyum göstergesinin aylık görüntüsü: bu ay uygulamanın hesabıyla, önceki 11 ay sentetik iyileşme eğrisi (KNT-AN-43).
+        - Denetçi testi: dönem aralığındaki popülasyondan rastgele örneklem ve ayrı tasarım değerlendirmesi; bir kontrolde
+          tasarım yetersiz bulunur ve bulgu açılır (KNT-AN-08, KNT-AN-18).
+        - Yönetici hatalı onaylanmış bir icrayı gerekçeyle yeniden açar; ilk icra geçmişte kalır (KNT-AN-16).
+        - Uyum Sorumlusu bir yükümlülüğün değişiklik incelemesini sonuçlandırır, diğeri incelemede kalır (KNT-AN-24).
+        - Süresi dolan istisnalarda kapanış teyidi istenir ve olaya bağlı kontrol görevi açılır; biri teyit edilir
+          (KNT-AN-29).
+        - Erişim gözden geçirme kalemleri platform kullanıcısıyla eşleşir; uygulandı işaretinde not ve işaretleyen
+          kayıtlıdır (KNT-AN-35, KNT-AN-36)."""
+        from types import SimpleNamespace
+        from .demo_platform import TAG, day, stamp
+        from .modules import access_reviews as AR, compliance as C, control_tasks as T, grc as G
+        db = self.db
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+        auditor = Principal("can.ozturk", "AUDITOR", "session", "Can Öztürk")
+        second_line = Principal("nur.celik", "COMPLIANCE", "session", "Nur Çelik")
+        system = Principal("system", "ADMIN", "system", "Demo")
+        rnd = random.Random(67)
+
+        def ctx(principal, record_id, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+        # 1) aylık gösterge görüntüleri
+        G.snapshot_compliance(db, system)
+        now = one(db, "SELECT period, metrics_json FROM tdr_compliance_snapshots WHERE scope='all' ORDER BY period DESC "
+                      "LIMIT 1")
+        if now:
+            base = json.loads(now["metrics_json"])
+            year, month = int(now["period"][:4]), int(now["period"][5:7])
+            for back in range(1, 12):
+                m = month - back
+                period = f"{year + (m - 1) // 12:04d}-{(m - 1) % 12 + 1:02d}"
+                drift = back * rnd.choice((1.2, 1.6, 2.0))
+                metrics = dict(base, demo=TAG)
+                for key in ("completion_pct", "pass_pct", "task_on_time_pct"):
+                    if base.get(key) is not None:
+                        metrics[key] = round(max(0.0, base[key] - drift), 1)
+                for key in ("findings_open", "findings_overdue", "actions_overdue", "overdue_tests", "task_overdue"):
+                    if base.get(key) is not None:
+                        metrics[key] = int(base[key] + round(back * rnd.choice((0.4, 0.6, 0.8))))
+                db.execute("INSERT INTO tdr_compliance_snapshots (period, scope, standard_id, metrics_json, created_at) "
+                           "VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
+                           (period, "all", None, json.dumps(metrics), f"{period}-01T06:15:00+00:00"))
+        # 2) örneklemli denetçi testi ve tasarım değerlendirmesi
+        start, end = day(-365), day(0)
+        sampled_done = False
+        for k in rows(db, """SELECT c.* FROM tdr_controls c WHERE c.active=1 AND c.execution_mode='manual' AND
+                (SELECT COUNT(*) FROM tdr_control_tasks t WHERE t.control_id=c.id AND t.status='completed') >= 3
+                ORDER BY c.code LIMIT 6"""):
+            population = T.population_rows(db, k["id"], start, end)
+            if len(population) < 3:
+                continue
+            size = max(1, T.suggested_sample(db, k, len(population)))
+            chosen = sorted(t["id"] for t in rnd.sample(population, min(size, len(population))))
+            if not sampled_done:
+                G.record_execution(db, auditor, {
+                    "control_id": k["id"], "status": "pass", "design_result": "effective", "executed_at": stamp(2),
+                    "details": f"{len(population)} icralık popülasyondan {len(chosen)} icra rastgele seçildi; icra "
+                               "notları ve kanıtlar beklenen sonuçla karşılaştırıldı, istisna yok. " + TAG,
+                    "task_ids": chosen, "sampling": {"from": start, "to": end, "method": "random"}})
+                sampled_done = True
+                continue
+            G.record_execution(db, auditor, {
+                "control_id": k["id"], "status": "pass", "design_result": "deficient", "executed_at": stamp(1),
+                "severity": "medium",
+                "details": "İşleyiş testi başarılı; ancak kontrol yalnızca yeni hesapları kapsıyor, rol değişikliklerini "
+                           "kapsamıyor: tasarım riski tam karşılamıyor. " + TAG,
+                "task_ids": chosen[:1], "sampling": {"from": start, "to": end, "method": "judgmental"}})
+            break
+        # 3) hatalı onaylanmış icranın yeniden açılması
+        task = one(db, """SELECT t.id FROM tdr_control_tasks t WHERE t.status='completed' AND t.reviewer IS NOT NULL
+            AND t.reviewed_by IS NOT NULL AND t.finding_id IS NULL AND NOT EXISTS (SELECT 1 FROM
+            tdr_control_task_reopenings r WHERE r.task_id=t.id) ORDER BY t.performed_at DESC, t.id DESC LIMIT 1""")
+        if task:
+            T.reopen(ctx(admin, task["id"], {"reason": "Onaylanan icrada önceki dönemin listesi kullanılmış; doğru "
+                                                      "dönemin listesiyle yeniden yapılmalı (sentetik).",
+                                             "due_date": day(5)}))
+        # 4) mevzuat değişikliği incelemesi: biri sonuçlandı, biri sürüyor
+        obligations = rows(db, """SELECT o.id FROM tdr_obligations o WHERE o.status='active' AND o.applicability='applicable'
+            AND EXISTS (SELECT 1 FROM tdr_obligation_controls m WHERE m.obligation_id=o.id) ORDER BY o.code LIMIT 2""")
+        for n, o in enumerate(obligations):
+            C.change_review(ctx(second_line, o["id"], {"note": "Düzenleyici yeni rehber yayımladı: saklama süresi ve "
+                                                               "raporlama sıklığı değişiyor (sentetik)."}))
+            if n == 0:
+                linked = rows(db, "SELECT control_id FROM tdr_obligation_controls WHERE obligation_id=? ORDER BY control_id "
+                                  "LIMIT 1", (o["id"],))
+                C.complete_review(ctx(second_line, o["id"], {
+                    "applicability": "applicable", "effective_date": day(45), "review_date": day(365),
+                    "note": "Değişiklik kurumu etkiliyor; ilgili kontrolün adımları ve saklama süresi güncellenecek "
+                            "(sentetik).", "control_ids": [r["control_id"] for r in linked]}))
+        # 5) süresi dolan istisnalar: kapanış teyidi ve olaya bağlı kontrol görevi. Görev üreten manuel bir kontrolde
+        #    geçiş süresince onaylanmış iki istisnanın süresi dolmuştur; günlük iş onları "Süresi doldu" yapar.
+        from . import crud
+        subject = one(db, """SELECT id FROM tdr_controls WHERE active=1 AND execution_mode='manual' AND task_trigger<>'none'
+            AND COALESCE(performer, owner) IS NOT NULL ORDER BY id LIMIT 1""")
+        requester = Principal("okan.yildiz", "SUPPLIER_MANAGER", "system", "Okan Yıldız")
+        for title, begun, ended in (
+                ("Yedekleme sunucusunda eski işletim sistemi sürümünün geçiş süresince kullanılması", 100, 12),
+                ("Muhasebe uygulamasında paylaşılan hizmet hesabının geçiş süresince kullanılması", 80, 5)):
+            if not subject or one(db, "SELECT id FROM tdr_policy_exceptions WHERE title=?", (title,)):
+                continue
+            eid = crud.insert(db, C.EXCEPTIONS, {
+                "title": title, "subject_type": "control", "control_id": subject["id"], "scope": "Tek sistem (geçiş süresince)",
+                "justification": "Geçiş projesi tamamlanana kadar gereksinim uygulanamadı. " + TAG,
+                "compensating_controls": "Erişim yalnızca ayrıcalıklı erişim aracından; oturumlar haftalık gözden geçirildi.",
+                "risk_level": "low", "risk_link": "none", "owner": "okan.yildiz", "start_date": day(-begun),
+                "end_date": day(-ended)}, requester)
+            db.execute("UPDATE tdr_policy_exceptions SET status='approved', approver=?, decided_at=?, decision_note=?, "
+                       "created_at=? WHERE id=?", (admin.username, stamp(begun), "Geçiş süresince onaylandı (sentetik).",
+                                                   stamp(begun + 2), eid))
+        C.expire_exceptions(db)
+        expired = rows(db, "SELECT * FROM tdr_policy_exceptions WHERE status='expired' AND closure_confirmed_at IS NULL "
+                           "ORDER BY id")
+        for ex in expired:
+            C._expiry_followup(db, ex)
+        confirm = next((ex for ex in expired if not C.open_renewal(db, ex["id"])), None)
+        if confirm and len(expired) > 1:
+            C.confirm_closure(ctx(admin, confirm["id"], {"note": "Gereksinim yeniden uygulanıyor: telafi edici kontrol "
+                                                                 "kaldırıldı, ana kontrol icra edildi (sentetik)."}))
+        # 6) erişim gözden geçirme: hesap–kullanıcı eşleşmesi ve uygulama notu
+        for item in rows(db, "SELECT id, account, person FROM tdr_access_review_items WHERE matched_user IS NULL"):
+            who = AR.matched_user(db, item["account"], item["person"])
+            if who:
+                db.execute("UPDATE tdr_access_review_items SET matched_user=? WHERE id=?", (who, item["id"]))
+        for k, item in enumerate(rows(db, "SELECT id, decided_by FROM tdr_access_review_items WHERE remediated=1 AND "
+                                          "remediation_note IS NULL ORDER BY id")):
+            by = "nur.celik" if item["decided_by"] != "nur.celik" else "selin.aydin"
+            db.execute("UPDATE tdr_access_review_items SET remediated_by=?, remediation_note=? WHERE id=?",
+                       (by, f"Hedef sistemde hesap kapatıldı / rol daraltıldı; talep REQ-{4100 + k} (sentetik).",
+                        item["id"]))
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -3665,4 +3798,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"),
                    ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"),
                    ("volume_health_history", "insights"), ("volume_risk_governance", "risks"),
-                   ("volume_bcm_k069", "continuity"), ("volume_k070_process_docs", "core"))
+                   ("volume_bcm_k069", "continuity"), ("volume_k070_process_docs", "core"),
+                   ("volume_compliance_k067", "grc"))

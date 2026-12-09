@@ -112,6 +112,9 @@ PAGES.library = async function libraryPage() {
       p.installed ? pill(p.installed.current ? 'Kurulu · güncel' : 'Kurulu · güncelleme var', p.installed.current ? 'good' : 'warn') : pill('Kurulu değil', 'neutral')),
     h('p', {class: 'muted', text: p.name}), h('p', {class: 'small', text: p.description}),
     statStrip([['Madde', fmt.num(p.clauses, 0)], ['Resmî ilişki', fmt.num(p.links, 0)], ['Yayın', fmt.date(p.published)], ['Dil', (p.language || '').toUpperCase()]]),
+    // KNT-AN-03 (K-067): resmî ilişkilerin türü açıkça söylenir
+    p.links && Object.keys(p.link_types || {}).length === 1 && (p.link_types || {}).related ? h('div', {class: 'notice warn small', text: `Paketteki ${fmt.num(p.links, 0)} resmî ilişkinin tamamı "İlgili" türündedir (aynı standart içindeki konu bağları). "İlgili" bulgu etkisi ve entegre denetim gruplaması üretmez; standartlar arası etki yalnızca kurumunuzun eklediği Eşdeğer, Alt küme, Üst küme veya Kesişir ilişkilerinden gelir.`})
+      : p.links ? h('p', {class: 'muted small', text: 'İlişki türleri: ' + Object.entries(p.link_types || {}).map(([k, n]) => `${META.option('clause_links', 'relation', k) || k} ${fmt.num(n, 0)}`).join(' · ')}) : null,
     h('p', {class: 'muted small', text: 'Lisans: ' + (p.license || '—')}),
     p.sources.length ? h('details', {class: 'small'}, h('summary', {text: 'Kaynak ve bütünlük'}), h('ul', {class: 'mini'}, p.sources.map(s => h('li', {}, extLink(s.url), h('span', {class: 'cell-sub mono', text: 'SHA-256 ' + s.sha256}))))) : null,
     h('div', {class: 'toolbar'}, admin ? btn(p.installed ? (p.installed.current ? 'Yeniden kur' : 'Güncelle') : 'Kur', async () => {
@@ -126,6 +129,7 @@ PAGES.library = async function libraryPage() {
     h('td', {class: 'num', text: fmt.num(s.cross_links, 0)})));
   content(
     h('div', {class: 'notice', text: 'Standart maddeleri birbirine ve kontrollere bağlıdır: bir maddede bulgu çıktığında başka standartlarda etkilenen maddeler, bir kontrol test edildiğinde güvence alan tüm maddeler otomatik görünür.'}),
+    d.crosswalk_note ? h('div', {class: 'notice warn', text: d.crosswalk_note}) : null,
     panel(`Kurulu standartlar (${d.standards.length})`, d.standards.length ? h('div', {class: 'tablewrap'}, h('table', {},
       h('thead', {}, h('tr', {}, ['Standart', 'Kaynak', 'Madde', 'Kontrole eşli', 'Diğer standartlarla ilişki'].map((t, i) => h('th', {class: i > 1 ? 'num' : '', text: t})))),
       h('tbody', {}, rows))) : empty('Kurulu standart yok', 'Kütüphaneden kurun veya lisanslı metni içe aktarın.')),
@@ -606,50 +610,69 @@ PAGES.audit = async function auditWorkspace(parts, params) {
 
 // ------------------------------------------------------------------ izlenebilirlik: standart → madde → kontrol → hedef → risk (K-043)
 const TRACE_FILTERS = [['', 'Tüm maddeler'], ['gaps', 'Boşluğu olanlar'], ['no_control', 'Kontrol yok'], ['no_objective', 'Kontrol hedefi yok'],
-  ['no_risk', 'Risk bağı yok'], ['untested', 'Test edilmemiş'], ['failing', 'Son sonuç başarısız'], ['complete', 'Zinciri tam'], ['na', 'Kapsam dışı']];
+  ['no_risk', 'Risk bağı yok'], ['untested', 'Test edilmemiş'], ['failing', 'Son sonuç başarısız'], ['complete', 'Zinciri tam'], ['na', 'Kapsam dışı'],
+  ['excepted', 'Geçerli istisnası olan'], ['obligations', 'Yükümlülüğe bağlı']];      // KNT-AN-30, KNT-AN-42 (K-067)
 const GAP_TONE = {no_control: 'bad', failing: 'bad', no_objective: 'warn', no_risk: 'warn', untested: 'warn'};
 PAGES.trace = async function tracePage(parts, params) {
-  const standards = (await api('standards')).filter(s => s.active).sort((a, b) => stdName(a).localeCompare(stdName(b), 'tr'));
+  // KNT-AN-44 (K-067): dış denetçi yalnızca atandığı denetimlerin standartlarını, süzülmüş olarak görür
+  const ext = !!(S.me && S.me.external);
+  const scope = ext ? await api('grc/external-scope') : null;
+  const standards = (ext ? scope.standards : (await api('standards')).filter(s => s.active)).sort((a, b) => stdName(a).localeCompare(stdName(b), 'tr'));
   const id = Number(parts[1]) || (standards[0] && standards[0].id);
   if (!id) {
     setPage('İzlenebilirlik', 'Standart → madde → kontrol → kontrol hedefi → risk zinciri');
-    content(empty('Uyum kapsamında standart yok', 'Standart Kütüphanesi\'nden bir standart kurun veya içe aktarın.', btn('Standart Kütüphanesi', () => Router.go('library'))));
+    content(ext ? empty('Atandığınız denetimlerde standart yok', 'İzlenebilirlik, atandığınız denetimlerin kapsamındaki standartlar için görünür.')
+      : empty('Uyum kapsamında standart yok', 'Standart Kütüphanesi\'nden bir standart kurun veya içe aktarın.', btn('Standart Kütüphanesi', () => Router.go('library'))));
     return;
   }
-  const d = await api(`standards/${id}/traceability`); const st = d.standard; const sm = d.summary;
+  const auditId = ext && params.get('audit_id') ? Number(params.get('audit_id')) : null;
+  const d = await api(`standards/${id}/traceability` + (auditId ? `?audit_id=${auditId}` : '')); const st = d.standard; const sm = d.summary;
   const pick = h('select', {class: 'compact', 'aria-label': 'Standart'}, standards.map(s => h('option', {value: s.id, text: stdName(s), selected: s.id === id})));
   if (!standards.some(s => s.id === id)) pick.prepend(h('option', {value: id, text: stdName(st), selected: true}));
-  pick.addEventListener('change', () => Router.go('trace/' + pick.value));
+  pick.addEventListener('change', () => Router.go('trace/' + pick.value + (auditId ? '?audit_id=' + auditId : '')));
+  const auditPick = ext ? h('select', {class: 'compact', 'aria-label': 'Denetim'}, h('option', {value: '', text: 'Atandığım tüm denetimler'}),
+    scope.audits.map(a => h('option', {value: a.id, text: `${a.code} · ${a.name}`, selected: a.id === auditId}))) : null;
+  if (auditPick) auditPick.addEventListener('change', () => Router.go('trace/' + id + (auditPick.value ? '?audit_id=' + auditPick.value : '')));
   const q = h('input', {type: 'search', class: 'searchbar', id: 'tableSearch', placeholder: 'Madde, kontrol, hedef veya risk ara…  ( / )', value: params.get('q') || '', 'aria-label': 'İzlenebilirlikte ara'});
   const only = h('select', {class: 'compact', 'aria-label': 'Süz'}, TRACE_FILTERS.map(([v, l]) => h('option', {value: v, text: l, selected: v === (params.get('gap') || '')})));
-  setPage('İzlenebilirlik', `${stdName(st)} · ${st.name}: her madde için karşılayan kontrol, kontrol hedefi ve ele alınan risk`, [
-    btn('CSV indir', () => download(`standards/${id}/traceability?format=csv`, `izlenebilirlik-${st.code}.csv`), 'secondary'),
-    btn('Excel indir', () => download(`standards/${id}/traceability?format=xlsx`, `izlenebilirlik-${st.code}.xlsx`), 'secondary')],
-    [['Standart Kütüphanesi', 'library'], [stdName(st), 'standard/' + id]]);
+  const extra = auditId ? `&audit_id=${auditId}` : '';
+  setPage('İzlenebilirlik', ext ? `${stdName(st)} · ${st.name}: atandığınız denetimlerin kapsam maddeleri, bu denetimlerde planlanan kontroller ve test sonuçları`
+    : `${stdName(st)} · ${st.name}: her madde için karşılayan kontrol, kontrol hedefi, ele alınan risk, yükümlülük ve geçerli istisna`, [
+    btn('CSV indir', () => download(`standards/${id}/traceability?format=csv${extra}`, `izlenebilirlik-${st.code}.csv`), 'secondary'),
+    btn('Excel indir', () => download(`standards/${id}/traceability?format=xlsx${extra}`, `izlenebilirlik-${st.code}.xlsx`), 'secondary')],
+    ext ? [] : [['Standart Kütüphanesi', 'library'], [stdName(st), 'standard/' + id]]);
   const pct = (n, of) => of ? Math.round(100 * n / of) + '%' : '—';
   const card = (label, value, foot, cls, gap) => metric(label, value, foot, cls, gap === undefined ? null : () => { only.value = gap; draw(); });
   const host = h('div', {}); let limit = 300;
-  const text = r => `${r.code} ${r.title} ${r.controls.map(k => k.code + ' ' + k.name).join(' ')} ${r.objectives.map(o => o.code + ' ' + o.name).join(' ')} ${r.risks.map(x => x.code + ' ' + x.title).join(' ')}`.toLocaleLowerCase(TR);
+  const text = r => `${r.code} ${r.title} ${r.controls.map(k => k.code + ' ' + k.name).join(' ')} ${r.objectives.map(o => o.code + ' ' + o.name).join(' ')} ${r.risks.map(x => x.code + ' ' + x.title).join(' ')} ${(r.obligations || []).map(o => o.code + ' ' + o.title).join(' ')} ${(r.exceptions || []).map(e => e.code).join(' ')}`.toLocaleLowerCase(TR);
   const keep = (r, mode) => !mode || (mode === 'gaps' ? r.gaps.length > 0 : mode === 'na' ? !r.applicable :
-    mode === 'complete' ? r.applicable && !r.gaps.length : r.gaps.includes(mode));
+    mode === 'complete' ? r.applicable && !r.gaps.length : mode === 'excepted' ? (r.exceptions || []).length > 0 :
+    mode === 'obligations' ? (r.obligations || []).length > 0 : r.gaps.includes(mode));
+  const link = (code, fn, title) => ext ? h('strong', {text: code, title: title || ''}) : h('a', {href: '#', text: code, title: title || '', onclick: e => { e.preventDefault(); fn(); }});
   const chainCell = (items, render) => items.length ? h('div', {class: 'trace-list'}, items.map(render)) : h('span', {class: 'muted', text: '—'});
   const row = r => h('tr', {class: r.applicable ? (r.gaps.includes('no_control') || r.gaps.includes('failing') ? 'trace-bad' : '') : 'trace-na'},
-    h('td', {}, h('a', {href: '#', text: r.code, onclick: e => { e.preventDefault(); DETAILS.clauses(r.id); }}), h('span', {class: 'cell-sub', text: r.title})),
-    h('td', {}, chainCell(r.controls, k => h('div', {class: 'trace-item'}, h('a', {href: '#', text: k.code, title: k.name, onclick: e => { e.preventDefault(); openRecord('controls', k.id); }}),
-      ' ', k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral'), h('span', {class: 'cell-sub', text: k.name + (k.owner ? ' · ' + personName(k.owner) : '')})))),
-    h('td', {}, chainCell(r.objectives, o => h('div', {class: 'trace-item'}, h('a', {href: '#', text: o.code, onclick: e => { e.preventDefault(); openRecord('objectives', o.id); }}),
+    h('td', {}, link(r.code, () => DETAILS.clauses(r.id)), h('span', {class: 'cell-sub', text: r.title})),
+    h('td', {}, chainCell(r.controls, k => h('div', {class: 'trace-item'}, link(k.code, () => openRecord('controls', k.id), k.name),
+      ' ', k.last_status ? resultPill(k.last_status) : pill('Test edilmedi', 'neutral'),
+      (k.exceptions || []).length ? pill('İstisnalı', 'purple') : null, h('span', {class: 'cell-sub', text: k.name + (k.owner ? ' · ' + personName(k.owner) : '')})))),
+    ext ? null : h('td', {}, chainCell(r.objectives, o => h('div', {class: 'trace-item'}, h('a', {href: '#', text: o.code, onclick: e => { e.preventDefault(); openRecord('objectives', o.id); }}),
       h('span', {class: 'cell-sub', text: o.name})))),
-    h('td', {}, d.risks_hidden ? h('span', {class: 'muted small', text: 'Yetki yok'}) : chainCell(r.risks, x => h('div', {class: 'trace-item'},
+    ext ? null : h('td', {}, d.risks_hidden ? h('span', {class: 'muted small', text: 'Yetki yok'}) : chainCell(r.risks, x => h('div', {class: 'trace-item'},
       h('a', {href: '#', text: x.code, onclick: e => { e.preventDefault(); openRecord('supplier_risks', x.id); }}), ' ', x.risk_level ? display('supplier_risks', 'risk_level', x.risk_level) : null,
       h('span', {class: 'cell-sub', text: `${x.title} · bağ: ${x.via.join(', ')}`})))),
-    h('td', {class: 'num'}, r.documents.length ? h('span', {title: r.documents.map(x => x.code + ' ' + x.title).join('\n'), text: String(r.documents.length)}) : '—',
+    ext ? null : h('td', {}, chainCell(r.obligations || [], o => h('div', {class: 'trace-item'}, h('a', {href: '#', text: o.code, onclick: e => { e.preventDefault(); openRecord('obligations', o.id); }}),
+      o.applicability === 'under_review' ? pill('İnceleniyor', 'warn') : null, h('span', {class: 'cell-sub', text: o.title}))),
+      (r.exceptions || []).map(e => h('div', {class: 'trace-item'}, h('a', {href: '#', text: e.code, onclick: ev => { ev.preventDefault(); openRecord('policy_exceptions', e.id); }}),
+        ' ', pill('Geçerli istisna · ' + fmt.date(e.end_date) + ' bitiş', 'purple')))),
+    h('td', {class: 'num'}, ext ? '' : r.documents.length ? h('span', {title: r.documents.map(x => x.code + ' ' + x.title).join('\n'), text: String(r.documents.length)}) : '—',
       r.open_findings ? h('div', {}, pill(`${r.open_findings} bulgu`, 'bad')) : null),
     h('td', {}, h('div', {class: 'chips'}, !r.applicable ? pill('Kapsam dışı', 'neutral') : r.gaps.length ? r.gaps.map(g => pill(d.gap_labels[g], GAP_TONE[g])) : pill('Zincir tam', 'good'))));
   const draw = () => {
     const term = q.value.trim().toLocaleLowerCase(TR); const mode = only.value;
     const hits = d.rows.filter(r => keep(r, mode) && (!term || text(r).includes(term)));
     const table = h('div', {class: 'tablewrap'}, h('table', {class: 'trace-table'},
-      h('thead', {}, h('tr', {}, ['Madde', 'Karşılayan kontroller', 'Kontrol hedefleri', 'Ele alınan riskler', 'Doküman / bulgu', 'Durum'].map(x => h('th', {text: x})))),
+      h('thead', {}, h('tr', {}, (ext ? ['Madde', 'Planlanan kontroller (bu denetimlerin sonucu)', 'Açık bulgu', 'Durum']
+        : ['Madde', 'Karşılayan kontroller', 'Kontrol hedefleri', 'Ele alınan riskler', 'Yükümlülük / istisna', 'Doküman / bulgu', 'Durum']).map(x => h('th', {text: x})))),
       h('tbody', {}, hits.slice(0, limit).map(row))));
     host.replaceChildren(h('div', {class: 'muted small', text: `${fmt.num(hits.length, 0)} madde${hits.length > limit ? ` (ilk ${limit} gösteriliyor)` : ''}`}),
       hits.length ? table : empty('Eşleşen madde yok', 'Süzgeci veya aramayı değiştirin.'),
@@ -659,10 +682,12 @@ PAGES.trace = async function tracePage(parts, params) {
   content(
     h('div', {class: 'grid four'},
       card('Kontrole eşli madde', pct(sm.covered, sm.applicable), `${fmt.num(sm.covered, 0)} / ${fmt.num(sm.applicable, 0)} uygulanabilir madde`, sm.no_control ? 'warn' : 'good', 'no_control'),
-      card('Kontrol hedefi yok', fmt.num(sm.no_objective, 0), 'Kontrolü var, hedefe bağlı değil', sm.no_objective ? 'warn' : 'good', 'no_objective'),
+      ext ? null : card('Kontrol hedefi yok', fmt.num(sm.no_objective, 0), 'Kontrolü var, hedefe bağlı değil', sm.no_objective ? 'warn' : 'good', 'no_objective'),
       d.risks_hidden ? null : card('Risk bağı yok', fmt.num(sm.no_risk, 0), 'Kontrol ve hedefinde risk yok', sm.no_risk ? 'warn' : 'good', 'no_risk'),
+      ext ? null : card('Geçerli istisnası olan', fmt.num(sm.with_exceptions || 0, 0), `${fmt.num(sm.with_obligations || 0, 0)} madde yükümlülüğe bağlı`, sm.with_exceptions ? 'warn' : '', 'excepted'),
       card('Test edilmemiş / başarısız', `${fmt.num(sm.untested, 0)} / ${fmt.num(sm.failing, 0)}`, 'Kontrolün son sonucu', sm.failing ? 'bad' : sm.untested ? 'warn' : 'good', sm.failing ? 'failing' : 'untested')),
-    h('div', {class: 'panel'}, h('div', {class: 'filters'}, pick, q, only,
-      h('span', {class: 'muted small', text: 'Zincir: madde → kontrol → kontrol hedefi → risk. Risk, kontrole doğrudan veya kontrolün hedefi üzerinden bağlanır.'})), host));
+    h('div', {class: 'panel'}, h('div', {class: 'filters'}, pick, auditPick, q, only,
+      h('span', {class: 'muted small', text: ext ? 'Atandığınız denetimlerin kapsamı ve planı; sonuç ve bulgular yalnızca bu denetimlerden gelir. Kontrol hedefi, risk, doküman, yükümlülük ve istisna bilgisi dış denetçiye gösterilmez.'
+        : 'Zincir: madde → kontrol → kontrol hedefi → risk. Risk, kontrole doğrudan veya kontrolün hedefi üzerinden bağlanır; yükümlülük maddeye veya kontrole bağlıdır; istisnalı kontrol mor işaretlidir.'})), host));
   draw();
 };

@@ -45,9 +45,13 @@ def metadata(c):
         if res.read_roles and c.principal.role not in res.read_roles:
             continue
         resources[res.name] = describe(res, c.principal, c.db)
+    user = c.principal.public()
+    if user.get("external") and c.app.enabled("grc"):   # KNT-AN-44 (K-067): kurumun açtığı süzülmüş uyum görünümü
+        from .modules.core import policy
+        user["compliance_view"] = bool(policy(c.db, "external.compliance_view", False))
     return {"resources": resources, "modules": list(c.app.config.modules),
             "roles": [{"value": k, "label": v} for k, v in authz.ROLES.items()],
-            "auth_mode": c.app.config.auth_mode, "user": c.principal.public(), "app_name": c.app.config.app_name,
+            "auth_mode": c.app.config.auth_mode, "user": user, "app_name": c.app.config.app_name,
             "unit_scope_descendants": crud.hierarchical_scope(c.db),          # PLT-AN-10 (K-075)
             "permissions": {need: c.principal.role != "MACHINE" and c.principal.can(need)
                             for need in authz.NEEDED}, "mfa": _mfa(c)}

@@ -202,6 +202,20 @@ Kontrol ve uyum parametreleri (K-054):
 - `roles.auditor_second_line` (varsayılan `false`): Denetçi yükümlülük envanterini ve erişim gözden geçirmelerini de yazsın mı. Kapalıyken bu kayıtları Uyum Sorumlusu ve Yönetici yazar (üçüncü hat bağımsızlığı).
 - `platform_access.apply_separation` (varsayılan `true`): platform erişim gözden geçirmesinde "değiştirilsin" kararını veren Yönetici kararı uygulayamaz.
 
+Kontrol ve uyum parametreleri (K-067):
+- `control_task.person_roles` (varsayılan Yönetici, Denetçi, Tedarikçi Yöneticisi, Birim Kullanıcısı): kontrol sahibi, uygulayıcı ve görevi devralan kişinin olabileceği roller. Boş liste bu denetimi kapatır.
+- `control_task.note_required_results` (varsayılan istisna bulundu, yapılamadı, dönemde işlem yok): icra notunun zorunlu olduğu sonuçlar.
+- `control_task.event_requires_trigger` (varsayılan `true`): olaya bağlı görev yalnızca görev üretimi açık kontrolde başlatılır.
+- `control_task.reassign_on_change` (varsayılan `true`): kontrolün sahibi veya uygulayıcısı değişince açık görevler yeni kişiye geçer.
+- `control_test.sample_sizes`: denetçi testinde sıklığa göre önerilen örnek büyüklüğü (1–250; varsayılan günlük 25, haftalık 10, aylık ve çeyreklik 2, yarıyıllık ve yıllık 1, ihtiyaca göre 25).
+- `obligation.stale_test_unassessed` (varsayılan `true`): testi gecikmiş kontrolün eski sonucu yükümlülük durumunda sayılmaz. `obligation.review_warning_days` (1–180; varsayılan 14): yükümlülük gözden geçirme hatırlatmasının ne kadar önce gideceği.
+- `exceptions.expiry_followup` (varsayılan `true`): süresi dolan ve yenilenmeyen istisnanın konusu görev üreten bir kontrolse olaya bağlı kontrol görevi açılır; kapanış teyidi her durumda istenir.
+- `attestation.reminder_days` (0–60; varsayılan 3) ve `attestation.auto_close_days` (0–365; varsayılan 30; 0 kendiliğinden kapanmaz): okundu beyanı hatırlatması ve kampanyanın kendiliğinden kapanışı.
+- `access_review.reviewer_roles` (varsayılan bütün roller), `access_review.reminder_days` (0–60; varsayılan 3), `access_review.remediation_separation` (varsayılan `true`): erişim gözden geçireni olabilecek roller, son tarih hatırlatması ve "Uygulandı" işaretinde görev ayrılığı.
+- `external.compliance_view` (varsayılan `false`): dış denetçi izlenebilirliği ve Uyum Panosunu atandığı denetimlerle süzülmüş olarak görsün mü. Kurumun kararıdır; açmadan önce dış denetimle anlaşılan kapsamı gözden geçirin.
+
+Bu süreçlerin yeni bildirim olayları: `obligation.change_review` (değişiklik incelemesi, gözden geçirme zamanı, etkilenen kontrol), `attestation.overdue` (okundu beyanı gecikti, kampanya kendiliğinden kapandı), `access_review.due` (erişim gözden geçirmesi son tarihi yaklaştı / geçti). Platform erişim gözden geçirmeleri, kapanış teyidi bekleyen istisnalar ve gözden geçirilecek yükümlülükler günlük iş özetinde ayrı başlıktır.
+
 Kişi alanlarının yalnızca platform kullanıcısı kabul etmesi `people.require_user` (varsayılan `true`) parametresindedir; geçiş döneminde `false` yapılırsa eşleşmeyen metin kaydedilir ve sağlık kontrolünde listelenir. Angajmanların iş sahibince gözden geçirilme sıklığı kritikliğe göre `engagement.review_months` (ay; varsayılan kritik 6, yüksek ve orta 12, düşük 24), CMDB kural risklerinin sahibi `cmdb.rules` → `risk_owner` (kullanıcı adı; boşsa ilk etkin Yönetici) parametresindedir.
 
 Süreç, doküman ve CMDB parametreleri (K-070):

@@ -545,6 +545,16 @@ def my_work(c):
             AND i.status='pending' AND k.status='open' ORDER BY k.due_date""", names)
     take("access_reviews", "access_reviews", f"""SELECT id, code, title, due_date, system FROM tdr_access_reviews
         WHERE reviewer IN ({marks}) AND status='open' ORDER BY due_date""", names)
+    # KNT-AN-29 (K-067): süresi dolan, yenilenmeyen ve kapanışı teyit edilmeyen istisnalar sahibinde kalır
+    take("exceptions_to_confirm", "policy_exceptions", f"""SELECT e.id, e.code, e.title, e.end_date AS due_date,
+        e.followup_task_id FROM tdr_policy_exceptions e WHERE e.owner IN ({marks}) AND e.status IN ('approved','expired')
+        AND e.end_date < ? AND e.closure_confirmed_at IS NULL AND NOT EXISTS (SELECT 1 FROM tdr_policy_exceptions r
+        WHERE r.renewal_of=e.id AND r.status IN ('requested','approved')) ORDER BY e.end_date""", (*names, today))
+    # KNT-AN-24 (K-067): incelemedeki veya gözden geçirme tarihi yaklaşan yükümlülükler sahibinde
+    warn_obligation = (date.today() + timedelta(days=int(policy(db, "obligation.review_warning_days", 14)))).isoformat()
+    take("obligation_reviews", "obligations", f"""SELECT id, code, title, applicability, review_date AS due_date
+        FROM tdr_obligations WHERE owner IN ({marks}) AND status='active' AND (applicability='under_review'
+        OR review_date <= ?) ORDER BY review_date""", (*names, warn_obligation))
     take("platform_access", "platform_access_reviews", f"""SELECT r.id, r.code, r.title, r.due_date, (SELECT COUNT(*)
         FROM tdr_platform_access_items i WHERE i.review_id=r.id AND i.decision='pending') AS pending
         FROM tdr_platform_access_reviews r WHERE r.reviewer IN ({marks}) AND r.status='open' ORDER BY r.due_date""", names)
@@ -714,11 +724,39 @@ def evaluate_health(c):
                              rows(db, "SELECT id, code, title FROM tdr_certifications WHERE status='active' AND expires_on <= ? "
                                       "ORDER BY expires_on", ((date.today() + timedelta(days=warn)).isoformat(),)),
                              "certifications", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_certifications WHERE status='active'")))
-        checks.append(_check("exceptions_expired_open", "Süresi geçmiş ama kapanmamış politika istisnaları",
-                             "Süresi geçen istisna ya yenilenmeli ya da kontrol uygulanmalı; aksi halde örtük risk kabulüdür.",
-                             "medium", rows(db, "SELECT id, code, title FROM tdr_policy_exceptions WHERE status='approved' AND "
-                                                "end_date < ? ORDER BY end_date", (today,)), "policy_exceptions",
-                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_policy_exceptions WHERE status='approved'")))
+        # KNT-AN-29 (K-067): günlük iş durumu "süresi doldu" yapınca madde boşalmaz; sahip kapanışı teyit edene veya
+        # yenileme açılana kadar kalır
+        checks.append(_check("exceptions_expired_open", "Süresi geçmiş, yenilenmemiş ve kapanışı teyit edilmemiş "
+                             "politika istisnaları",
+                             "Süresi geçen istisna ya yenilenmeli ya da gereksinim yeniden uygulanmalı; sahibi istisna "
+                             "kaydında 'Kapanışı teyit et' ile ne yapıldığını yazana kadar örtük risk kabulü sayılır.",
+                             "medium", rows(db, """SELECT e.id, e.code, e.title FROM tdr_policy_exceptions e WHERE
+                             e.status IN ('approved','expired') AND e.end_date < ? AND e.closure_confirmed_at IS NULL
+                             AND NOT EXISTS (SELECT 1 FROM tdr_policy_exceptions r WHERE r.renewal_of=e.id AND r.status IN
+                             ('requested','approved')) ORDER BY e.end_date""", (today,)), "policy_exceptions",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_policy_exceptions WHERE status IN "
+                                               "('approved','expired')")))
+        checks.append(_check("obligations_review_overdue", "Gözden geçirme tarihi geçmiş veya incelemesi uzayan "
+                             "yükümlülükler",
+                             "Mevzuat değişmiş olabilir; kaynağı kontrol edip değişiklik incelemesini sonuçlandırın veya "
+                             "sonraki gözden geçirme tarihini güncelleyin (KNT-AN-24).", "medium",
+                             rows(db, """SELECT id, code, title FROM tdr_obligations WHERE status='active' AND (review_date < ?
+                             OR (applicability='under_review' AND updated_at < ?)) ORDER BY review_date""",
+                                  (today, (date.today() - timedelta(days=30)).isoformat())), "obligations",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_obligations WHERE status='active'")))
+        from .access_reviews import overdue_reviews
+        checks.append(_check("access_reviews_overdue", "Son tarihi geçmiş erişim gözden geçirmeleri",
+                             "Tamamlanmayan gözden geçirme kontrolün o dönem çalıştığını kanıtlamaz; gereksiz erişim "
+                             "kalmaya devam eder (KNT-AN-36).", "high",
+                             [{**r, "detail": f"Son tarih {r['due_date']}"} for r in overdue_reviews(db)], "access_reviews",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_access_reviews WHERE status IN "
+                                               "('draft','open')")))
+        from .compliance import outdated_attestations
+        checks.append(_check("attestations_outdated", "Okundu beyanı eski revizyonda kalan politikalar",
+                             "Politika yeni revizyona geçti; çalışanların beyanı eski metne ait. Yeni revizyon için okundu "
+                             "beyanı kampanyası başlatın (KNT-AN-32).", "low", outdated_attestations(db), "documents",
+                             population=_n(db, "SELECT COUNT(DISTINCT document_id) AS n FROM tdr_attestation_campaigns "
+                                               "WHERE status IN ('open','closed')")))
         checks.append(_check("findings_no_action", f"{limits['finding_no_action_days']} günden eski ve düzeltici "
                              "faaliyeti olmayan açık bulgular",
                              "Bulgu açıldıktan sonra makul sürede DÖF planlanmalı (ISO 9001 10.2).", "high",

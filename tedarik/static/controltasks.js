@@ -31,7 +31,7 @@ PAGES['control-tasks'] = async function controlTasksPage(parts, params) {
     view = first.summary.review ? 'review' : 'open';
     first = await api('control_tasks/board?view=' + view);
   }
-  const s = first.summary; KG.reviewDays = s.review_days ?? KG.reviewDays;
+  const s = first.summary; KG.reviewDays = s.review_days ?? KG.reviewDays; KG.eventRule = first.event_requires_trigger !== false;
   setPage('Kontrol Görevleri', 'Kontrol sahiplerinin dönemsel icrası: görev kontrolün sıklığına göre açılır, sahip veya uygulayıcı kontrolü yapar ve sonucunu kaydeder; uygulayıcının icrasını kontrol sahibi onaylar. Denetçinin bağımsız testi ayrıdır (kontrol → Test sonuçları).', [
     btn('Olaya bağlı görev başlat', () => startTaskDialog(null, render), 'secondary'),
     first.can_generate ? btn('Görevleri şimdi üret', async () => { const r = await api('control_tasks/generate', {method: 'POST', body: {}}); toast(r.created ? `${r.created} görev açıldı` : 'Açılacak yeni dönem görevi yok'); render(); }, 'ghost') : null],
@@ -131,10 +131,14 @@ async function openTask(id) {
       ['Kanıtlar', t.evidence.length ? h('div', {class: 'chips'}, t.evidence.map(e => h('button', {type: 'button', class: 'chip link', text: e.code, title: e.title, onclick: () => openRecord('evidence', e.id)}))) : null],
       ['Bulgu', t.finding ? h('a', {href: '#/r/findings/' + t.finding.id, text: t.finding.code}) : t.raise_finding && t.status === 'submitted' ? 'Onaylanınca açılacak' : null]])) : null,
     t.reviewed_at && t.reviewed_by !== t.performed_by ? section((t.status === 'returned' ? 'İade' : 'Onay') + (t.review_on_behalf ? ' (Yönetici, vekâleten)' : ''), kv([[t.status === 'returned' ? 'İade eden' : 'Onaylayan', t.reviewed_by_name || t.reviewed_by], ['Zaman', fmt.datetime(t.reviewed_at)], [t.review_on_behalf ? 'Vekâlet gerekçesi' : 'Not', t.review_note]])) : null,
+    (t.reopenings || []).length ? section('Yeniden açma geçmişi', h('ul', {class: 'mini'}, t.reopenings.map(r => h('li', {},
+      h('strong', {text: `${fmt.datetime(r.reopened_at)} · ${r.reopened_by_name || r.reopened_by}`}), h('span', {class: 'cell-sub', text: 'Gerekçe: ' + r.reason}),
+      r.previous ? h('div', {class: 'chips'}, kgResult(r.previous.result), h('span', {class: 'chip', text: 'İcra ' + fmt.date(r.previous.performed_at)}),
+        r.previous.reviewed_by ? h('span', {class: 'chip', text: 'Onaylayan ' + (r.previous.reviewed_by_name || r.previous.reviewed_by)}) : null) : null)))) : null,
     t.previous.length ? section('Önceki icralar', h('ul', {class: 'mini'}, t.previous.map(p => h('li', {class: 'link', onclick: () => openTask(p.id)},
       h('strong', {text: `${p.code} · ${p.title}`}), h('div', {class: 'chips'}, kgResult(p.result), h('span', {class: 'chip', text: fmt.date(p.performed_at)})))))) : null,
     t.history.length ? section('İşlem geçmişi', h('ul', {class: 'mini'}, t.history.map(x => h('li', {}, h('strong', {text: `${fmt.datetime(x.occurred_at)} · ${x.actor_name || x.actor}`}),
-      h('span', {class: 'cell-sub', text: {PERFORM: 'İcra kaydı', REVIEW: 'Onay / iade', ASSIGN: 'Devredildi', CANCEL: 'İptal', CREATE: 'Görev başlatıldı'}[x.method] || x.method}))))) : null);
+      h('span', {class: 'cell-sub', text: {PERFORM: 'İcra kaydı', REVIEW: 'Onay / iade', ASSIGN: /değişti/.test(x.description || '') ? 'Kontrol sahibi / uygulayıcısı değişti, yeniden atandı' : 'Devredildi', CANCEL: 'İptal', CREATE: 'Görev başlatıldı', REOPEN: 'Yeniden açıldı'}[x.method] || x.method}))))) : null);
   Drawer.open(`${t.code} · ${t.title}`, body, [
     t.can_perform ? btn(t.status === 'returned' ? 'Yeniden icra et' : 'İcra et ve sonucu kaydet', () => performDialog(t, reload)) : null,
     t.can_review && !t.review_on_behalf_needed ? btn('Onayla', async () => { const r = await api(`control_tasks/${id}/review`, {method: 'POST', body: {decision: 'approve'}}); toast(r.finding_created ? 'Onaylandı; bulgu açıldı' : 'Onaylandı'); invalidate('findings'); reload(); }) : null,
@@ -143,11 +147,28 @@ async function openTask(id) {
     t.can_review ? btn('İade et', () => transition('İcrayı iade et: ' + t.code, 'Neyin eksik veya hatalı olduğunu yazın; görev uygulayıcıya geri döner.', 'İade gerekçesi', 'İade et',
       note => api(`control_tasks/${id}/review`, {method: 'POST', body: {decision: 'return', note}}).then(reload)), 'secondary') : null,
     t.can_manage && ['open', 'returned'].includes(t.status) ? btn('Devret', () => assignDialog(t, reload), 'secondary') : null,
+    t.can_reopen ? btn('Yeniden aç', () => reopenDialog(t, reload), 'secondary') : null,
     t.can_manage ? btn('İptal et', () => transition('Görevi iptal et: ' + t.code, 'Örneğin kontrol bu dönem kapsam dışıysa. Gerekçe görev geçmişine yazılır.', 'Gerekçe', 'İptal et',
       note => api(`control_tasks/${id}/cancel`, {method: 'POST', body: {note}}).then(reload)), 'ghost') : null,
     t.status === 'submitted' && !t.can_review && kgMe(t.performed_by) ? h('span', {class: 'muted small', text: t.approver ? 'Kontrol sahibinin onayı bekleniyor' : 'Yönetici onayı bekleniyor'}) : null], 'Kontrol görevi');
 }
 DETAILS.control_tasks = id => openTask(id);
+
+/** KNT-AN-16 (K-067): Yönetici tamamlanmış görevi gerekçeyle yeniden açar; ilk icra geçmişte dondurulmuş kalır. */
+function reopenDialog(t, done) {
+  const reason = h('textarea', {id: 'kgReopen', placeholder: 'Ör. Onaylanan icrada yanlış dönemin listesi kullanılmış; doğru listeyle yeniden yapılmalı.'});
+  const due = h('input', {type: 'date', id: 'kgReopenDue', value: today(5), min: today()});
+  Modal.open('Görevi yeniden aç: ' + t.code, h('div', {},
+    h('p', {class: 'intro', text: 'Tamamlanmış icra hatalıysa görev uygulayıcıya "iade edildi" olarak geri döner. Önceki icra (sonuç, not, kanıt, onaylayan) yeniden açma geçmişinde değiştirilemez olarak saklanır; açılmış bulgu yeniden açılmaz.'}),
+    h('label', {class: 'field', for: 'kgReopen'}, h('span', {}, 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reason)),
+    h('label', {class: 'field', for: 'kgReopenDue'}, 'Yeni son tarih', h('div', {class: 'control'}, due))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Yeniden aç', async () => {
+      if (reason.value.trim().length < 10) { reason.focus(); throw new Error('Gerekçeyi en az 10 karakterle yazın'); }
+      await api(`control_tasks/${t.id}/reopen`, {method: 'POST', body: {reason: reason.value.trim(), due_date: due.value || null}});
+      Modal.close(); toast('Görev yeniden açıldı; uygulayıcıya bildirildi'); done();
+    })]);
+}
 
 // ------------------------------------------------------------------ icra penceresi
 async function performDialog(t, done) {
@@ -190,7 +211,11 @@ async function performDialog(t, done) {
     h('p', {class: 'small muted wide', text: willComplete ? 'Kontrol sahibi olarak kaydettiğiniz icra doğrudan tamamlanır.' : t.four_eyes && (kgMe(t.control_owner) || !t.reviewer) ? 'Kontrolün kritikliği nedeniyle icra ikinci kişinin onayına gider (dört göz); onaylayıcı tanımlı değilse Yönetici onaylar.' : `Kayıt kontrol sahibinin (${t.reviewer}) onayına gider; sahip onaylar veya iade eder.`})), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn(willComplete ? 'Kaydet ve tamamla' : 'Kaydet ve onaya gönder', async () => {
-      if (['exceptions', 'not_performed'].includes(result) && !notes.value.trim()) { notes.focus(); throw new Error('İstisnaları veya kontrolün neden yapılamadığını açıklayın'); }
+      if ((t.note_required || ['exceptions', 'not_performed', 'not_applicable']).includes(result) && !notes.value.trim()) {
+        notes.focus();
+        throw new Error({exceptions: 'İstisnaları açıklayın', not_performed: 'Kontrolün neden yapılamadığını açıklayın',
+          not_applicable: 'Dönemde neden işlem olmadığını kısaca yazın (ör. bu ay ayrılan personel yok)'}[result] || 'İcra notunu yazın');
+      }
       const body = {result, notes: notes.value.trim() || null, performed_on: when.value || today(),
         evidence_ids: evidence.map(l => l.querySelector('input')).filter(i => i.checked).map(i => Number(i.value))};
       if (population.value !== '') body.population = Number(population.value);
@@ -210,7 +235,7 @@ async function assignDialog(t, done) {
     .map(p => h('option', {value: p.username, text: p.display_name || p.username})));
   const note = h('textarea', {id: 'kgAssignNote', placeholder: 'Ör. Kasım ayında izindeyim; kontrolü Mehmet Bey yapacak.'});
   Modal.open('Görevi devret: ' + t.code, h('div', {},
-    h('p', {class: 'intro', text: 'Görev seçilen kişiye geçer ve kişiye bildirim gider. Kişi kontrol sahibi değilse icra kaydı sahibin onayına gelir.'}),
+    h('p', {class: 'intro', text: 'Görev seçilen kişiye geçer ve kişiye bildirim gider. Kişi kontrol sahibi değilse icra kaydı sahibin onayına gelir. Görev yalnızca kontrol görevi yazabilen etkin bir kullanıcıya devredilir (Politika Parametreleri → control_task.person_roles).'}),
     h('label', {class: 'field', for: 'kgWho'}, h('span', {}, 'Devredilecek kişi', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, who)),
     h('label', {class: 'field', for: 'kgAssignNote'}, 'Not', h('div', {class: 'control'}, note))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
@@ -226,8 +251,8 @@ async function startTaskDialog(control, done) {
   let choices = [];
   if (!control) {
     choices = (await list('controls', true).catch(() => [])).filter(k => k.active && k.execution_mode === 'manual' &&
-      (S.me.role === 'ADMIN' || kgMe(k.owner) || kgMe(k.performer)));
-    if (!choices.length) { toast('Sahibi veya uygulayıcısı olduğunuz aktif manuel kontrol yok', false); return; }
+      (S.me.role === 'ADMIN' || kgMe(k.owner) || kgMe(k.performer)) && (KG.eventRule === false || ['event', 'schedule'].includes(k.task_trigger)));
+    if (!choices.length) { toast('Sahibi veya uygulayıcısı olduğunuz, görev üretimi açık (olaya bağlı veya dönemsel) aktif manuel kontrol yok', false); return; }
     choices.sort((a, b) => (b.task_trigger === 'event') - (a.task_trigger === 'event') || a.code.localeCompare(b.code, TR));
   }
   const pick = control ? null : h('select', {id: 'kgControl'}, choices.map(k => h('option', {value: k.id, text: `${k.code} · ${k.name}${k.task_trigger === 'event' ? ' (olaya bağlı)' : ''}`})));
@@ -254,7 +279,7 @@ async function startTaskDialog(control, done) {
 /** Kontrol çekmecesindeki "İcra" sekmesi. */
 function controlTasksTab(c, reload) {
   const st = c.task_stats || {}; const tasks = c.tasks || [];
-  const canStart = c.active && c.execution_mode === 'manual' && (S.me.role === 'ADMIN' || kgMe(c.owner) || kgMe(c.performer)) && !S.me.external;
+  const canStart = c.event_task_allowed !== false && c.active && c.execution_mode === 'manual' && (S.me.role === 'ADMIN' || kgMe(c.owner) || kgMe(c.performer)) && !S.me.external;
   const trigger = c.task_trigger || 'none';
   return h('div', {},
     statStrip([['Zamanında icra (12 ay)', st.on_time_pct === null || st.on_time_pct === undefined ? '—' : '%' + fmt.num(st.on_time_pct), st.on_time_pct >= 90 ? 'good' : st.on_time_pct >= 70 ? 'warn' : st.on_time_pct === null || st.on_time_pct === undefined ? '' : 'bad'],
@@ -262,7 +287,7 @@ function controlTasksTab(c, reload) {
     section('Görev ayarları', kv([['Görev üretimi', display('controls', 'task_trigger', trigger)], ['Uygulayıcı', c.performer || (c.owner ? c.owner + ' (kontrol sahibi)' : null)],
       trigger === 'schedule' ? ['Dönem', META.option('controls', 'frequency', c.frequency) + (c.task_start ? ` · ${fmt.date(c.task_start)} itibarıyla` : '')] : null,
       trigger === 'schedule' ? ['Ek süre', `${c.task_due_days || 0} gün (dönem sonundan sonra)`] : null, ['Başlatma koşulu', c.task_condition]])),
-    trigger === 'none' && c.execution_mode === 'manual' ? h('div', {class: 'notice', text: 'Bu kontrolde görev üretimi kapalı: sahibin icrası kayda geçmiyor. ' +
+    trigger === 'none' && c.execution_mode === 'manual' ? h('div', {class: 'notice', text: 'Bu kontrolde görev üretimi kapalı: sahibin icrası kayda geçmiyor ve olaya bağlı görev başlatılamaz. ' +
       (META.def('controls').can_write ? '"Düzenle" ile Görev üretimi alanını "Sıklığa göre dönemsel" veya "Olaya bağlı" yapın.' : 'Yönetici açabilir.')}) : null,
     c.execution_mode === 'automatic' ? h('div', {class: 'notice', text: 'Otomatik kontrol görev üretmez; sonucu sistem veya MCP kaydeder.'}) : null,
     tasks.length ? kgTable(tasks.map(t => ({...t, control_code: c.code, control_name: c.name})), true) : empty('İcra kaydı yok', trigger === 'schedule' ? 'Dönem görevi açıldığında burada görünür.' : ''),

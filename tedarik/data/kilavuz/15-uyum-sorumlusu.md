@@ -21,8 +21,9 @@ Rolün hangi kayıt türüne yazabildiğini **Yönetim → [Rol ve Yetki Matrisi
 ## Yükümlülük envanteri
 
 1. **[Yükümlülükler](#/obligations)** → **+ Yeni yükümlülük**: başlık, kaynak türü (kanun, yönetmelik, tebliğ, sözleşme, standart, iç düzenleme), kaynak ve madde, düzenleyici kurum, kritiklik, sahip, yürürlük ve gözden geçirme tarihi.
-2. Yükümlülük ekranında **Eşlemeler** ile yükümlülüğü karşılayan kontrolleri ve ilgili standart maddelerini seçin. Uyum durumu bu kontrollerin son test sonucundan ve açık bulgulardan türetilir: kontrol yoksa "değerlendirilmedi", başarısız sonuç veya açık bulgu varsa "uyumsuz".
-3. Mevzuat değiştiğinde yükümlülük ekranında **Değişiklik incelemesi** ile ne değiştiğini ve yürürlük tarihini yazın. Yükümlülük "İnceleniyor" olur, sahibine bildirim gider ve etkilenen kontroller ile süreçler ekranda listelenir. İnceleme bitince uygulanabilirliği ve eşlemeleri güncelleyin.
+2. Yükümlülük ekranında **Eşlemeler** ile yükümlülüğü karşılayan kontrolleri ve ilgili standart maddelerini seçin. Uyum durumu bu kontrollerin güncel test sonucundan ve açık bulgulardan türetilir: etkin kontrol veya güncel test yoksa "değerlendirilmedi", başarısız sonuç veya açık bulgu varsa "uyumsuz", geçerli istisna varsa "istisnalı". Testi gecikmiş kontrolün eski sonucu sayılmaz.
+3. Mevzuat değiştiğinde yükümlülük ekranında **Değişiklik incelemesi** ile ne değiştiğini ve yürürlük tarihini yazın. Yükümlülük "İnceleniyor" olur, sahibine bildirim gider ve etkilenen kontroller ile süreçler ekranda listelenir. İnceleme bitince **İncelemeyi tamamla** ile sonucu (uygulanır / uygulanmaz), ne yapılacağını, yeni yürürlük ve sonraki gözden geçirme tarihini ve etkilenen kontrolleri yazın; etkilenen kontrollerin sahiplerine bildirim gider.
+4. Gözden geçirme tarihi yaklaşınca ve geçince sahibine hatırlatma gider; incelemedeki ve tarihi yaklaşan yükümlülükler İşlerim'de **Gözden geçirmem gereken yükümlülükler** listesindedir.
 
 Kontrolü olmayan veya uyumsuz yükümlülükler [Uyum Panosu](#/compliance)'nda ve yükümlülük özetinde görünür. Bir yükümlülüğe geçici olarak uyulamıyorsa sahibi **politika istisnası** talep eder; onayı Yönetici verir.
 
@@ -30,10 +31,10 @@ Kontrolü olmayan veya uyumsuz yükümlülükler [Uyum Panosu](#/compliance)'nda
 
 **[Erişim Gözden Geçirmeleri](#/r/access_reviews)** kurumun diğer sistemlerindeki (ERP, CRM, ağ ekipmanı, tedarikçi portalları) kullanıcı erişimlerinin dönemsel gözden geçirilmesidir. Bu platformun kendi kullanıcıları ayrı yerde, Yönetim altında gözden geçirilir.
 
-1. **+ Yeni**: başlık, sistem, kanıtın bağlanacağı kontrol, gözden geçiren ve son tarih.
+1. **+ Yeni**: başlık, sistem, kanıtın bağlanacağı kontrol, gözden geçiren (listeden; `access_review.reviewer_roles` rollerinden etkin bir iç kullanıcı) ve son tarih.
 2. **Liste yükle** ile kaynak sistemden alınan hesap–yetki listesini yükleyin (CSV veya Excel).
 3. **Başlat**: gözden geçirene bildirim gider. Gözden geçiren her satır için **Kalsın**, **Değiştir** veya **Kaldır** der; kendi erişimine karar veremez.
-4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası kontrole kanıt olarak bağlanır. Kaldırma kararlarının kaynak sistemde uygulandığını **Uygulandı** ile işaretleyin.
+4. Tüm kararlar verilince **Tamamla ve kanıt üret**: sonuç dosyası kontrole kanıt olarak bağlanır. Kaldırma kararlarının kaynak sistemde uygulandığını **Uygulandı** ile işaretleyin: ne yapıldığını yazın, isteğe bağlı kanıt bağlayın. Kararı veren kişi işaretleyemez; uygulamayı başka bir ikinci hat kullanıcısı teyit eder.
 
 ## Denetçi de yazsın mı?
 

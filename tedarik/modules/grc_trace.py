@@ -7,6 +7,11 @@
   Kapsam dışı madde boşluk sayılmaz.
 - Dışa aktarım (CSV/XLSX) her madde × kontrol çifti için bir satırdır; Excel'de pivot ve süzme için uygundur.
 - Risk kaydını görme yetkisi olmayan kullanıcıda risk sütunu boş gelir (`risks_hidden`).
+- Satır maddeye veya kontrollerine bağlı yükümlülükleri ve kontrollerin geçerli politika istisnalarını da taşır
+  (KNT-AN-30, KNT-AN-42, K-067).
+- Dış denetçi (`external.compliance_view` açıksa, KNT-AN-44): yalnızca atandığı denetimlerin kapsam maddeleri, bu
+  denetimlerin planındaki kontroller, bu denetimlerin test sonuçları ve bulguları; kontrol hedefi, risk, doküman,
+  yükümlülük ve istisna sütunları gelmez.
 
 İlişki türleri rehberi
 - `RELATION_GUIDE` tek kaynaktır: anlamı, ne zaman seçileceği, örnek, bulgu etkisinin iki yönü ve entegre denetim
@@ -130,7 +135,35 @@ def _risk_visible(principal):
         return False
 
 
-def trace_data(db, standard_id, principal):
+def _scope_clauses(db, audit_ids, items):
+    """Dış denetçi: atandığı denetimlerin kapsam maddeleri (ve alt maddeleri) ile dondurulmuş plan maddeleri."""
+    marks = _in(audit_ids)
+    chosen = {r["clause_id"] for r in rows(db, f"""SELECT clause_id FROM tdr_audit_clauses WHERE audit_id IN ({marks})
+        UNION SELECT clause_id FROM tdr_audit_plan WHERE audit_id IN ({marks})""", list(audit_ids) * 2)}
+    kids = defaultdict(list)
+    for i in items:
+        kids[i["parent_id"]].append(i["id"])
+    out, stack = set(), [cid for cid in chosen]
+    while stack:
+        cid = stack.pop()
+        if cid not in out:
+            out.add(cid)
+            stack.extend(kids.get(cid, []))
+    return out
+
+
+def external_standards(db, audit_ids):
+    """Dış denetçinin izlenebilirliğini görebileceği standartlar: atandığı denetimlerin standartları."""
+    if not audit_ids:
+        return []
+    return rows(db, f"""SELECT DISTINCT s.id, s.code, s.name, s.version FROM tdr_standards s JOIN tdr_audit_standards a
+        ON a.standard_id=s.id WHERE a.audit_id IN ({_in(audit_ids)}) ORDER BY s.code""", list(audit_ids))
+
+
+def trace_data(db, standard_id, principal, audit_ids=None):
+    """audit_ids verilirse (dış denetçi, KNT-AN-44) zincir atandığı denetimlerle süzülür."""
+    external = audit_ids is not None
+    audit_ids = sorted(audit_ids or []) or ([0] if external else [])
     std = crud.get(db, RESOURCES["standards"], standard_id)
     items = rows(db, "SELECT id, code, title, parent_id, clause_type, applicable, position FROM tdr_clauses WHERE standard_id=?",
                  (std["id"],))
@@ -150,10 +183,28 @@ def trace_data(db, standard_id, principal):
             walk(k)
     for root in children.get(None, []):
         walk(root)
+    if external:
+        allowed = _scope_clauses(db, audit_ids, items)
+        ordered = [c for c in ordered if c["id"] in allowed]
     leaf_ids = [c["id"] for c in ordered]
     by_clause = defaultdict(list)
     controls = {}
-    if leaf_ids:
+    if leaf_ids and external:
+        from .grc import planned_controls
+        leaf_set = set(leaf_ids)
+        pairs = {(p["clause_id"], p["control_id"]) for a in audit_ids for p in (planned_controls(db, a) if a else [])
+                 if p["clause_id"] in leaf_set}
+        kid = sorted({k for _, k in pairs})
+        if kid:
+            for r in rows(db, f"""SELECT k.id, k.code, k.name, k.owner, k.frequency, k.criticality, k.active,
+                    (SELECT x.status FROM tdr_executions x WHERE x.control_id=k.id AND x.audit_id IN ({_in(audit_ids)})
+                     ORDER BY x.executed_at DESC, x.id DESC LIMIT 1) AS last_status FROM tdr_controls k
+                    WHERE k.id IN ({_in(kid)}) ORDER BY k.code""", audit_ids + kid):
+                controls[r["id"]] = {k: r[k] for k in ("id", "code", "name", "owner", "frequency", "criticality",
+                                                        "active", "last_status")}
+            for clause_id, k in sorted(pairs, key=lambda p: _natural(controls[p[1]]["code"])):
+                by_clause[clause_id].append(k)
+    elif leaf_ids:
         for r in rows(db, f"""SELECT m.clause_id, k.id, k.code, k.name, k.owner, k.frequency, k.criticality, k.active,
                 (SELECT x.status FROM tdr_executions x WHERE x.control_id=k.id ORDER BY x.executed_at DESC, x.id DESC
                  LIMIT 1) AS last_status FROM tdr_control_clauses m JOIN tdr_controls k ON k.id=m.control_id
@@ -164,8 +215,8 @@ def trace_data(db, standard_id, principal):
     ctl_ids = sorted(controls)
     objectives, ctl_obj = {}, defaultdict(list)
     risks, ctl_risk, obj_risk = {}, defaultdict(list), defaultdict(list)
-    show_risks = _risk_visible(principal)
-    if ctl_ids:
+    show_risks = _risk_visible(principal) and not external
+    if ctl_ids and not external:
         for r in rows(db, f"""SELECT m.control_id, o.id, o.code, o.name FROM tdr_control_objectives m
                 JOIN tdr_objectives o ON o.id=m.objective_id WHERE m.control_id IN ({_in(ctl_ids)}) ORDER BY o.code""", ctl_ids):
             ctl_obj[r["control_id"]].append(r["id"])
@@ -187,22 +238,47 @@ def trace_data(db, standard_id, principal):
                     risks[r["id"]] = {k: r[k] for k in ("id", "code", "title", "risk_level", "status")}
     docs = defaultdict(list)
     open_findings = defaultdict(set)
-    if leaf_ids:
+    obligations, ctl_obl, cl_obl = {}, defaultdict(list), defaultdict(list)
+    exceptions, ctl_exc, obl_exc = {}, defaultdict(list), defaultdict(list)
+    if leaf_ids and not external:
         for r in rows(db, f"""SELECT m.clause_id, d.id, d.code, d.title, d.status FROM tdr_document_clauses m
                 JOIN tdr_documents d ON d.id=m.document_id WHERE m.clause_id IN ({_in(leaf_ids)}) ORDER BY d.code""", leaf_ids):
             docs[r["clause_id"]].append({"id": r["id"], "code": r["code"], "title": r["title"], "status": r["status"]})
+        # KNT-AN-42 (K-067): maddeye veya kontrollerine bağlı etkin yükümlülükler
+        for r in rows(db, f"""SELECT 'clause' AS via, m.clause_id AS ref, o.id, o.code, o.title, o.applicability
+                FROM tdr_obligation_clauses m JOIN tdr_obligations o ON o.id=m.obligation_id WHERE o.status='active'
+                AND m.clause_id IN ({_in(leaf_ids)}) UNION ALL SELECT 'control' AS via, m.control_id AS ref, o.id, o.code,
+                o.title, o.applicability FROM tdr_obligation_controls m JOIN tdr_obligations o ON o.id=m.obligation_id
+                WHERE o.status='active' AND m.control_id IN ({_in(ctl_ids)})""", leaf_ids + ctl_ids):
+            obligations[r["id"]] = {k: r[k] for k in ("id", "code", "title", "applicability")}
+            (cl_obl if r["via"] == "clause" else ctl_obl)[r["ref"]].append(r["id"])
+        # KNT-AN-30 (K-067): kontrollerin ve yükümlülüklerin geçerli (onaylı, süresi dolmamış) istisnaları
+        from .compliance import _today
+        obl_ids = sorted(obligations)
+        for r in rows(db, f"""SELECT id, code, title, end_date, control_id, obligation_id FROM tdr_policy_exceptions
+                WHERE status='approved' AND end_date >= ? AND (control_id IN ({_in(ctl_ids)})
+                OR obligation_id IN ({_in(obl_ids)})) ORDER BY end_date""", [_today()] + ctl_ids + obl_ids):
+            exceptions[r["id"]] = {k: r[k] for k in ("id", "code", "title", "end_date")}
+            if r["control_id"]:
+                ctl_exc[r["control_id"]].append(r["id"])
+            if r["obligation_id"]:
+                obl_exc[r["obligation_id"]].append(r["id"])
+    if leaf_ids:
         ctl_to_clauses = defaultdict(set)
         for cid, ks in by_clause.items():
             for k in ks:
                 ctl_to_clauses[k].add(cid)
         leaf_set = set(leaf_ids)
+        only = f" AND audit_id IN ({_in(audit_ids)})" if external else ""      # dış denetçi: yalnızca kendi denetimleri
         for f in rows(db, f"""SELECT id, clause_id, control_id FROM tdr_findings WHERE status IN ('open','in_progress')
-                AND (clause_id IN ({_in(leaf_ids)}) OR control_id IN ({_in(ctl_ids)}))""", leaf_ids + ctl_ids):
+                AND (clause_id IN ({_in(leaf_ids)}) OR control_id IN ({_in(ctl_ids)})){only}""",
+                      leaf_ids + ctl_ids + (audit_ids if external else [])):
             if f["clause_id"] in leaf_set:
                 open_findings[f["clause_id"]].add(f["id"])
             for cid in ctl_to_clauses.get(f["control_id"], ()):
                 open_findings[cid].add(f["id"])
-    out, summary = [], {"clauses": len(ordered), "applicable": 0, "covered": 0, **{g: 0 for g in GAPS}}
+    out, summary = [], {"clauses": len(ordered), "applicable": 0, "covered": 0, **{g: 0 for g in GAPS},
+                        "with_obligations": 0, "with_exceptions": 0}
     for c in ordered:
         ks = [controls[k] for k in by_clause.get(c["id"], [])]
         obj_ids = list(dict.fromkeys(o for k in ks for o in ctl_obj.get(k["id"], [])))
@@ -222,7 +298,7 @@ def trace_data(db, standard_id, principal):
                 gaps.append("no_control")
             else:
                 summary["covered"] += 1
-                if not obj_ids:
+                if not obj_ids and not external:
                     gaps.append("no_objective")
                 if show_risks and not row_risks:
                     gaps.append("no_risk")
@@ -232,17 +308,26 @@ def trace_data(db, standard_id, principal):
                     gaps.append("failing")
             for g in gaps:
                 summary[g] += 1
+        row_obl = list(dict.fromkeys(cl_obl.get(c["id"], []) + [o for k in ks for o in ctl_obl.get(k["id"], [])]))
+        row_exc = list(dict.fromkeys([e for k in ks for e in ctl_exc.get(k["id"], [])]
+                                     + [e for o in row_obl for e in obl_exc.get(o, [])]))
+        summary["with_obligations"] += bool(row_obl)
+        summary["with_exceptions"] += bool(row_exc)
         out.append({"id": c["id"], "code": c["code"], "title": c["title"], "applicable": c["applicable"],
-                    "controls": [{**k, "objectives": ctl_obj.get(k["id"], [])} for k in ks],
+                    "controls": [{**k, "objectives": ctl_obj.get(k["id"], []),
+                                  "exceptions": [exceptions[e] for e in ctl_exc.get(k["id"], [])]} for k in ks],
                     "objectives": [objectives[o] for o in obj_ids], "risks": row_risks,
                     "documents": docs.get(c["id"], []), "open_findings": len(open_findings.get(c["id"], ())),
+                    "obligations": [obligations[o] for o in row_obl], "exceptions": [exceptions[e] for e in row_exc],
                     "gaps": gaps})
     return {"standard": {"id": std["id"], "code": std["code"], "name": std["name"], "version": std.get("version")},
-            "rows": out, "summary": summary, "risks_hidden": not show_risks, "gap_labels": GAPS}
+            "rows": out, "summary": summary, "risks_hidden": not show_risks, "gap_labels": GAPS,
+            "external": external}
 
 
 EXPORT_HEADERS = ["Standart", "Madde", "Madde başlığı", "Uygulanabilir", "Kontrol kodu", "Kontrol adı", "Kontrol sahibi",
-                  "Son sonuç", "Kontrol hedefleri", "Riskler", "Risk düzeyleri", "Dokümanlar", "Açık bulgu", "Boşluklar"]
+                  "Son sonuç", "Kontrol hedefleri", "Riskler", "Risk düzeyleri", "Dokümanlar", "Açık bulgu", "Boşluklar",
+                  "Yükümlülükler", "Geçerli istisnalar"]
 
 
 def export_rows(data):
@@ -256,7 +341,8 @@ def export_rows(data):
         documents = ", ".join(d["code"] for d in r["documents"])
         gaps = ", ".join(GAPS[g] for g in r["gaps"])
         base = [name, r["code"], r["title"], "Evet" if r["applicable"] else "Hayır"]
-        tail = [documents, r["open_findings"] or "", gaps]
+        tail = [documents, r["open_findings"] or "", gaps, ", ".join(f"{o['code']} {o['title']}" for o in r.get("obligations", [])),
+                ", ".join(f"{e['code']} (bitiş {str(e['end_date'])[:10]})" for e in r.get("exceptions", []))]
         if not r["controls"]:
             out.append(base + ["", "", "", "", "", "", ""] + tail)
             continue
@@ -280,7 +366,19 @@ def _safe(value):
 def trace_route(c):
     authz.check(c.principal, RESOURCES["clauses"], "read")
     authz.check(c.principal, RESOURCES["controls"], "read")
-    data = trace_data(c.db, c.params["id"], c.principal)
+    audit_ids = None
+    if getattr(c.principal, "external", False):                    # KNT-AN-44 (K-067)
+        from .grc import external_view
+        audit_ids = external_view(c.db, c.principal)
+        wanted = c.query.get("audit_id")
+        if wanted:
+            if not wanted.isdigit() or int(wanted) not in audit_ids:
+                raise crud.NotFound("Kayıt bulunamadı")
+            audit_ids = [int(wanted)]
+        if not str(c.params["id"]).isdigit() or int(c.params["id"]) not in {
+                s["id"] for s in external_standards(c.db, audit_ids)}:
+            raise crud.NotFound("Bu standart size atanmış denetimlerin kapsamında değil")
+    data = trace_data(c.db, c.params["id"], c.principal, audit_ids)
     fmt = c.query.get("format")
     if not fmt:
         return data
@@ -305,6 +403,19 @@ def trace_route(c):
     return 200, Raw(("﻿" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", f"izlenebilirlik-{slug}.csv")
 
 
+def external_scope(c):
+    """KNT-AN-44 (K-067): dış denetçinin izlenebilirlik ve Uyum Panosunda seçebileceği denetimler ve standartlar."""
+    authz.require(c.principal, "read")
+    if not getattr(c.principal, "external", False):
+        raise crud.Forbidden("Bu uç nokta dış denetçi içindir")
+    from .grc import external_view
+    ids = external_view(c.db, c.principal)
+    audits = rows(c.db, f"SELECT id, code, name, status FROM tdr_audits WHERE id IN ({_in(ids)}) ORDER BY code", ids) \
+        if ids else []
+    return {"audits": audits, "standards": external_standards(c.db, ids)}
+
+
 def register(app):
+    app.route("GET", API + "/grc/external-scope", external_scope)
     app.route("GET", API + "/clause_links/guide", guide_route)
     app.route("GET", API + "/standards/{id}/traceability", trace_route)
