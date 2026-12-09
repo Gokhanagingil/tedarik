@@ -290,6 +290,8 @@ def collector_push(c):
     audit.log(db, c.principal, "COLLECT", "data_sources", source["id"],
               {"collector": col["code"], "format": catalog.format, "scope": scope, "counts": summary["counts"],
                "sample": summary["sample"]})
+    from .privacy import discover_after_import                      # KVY-AN-01 (K-072): gönderim sonrası keşif
+    summary["discovery"] = discover_after_import(db, source["id"], c.principal, via="collector")
     return summary
 
 

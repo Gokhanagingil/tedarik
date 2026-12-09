@@ -629,6 +629,9 @@ def evaluate_health(c):
                              "Artık risk iştahı aşıyorsa ya işlenmeli ya da yetkili istisnayla kabul edilmeli.", "critical",
                              rows(db, f"""SELECT id, code, title FROM tdr_supplier_risks WHERE {above_appetite_sql()}
                              ORDER BY residual_score DESC"""), "supplier_risks", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment') AND residual_score IS NOT NULL")))
+    if c.app.enabled("risks"):
+        from .incidents import health_checks as breach_checks          # KVY-AN-27 (K-072)
+        checks += breach_checks(db, _check, _n)
     if c.app.enabled("cmdb"):
         checks.append(_check("cis_no_company", "Şirketi eşlenmemiş CI'lar",
                              "Şirketi bilinmeyen CI'ın riski kimin riski olduğu belirlenemediği için kayda alınamaz.",

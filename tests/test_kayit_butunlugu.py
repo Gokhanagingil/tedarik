@@ -117,6 +117,8 @@ class KvkkKilitleri(Base):
         self.assertEqual(self.call("PATCH", f"/privacy_breaches/{breach}", {"notify_decision": "notify"})[0], 400)
         self.ok("PATCH", f"/privacy_breaches/{breach}", {"notify_decision": "notify",
                                                          "decision_rationale": "Şifre anahtarı da gönderilmiş"})
+        self.ok("PATCH", f"/privacy_breaches/{breach}", {"subjects_notify_decision": "not_required",       # KVY-AN-27
+                                                         "subjects_decision_rationale": "Veri şifreliydi, kişiler için risk düşük"})
         self.ok("PATCH", f"/privacy_breaches/{breach}", {"authority_notified_at": stamp(20), "status": "closed",
                                                          "measures": "Alıcıdan silme teyidi alındı"})
         self.assertEqual(self.call("PATCH", f"/privacy_breaches/{breach}", {"measures": "Ek önlem"})[0], 409)

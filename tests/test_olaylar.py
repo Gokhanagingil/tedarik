@@ -64,6 +64,8 @@ class Ihlal(Base):
                                                     "authority_reference": "VERBİS-2026-001"})
         self.assertEqual(self.ok("GET", f"/privacy_breaches/{b}")["status"], "notified")
         self.assertEqual(self.call("PATCH", f"/privacy_breaches/{b}", {"status": "closed"})[0], 400)        # önlem
+        self.ok("PATCH", f"/privacy_breaches/{b}", {"subjects_notify_decision": "not_required",              # KVY-AN-27
+                                                    "subjects_decision_rationale": "Alıcı kurum silme teyidi verdi; yüksek risk yok"})
         self.ok("PATCH", f"/privacy_breaches/{b}", {"status": "closed", "measures": "Alıcıdan silme teyidi alındı"})
         fresh = self.ok("POST", "/privacy_breaches", {**body, "detected_at": ts(-2)})["id"]
         st = self.ok("GET", f"/privacy_breaches/{fresh}/context")

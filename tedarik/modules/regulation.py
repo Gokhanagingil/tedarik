@@ -153,11 +153,15 @@ def ind_notice(ctx):
 
 
 def ind_processors(ctx):
-    data = rows(ctx.db, """SELECT p.dpa_signed, s.id AS supplier_id, s.name AS supplier, a.id AS activity_id, a.code
+    from .privacy import DPA_MISSING_SQL, _today                    # KVY-AN-07 (K-072): DPA eksikliğinin tek tanımı
+    data = rows(ctx.db, f"""SELECT p.dpa_signed, s.id AS supplier_id, s.name AS supplier, a.id AS activity_id, a.code,
+        CASE WHEN {DPA_MISSING_SQL} THEN 1 ELSE 0 END AS missing
         FROM tdr_processing_processors p JOIN tdr_suppliers s ON s.id=p.supplier_id JOIN tdr_processing_activities a
-        ON a.id=p.activity_id WHERE p.role='processor' AND a.status<>'retired'""")
-    return len(data), [{"label": f"{d['supplier']} ({d['code']})", "detail": "Veri işleme sözleşmesi (DPA) imzalı değil",
-                        "link": f"#/activity/{d['activity_id']}"} for d in data if not d["dpa_signed"]]
+        ON a.id=p.activity_id WHERE p.role='processor' AND a.status<>'retired'""", (_today(),))
+    return len(data), [{"label": f"{d['supplier']} ({d['code']})",
+                        "detail": "Veri işleme sözleşmesi (DPA) imzalı değil" if not d["dpa_signed"]
+                        else "Bağlı veri işleme sözleşmesinin süresi dolmuş veya sözleşme sona ermiş",
+                        "link": f"#/activity/{d['activity_id']}"} for d in data if d["missing"]]
 
 
 def ind_security(ctx):
@@ -221,7 +225,8 @@ def ind_inventory(ctx):
 
 
 def ind_dpia(ctx):
-    return ctx.dpia_required, ctx.by_gap("dpia_do_not_proceed", "dpia")        # K-059: "İşleme yapılmamalı" da açıktır
+    # K-059: "İşleme yapılmamalı" da açıktır; K-072 (KVY-AN-11): yeniden değerlendirme ve gözden geçirme de
+    return ctx.dpia_required, ctx.by_gap("dpia_do_not_proceed", "dpia", "dpia_reassess", "dpia_review")
 
 
 def ind_automated(ctx):

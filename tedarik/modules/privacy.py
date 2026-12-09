@@ -48,7 +48,30 @@ DEFAULT_POLICIES = {
     "privacy.disposal_failed_action_days": (30, "Yapılamayan imha kalemi için açılan düzeltici faaliyetin süresi (gün, 1–180)."),
     "privacy.subject_text_checks": (["tckn", "iban", "card", "email", "phone"],
                                     "İlgili kişi başvurusunun içerik, kişi referansı ve yanıt özetinde engellenen kişisel veri "
-                                    "türleri (tckn, iban, card, email, phone, ipv4). Boş liste denetimi kapatır."),
+                                    "türleri (tckn, iban, card, email, phone, ipv4, ipv6, passport, plate). Boş liste denetimi "
+                                    "kapatır."),
+    "privacy.discovery_on_import": (True, "Katalog içe aktarımı veya toplayıcı gönderimi bitince o kaynakta kişisel veri keşfi "
+                                          "kendiliğinden çalışır (yalnızca öneri üretir; karar veri yöneticisinindir). "
+                                          "false: keşif yalnızca elle çalışır (KVY-AN-01)."),
+    "privacy.disposal_completion_control": ("four_eyes", "Periyodik imhayı tamamlama denetimi: four_eyes (tamamlayan, imha "
+                                                         "kaydının sorumlusu ve kalem sonuçlarını giren kişilerden farklıdır), "
+                                                         "evidence (imha tutanağı kanıt olarak bağlanmalı), both (ikisi), "
+                                                         "none (denetim yok) (KVY-AN-10)."),
+    "privacy.request_end_kinds": (["access", "extract"], "Bitiş tarihi zorunlu veri talebi türleri. Bitişte teknik sorumluya "
+                                                         "erişimi geri alma (veya kopyayı silme) görevi düşer (KVY-AN-18)."),
+    "privacy.request_methods": ({"access": ["role_grant"], "extract": ["secure_copy"],
+                                 "masking": ["substitution", "static_masking", "dynamic_masking", "tokenization"],
+                                 "anonymization": ["aggregation", "generalization", "suppression", "perturbation"],
+                                 "pseudonymization": ["tokenization", "salted_hash", "encryption"],
+                                 "erasure": ["deletion", "destruction", "anonymization"], "rectification": ["correction"]},
+                                "Veri talebi türü başına yeterli sayılan uygulama yöntemleri. Talep uygulanırken yöntem bu "
+                                "listeden seçilir; listede olmayan yöntem (ör. anonimleştirmede maskeleme) kabul edilmez "
+                                "(KVY-AN-18)."),
+    "privacy.dpia_review_months": (12, "Onaylanan VKED'nin gözden geçirme aralığı (ay, 1–36). Onayda gözden geçirme tarihi "
+                                       "bu aralıkla hesaplanır (KVY-AN-30)."),
+    "privacy.dpia_residual_risk": ({"high": {"likelihood": 3, "impact": 4}, "critical": {"likelihood": 4, "impact": 5}},
+                                   "Artık riski bu düzeylerde olan VKED onaylanınca kurumsal risk kaydı açılır; değer açılacak "
+                                   "riskin olasılık ve etkisidir (1–5). Boş sözlük risk kaydını kapatır (KVY-AN-30)."),
     "privacy.subject_request_days": (30, "İlgili kişi başvurusunun yanıt süresi (gün). KVKK md. 13: en geç 30 gün."),
     "privacy.transfer_notice_business_days": (5, "Standart sözleşmenin Kurula bildirim süresi (iş günü)."),
     "privacy.holidays": ([], "İş günü hesabında atlanan resmî tatil günleri (YYYY-AA-GG listesi; ör. "
@@ -100,7 +123,7 @@ for _name, _col, _target in (("processing_categories", "category_id", "personal_
              module=M, unique=(("activity_id", _col),), api=(), search=())
 Resource("processing_processors", "Veri işleyen / alıcı tedarikçi", {
     "activity_id": fk("processing_activities"), "supplier_id": fk("suppliers"), "role": "TEXT NOT NULL DEFAULT 'processor'",
-    "dpa_signed": "INTEGER NOT NULL DEFAULT 0", "note": "TEXT"},
+    "dpa_signed": "INTEGER NOT NULL DEFAULT 0", "contract_id": fk("contracts", False), "note": "TEXT"},
     module=M, unique=(("activity_id", "supplier_id"),), api=(), search=(),
     enums={"role": ("processor", "joint_controller", "recipient")})
 
@@ -108,10 +131,11 @@ DPIAS = Resource("dpias", "Veri Koruma Etki Değerlendirmeleri", {
     "code": "TEXT UNIQUE", "activity_id": fk("processing_activities"), "title": "TEXT NOT NULL", "necessity": "TEXT",
     "risks": "TEXT", "measures": "TEXT", "residual_risk": "TEXT", "decision": "TEXT", "status": "TEXT NOT NULL DEFAULT 'draft'",
     "prepared_by": "TEXT", "last_edited_by": "TEXT", "submitted_by": "TEXT", "submitted_at": "TIMESTAMP", "approver": "TEXT",
-    "approved_at": "TIMESTAMP", "review_note": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "approved_at": "TIMESTAMP", "review_note": "TEXT", "review_date": "DATE", "activity_snapshot": "TEXT",
+    "risk_id": fk("supplier_risks", False), "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="VKED", write_roles=PRIVACY_ROLES, search=("code", "title"),
     readonly=("status", "prepared_by", "last_edited_by", "submitted_by", "submitted_at", "approver", "approved_at",
-              "review_note"),
+              "review_note", "review_date", "activity_snapshot", "risk_id"),
     enums={"residual_risk": ("low", "medium", "high", "critical"),
            "decision": ("proceed", "proceed_with_measures", "do_not_proceed"),
            "status": ("draft", "in_review", "approved", "rejected")})
@@ -119,9 +143,11 @@ DPIAS = Resource("dpias", "Veri Koruma Etki Değerlendirmeleri", {
 DISPOSALS = Resource("disposal_runs", "Periyodik İmha", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "planned_date": "DATE NOT NULL", "owner": "TEXT",
     "status": "TEXT NOT NULL DEFAULT 'planned'", "summary": "TEXT", "evidence_id": fk("evidence", False),
-    "performed_by": "TEXT", "completed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "performed_by": "TEXT", "completed_at": "TIMESTAMP", "cancel_reason": "TEXT", "cancelled_by": "TEXT",
+    "cancelled_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="IMH", code_yearly=True, write="manage", search=("code", "title"),
-    readonly=("status", "performed_by", "completed_at"), locked_when="OLD.status IN ('completed', 'cancelled')",
+    readonly=("status", "performed_by", "completed_at", "cancel_reason", "cancelled_by", "cancelled_at"),
+    locked_when="OLD.status IN ('completed', 'cancelled')",
     enums={"status": ("planned", "in_progress", "completed", "cancelled")})
 DISPOSAL_ITEMS = Resource("disposal_items", "Periyodik imha kalemleri", {
     "run_id": fk("disposal_runs"), "table_id": fk("data_tables"), "rule_id": fk("retention_rules", False),
@@ -132,17 +158,23 @@ DISPOSAL_ITEMS = Resource("disposal_items", "Periyodik imha kalemleri", {
     locked_when="(SELECT status FROM tdr_disposal_runs WHERE id = OLD.run_id) IN ('completed', 'cancelled')",
     enums={"method": ("deletion", "destruction", "anonymization"), "outcome": ("pending", "done", "not_needed", "failed")})
 
+REQUEST_KINDS = ("access", "extract", "masking", "anonymization", "pseudonymization", "erasure", "rectification")
+FULFILLMENT_METHODS = ("role_grant", "secure_copy", "substitution", "static_masking", "dynamic_masking", "tokenization",
+                       "salted_hash", "encryption", "aggregation", "generalization", "suppression", "perturbation",
+                       "deletion", "destruction", "anonymization", "correction")
 REQUESTS = Resource("data_requests", "Veri Talepleri", {
     "code": "TEXT UNIQUE", "kind": "TEXT NOT NULL", "table_id": fk("data_tables"), "org_unit_id": fk("org_units", False),
     "purpose": "TEXT NOT NULL", "activity_id": fk("processing_activities", False), "environment": "TEXT",
     "access_until": "DATE", "requested_by": "TEXT", "status": "TEXT NOT NULL DEFAULT 'requested'", "approver": "TEXT",
     "decided_at": "TIMESTAMP", "decision_note": "TEXT", "fulfilled_by": "TEXT", "fulfilled_at": "TIMESTAMP",
-    "fulfillment_note": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "fulfillment_method": "TEXT", "fulfillment_note": "TEXT", "revoked_by": "TEXT", "revoked_at": "TIMESTAMP",
+    "revocation_note": "TEXT", "subject_request_id": fk("subject_requests", False),
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="VT", code_yearly=True, write="write", search=("code", "purpose"),
     readonly=("requested_by", "status", "approver", "decided_at", "decision_note", "fulfilled_by", "fulfilled_at",
-              "fulfillment_note"),
-    enums={"kind": ("access", "extract", "masking", "anonymization", "pseudonymization"),
-           "status": ("requested", "approved", "rejected", "fulfilled", "cancelled")})
+              "fulfillment_method", "fulfillment_note", "revoked_by", "revoked_at", "revocation_note", "subject_request_id"),
+    enums={"kind": REQUEST_KINDS, "fulfillment_method": FULFILLMENT_METHODS,
+           "status": ("requested", "approved", "rejected", "fulfilled", "revoked", "cancelled")})
 Resource("data_request_columns", "Talep edilen kolonlar", {"request_id": fk("data_requests"), "column_id": fk("data_columns")},
          module=M, unique=(("request_id", "column_id"),), api=(), search=())
 
@@ -151,10 +183,15 @@ SUBJECT_REQUESTS = Resource("subject_requests", "İlgili Kişi Başvuruları", {
     "request_type": "TEXT NOT NULL", "subject_group_id": fk("data_subject_groups", False), "subject_reference": "TEXT",
     "identity_verified": "INTEGER NOT NULL DEFAULT 0", "description": "TEXT NOT NULL", "owner": "TEXT NOT NULL",
     "due_date": "DATE", "status": "TEXT NOT NULL DEFAULT 'received'", "response_date": "DATE", "response_summary": "TEXT",
-    "date_change_reason": "TEXT", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "date_change_reason": "TEXT", "anonymized_at": "TIMESTAMP", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL",
+    "updated_at": "TIMESTAMP"},
     module=M, code_prefix="IKB", code_yearly=True, write_roles=PRIVACY_ROLES, read_roles=PRIVACY_ROLES | {"AUDITOR"},
-    search=("code", "subject_reference"), readonly=("due_date", "created_by"),
+    search=("code", "subject_reference"), readonly=("due_date", "created_by", "anonymized_at"),
     locked_when="OLD.status IN ('answered', 'rejected')",
+    # K-072 (KVY-AN-23): saklama süresi dolan kapalı başvurunun kişisel alanları bir kez anonimleştirilebilir; durum, kod ve
+    # tarihler değişmez
+    unlock_when="OLD.anonymized_at IS NULL AND NEW.anonymized_at IS NOT NULL AND NEW.status = OLD.status "
+                "AND NEW.code = OLD.code AND NEW.received_on = OLD.received_on AND NEW.request_type = OLD.request_type",
     enums={"channel": ("email", "kep", "mail", "notary", "web", "in_person", "other"),
            "request_type": ("info", "access", "purpose", "recipients", "rectification", "erasure", "notify_third_parties",
                             "objection", "compensation", "other"),
@@ -243,7 +280,8 @@ SUBJECT_SEED = ["Çalışan", "Çalışan Adayı", "Stajyer", "Müşteri", "Pota
                 "Ürün veya Hizmet Kullanıcısı"]
 DETECTORS = {"tckn": ("T.C. kimlik numarası", "Kimlik"), "iban": ("IBAN", "Finans"), "card": ("kart numarası", "Finans"),
              "email": ("e-posta adresi", "İletişim"), "phone": ("telefon numarası", "İletişim"),
-             "ipv4": ("IP adresi", "İşlem Güvenliği")}
+             "ipv4": ("IP adresi", "İşlem Güvenliği"), "ipv6": ("IPv6 adresi", "İşlem Güvenliği"),     # KVY-AN-04 (K-072)
+             "passport": ("pasaport numarası", "Kimlik"), "plate": ("araç plakası", "Fiziksel Mekân Güvenliği")}
 
 
 def seed(db):
@@ -372,6 +410,16 @@ def discovery_run(c):
         crud.get(c.db, SOURCES, int(source_id))
     result = discover(c.db, int(source_id) if source_id else None)
     audit.log(c.db, c.principal, "DISCOVER", "data_sources", source_id or 0, result)
+    return result
+
+
+def discover_after_import(db, source_id, principal, via="import"):
+    """KVY-AN-01 (K-072): katalog içe aktarımı veya toplayıcı gönderimi bitince keşif o kaynakta kendiliğinden çalışır.
+    Yalnızca öneri üretir (kolon değişmez); `privacy.discovery_on_import` false ise çalışmaz. Dönüş: sayılar veya None."""
+    if not policy(db, "privacy.discovery_on_import", True):
+        return None
+    result = discover(db, source_id)
+    audit.log(db, principal, "DISCOVER", "data_sources", source_id, {**result, "auto": via})
     return result
 
 
@@ -590,8 +638,44 @@ def _activity_rules(db, data, current, principal):
 
 def dpia_verdict(db, activity_id):
     """Faaliyetin en son onaylanan VKED'si (karar bu kayıttan okunur; yeni onay eskisinin yerini alır)."""
-    return one(db, """SELECT id, code, decision, approved_at FROM tdr_dpias WHERE activity_id=? AND status='approved'
-        ORDER BY approved_at DESC, id DESC LIMIT 1""", (activity_id,))
+    return one(db, """SELECT id, code, decision, approved_at, review_date, activity_snapshot FROM tdr_dpias
+        WHERE activity_id=? AND status='approved' ORDER BY approved_at DESC, id DESC LIMIT 1""", (activity_id,))
+
+
+def activity_snapshot(db, a):
+    """KVY-AN-30 (K-072): VKED onaylandığı andaki faaliyet ölçütleri; sonradan eklenen risk artırıcı değişiklik bununla
+    karşılaştırılır."""
+    cats = activity_categories(db, a["id"]) + linked_column_categories(db, a["id"])
+    return {"categories": sorted({k["id"] for k in cats}), "special": any(k["special"] for k in cats),
+            "foreign_transfer": int(bool(a["foreign_transfer"])), "transfer_mechanism": a["transfer_mechanism"] or None,
+            "profiling": int(bool(a["profiling"])), "large_scale": int(bool(a["large_scale"])),
+            "new_technology": int(bool(a["new_technology"]))}
+
+
+def dpia_changes(a, cats, snapshot):
+    """Onaylı VKED'nin varsaydığı faaliyete göre risk artıran değişiklikler (yeni kategori, özel nitelik, yurt dışı aktarım
+    veya mekanizması, profilleme, büyük ölçek, yeni teknoloji). Anlık görüntüsü olmayan (eski) VKED için boş liste."""
+    if not snapshot:
+        return []
+    try:
+        snap = json.loads(snapshot) if isinstance(snapshot, str) else snapshot
+    except ValueError:
+        return []
+    out = []
+    new = [k["name"] for k in {k["id"]: k for k in cats}.values() if k["id"] not in set(snap.get("categories") or [])]
+    if new:
+        out.append("yeni kategori (" + ", ".join(sorted(new)) + ")")
+    if any(k["special"] for k in cats) and not snap.get("special"):
+        out.append("özel nitelikli veri")
+    if a["foreign_transfer"] and not snap.get("foreign_transfer"):
+        out.append("yurt dışı aktarım")
+    elif a["foreign_transfer"] and (a["transfer_mechanism"] or None) != snap.get("transfer_mechanism"):
+        out.append("aktarım mekanizması değişti")
+    for key, label in (("profiling", "profilleme / otomatik karar"), ("large_scale", "büyük ölçekli işleme"),
+                       ("new_technology", "yeni teknoloji")):
+        if a[key] and not snap.get(key):
+            out.append(label)
+    return out
 
 
 ACTIVITIES.before_save = _activity_rules
@@ -615,6 +699,28 @@ def _business_days(start, n, holidays=()):
 
 def transfer_notice_deadline(db, signed_on):
     return _business_days(signed_on, int(policy(db, "privacy.transfer_notice_business_days", 5)), _holidays(db))
+
+
+PUBLISHED_DOCS = ("published", "active")
+# KVY-AN-07 (K-072): tek "DPA eksik" tanımı. Veri işleyen satırında DPA işaretli değilse veya bağlı sözleşme kaydı süresi
+# dolmuş ya da feshedilmişse sözleşme yok sayılır. Faaliyet açığı, veri varlığı risk puanı, Tedarikçi 360 ve KVKK md. 12
+# göstergesi bu tanımı kullanır. Parametre: bugünün tarihi.
+DPA_MISSING_SQL = ("p.role='processor' AND (p.dpa_signed=0 OR EXISTS (SELECT 1 FROM tdr_contracts k WHERE k.id=p.contract_id "
+                   "AND (k.status IN ('expired','terminated') OR (k.end_date IS NOT NULL AND k.end_date < ?))))")
+
+
+def processor_dpa(db, activity_id):
+    """Faaliyetin veri işleyenleri ve DPA durumu: ok | missing | expired | unlinked (DPA işaretli, sözleşmeye bağlı değil)."""
+    out = rows(db, """SELECT p.*, s.code AS supplier_code, s.name AS supplier_name, k.code AS contract_code,
+        k.title AS contract_title, k.status AS contract_status, k.end_date AS contract_end FROM tdr_processing_processors p
+        JOIN tdr_suppliers s ON s.id=p.supplier_id LEFT JOIN tdr_contracts k ON k.id=p.contract_id
+        WHERE p.activity_id=? ORDER BY s.name""", (activity_id,))
+    for p in out:
+        expired = p["contract_id"] and (p["contract_status"] in ("expired", "terminated")
+                                         or (p["contract_end"] and _day(p["contract_end"]) < _today()))
+        p["dpa_state"] = None if p["role"] != "processor" else "missing" if not p["dpa_signed"] else \
+            "expired" if expired else "unlinked" if not p["contract_id"] else "ok"
+    return out
 
 
 def activity_categories(db, activity_id):
@@ -664,6 +770,19 @@ def activity_gaps(db, a, cats=None, subjects=None):
         gap("retention", "Bağlı saklama ve imha kuralı pasif; etkin bir kural bağlayın.", "high")     # KVY-AN-13
     if not a["notice_document_id"]:
         gap("notice", "Aydınlatma metni bağlanmamış (KVKK md. 10).", "medium")
+    else:                                          # KVY-AN-07 (K-072): yayımlanmamış metin ilgili kişiye sunulmuş sayılmaz
+        doc = one(db, "SELECT code, status FROM tdr_documents WHERE id=?", (a["notice_document_id"],))
+        if doc and doc["status"] not in PUBLISHED_DOCS:
+            gap("notice", f"Aydınlatma metni ({doc['code']}) yayımlanmamış (durum: "
+                f"{_label('documents', 'status', doc['status'])}); yayımlanmış metin bağlayın (KVKK md. 10).", "medium")
+    for p in processor_dpa(db, a["id"]):
+        if p["dpa_state"] == "missing":
+            gap("dpa", f"Veri işleyen {p['supplier_name']} ile veri işleme sözleşmesi (DPA) yok (KVKK md. 12/2).", "medium")
+        elif p["dpa_state"] == "expired":
+            gap("dpa", f"Veri işleyen {p['supplier_name']} için bağlı sözleşme ({p['contract_code']}) geçerli değil "
+                "(süresi dolmuş veya feshedilmiş); güncel sözleşmeyi bağlayın.", "medium")
+        elif p["dpa_state"] == "unlinked":
+            gap("dpa_contract", f"Veri işleyen {p['supplier_name']} için DPA işaretli ama sözleşme kaydına bağlı değil.", "low")
     if a["foreign_transfer"]:
         mech = a["transfer_mechanism"]
         if not mech or mech == "none":
@@ -683,6 +802,14 @@ def activity_gaps(db, a, cats=None, subjects=None):
             + ("; faaliyet etkin, işlemeyi durdurun veya önlemlerle yeni VKED onaylatın." if a["status"] == "active" else "."), "high")
     elif dpia_required(a, list(cats) + observed) and not verdict:
         gap("dpia", "Bu faaliyet için onaylı veri koruma etki değerlendirmesi (VKED) yok.", "medium")
+    elif verdict:                                  # KVY-AN-30 (K-072): onaylı VKED süresiz geçerli değildir
+        changes = dpia_changes(a, list(cats) + observed, verdict.get("activity_snapshot"))
+        if changes:
+            gap("dpia_reassess", f"Onaylı VKED'den ({verdict['code']}) sonra faaliyette değişiklik var: {', '.join(changes)}. "
+                "VKED'yi yeniden değerlendirin.", "medium")
+        if verdict.get("review_date") and _day(verdict["review_date"]) < _today():
+            gap("dpia_review", f"Onaylı VKED'nin ({verdict['code']}) gözden geçirme tarihi ({_day(verdict['review_date'])}) "
+                "geçti.", "medium")
     if a["review_date"] and _day(a["review_date"]) < _today():
         gap("review", "Gözden geçirme tarihi geçmiş.", "low")
     missing = [k["name"] for k in observed if k["id"] not in {x["id"] for x in cats}]
@@ -711,14 +838,13 @@ def activity_context(c):
     a["tables"] = rows(db, """SELECT t.id, t.schema_name, t.name, t.business_name, s.name AS source_name, t.row_count
         FROM tdr_processing_tables m JOIN tdr_data_tables t ON t.id=m.table_id JOIN tdr_data_sources s ON s.id=t.source_id
         WHERE m.activity_id=? ORDER BY s.name, t.name""", (a["id"],))
-    a["processors"] = rows(db, """SELECT p.*, s.code AS supplier_code, s.name AS supplier_name FROM tdr_processing_processors p
-        JOIN tdr_suppliers s ON s.id=p.supplier_id WHERE p.activity_id=? ORDER BY s.name""", (a["id"],))
+    a["processors"] = processor_dpa(db, a["id"])
     a["observed_categories"] = linked_column_categories(db, a["id"])
     a["retention_rule"] = one(db, "SELECT * FROM tdr_retention_rules WHERE id=?", (a["retention_rule_id"],)) if a["retention_rule_id"] else None
     a["notice_document"] = one(db, "SELECT id, code, title, status FROM tdr_documents WHERE id=?", (a["notice_document_id"],)) \
         if a["notice_document_id"] else None
-    a["dpias"] = rows(db, "SELECT id, code, title, status, residual_risk, decision, approved_at FROM tdr_dpias WHERE activity_id=? "
-                          "ORDER BY id DESC", (a["id"],))
+    a["dpias"] = rows(db, "SELECT id, code, title, status, residual_risk, decision, approved_at, review_date, risk_id "
+                          "FROM tdr_dpias WHERE activity_id=? ORDER BY id DESC", (a["id"],))
     a["dpia_required"] = dpia_required(a, a["categories"] + a["observed_categories"])
     a["gaps"] = activity_gaps(db, a, a["categories"], a["subjects"])
     if a["transfer_mechanism"] == "standard_contract" and a["transfer_signed_on"]:
@@ -767,8 +893,14 @@ def activity_links(c):
             role = it.get("role") or "processor"
             if role not in ("processor", "joint_controller", "recipient"):
                 raise crud.Invalid("Rol veri işleyen, ortak veri sorumlusu veya alıcı olmalı")
-            c.db.execute("INSERT INTO tdr_processing_processors (activity_id, supplier_id, role, dpa_signed, note) VALUES (?,?,?,?,?)",
-                         (a["id"], sid, role, 1 if it.get("dpa_signed") else 0, (it.get("note") or "")[:500] or None))
+            contract = it.get("contract_id") or None
+            if contract is not None:                      # KVY-AN-07 (K-072): DPA sözleşme kaydına (Bölüm 02) bağlanır
+                k = one(c.db, "SELECT supplier_id FROM tdr_contracts WHERE id=?", (int(contract),))
+                if not k or k["supplier_id"] != sid:
+                    raise crud.Invalid("Sözleşme bu tedarikçinin sözleşmesi olmalı")
+            c.db.execute("INSERT INTO tdr_processing_processors (activity_id, supplier_id, role, dpa_signed, contract_id, note) "
+                         "VALUES (?,?,?,?,?,?)", (a["id"], sid, role, 1 if it.get("dpa_signed") else 0,
+                                                  int(contract) if contract else None, (it.get("note") or "")[:500] or None))
         changed["processors"] = sorted(seen)
     if not changed:
         raise crud.Invalid("Değişiklik yok")
@@ -828,6 +960,9 @@ def verbis_rows(db):
 def verbis_export(c):
     authz.check(c.principal, ACTIVITIES, "read")
     data = verbis_rows(c.db)
+    # KVY-AN-08 (K-072): kişisel veri envanterinin dışa aktarımı denetim izine yazılır (yapay zekâ envanteriyle aynı)
+    audit.log(c.db, c.principal, "EXPORT", "processing_activities", None,
+              {"format": "xlsx" if c.query.get("format") == "xlsx" else "csv", "rows": len(data) - 1})
     if c.query.get("format") == "xlsx":
         from .transfer import _xlsx
         return 200, Raw(_xlsx().make_xlsx(OrderedDict([("Envanter", data)])),
@@ -875,8 +1010,15 @@ def dpia_action(action):
             if {d["prepared_by"], d["last_edited_by"], d["submitted_by"]} & _me(c.principal):
                 raise crud.Forbidden("VKED'yi hazırlayan, son düzenleyen veya onaya gönderen onaylayamaz (dört göz)")
             if action == "approve":
-                c.db.execute("UPDATE tdr_dpias SET status='approved', approver=?, approved_at=?, updated_at=? WHERE id=?",
-                             (c.principal.username, now, now, d["id"]))
+                # KVY-AN-30 (K-072): gözden geçirme tarihi ve faaliyetin onay anındaki ölçütleri kayda yazılır
+                act = crud.get(c.db, ACTIVITIES, d["activity_id"])
+                review = _add_months(date.fromisoformat(_today()), int(policy(c.db, "privacy.dpia_review_months", 12)))
+                c.db.execute("UPDATE tdr_dpias SET status='approved', approver=?, approved_at=?, review_date=?, "
+                             "activity_snapshot=?, updated_at=? WHERE id=?",
+                             (c.principal.username, now, review, json.dumps(activity_snapshot(c.db, act)), now, d["id"]))
+                risk = _dpia_residual_risk(c, d, act)
+                if risk:
+                    c.db.execute("UPDATE tdr_dpias SET risk_id=? WHERE id=?", (risk["id"], d["id"]))
                 a = one(c.db, "SELECT id, code, name, owner, status FROM tdr_processing_activities WHERE id=?", (d["activity_id"],))
                 if d["decision"] == "do_not_proceed" and a and a["status"] == "active":
                     # KVY-AN-28 (K-059): kayıt gerçeği yansıtır (faaliyet kendiliğinden kalkmaz); sahibe ve hazırlayana bildirilir
@@ -892,6 +1034,38 @@ def dpia_action(action):
         audit.log(c.db, c.principal, action.upper(), "dpias", d["id"], {"note": c.body.get("note")})
         return crud.get(c.db, DPIAS, d["id"])
     return handler
+
+
+def _add_months(d, months):
+    import calendar
+    month = d.month - 1 + months
+    y, m = d.year + month // 12, month % 12 + 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1])).isoformat()
+
+
+def _dpia_residual_risk(c, d, act):
+    """KVY-AN-30 (K-072): artık riski `privacy.dpia_residual_risk` politikasındaki düzeyde olan VKED onaylanınca kurumsal risk
+    kaydı açılır (kaynak "VKED"). Olasılık ve etki politikadan; sahibi faaliyet sahibi (yoksa onaylayan)."""
+    from .risks import recurrence_ref
+    levels = policy(c.db, "privacy.dpia_residual_risk", {}) or {}
+    level = levels.get(d["residual_risk"]) if isinstance(levels, dict) else None
+    if not level or not c.app.enabled("risks"):
+        return None
+    risks = RESOURCES["supplier_risks"]
+    owner, _problem = people.lookup(c.db, act["owner"]) if act["owner"] else (None, None)
+    if not owner and act["owner"] and c.principal.auth_type not in people.STRICT_AUTH:
+        owner = act["owner"]
+    record = {"title": f"VKED artık riski: {act['code']} {act['name']}"[:300], "category": "privacy",
+              "owner": owner or c.principal.username, "likelihood": level["likelihood"], "impact": level["impact"],
+              "entity_name": f"İşleme faaliyeti {act['code']} {act['name']}"[:300],
+              "cause": f"{d['code']} onaylandı; artık risk {_label('dpias', 'residual_risk', d['residual_risk'])} "
+                       f"({_label('dpias', 'decision', d['decision'])}).",
+              "risk_event": (d["risks"] or "İlgili kişilerin hak ve özgürlükleri için yüksek risk")[:2000],
+              "consequence": ("Alınan önlemler: " + (d["measures"] or "—"))[:2000], "org_unit_id": act["org_unit_id"],
+              "origin_ref": recurrence_ref(c.db, f"dpia:{d['id']}")}
+    rid = crud.insert(c.db, risks, record, c.principal)
+    audit.log(c.db, c.principal, "CREATE", risks.name, rid, {**record, "dpia": d["code"]})
+    return crud.get(c.db, risks, rid)
 
 
 # ------------------------------------------------------------------ saklama ve periyodik imha
@@ -970,9 +1144,37 @@ def _buckets_rule(value):
         raise crud.Invalid("Hacim sınırları artan 4 pozitif tamsayı olmalı (ör. [1000, 100000, 1000000, 10000000])")
 
 
+def _methods_rule(value):
+    """KVY-AN-18 (K-072): talep türü → yeterli yöntemler listesi."""
+    if not isinstance(value, dict) or set(value) - set(REQUEST_KINDS):
+        raise crud.Invalid("Talep türü → yöntem listesi sözlüğü olmalı; türler: " + ", ".join(REQUEST_KINDS))
+    for kind, methods in value.items():
+        if not isinstance(methods, list) or not methods or len(set(methods)) != len(methods) \
+                or any(m not in FULFILLMENT_METHODS for m in methods):
+            raise crud.Invalid(f"{kind}: en az bir yöntem içeren tekrarsız liste olmalı; yöntemler: "
+                               + ", ".join(FULFILLMENT_METHODS))
+
+
+def _residual_rule(value):
+    """KVY-AN-30 (K-072): artık risk düzeyi → {likelihood, impact} (1–5)."""
+    if not isinstance(value, dict) or set(value) - {"low", "medium", "high", "critical"}:
+        raise crud.Invalid("Artık risk düzeyi (low, medium, high, critical) → {\"likelihood\": 1–5, \"impact\": 1–5} olmalı")
+    for level, item in value.items():
+        if not isinstance(item, dict) or set(item) != {"likelihood", "impact"} or \
+                any(type(v) is not int or not 1 <= v <= 5 for v in item.values()):
+            raise crud.Invalid(f"{level}: {{\"likelihood\": 1–5, \"impact\": 1–5}} olmalı")
+
+
 def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
-    from .core import choice_rule, int_rule, number_rule
+    from .core import bool_rule, choice_rule, int_rule, number_rule, subset_rule
     classes = tuple(CLASS_ORDER)
+    POLICY_RULES.update({                          # K-072
+        "privacy.discovery_on_import": bool_rule("İçe aktarımda keşif"),
+        "privacy.disposal_completion_control": choice_rule(("four_eyes", "evidence", "both", "none"), "Tamamlama denetimi"),
+        "privacy.request_end_kinds": subset_rule(REQUEST_KINDS, "Bitiş tarihi zorunlu talep türleri"),
+        "privacy.request_methods": _methods_rule,
+        "privacy.dpia_review_months": int_rule(1, 36, "VKED gözden geçirme aralığı (ay)"),
+        "privacy.dpia_residual_risk": _residual_rule})
     POLICY_RULES.update({
         "privacy.min_class_personal": choice_rule(classes, "Gizlilik sınıfı"),
         "privacy.min_class_special": choice_rule(classes, "Gizlilik sınıfı"),
@@ -1044,6 +1246,7 @@ def disposal_complete(c):
     summary = (c.body.get("summary") or run["summary"] or "").strip()
     if len(summary) < 10:
         raise crud.Invalid("İmha özetini yazın (ne, hangi yöntemle, kim tarafından imha edildi)")
+    completion_check(c.db, run, c.principal)
     now = utcnow()
     actions = _failed_disposal_actions(c, run) if c.app.enabled("grc") else []
     c.db.execute("""UPDATE tdr_disposal_runs SET status='completed', summary=?, performed_by=?, completed_at=?, updated_at=?
@@ -1052,6 +1255,49 @@ def disposal_complete(c):
     out = disposal_context(c)
     out["created_actions"] = actions
     return out
+
+
+def completion_control(db):
+    value = policy(db, "privacy.disposal_completion_control", "four_eyes")
+    return value if value in ("four_eyes", "evidence", "both", "none") else "four_eyes"
+
+
+def completion_check(db, run, principal, raise_error=True):
+    """KVY-AN-10 (K-072): periyodik imhayı tek kişi açıp kapatamaz. `privacy.disposal_completion_control`:
+    four_eyes — tamamlayan, kaydın sorumlusu ve kalem sonuçlarını giren kişilerden farklıdır; evidence — imha tutanağı
+    kanıt olarak bağlıdır; both — ikisi; none — denetim yok. raise_error=False: engel iletileri listesi (ekran için)."""
+    mode = completion_control(db)
+    problems = []
+    if mode in ("evidence", "both") and not run.get("evidence_id"):
+        problems.append("İmha tutanağını kanıt olarak bağlayın (Düzenle → Kanıt)")
+    if mode in ("four_eyes", "both"):
+        entered = {r["updated_by"] for r in rows(db, "SELECT DISTINCT updated_by FROM tdr_disposal_items WHERE run_id=? AND "
+                                                     "outcome<>'pending' AND updated_by IS NOT NULL", (run["id"],))}
+        involved = ({run.get("owner")} | entered) - {None, ""}
+        if involved & _me(principal):
+            problems.append("Dört göz: imha kaydının sorumlusu veya kalem sonuçlarını giren kişi tamamlayamaz; "
+                            "başka bir veri koruma yetkilisi tamamlar")
+    if problems and raise_error:
+        raise crud.Forbidden("; ".join(problems))
+    return problems
+
+
+def disposal_cancel(c):
+    """KVY-AN-11 (K-072): yanlış açılan veya gereksiz kalan imha kaydı gerekçeyle iptal edilir. İptal edilen kayıt
+    değiştirilemez (kilit) ve "planlanmadı" uyarısını bastırmaz."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, DISPOSALS, "write")
+    run = crud.get(c.db, DISPOSALS, c.params["id"])
+    if run["status"] not in ("planned", "in_progress"):
+        raise crud.Conflict("Yalnızca açık imha kaydı iptal edilir")
+    reason = str(c.body.get("reason") or "").strip()
+    if len(reason) < 10:
+        raise crud.Invalid("İptal gerekçesini yazın (en az 10 karakter)")
+    now = utcnow()
+    c.db.execute("""UPDATE tdr_disposal_runs SET status='cancelled', cancel_reason=?, cancelled_by=?, cancelled_at=?, updated_at=?
+        WHERE id=?""", (reason[:2000], c.principal.username, now, now, run["id"]))
+    audit.log(c.db, c.principal, "CANCEL", "disposal_runs", run["id"], {"from": run["status"], "reason": reason[:2000]})
+    return disposal_context(c)
 
 
 def _failed_disposal_actions(c, run):
@@ -1101,7 +1347,10 @@ def disposal_context(c):
             i["action_code"] = codes.get(i.get("action_id"))
     run["evidence"] = one(c.db, "SELECT id, code, title FROM tdr_evidence WHERE id=?", (run["evidence_id"],)) if run["evidence_id"] else None
     run["state"] = disposal_state(c.db)
-    run["can_edit"] = authz.can_write(c.principal, DISPOSALS) and run["status"] in ("planned", "in_progress")
+    run["can_edit"] = authz.can_write(c.principal, DISPOSALS) and run["status"] in ("planned", "in_progress") \
+        and c.principal.auth_type not in ("api_key", "collector")
+    run["completion_control"] = completion_control(c.db)                 # KVY-AN-10 (K-072)
+    run["completion_blockers"] = completion_check(c.db, run, c.principal, raise_error=False) if run["can_edit"] else []
     return run
 
 
@@ -1127,8 +1376,9 @@ def check_request(db, r):
                        "personal_data IN ('personal','special')", (table["id"],))["n"]
     if personal and r.get("kind") in ("access", "extract") and not r.get("activity_id"):
         raise crud.Invalid("Kişisel veri içeren tabloya erişim için işleme faaliyeti (amaç ve hukuki sebep) seçin")
-    if r.get("kind") == "access" and not r.get("access_until"):
-        raise crud.Invalid("Erişim talebinde bitiş tarihi zorunlu")
+    if r.get("kind") in end_kinds(db) and not r.get("access_until"):          # KVY-AN-18 (K-072): veri çıkarmada da
+        raise crud.Invalid(f"{_label('data_requests', 'kind', r['kind'])} talebinde bitiş tarihi zorunlu"
+                           + (" (çıkarılan kopyanın silineceği tarih)" if r["kind"] == "extract" else ""))
     if r.get("access_until") and _day(r["access_until"]) < _today():
         raise crud.Invalid("Erişim bitiş tarihi geçmiş olamaz")
     if r.get("activity_id"):                                  # KVY-AN-17 (K-059)
@@ -1140,6 +1390,17 @@ def check_request(db, r):
         if not activity_covers(db, a["id"], table["id"]):
             raise crud.Invalid(f"Seçilen işleme faaliyeti ({a['code']}) {_qualified(table['schema_name'], table['name'])} "
                                "tablosunu kapsamıyor; tabloyu faaliyete bağlayın veya kapsayan faaliyeti seçin")
+
+
+def end_kinds(db):
+    value = policy(db, "privacy.request_end_kinds", ["access", "extract"])
+    return set(value) if isinstance(value, list) else {"access", "extract"}
+
+
+def allowed_methods(db, kind):
+    """KVY-AN-18 (K-072): talep türü için yeterli sayılan uygulama yöntemleri (`privacy.request_methods`)."""
+    value = policy(db, "privacy.request_methods", {}) or {}
+    return list(value.get(kind) or []) if isinstance(value, dict) else []
 
 
 def activity_covers(db, activity_id, table_id):
@@ -1189,7 +1450,30 @@ def request_action(action):
                 raise crud.Forbidden(f"Talebi teknik sorumlu ({eff['custodian'] or 'atanmamış'}) veya veri yönetişimi yöneticisi uygular")
             if len(note) < 5:
                 raise crud.Invalid("Uygulamayı kısaca açıklayın (ör. maskeleme yöntemi, verilen yetki)")
-            c.db.execute("""UPDATE tdr_data_requests SET status='fulfilled', fulfilled_by=?, fulfilled_at=?, fulfillment_note=?,
+            method = c.body.get("method") or None
+            allowed = allowed_methods(c.db, r["kind"])
+            if allowed and method not in allowed:                 # KVY-AN-18 (K-072): yöntem yapılandırılmış ve yeterli
+                names = ", ".join(_label("data_requests", "fulfillment_method", m) for m in allowed)
+                raise crud.Invalid(("Uygulama yöntemini seçin" if not method else
+                                    f"{_label('data_requests', 'fulfillment_method', method)} "
+                                    f"{_label('data_requests', 'kind', r['kind']).lower()} için yeterli yöntem değil")
+                                   + f". Uygun yöntemler: {names}")
+            if method is not None and method not in FULFILLMENT_METHODS:
+                raise crud.Invalid("Tanımsız uygulama yöntemi")
+            c.db.execute("""UPDATE tdr_data_requests SET status='fulfilled', fulfilled_by=?, fulfilled_at=?, fulfillment_method=?,
+                fulfillment_note=?, updated_at=? WHERE id=?""", (c.principal.username, now, method, note, now, r["id"]))
+        elif action == "revoke":
+            # KVY-AN-18 (K-072): süreli erişim veya çıkarılan kopya bitişte geri alınır; kayıt bunun kanıtıdır
+            if r["status"] != "fulfilled":
+                raise crud.Conflict("Yalnızca uygulanmış talebin erişimi geri alınır")
+            if not (r["access_until"] or r["kind"] in end_kinds(c.db)):
+                raise crud.Conflict("Bu talepte geri alınacak süreli erişim veya kopya yok")
+            if not (c.principal.can("manage") or (eff["custodian"] and eff["custodian"] in me)):
+                raise crud.Forbidden(f"Erişimi teknik sorumlu ({eff['custodian'] or 'atanmamış'}) veya veri yönetişimi "
+                                     "yöneticisi geri alır")
+            if len(note) < 5:
+                raise crud.Invalid("Nasıl geri alındığını yazın (ör. rol kaldırıldı, kopya silindi)")
+            c.db.execute("""UPDATE tdr_data_requests SET status='revoked', revoked_by=?, revoked_at=?, revocation_note=?,
                 updated_at=? WHERE id=?""", (c.principal.username, now, note, now, r["id"]))
         elif action == "cancel":
             if r["status"] not in ("requested", "approved"):
@@ -1198,7 +1482,8 @@ def request_action(action):
                 raise crud.Forbidden("Talebi yalnızca talep eden iptal eder")
             c.db.execute("UPDATE tdr_data_requests SET status='cancelled', decision_note=?, updated_at=? WHERE id=?",
                          (note or None, now, r["id"]))
-        audit.log(c.db, c.principal, action.upper(), "data_requests", r["id"], {"note": note})
+        audit.log(c.db, c.principal, action.upper(), "data_requests", r["id"],
+                  {"note": note, **({"method": c.body.get("method")} if action == "fulfill" else {})})
         return request_context(c)
     return handler
 
@@ -1219,9 +1504,16 @@ def request_context(c):
     me = _me(c.principal)
     writer = authz.can_write(c.principal, REQUESTS) and c.principal.auth_type not in ("api_key", "collector")
     owner_ok = c.principal.can("manage") or bool(eff["owner"] and eff["owner"] in me)
+    custodian_ok = c.principal.can("manage") or bool(eff["custodian"] and eff["custodian"] in me)
     r["can"] = {"decide": writer and r["status"] == "requested" and r["requested_by"] not in me and owner_ok,
-                "fulfill": writer and r["status"] == "approved" and (c.principal.can("manage") or bool(eff["custodian"] and eff["custodian"] in me)),
+                "fulfill": writer and r["status"] == "approved" and custodian_ok,
+                "revoke": writer and r["status"] == "fulfilled" and custodian_ok and bool(r["access_until"] or r["kind"] in end_kinds(c.db)),
                 "cancel": writer and r["status"] in ("requested", "approved") and (r["requested_by"] in me or c.principal.can("manage"))}
+    r["methods"] = allowed_methods(c.db, r["kind"])                            # KVY-AN-18 (K-072)
+    r["end_required"] = r["kind"] in end_kinds(c.db)
+    r["access_ended"] = bool(r["status"] == "fulfilled" and r["access_until"] and _day(r["access_until"]) <= _today())
+    r["subject_request"] = one(c.db, "SELECT id, code, request_type FROM tdr_subject_requests WHERE id=?",
+                               (r["subject_request_id"],)) if r.get("subject_request_id") and _can_read(c.principal, SUBJECT_REQUESTS) else None
     return r
 
 
@@ -1247,8 +1539,7 @@ def request_columns(c):
 
 SUBJECT_TEXT_FIELDS = (("description", "Başvuru içeriği"), ("subject_reference", "Kişi referansı"),
                        ("response_summary", "Yanıt özeti"))
-PII_LABELS = {"tckn": "T.C. kimlik numarası", "iban": "IBAN", "card": "kart numarası", "email": "e-posta adresi",
-              "phone": "telefon numarası", "ipv4": "IP adresi"}
+PII_LABELS = {k: label for k, (label, _category) in DETECTORS.items()}
 
 
 def _subject_text(db, data):
@@ -1295,6 +1586,12 @@ def _subject_rules(db, data, current, principal):
         if merged.get("request_type") in ("access", "erasure", "rectification") and not merged.get("identity_verified") \
                 and merged.get("status") == "answered":
             raise crud.Invalid("Kimlik doğrulanmadan bu başvuru yanıtlanamaz (kişisel veri yanlış kişiye verilmesin)")
+        if current is not None and merged.get("status") == "answered" and merged.get("request_type") in TASK_KINDS:
+            missing = subject_task_gaps(db, current["id"])                  # KVY-AN-22 (K-072)
+            if missing:
+                raise crud.Invalid(f"{_label('subject_requests', 'request_type', merged['request_type'])} başvurusu tablolardaki "
+                                   "işlem sonuçlanmadan yanıtlanamaz: " + "; ".join(missing[:5])
+                                   + (" …" if len(missing) > 5 else ""))
 
 
 SUBJECT_REQUESTS.before_save = _subject_rules
@@ -1308,6 +1605,26 @@ def subject_state(record):
     return {"late": bool(due and end and end > due), "remaining_days": remaining}
 
 
+TASK_KINDS = ("erasure", "rectification")
+DONE_TASK = ("fulfilled", "revoked", "rejected")
+
+
+def subject_task_gaps(db, request_id):
+    """KVY-AN-22 (K-072): silme veya düzeltme başvurusunda incelenen her tablo için sonuçlanmış (uygulandı veya gerekçeyle
+    reddedildi) bir görev olmalı. Dönüş: eksik tabloların açıklaması."""
+    out = []
+    for t in rows(db, """SELECT t.id, t.schema_name, t.name FROM tdr_subject_request_tables m JOIN tdr_data_tables t
+            ON t.id=m.table_id WHERE m.request_id=? ORDER BY t.name""", (request_id,)):
+        tasks = [x["status"] for x in rows(db, "SELECT status FROM tdr_data_requests WHERE subject_request_id=? AND table_id=? "
+                                               "AND status<>'cancelled'", (request_id, t["id"]))]
+        name = _qualified(t["schema_name"], t["name"])
+        if not tasks:
+            out.append(f"{name} için görev açılmadı")
+        elif not any(s in DONE_TASK for s in tasks):
+            out.append(f"{name} görevi sonuçlanmadı")
+    return out
+
+
 def subject_context(c):
     authz.check(c.principal, SUBJECT_REQUESTS, "read")
     r = crud.get(c.db, SUBJECT_REQUESTS, c.params["id"])
@@ -1315,7 +1632,60 @@ def subject_context(c):
     r["tables"] = rows(c.db, """SELECT t.id, t.schema_name, t.name, s.name AS source_name FROM tdr_subject_request_tables m
         JOIN tdr_data_tables t ON t.id=m.table_id JOIN tdr_data_sources s ON s.id=t.source_id WHERE m.request_id=?
         ORDER BY s.name, t.name""", (r["id"],))
+    r["tasks"] = rows(c.db, """SELECT d.id, d.code, d.kind, d.status, d.table_id, d.approver, d.decision_note, d.fulfilled_by,
+        d.fulfilled_at, d.fulfillment_method, t.schema_name, t.name AS table_name FROM tdr_data_requests d
+        JOIN tdr_data_tables t ON t.id=d.table_id WHERE d.subject_request_id=? ORDER BY d.id""", (r["id"],))
+    r["task_gaps"] = subject_task_gaps(c.db, r["id"]) if r["request_type"] in TASK_KINDS else []
+    r["can_tasks"] = (r["request_type"] in TASK_KINDS and r["status"] in ("received", "in_progress")
+                      and authz.can_write(c.principal, SUBJECT_REQUESTS) and authz.can_write(c.principal, REQUESTS)
+                      and c.principal.auth_type not in ("api_key", "collector"))
     return r
+
+
+def subject_tasks(c):
+    """KVY-AN-22 (K-072): silme veya düzeltme başvurusundan incelenen her tablo için veri talebi (görev) açar. Görevi verinin
+    sahibi onaylar (kanuni saklama yükümlülüğü varsa gerekçeyle reddeder), teknik sorumlu yöntemle uygular. Görevi olan
+    tabloya ikinci görev açılmaz (iptal edilen hariç)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, SUBJECT_REQUESTS, "write")
+    authz.check(c.principal, REQUESTS, "write")
+    r = crud.get(c.db, SUBJECT_REQUESTS, c.params["id"])
+    if r["request_type"] not in TASK_KINDS:
+        raise crud.Invalid("Tablo görevi yalnızca silme ve düzeltme başvurusunda açılır")
+    if r["status"] not in ("received", "in_progress"):
+        raise crud.Conflict("Sonuçlanan başvuruya görev açılamaz")
+    tables = rows(c.db, """SELECT t.id FROM tdr_subject_request_tables m JOIN tdr_data_tables t ON t.id=m.table_id
+        WHERE m.request_id=? AND t.status<>'removed' ORDER BY t.id""", (r["id"],))
+    if not tables:
+        raise crud.Invalid("Önce başvuru sahibinin verisinin bulunduğu tabloları seçin")
+    has = {x["table_id"] for x in rows(c.db, "SELECT table_id FROM tdr_data_requests WHERE subject_request_id=? AND "
+                                             "status<>'cancelled'", (r["id"],))}
+    label = _label("subject_requests", "request_type", r["request_type"])
+    created = []
+    for t in tables:
+        if t["id"] in has:
+            continue
+        table = crud.get(c.db, TABLES, t["id"])
+        _source, eff = _effective(c.db, table)
+        record = {"kind": r["request_type"], "table_id": t["id"],
+                  "purpose": f"{r['code']} ilgili kişi başvurusu ({label}): başvuru sahibinin bu tablodaki verisi için işlem. "
+                             "Kanuni saklama yükümlülüğü varsa gerekçeyle reddedin.",
+                  "org_unit_id": (eff["domain"] or {}).get("org_unit_id")}
+        rid = crud.insert(c.db, REQUESTS, record, c.principal)
+        c.db.execute("UPDATE tdr_data_requests SET subject_request_id=? WHERE id=?", (r["id"], rid))
+        audit.log(c.db, c.principal, "CREATE", "data_requests", rid, {**record, "subject_request": r["code"]})
+        created.append(rid)
+        if eff["owner"]:
+            _notify(c.db, "data_request.created", f"Veri talebi onayınızı bekliyor: {crud.get(c.db, REQUESTS, rid)['code']}",
+                    f"{r['code']} ilgili kişi başvurusu ({label}) için {_qualified(table['schema_name'], table['name'])} "
+                    "tablosunda işlem talebi.", users=[eff["owner"]], link=f"#/r/data_requests/{rid}",
+                    object_type="data_requests", object_id=rid)
+    if not created:
+        raise crud.Conflict("Seçili tabloların hepsinde görev zaten var")
+    if r["status"] == "received":
+        c.db.execute("UPDATE tdr_subject_requests SET status='in_progress', updated_at=? WHERE id=?", (utcnow(), r["id"]))
+    audit.log(c.db, c.principal, "TASKS", "subject_requests", r["id"], {"data_requests": created})
+    return subject_context(c)
 
 
 def subject_tables(c):
@@ -1384,8 +1754,8 @@ def table_risks(db, table_ids=None):
         WHERE c.table_id IN ({marks})""", ids + ids)}
     active_rules = active_retention_rules(db)                               # KVY-AN-13: faaliyetin kuralı sayılmaz
     no_dpa = {r["table_id"] for r in rows(db, f"""SELECT DISTINCT pt.table_id FROM tdr_processing_tables pt
-        JOIN tdr_processing_processors p ON p.activity_id=pt.activity_id WHERE p.dpa_signed=0 AND p.role='processor'
-        AND pt.table_id IN ({marks})""", ids)}
+        JOIN tdr_processing_processors p ON p.activity_id=pt.activity_id WHERE {DPA_MISSING_SQL}
+        AND pt.table_id IN ({marks})""", (_today(), *ids))}                        # KVY-AN-07 (K-072): tek tanım
     bad_transfer = {r["table_id"] for r in rows(db, f"""SELECT DISTINCT pt.table_id FROM tdr_processing_tables pt
         JOIN tdr_processing_activities a ON a.id=pt.activity_id WHERE a.foreign_transfer=1 AND
         (a.transfer_mechanism IS NULL OR a.transfer_mechanism='none') AND pt.table_id IN ({marks})""", ids)}
@@ -1555,8 +1925,13 @@ def privacy_overview(c):
         for r in rows(db, "SELECT * FROM tdr_subject_requests WHERE status IN ('received','in_progress') ORDER BY due_date"):
             subjects.append({k: r[k] for k in ("id", "code", "request_type", "owner", "received_on", "due_date", "status")}
                             | subject_state(r))
-    requests = rows(db, """SELECT r.id, r.code, r.kind, r.status, r.requested_by, t.name AS table_name FROM tdr_data_requests r
-        JOIN tdr_data_tables t ON t.id=r.table_id WHERE r.status IN ('requested','approved') ORDER BY r.id""")
+    requests = rows(db, """SELECT r.id, r.code, r.kind, r.status, r.requested_by, r.access_until, t.name AS table_name
+        FROM tdr_data_requests r JOIN tdr_data_tables t ON t.id=r.table_id WHERE r.status IN ('requested','approved')
+        OR (r.status='fulfilled' AND r.access_until IS NOT NULL AND r.access_until <= ?) ORDER BY r.id""", (_today(),))
+    regulation = []
+    if c.app.enabled("grc") and _can_read(c.principal, RESOURCES["clauses"]):
+        from .regulation import overview_cards                 # KVY-AN-36 (K-072): KVKK / GDPR skoru panoda
+        regulation = overview_cards(db)
     return {
         "columns": {"personal": pc["personal"] or 0, "special": pc["special"] or 0, "unassessed": pc["unassessed"] or 0,
                     "total": pc["columns"] or 0, "uncovered": len(uncovered)},
@@ -1564,6 +1939,7 @@ def privacy_overview(c):
         "suggestions": one(db, "SELECT COUNT(*) AS n FROM tdr_pii_suggestions WHERE status='pending'")["n"],
         "subject_requests": subjects, "data_requests": requests, "disposal": disposal_state(db),
         "dpias_pending": one(db, "SELECT COUNT(*) AS n FROM tdr_dpias WHERE status='in_review'")["n"],
+        "regulation": regulation,
     }
 
 
@@ -1584,16 +1960,29 @@ def my_work_items(db, principal):
     out = {}
     pending = rows(db, "SELECT * FROM tdr_data_requests WHERE status IN ('requested','approved') ORDER BY id") \
         if principal.can("write") else []                 # karar ve uygulama en az yazma seviyesi ister (KVY-AN-15)
-    to_decide, to_fulfill = [], []
+    soon = (date.today() + timedelta(days=int(policy(db, "schedule.warning_days", 30)))).isoformat()
+    week = (date.today() + timedelta(days=7)).isoformat()
+    if principal.can("write"):                              # KVY-AN-18 (K-072): bitişte erişimi geri alma görevi
+        pending += rows(db, "SELECT * FROM tdr_data_requests WHERE status='fulfilled' AND access_until IS NOT NULL AND "
+                            "access_until <= ? ORDER BY access_until", (week,))
+    to_decide, to_fulfill, to_revoke = [], [], []
     for r in pending:
         eff = _table_people(db, r["table_id"])
         item = {"id": r["id"], "code": r["code"], "title": f"{_label('data_requests', 'kind', r['kind'])}: {r['purpose'][:80]}",
                 "requested_by": r["requested_by"]}
         if r["status"] == "requested" and r["requested_by"] not in me and (eff["owner"] in me or (principal.can("manage") and not eff["owner"])):
             to_decide.append(item)
-        if r["status"] == "approved" and (eff["custodian"] in me or (principal.can("manage") and not eff["custodian"])):
+        custodian = eff["custodian"] in me or (principal.can("manage") and not eff["custodian"])
+        if r["status"] == "approved" and custodian:
             to_fulfill.append(item)
+        if r["status"] == "fulfilled" and custodian:
+            to_revoke.append({**item, "access_until": _day(r["access_until"])})
     out["data_requests_to_approve"], out["data_requests_to_fulfill"] = to_decide, to_fulfill
+    out["data_requests_to_revoke"] = to_revoke
+    # KVY-AN-08 (K-072): gözden geçirme tarihi gelen faaliyetler sahibinin işidir
+    out["activity_reviews"] = rows(db, f"""SELECT id, code, name AS title, review_date FROM tdr_processing_activities
+        WHERE status<>'retired' AND owner IN ({marks}) AND review_date IS NOT NULL AND review_date <= ? ORDER BY review_date""",
+                                   (*names, soon))
     if principal.role in PRIVACY_ROLES:
         out["subject_requests"] = rows(db, f"""SELECT id, code, request_type AS title, due_date FROM tdr_subject_requests
             WHERE owner IN ({marks}) AND status IN ('received','in_progress') ORDER BY due_date""", names)
@@ -1658,6 +2047,15 @@ def health_checks(db, check, count, readable):
         out.append(check("subject_requests_overdue", "30 günü geçen ilgili kişi başvuruları",
                          "KVKK md. 13: başvuru en geç 30 gün içinde ücretsiz sonuçlandırılır.", "critical", overdue,
                          "subject_requests", population=count(db, "SELECT COUNT(*) AS n FROM tdr_subject_requests")))
+    # KVY-AN-18 (K-072): bitiş tarihi geçmiş ama geri alınmamış erişim veya çıkarılmış kopya
+    expired = rows(db, """SELECT r.id, r.code, r.purpose AS title, r.access_until FROM tdr_data_requests r WHERE r.status='fulfilled'
+        AND r.access_until IS NOT NULL AND r.access_until < ? ORDER BY r.access_until""", (_today(),))
+    out.append(check("data_requests_access_expired", "Bitiş tarihi geçtiği hâlde geri alınmamış veri erişimleri",
+                     "Süreli erişim ve çıkarılan kopya bitişte teknik sorumluca geri alınır veya silinir; geri alındığı veri "
+                     "talebinde kayıtlıdır (KVKK md. 4 ölçülülük, md. 12 veri güvenliği).", "high",
+                     [{**r, "title": f"{r['title'][:80]} (bitiş {_day(r['access_until'])})"} for r in expired], "data_requests",
+                     population=count(db, "SELECT COUNT(*) AS n FROM tdr_data_requests WHERE status IN ('fulfilled','revoked') "
+                                          "AND access_until IS NOT NULL")))
     return out
 
 
@@ -1673,7 +2071,62 @@ def privacy_reminders(db, app):
                          f"Son gün {_day(r['due_date'])} ({st['remaining_days']} gün).", users=[r["owner"]],
                          link=f"#/r/subject_requests/{r['id']}", object_type="subject_requests", object_id=r["id"],
                          dedupe=f"ikb:{r['id']}:{_today()}")
+    # KVY-AN-08 (K-072): faaliyet sahibine gözden geçirme hatırlatması (yaklaşınca ve geçince birer kez)
+    warn = int(policy(db, "schedule.warning_days", 30))
+    for a in rows(db, "SELECT id, code, name, owner, review_date FROM tdr_processing_activities WHERE status<>'retired' AND "
+                      "owner IS NOT NULL AND owner<>'' AND review_date IS NOT NULL AND review_date <= ?",
+                  ((date.today() + timedelta(days=warn)).isoformat(),)):
+        due = _day(a["review_date"])
+        stage = "gecti" if due < _today() else "yaklasiyor"
+        n += _notify(db, "processing_activity.review_due", f"İşleme faaliyeti gözden geçirme {'tarihi geçti' if stage == 'gecti' else 'zamanı'}: "
+                     f"{a['code']} {a['name']}", f"Gözden geçirme tarihi {due}. Amaç, hukuki sebep, kategoriler, saklama süresi, "
+                     "veri işleyenler ve aydınlatma metni hâlâ doğru mu? Gözden geçirdikten sonra yeni tarihi girin.",
+                     users=[a["owner"]], link=f"#/activity/{a['id']}", object_type="processing_activities", object_id=a["id"],
+                     dedupe=f"if:{a['id']}:{due}:{stage}")
+    # KVY-AN-18 (K-072): süreli erişimin bitişi teknik sorumluya (geri alma görevi) ve talep edene bildirilir
+    for r in rows(db, "SELECT * FROM tdr_data_requests WHERE status='fulfilled' AND access_until IS NOT NULL AND access_until <= ?",
+                  ((date.today() + timedelta(days=3)).isoformat(),)):
+        eff = _table_people(db, r["table_id"])
+        due = _day(r["access_until"])
+        stage = "doldu" if due <= _today() else "yaklasiyor"
+        users = [u for u in (eff["custodian"], r["requested_by"]) if u] or authz.role_holders(db, ("ADMIN",))
+        n += _notify(db, "data_request.access_expiring", f"Veri erişimi {'sona erdi' if stage == 'doldu' else 'sona eriyor'}: {r['code']}",
+                     f"{_label('data_requests', 'kind', r['kind'])} talebinin bitiş tarihi {due}. Teknik sorumlu erişimi geri alır "
+                     "veya çıkarılan kopyanın silindiğini doğrular ve talepte 'Erişim geri alındı' olarak kaydeder.",
+                     users=users, link=f"#/r/data_requests/{r['id']}", object_type="data_requests", object_id=r["id"],
+                     dedupe=f"vt:{r['id']}:{due}:{stage}")
     return n
+
+
+def _system():
+    from ..auth import Principal
+    return Principal("system", "ADMIN", "system", "Zamanlanmış görev")
+
+
+ANONYMIZED_TEXT = "Anonimleştirildi: platform kaydının saklama süresi doldu (K-072)."
+
+
+@reminder
+def subject_request_retention(db, app):
+    """KVY-AN-23 (K-072): `privacy.own_record_retention_months` > 0 ise kapanışından (yanıt tarihi) bu süre geçen ilgili kişi
+    başvurusunun kişisel alanları (içerik, kişi referansı, yanıt özeti, tarih değişikliği gerekçesi) anonimleştirilir. Kayıt,
+    kodu, türü, tarihleri ve denetim izi kalır. Her çalışma denetim izine yazılır. Dönüş: 0 (ileti üretmez)."""
+    if not app.enabled("datagov"):
+        return 0
+    months = int(policy(db, "privacy.own_record_retention_months", 0) or 0)
+    if months <= 0:
+        return 0
+    limit = _add_months(date.today(), -months)
+    found = rows(db, "SELECT id, code FROM tdr_subject_requests WHERE status IN ('answered','rejected') AND anonymized_at IS NULL "
+                     "AND response_date IS NOT NULL AND response_date < ? ORDER BY id", (limit,))
+    now = utcnow()
+    for r in found:
+        db.execute("""UPDATE tdr_subject_requests SET description=?, subject_reference=NULL, response_summary=?,
+            date_change_reason=NULL, anonymized_at=? WHERE id=?""", (ANONYMIZED_TEXT, ANONYMIZED_TEXT, now, r["id"]))
+    audit.log(db, _system(), "ANONYMIZE", "subject_requests", None,
+              {"months": months, "closed_before": limit, "count": len(found), "codes": [r["code"] for r in found][:500]},
+              description=f"Saklama süresi dolan {len(found)} ilgili kişi başvurusu anonimleştirildi")
+    return 0
 
 
 def column_privacy(c):
@@ -1695,14 +2148,20 @@ def supplier_privacy(c):
     """Tedarikçi 360: tedarikçinin veri işleyen/alıcı olduğu faaliyetler ve barındırdığı veri kaynakları."""
     authz.check(c.principal, ACTIVITIES, "read")
     sid = c.params["id"]
-    activities = rows(c.db, """SELECT a.id, a.code, a.name, a.status, a.foreign_transfer, a.transfer_countries, p.role, p.dpa_signed
-        FROM tdr_processing_processors p JOIN tdr_processing_activities a ON a.id=p.activity_id WHERE p.supplier_id=?
-        ORDER BY a.code""", (sid,))
+    activities = rows(c.db, """SELECT a.id, a.code, a.name, a.status, a.foreign_transfer, a.transfer_countries, p.role, p.dpa_signed,
+        p.id AS processor_id, p.contract_id, k.code AS contract_code, k.status AS contract_status, k.end_date AS contract_end
+        FROM tdr_processing_processors p JOIN tdr_processing_activities a ON a.id=p.activity_id
+        LEFT JOIN tdr_contracts k ON k.id=p.contract_id WHERE p.supplier_id=? ORDER BY a.code""", (sid,))
     for a in activities:
         a["categories"] = [k["name"] for k in activity_categories(c.db, a["id"])]
     sources = rows(c.db, "SELECT id, code, name, platform FROM tdr_data_sources WHERE supplier_id=? ORDER BY name", (sid,))
-    return {"activities": activities, "sources": sources,
-            "missing_dpa": sum(1 for a in activities if a["role"] == "processor" and not a["dpa_signed"])}
+    missing = {r["id"] for r in rows(c.db, f"""SELECT p.id FROM tdr_processing_processors p WHERE p.supplier_id=? AND
+        {DPA_MISSING_SQL}""", (sid, _today()))}                                  # KVY-AN-07 (K-072): tek tanım
+    for a in activities:
+        a["dpa_missing"] = a["processor_id"] in missing
+        a["contract"] = {"id": a["contract_id"], "code": a["contract_code"], "status": a["contract_status"],
+                         "end_date": a["contract_end"]} if a["contract_id"] else None
+    return {"activities": activities, "sources": sources, "missing_dpa": len(missing)}
 
 
 # ------------------------------------------------------------------ kayıt
@@ -1730,13 +2189,15 @@ def register(app):
     app.route("GET", API + "/disposal_runs/{id}/context", disposal_context)
     app.route("POST", API + "/disposal_runs/{id}/generate", disposal_generate)
     app.route("POST", API + "/disposal_runs/{id}/complete", disposal_complete)
-    for action in ("approve", "reject", "fulfill", "cancel"):
+    app.route("POST", API + "/disposal_runs/{id}/cancel", disposal_cancel)
+    for action in ("approve", "reject", "fulfill", "revoke", "cancel"):
         app.route("POST", f"{API}/data_requests/{{id}}/{action}", request_action(action))
     app.route("GET", API + "/data_requests/{id}/context", request_context)
     app.route("POST", API + "/data_requests/{id}/columns", request_columns)
     app.route("GET", API + "/subject_requests/{id}/context", subject_context)
     app.route("POST", API + "/subject_requests/{id}/tables", subject_tables)
     app.route("GET", API + "/subject_requests/{id}/suggest-tables", subject_suggest_tables)
+    app.route("POST", API + "/subject_requests/{id}/tasks", subject_tasks)
     if app.enabled("risks"):
         app.route("GET", API + "/privacy_breaches/{id}/data-assets", breach_assets)
         app.route("POST", API + "/privacy_breaches/{id}/data-assets", breach_assets_set)

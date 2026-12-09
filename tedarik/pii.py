@@ -7,7 +7,12 @@ bulduğu değer sayısı. Çıktı "Örnek veriyle doğrula" ekranına yüklenir
     python -m tedarik.pii dosya.csv [--en-cok 2000] > istatistik.json
 
 Doğrulayıcılar: T.C. kimlik numarası (11 hane, ilk hane 0 değil, 10. ve 11. hane algoritması), IBAN (ISO 13616 mod 97;
-TR için 26 karakter), kart numarası (13–19 hane, Luhn), e-posta, Türkiye telefon numarası, IPv4 adresi.
+TR için 26 karakter), kart numarası (13–19 hane, Luhn), e-posta, Türkiye telefon numarası, IPv4 ve IPv6 adresi, Türkiye
+pasaport numarası (bir harf ve 8 rakam) ve Türkiye araç plakası (il kodu 01–81, harf grubu ve rakam grubu) (KVY-AN-04, K-072).
+
+Sınır: biçim doğrulaması yalnızca biçimi belli veriyi tanır. Özel nitelikli kişisel veri (sağlık, biyometrik, din, sendika
+üyeliği vb.) değerin biçiminden tanınamaz; kolon adı, açıklaması ve bağlı terim (meta veri) keşfiyle bulunur. Pasaport ve
+plaka biçimi başka kodlarla (ör. ürün kodu) çakışabilir; sonuç öneridir, veri yöneticisi karar verir.
 """
 import csv
 import io
@@ -66,7 +71,49 @@ def is_ipv4(value):
     return bool(IPV4.match(str(value).strip()))
 
 
-DETECTORS = {"tckn": is_tckn, "iban": is_iban, "card": is_card, "email": is_email, "phone": is_phone, "ipv4": is_ipv4}
+HEX_GROUP = re.compile(r"[0-9A-Fa-f]{1,4}")
+
+
+def is_ipv6(value):
+    """RFC 4291 metin biçimi: 8 onaltılık grup; '::' en çok bir kez; son iki grup yerine IPv4 olabilir."""
+    s = str(value).strip()
+    if not 2 <= len(s) <= 45 or ":" not in s or s.count("::") > 1:
+        return False
+    head, sep, tail = s.partition("::")
+    parts = (head.split(":") if head else []) + (tail.split(":") if tail else [])
+    if not parts and not sep:
+        return False
+    v4 = 0
+    if parts and "." in parts[-1]:
+        if not is_ipv4(parts[-1]):
+            return False
+        parts, v4 = parts[:-1], 2
+    if any(not HEX_GROUP.fullmatch(p) for p in parts):
+        return False
+    return len(parts) + v4 < 8 if sep else len(parts) + v4 == 8
+
+
+def is_passport(value):
+    """Türkiye Cumhuriyeti pasaportu: bir büyük harf ve 8 rakam (ör. U12345678); rakamların hepsi aynı olamaz."""
+    s = str(value).strip().upper()
+    return bool(re.fullmatch(r"[A-Z]\d{8}", s)) and len(set(s[1:])) > 1
+
+
+PLATE = re.compile(r"(0[1-9]|[1-7]\d|8[01]) ?([A-Z]{1,3}) ?(\d{2,5})")
+PLATE_DIGITS = {1: (4, 5), 2: (3, 4), 3: (2, 3)}          # harf sayısı → rakam sayısı aralığı
+
+
+def is_plate(value):
+    """Türkiye araç plakası: il kodu 01–81; 1 harfte 4–5, 2 harfte 3–4, 3 harfte 2–3 rakam (ör. 34 ABC 123)."""
+    m = PLATE.fullmatch(str(value).strip().upper())
+    if not m:
+        return False
+    low, high = PLATE_DIGITS[len(m.group(2))]
+    return low <= len(m.group(3)) <= high
+
+
+DETECTORS = {"tckn": is_tckn, "iban": is_iban, "card": is_card, "email": is_email, "phone": is_phone, "ipv4": is_ipv4,
+             "ipv6": is_ipv6, "passport": is_passport, "plate": is_plate}
 
 # Serbest metinde aday değerler: önce desenle aday bulunur, sonra yukarıdaki doğrulayıcı onaylar (K-059).
 CANDIDATES = {
@@ -76,6 +123,9 @@ CANDIDATES = {
     "email": re.compile(r"[^@\s<>()\[\],;:\"']{1,64}@[^@\s<>()\[\],;:\"']+\.[A-Za-z]{2,}"),
     "phone": re.compile(r"(?<![\d+])(?:\+90|0090|0)?[\s(.-]*[2-5]\d{2}[\s).-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}(?!\d)"),
     "ipv4": re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])"),
+    "ipv6": re.compile(r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f.]{0,15}(?![\w:])"),
+    "passport": re.compile(r"(?<![A-Za-z0-9])[A-Za-z]\d{8}(?![A-Za-z0-9])"),
+    "plate": re.compile(r"(?<![A-Za-z0-9])\d{2} ?[A-Za-z]{1,3} ?\d{2,5}(?![A-Za-z0-9])"),
 }
 
 

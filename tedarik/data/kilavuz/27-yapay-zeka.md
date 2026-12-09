@@ -15,7 +15,7 @@ Kişiler veya iş kararları üzerinde etkisi olan her sistemi: sohbet botları 
 | Alan | Örnek |
 |---|---|
 | Sistem adı, kullanım amacı | "Aday ön eleme asistanı", "Özgeçmişleri ilan kriterlerine göre puanlamak" |
-| Kurumun rolü | **Kullanıcı (deployer)**: başkasının sistemini kullanıyorsunuz. **Sağlayıcı**: sistemi geliştirip kendi adınızla sunuyorsunuz. |
+| Kurumun rolü | **Kullanıcı (deployer)**: başkasının sistemini kullanıyorsunuz. **Sağlayıcı**: sistemi geliştirip kendi adınızla sunuyorsunuz. **İthalatçı / Dağıtıcı**: AB dışı sağlayıcının sistemini piyasaya sunuyor veya piyasada bulunduruyorsunuz; sistemi kendi işinizde de kullanıyorsanız **Kullanıcı** veya **Sağlayıcı ve kullanıcı** seçin. |
 | Kaynağı, tedarikçi | Satın alınan / hizmet ise tedarikçiyi seçin (sözleşme, DPA ve tedarikçi riski izlenir). |
 | Model türü | Klasik makine öğrenmesi, derin öğrenme, büyük dil modeli, görüntü, ses, öneri, kural tabanlı |
 | Yaşam döngüsü | Fikir → geliştirme → pilot → kullanımda → kullanımdan kalktı |
@@ -40,6 +40,8 @@ Sistem ekranında **Sınıflandır**. Risk sınıfı elle girilmez; yedi adıml�
 
 **Sınıflandır ve kaydet**: sonuç (yasaklı, yüksek risk, sınırlı risk, asgari risk), **dayanak maddeler** ve kurumun rolüne göre **yükümlülük listesi** kayda yazılır; kim, ne zaman sınıflandırdı görünür.
 
+**Role göre yükümlülükler.** Yüksek riskli sistemde sağlayıcıya md. 9–17, 43, 49, 72 ve 73; kullanıcıya md. 26 bentleri ve md. 86; **ithalatçıya md. 23**, **dağıtıcıya md. 24** yükümlülükleri yazılır. İthalatçı ve dağıtıcıya ayrıca md. 25(1) uyarısı eklenir: sisteme kendi adınızı koyar, önemli değişiklik yapar veya amacını değiştirirseniz sağlayıcı sayılırsınız. Temel haklara etki değerlendirmesi (**FRIA**, md. 27) yalnızca kullanıcı ve sağlayıcı ve kullanıcı rolünde aranır.
+
 **Yeniden sınıflandırma gerekli.** Sınıflandırılmış sistemde sınıfı etkileyen bir alan değişirse sınıf silinmez, yükümlülükler görünmeye devam eder. Bu alanlar: rol, amaç, etkilenen kişiler, otomatik karar, kişisel veri, özel nitelikli veri, genel amaçlı model. Kişisel veri içeren bir veri varlığı bağlandığında da aynısı olur. Gerekçe kayda yazılır ve yüksek önemli **"Yeniden sınıflandırma gerekli"** açığı çıkar. Sihirbazı yeniden çalıştırdığınızda işaret temizlenir.
 
 **Yasaklı sınıf.** Yasaklı uygulama olarak sınıflanan sistem **Geliştirme, Pilot veya Kullanımda** aşamasına alınamaz. Sistem zaten bu aşamalardan birindeyse kendiliğinden "Kullanımdan kalktı" yapılmaz; kritik açık sürer ve sistem sahibine, teknik sorumluya ve yöneticilere hemen bildirim gider. Sistemi durdurup yaşam döngüsünü "Kullanımdan kalktı" yapın. Sınıflandırma yanlışsa sihirbazı yeniden çalıştırın.
@@ -62,6 +64,8 @@ Sistem ekranında **Sınıflandır**. Risk sınıfı elle girilmez; yedi adıml�
 
 Sistem ekranındaki **Açıklar** listesi kural olarak hesaplanır ve dayanağını gösterir: sınıflandırılmamış, yasaklı ve kullanımda, sahipsiz, insan gözetimi yok (yüksek risk veya otomatik karar), FRIA yapılmamış, log saklama 6 aydan az, şeffaflık bildirimi yok, 12 aydır değerlendirme yok, kişisel veri işliyor ama işleme envanterinde değil veya bağlı faaliyet **Etkin değil**, VKED bağlı değil veya **onaylı değil**, bağlı VKED **"İşleme yapılmamalı"** kararı verdi (yüksek önemli), yeniden sınıflandırma gerekli, tedarikçi seçilmemiş, veri bağlanmamış, gözden geçirme tarihi geçmiş.
 
+Yükümlülüğün uygulama tarihi henüz gelmemişse (ör. Ek I ürün güvenliği sistemlerinde 2 Ağustos 2027) açık **düşük** önemle ve yanında **Uygulama (tarih)** etiketiyle gösterilir; bu açıklar sağlık kontrolüne girmez. Tarihler aşağıdaki uygulama takviminden gelir.
+
 Yüksek önemli açıklar sistem sahibinin **İşlerim** listesine düşer; yasaklı, sınıflandırılmamış, insan gözetimsiz ve envanter dışı sistemler **GRC Sağlık Kontrolü**'nde görünür. KVKK md. 11(1)(g) ve GDPR Art. 22 boşluk analizi göstergesi otomatik karar veren sistemlerden hesaplanır.
 
 ## 5. Listeler ve rapor
@@ -70,6 +74,6 @@ Envanter ekranında risk sınıfı dağılımı (tıklayarak süzün), arama, "Y
 
 ## Uygulama takvimi
 
-Envanter ekranının altında Tüzüğün uygulama tarihleri (md. 113) gösterilir: yasaklar ve yapay zekâ okuryazarlığı 2 Şubat 2025, genel amaçlı modeller 2 Ağustos 2025, Ek III yüksek risk ve şeffaflık 2 Ağustos 2026, Ek I ürünleri 2 Ağustos 2027. Erteleme önerileri olabileceğinden yürürlükteki metni EUR-Lex'ten doğrulayın.
+Envanter ekranının altında Tüzüğün uygulama tarihleri (md. 113) gösterilir: yasaklar ve yapay zekâ okuryazarlığı 2 Şubat 2025, genel amaçlı modeller 2 Ağustos 2025, Ek III yüksek risk ve şeffaflık 2 Ağustos 2026, Ek I ürünleri 2 Ağustos 2027. Tarihler Politika Parametreleri'ndeki `ai.act_timeline` parametresinden gelir; her maddede tarih, kapsam (yasaklı uygulamalar, genel amaçlı modeller, Ek III yüksek risk, şeffaflık, Ek I ürün güvenliği) ve açıklama vardır. Erteleme önerileri olabileceğinden yürürlükteki metni EUR-Lex'ten doğrulayın; tarih değişirse yönetici parametreyi günceller, açıkların önemi yeni tarihe göre hesaplanır.
 
 > Sınıflandırma, Tüzüğün yayımlanmış metnine dayanan bir ön değerlendirmedir; hukuki görüş yerine geçmez. ISO/IEC 42001 eşlemesi kurumun lisanslı metni yüklendiğinde eklenecektir.

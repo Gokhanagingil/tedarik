@@ -74,7 +74,7 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     enums={"category": CATEGORIES, "status": ("open", "in_treatment", "accepted", "closed"),
            "response_strategy": ("mitigate", "avoid", "transfer", "accept", "exploit"),
            "risk_type": ("threat", "opportunity"), "impact_area": IMPACT_AREAS,
-           "source": ("manual", "supplier", "survey", "cmdb_rule", "data_asset", "exception"),
+           "source": ("manual", "supplier", "survey", "cmdb_rule", "data_asset", "exception", "dpia"),
            "risk_level": tuple(LEVELS)})
 
 ASSESSMENTS = Resource("risk_assessments", "Risk Değerlendirmeleri", {
@@ -245,6 +245,7 @@ def _risk_fields(db, data, current, principal):
                           else "cmdb_rule" if str(merged.get("origin_ref") or "").startswith("cmdb:")
                           else "exception" if str(merged.get("origin_ref") or "").startswith("exception:")
                           else "data_asset" if str(merged.get("origin_ref") or "").startswith("data_table:")
+                          else "dpia" if str(merged.get("origin_ref") or "").startswith("dpia:")      # K-072
                           else "supplier" if merged.get("supplier_id") else "manual")
     if type(merged.get("appetite")) is not int or not 1 <= merged["appetite"] <= 25:
         raise crud.Invalid("Risk iştahı eşiği 1–25 aralığında tamsayı olmalı")

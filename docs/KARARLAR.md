@@ -1042,3 +1042,86 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Kurum sunucusunda compose dosyası değiştirilmez; ayarlar `settings.env` ve sır dosyalarındadır.
 - TLS sonlandırma kurum vekilindeyse vekil ile uygulama arasındaki ağ kesimi kurumun sorumluluğundadır. Bunun için port yalnızca vekile açılır.
 - TLS denetimi (SSL inspection) yapan çıkış vekilinde kurum kök sertifikasının uygulamaya eklenmesi henüz yok. Entra, ServiceNow ve Teams adresleri denetimden muaf tutulmalıdır.
+
+## K-072 Kişisel veri ve yapay zekâ yönetişiminin eksik işlevleri (Bölüm 10 [Eksik])
+
+**Bağlam.** Analiz Bölüm 10'da 13 [Eksik] madde açıktı. Bunlar keşif, sözleşme ve gözden geçirme, imha denetimi, veri talebinin bitişi, başvurudan silme görevi, ihlalde ilgili kişi kararı, VKED geçerliliği, panodaki uyum skoru ve Tüzük rol ve takvimiyle ilgiliydi. KVY-AN-23 ise platformun kendi kişisel veri kayıtlarının saklama süresi için kurum kararı bekliyordu. Süreç kuralı içeren maddeler, değiştirilebilir politika parametresiyle eklenir (CLAUDE.md).
+
+**Karar.**
+1. **İçe aktarımda keşif (KVY-AN-01).** Katalog içe aktarımı (`import_structure`) ve toplayıcı gönderimi (`collector_push`) bitince keşif o kaynakta kendiliğinden çalışır. Keşif yalnızca öneri üretir; kolonu değiştirmez, kararı veri yöneticisi verir. Denetim izine `DISCOVER` kaydı `auto: import | collector` alanıyla yazılır. Yeni politika `privacy.discovery_on_import` (açık) davranışı kapatabilir.
+2. **Yeni doğrulayıcılar ve sınır notu (KVY-AN-04).**
+   - Örnek doğrulamaya IPv6 (RFC 4291 metin biçimi), Türkiye pasaportu (bir harf ve 8 rakam) ve Türkiye araç plakası (il kodu 01–81 ve harf–rakam grubu) eklendi.
+   - Kategoriler: IPv6 → İşlem Güvenliği, pasaport → Kimlik, plaka → Fiziksel Mekân Güvenliği.
+   - Aynı doğrulayıcılar tarayıcıda, `python -m tedarik.pii` komutunda ve başvuru metni denetiminde (`privacy.subject_text_checks`) seçilebilir.
+   - "Örnek veriyle doğrula" penceresi ve komutun açıklaması iki sınırı söyler: özel nitelikli veri değerden tanınamaz; pasaport ve plaka biçimi başka kodlarla çakışabilir.
+3. **DPA sözleşmeye bağlı, aydınlatma metni yayımlanmış (KVY-AN-07).**
+   - Veri işleyen satırına DPA hükmünü içeren sözleşme kaydı (`processing_processors.contract_id`, aynı tedarikçinin sözleşmesi) bağlanır.
+   - Tek "DPA eksik" tanımı (`privacy.DPA_MISSING_SQL`): DPA işaretsiz, ya da bağlı sözleşme Süresi doldu veya Sona erdi durumunda ya da bitiş tarihi geçmiş. Faaliyet eksiği (`dpa`), veri varlığı risk puanı, Firma 360 ve KVKK md. 12 göstergesi bu tanımı kullanır.
+   - DPA işaretli ama sözleşmeye bağlı olmayan satır düşük önemli `dpa_contract` eksiğidir.
+   - Bağlı aydınlatma metni Yayımlandı durumunda değilse `notice` eksiği çıkar.
+4. **Faaliyetin gözden geçirilmesi ve VERBİS izi (KVY-AN-08).**
+   - Yeni olay `processing_activity.review_due`. Faaliyet sahibine gözden geçirme tarihinden `schedule.warning_days` gün önce ve tarih geçince birer hatırlatma gider.
+   - İşlerim'de "Gözden geçirme zamanı gelen işleme faaliyetlerim" satırı (`activity_reviews`) eklendi.
+   - VERBİS dışa aktarımı denetim izine `EXPORT` olarak (biçim ve satır sayısıyla) yazılır.
+5. **İmha tamamlamada dört göz (KVY-AN-10).** Yeni politika `privacy.disposal_completion_control`:
+   - `four_eyes` (varsayılan): tamamlayan, kaydın sorumlusu ve kalem sonucu giren kişilerden farklıdır;
+   - `evidence`: imha tutanağı kanıt olarak bağlıdır;
+   - `both`: ikisi birden;
+   - `none`: denetim yok.
+
+   Engeller "Tamamla" penceresinde önceden gösterilir (`completion_blockers`). Kurum seçimi bu parametrede değiştirir.
+6. **İmha kaydının iptali (KVY-AN-11).**
+   - Yeni uç nokta `POST /disposal_runs/{id}/cancel`. Planlandı veya Yürütülüyor kayıt en az 10 karakterlik gerekçeyle İptal olur.
+   - `cancel_reason`, `cancelled_by` ve `cancelled_at` sunucuda yazılır ve denetim izine `CANCEL` düşer.
+   - İptal edilen kayıt kilitlidir ve periyodik imha takvimini karşılamaz.
+7. **Veri talebinin bitişi ve yöntemi (KVY-AN-18).**
+   - `privacy.request_end_kinds` (Erişim, Veri çıkarma) bitiş tarihini zorunlu kılar; veri çıkarmada bu, kopyanın silineceği tarihtir.
+   - Uygulamada yöntem (`fulfillment_method`) seçilir. Seçilen yöntem `privacy.request_methods` politikasında o tür için listelenmiş olmalıdır; örneğin anonimleştirmede maskeleme yetmez.
+   - Yeni durum "Erişim geri alındı" (`revoked`) ve uç nokta `POST /data_requests/{id}/revoke`. Teknik sorumlu veya veri yönetişimi yöneticisi, bitiş tarihli uygulanmış talepte kaldırmayı notuyla kaydeder.
+   - Yeni olay `data_request.access_expiring`: bitişten 3 gün önce ve bitişte teknik sorumluya ve talep edene gider.
+   - İşlerim'de "Erişimini geri almam gereken veri talepleri" satırı eklendi.
+   - Yüksek önemli sağlık kontrolü `data_requests_access_expired` eklendi.
+   - KVKK Panosu'nda bitişi gelmiş talep "Erişim süresi doldu · geri alın" ile gösterilir.
+8. **Başvurudan tablo görevi (KVY-AN-22).**
+   - Yeni uç nokta `POST /subject_requests/{id}/tasks`. Silme veya düzeltme başvurusunda incelenen her tablo için Silme (başvurudan) veya Düzeltme (başvurudan) türünde veri talebi açar; talep başvuruya bağlanır (`subject_request_id`).
+   - Yeni olay `data_request.created` ile veri sahibine bildirilir.
+   - Görevi veri sahibi onaylar; kanuni saklama yükümlülüğü varsa gerekçeyle reddeder. Teknik sorumlu yöntemiyle uygular.
+   - Başvuru, incelenen her tablonun görevi uygulanmadan veya reddedilmeden "Yanıtlandı" yapılamaz.
+9. **Platformun kendi kayıtlarının saklanması (KVY-AN-23).** Kurum kararı bekleyen madde; mekanizma kuruldu, varsayılanı kapalıdır.
+   - Yeni politika `privacy.own_record_retention_months` (0–600 ay, varsayılan 0 = kapalı).
+   - Süre girilince günlük sabah işi (`notify.digest` içindeki hatırlatmalar) kapanışından bu süre geçen kayıtları anonimleştirir:
+     - Yanıtlandı veya Reddedildi ilgili kişi başvurusunda içerik, kişi referansı, yanıt özeti ve tarih değişikliği gerekçesi (süre yanıt tarihinden başlar);
+     - Kapalı ihlal kaydında açıklama ve olası sonuçlar (süre yeni `closed_at` alanından başlar).
+   - Kayıt, kodu, türü, tarihleri ve kararları kalır; `anonymized_at` yazılır.
+   - Her çalışma, bulunan kayıt olmasa da, denetim izine `ANONYMIZE` (süre, sınır tarihi, sayı ve kodlar) yazar.
+   - Kapanmış kayıt kilidinin tek istisnası bu anonimleştirmedir. Yeni `Resource(unlock_when=...)` seçeneği tetikleyicide yalnızca `anonymized_at` boşken yapılan, durum, kod ve tarihleri değiştirmeyen tek güncellemeyi geçirir.
+   - Denetim izi değiştirilemez kayıttır; eski değerler orada kalır.
+   - Süreyi kurum kendi saklama ve imha politikasına göre seçer ve Yönetim → Politika Parametreleri ekranından değiştirir. Madde [Karar bekliyor] olarak kalır.
+10. **İhlalde ilgili kişi kararı (KVY-AN-27).**
+    - Yeni alanlar `subjects_notify_decision` (Karar bekleniyor, İlgililere bildirilecek, Bildirim gerekmiyor), `subjects_decision_rationale`, `subjects_decided_by` ve `subjects_decided_at`.
+    - Gerekçe en az 10 karakterdir. Verilen karar "Karar bekleniyor"a dönmez; yalnızca yeni gerekçeyle değişir.
+    - İlgililere bildirim zamanı yalnızca "bildirilecek" kararında girilir.
+    - İhlal iki karar verilmeden ve "bildirilecek" kararında ilgililere bildirim zamanı girilmeden kapatılamaz; kapanış zamanı `closed_at` yazılır.
+    - Kritik sağlık kontrolü `privacy_breaches_overdue`: bildirim süresi aşılmış ve Kurul kararı ya da Kurula bildirimi bekleyen açık ihlal.
+11. **VKED'nin geçerliliği (KVY-AN-30).**
+    - Onayda gözden geçirme tarihi (`review_date`, `privacy.dpia_review_months`, 12 ay) ve faaliyetin onay anındaki ölçütleri (`activity_snapshot`) yazılır.
+    - Sonradan yeni kategori, özel nitelikli veri, yurt dışı aktarım veya mekanizma değişikliği, profilleme, büyük ölçek ya da yeni teknoloji eklenirse faaliyette `dpia_reassess` eksiği çıkar. Tarih geçince `dpia_review` eksiği çıkar. İkisi de GDPR md. 35 göstergesine girer.
+    - Artık riski `privacy.dpia_residual_risk` politikasındaki düzeyde (varsayılan Yüksek 3 × 4, Kritik 4 × 5) olan VKED onaylanınca, risk modülü açıksa kurumsal risk kaydı açılır. Kaydın kaynağı "VKED"dir (`supplier_risks.source = dpia`) ve VKED'ye bağlanır (`risk_id`).
+12. **Panoda uyum skoru (KVY-AN-36).** KVKK Panosu kurulu KVKK ve GDPR için `overview_cards` skorlarını kart olarak gösterir; kart boşluk analizini açar. Kartlar GRC modülü açıkken ve madde okuma yetkisi olan kullanıcıya görünür.
+13. **İthalatçı ve dağıtıcı (KVY-AN-39).**
+    - Yüksek riskli sistemde ithalatçıya Tüzük md. 23, dağıtıcıya md. 24 yükümlülükleri ve ikisine md. 25(1) rol değişimi uyarısı yazılır.
+    - Kullanıcı yükümlülükleri (md. 26) ve FRIA (md. 27) yalnızca kullanıcı ile sağlayıcı ve kullanıcı rollerine düşer; sihirbaz ve `fria` açığı aynı kuralı izler.
+14. **Uygulama takvimi politikada (KVY-AN-42).**
+    - Yeni politika `ai.act_timeline` (md. 113'teki beş madde). Her maddede tarih, kapsam (`prohibited`, `gpai`, `annex_iii`, `transparency`, `annex_i`) ve açıklama vardır; doğrulayıcı biçimi denetler.
+    - Kapsamının uygulama tarihi gelmemiş açık (`prohibited`, `transparency`; yüksek riskte `oversight`, `logs`, `fria`, `evaluation`) düşük önemle ve "Uygulama tarihi" ekiyle gösterilir ve sağlık kontrolüne girmez.
+    - Ek I ürün güvenliği dayanaklı yüksek riskli sistemde Ek I tarihi esas alınır.
+
+**Sonuç.**
+- Keşif, DPA, imha, veri talebi, başvuru, ihlal ve VKED süreçlerinde ikinci kişi, bitiş ve yeniden değerlendirme adımları kayda geçer ve hatırlatma, İşlerim ve sağlık kontrolüyle izlenir.
+- Yeni süreç seçimleri Politika Parametreleri'ndedir. Bunlar: `privacy.discovery_on_import`, `privacy.disposal_completion_control`, `privacy.request_end_kinds`, `privacy.request_methods`, `privacy.own_record_retention_months`, `privacy.dpia_review_months`, `privacy.dpia_residual_risk` ve `ai.act_timeline`. Her birinin doğrulayıcısı vardır.
+- Platformun kendi kayıtlarının saklama süresi kurumun kararıdır; varsayılan davranış (anonimleştirme yok) değişmedi.
+- Değişen davranış nedeniyle iki yeni engel var:
+  - dört göz varsayılanında periyodik imhayı kaydın sorumlusu kapatamaz;
+  - ihlal ilgili kişi kararı olmadan kapanmaz.
+
+  Mevcut kurulumlarda açık imha ve ihlal kayıtları bu kurallara göre tamamlanır.

@@ -134,6 +134,33 @@ OBLIGATIONS = {
         ("md. 86", "Kişinin, karara ilişkin açıklama isteme hakkını karşılayacak süreci kurun."),
     ],
     "fria": [("md. 27", "Kullanıma başlamadan önce temel haklara etki değerlendirmesi (FRIA) yapın ve sonucu otoriteye bildirin.")],
+    # KVY-AN-39 (K-072): ithalatçı ve dağıtıcının yüksek riskli sistemdeki kendi yükümlülükleri; FRIA (md. 27) yalnızca kullanıcıya düşer
+    "high_importer": [
+        ("md. 23(1)", "Piyasaya arzdan önce sağlayıcının uygunluk değerlendirmesini (md. 43), teknik dokümantasyonu (Ek IV), CE "
+                      "işaretini, AB uygunluk beyanını ve kullanım talimatını; AB dışındaki sağlayıcının yetkili temsilci atadığını "
+                      "doğrulayın."),
+        ("md. 23(2)", "Sistemin Tüzüğe uymadığından veya belgelerin sahte olduğundan şüpheleniyorsanız uygun hâle gelene kadar piyasaya "
+                      "arz etmeyin; risk varsa sağlayıcıyı, yetkili temsilciyi ve piyasa gözetim otoritesini bilgilendirin."),
+        ("md. 23(3)", "Adınızı, ticari unvanınızı ve iletişim adresinizi sistemin ambalajında veya belgelerinde belirtin."),
+        ("md. 23(4)", "Sorumluluğunuzdaki depolama ve taşıma koşullarının sistemin uygunluğunu bozmamasını sağlayın."),
+        ("md. 23(5)", "Onaylanmış kuruluş sertifikasının, kullanım talimatının ve AB uygunluk beyanının bir kopyasını piyasaya "
+                      "arzdan sonra 10 yıl saklayın."),
+        ("md. 23(6), 23(7)", "Yetkili otoritenin istediği bilgi ve belgeleri sağlayın; riskleri azaltmak için otoriteyle iş birliği "
+                             "yapın."),
+    ],
+    "high_distributor": [
+        ("md. 24(1)", "Piyasada bulundurmadan önce CE işaretini, AB uygunluk beyanının kopyasını ve kullanım talimatını; sağlayıcının "
+                      "ve ithalatçının yükümlülüklerini yerine getirdiğini doğrulayın."),
+        ("md. 24(2)", "Sistemin gerekliliklere uymadığından şüpheleniyorsanız uygun hâle gelene kadar piyasada bulundurmayın; risk "
+                      "varsa sağlayıcıyı veya ithalatçıyı bilgilendirin."),
+        ("md. 24(3)", "Sorumluluğunuzdaki depolama ve taşıma koşullarının sistemin uygunluğunu bozmamasını sağlayın."),
+        ("md. 24(4)", "Piyasada bulundurduğunuz sistemin uymadığını düşünüyorsanız düzeltici önlem alın, geri çekin veya geri çağırın "
+                      "ya da sağlayıcının veya ithalatçının bunu yapmasını sağlayın; risk varsa yetkili otoriteyi bilgilendirin."),
+        ("md. 24(5), 24(6)", "Yetkili otoritenin istediği bilgi ve belgeleri sağlayın; otoriteyle iş birliği yapın."),
+    ],
+    "role_shift": [("md. 25(1)", "Sisteme kendi adınızı veya markanızı koyar, önemli değişiklik yapar ya da amacını değiştirip yüksek "
+                                 "riskli hâle getirirseniz sağlayıcı sayılırsınız ve sağlayıcı yükümlülükleri (md. 16) size geçer. "
+                                 "Sistemi kendi işinizde de kullanıyorsanız kullanıcı yükümlülükleri (md. 26) ayrıca geçerlidir.")],
     "derogation": [("md. 6(4)", "Ek III kapsamında olup yüksek riskli sayılmadığına ilişkin değerlendirmeyi piyasaya arzdan önce belgeleyin; "
                                 "sağlayıcı olarak sistemi kaydedin (md. 49(2)).")],
     "minimal": [("md. 95", "Asgari risk: zorunlu yükümlülük yok; gönüllü davranış kurallarını uygulayabilirsiniz.")],
@@ -147,14 +174,34 @@ TRANSPARENCY_OBLIGATION = {
     "deepfake": "İçeriğin yapay olarak üretildiğini veya değiştirildiğini açıklayın.",
     "public_text": "Metnin yapay zekâ ile üretildiğini açıklayın (insan editör denetimi ve sorumluluğu yoksa).",
 }
+# KVY-AN-42 (K-072): uygulama takvimi `ai.act_timeline` politikasındadır; kapsam anahtarı açık önemini tarihe bağlar
+TIMELINE_SCOPES = {"prohibited": "Yasaklı uygulamalar ve okuryazarlık", "gpai": "Genel amaçlı modeller",
+                   "annex_iii": "Ek III yüksek riskli sistemler", "transparency": "Şeffaflık (md. 50)",
+                   "annex_i": "Ek I ürün güvenliği yüksek riskli sistemler"}
 TIMELINE = [
-    {"date": "2025-02-02", "text": "Yasaklı uygulamalar (md. 5) ve yapay zekâ okuryazarlığı (md. 4) uygulanıyor."},
-    {"date": "2025-08-02", "text": "Genel amaçlı yapay zekâ modeli yükümlülükleri ve yaptırımlar uygulanıyor."},
-    {"date": "2026-08-02", "text": "Ek III yüksek riskli sistemler ve şeffaflık yükümlülükleri (md. 50) dâhil genel uygulama tarihi."},
-    {"date": "2027-08-02", "text": "Ek I kapsamındaki ürünlerin güvenlik bileşeni olan yüksek riskli sistemler (md. 6(1))."},
+    {"date": "2025-02-02", "scope": "prohibited", "text": "Yasaklı uygulamalar (md. 5) ve yapay zekâ okuryazarlığı (md. 4) uygulanıyor."},
+    {"date": "2025-08-02", "scope": "gpai", "text": "Genel amaçlı yapay zekâ modeli yükümlülükleri ve yaptırımlar uygulanıyor."},
+    {"date": "2026-08-02", "scope": "annex_iii", "text": "Ek III yüksek riskli sistemler dâhil genel uygulama tarihi."},
+    {"date": "2026-08-02", "scope": "transparency", "text": "Şeffaflık yükümlülükleri (md. 50) uygulanıyor."},
+    {"date": "2027-08-02", "scope": "annex_i", "text": "Ek I kapsamındaki ürünlerin güvenlik bileşeni olan yüksek riskli sistemler (md. 6(1))."},
 ]
-TIMELINE_NOTE = ("Tarihler Tüzüğün yayımlanmış metnine (md. 113) göredir. Uygulama tarihlerini erteleyen değişiklik önerileri "
-                 "olabilir; yürürlükteki metni Resmî Gazete'den (EUR-Lex) doğrulayın.")
+TIMELINE_NOTE = ("Tarihler Tüzüğün yayımlanmış metnine (md. 113) göredir ve Politika Parametreleri'ndeki ai.act_timeline "
+                 "parametresinden gelir. Uygulama tarihi değişirse yönetici parametreyi günceller; yürürlükteki metni Resmî Gazete'den "
+                 "(EUR-Lex) doğrulayın. Uygulama tarihi gelmemiş yükümlülüğün açığı düşük önemle gösterilir ve sağlık kontrolüne girmez.")
+# Açık anahtarı → takvim kapsamı. Yüksek risk açıklarında kapsam sistemin dayanağına göre seçilir (Ek III / Ek I).
+GAP_SCOPE = {"prohibited": "prohibited", "transparency": "transparency", "oversight": "high", "logs": "high", "fria": "high",
+             "evaluation": "high"}
+
+
+def timeline(db):
+    value = policy(db, "ai.act_timeline", None)
+    return value if isinstance(value, list) and value else TIMELINE
+
+
+def applies_from(db, scope, tl=None):
+    """Kapsamın uygulama tarihi (ISO). Takvimde yoksa None: yükümlülük hemen uygulanır sayılır."""
+    dates = [str(t["date"]) for t in (tl or timeline(db)) if t.get("scope") == scope]
+    return min(dates) if dates else None
 
 
 def _selected(values, allowed, label):
@@ -177,7 +224,7 @@ def classify(answers, role="deployer"):
         raise crud.Invalid("md. 6(3) istisnası tanımsız")
     product, profiling, public = bool(answers.get("product_safety")), bool(answers.get("profiling")), bool(answers.get("public_service"))
     provider = role in ("provider", "provider_deployer")
-    deployer = role in ("deployer", "provider_deployer", "importer", "distributor")
+    deployer = role in ("deployer", "provider_deployer")             # KVY-AN-39: ithalatçı / dağıtıcı kendi listesini alır
     basis, obligations, fria = [], list(OBLIGATIONS["all"]), False
     if prohibited:
         risk = "prohibited"
@@ -206,6 +253,8 @@ def classify(answers, role="deployer"):
                 fria = public or bool({"credit", "insurance"} & set(annex))
                 if fria:
                     obligations += OBLIGATIONS["fria"]
+            if role in ("importer", "distributor"):
+                obligations += OBLIGATIONS["high_" + role] + OBLIGATIONS["role_shift"]
         elif transparency:
             risk = "limited"
         else:
@@ -231,12 +280,13 @@ def classify(answers, role="deployer"):
                         "gpai_provider": bool(answers.get("gpai_provider"))}}
 
 
-def questions():
+def questions(db=None):
     return {"prohibited": [{"key": k, "ref": f"md. 5(1)({v[0]})", "text": v[1]} for k, v in PROHIBITED.items()],
             "annex_iii": [{"key": k, "ref": f"Ek III {v[0]}", "text": v[1]} for k, v in ANNEX_III.items()],
             "derogation": [{"key": k, "text": v} for k, v in DEROGATIONS.items()],
             "transparency": [{"key": k, "ref": f"md. {v[0]}", "text": v[1]} for k, v in TRANSPARENCY.items()],
-            "timeline": TIMELINE, "timeline_note": TIMELINE_NOTE}
+            "timeline": sorted(timeline(db) if db is not None else TIMELINE, key=lambda t: str(t["date"])),
+            "timeline_scopes": TIMELINE_SCOPES, "timeline_note": TIMELINE_NOTE}
 
 
 # ------------------------------------------------------------------ açıklar
@@ -316,8 +366,22 @@ def gaps(db, s, tables=None):
         gap("data", "Sistemin eğitim veya girdi verisi katalogdaki veri varlıklarına bağlanmamış.", "low", "Tüzük md. 10")
     if s["review_date"] and str(s["review_date"])[:10] < date.today().isoformat():
         gap("review", "Gözden geçirme tarihi geçmiş.", "low")
+    # KVY-AN-42 (K-072): uygulama tarihi gelmemiş yükümlülüğün açığı düşük önemlidir ve tarihi taşır
+    tl, today = timeline(db), date.today().isoformat()
+    cls_answers = json.loads(s.get("classification_json") or "{}").get("answers") or {}
+    high_scope = "annex_i" if cls_answers.get("product_safety") and not cls_answers.get("annex_iii") else "annex_iii"
+    for g in out:
+        scope = GAP_SCOPE.get(g["key"])
+        start = applies_from(db, high_scope if scope == "high" else scope, tl) if scope else None
+        if start and start > today:
+            g.update(severity="low", applies_from=start, text=f"{g['text']} Uygulama tarihi: {_tr_date(start)}.")
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     return sorted(out, key=lambda g: order[g["severity"]])
+
+
+def _tr_date(iso):
+    y, m, d = str(iso)[:10].split("-")
+    return f"{d}.{m}.{y}"
 
 
 # ------------------------------------------------------------------ kurallar
@@ -413,7 +477,7 @@ def overview(c):
     return {"systems": systems, "by_class": by_class, "active": len(active),
             "gaps": sum(s["gap_count"] for s in active), "personal": sum(1 for s in active if s["personal"]),
             "automated": sum(1 for s in active if s["automated_decision"]),
-            "gpai": sum(1 for s in active if s["gpai_based"]), "questions": questions(),
+            "gpai": sum(1 for s in active if s["gpai_based"]), "questions": questions(c.db),
             "can_write": _can_write(c.principal)}
 
 
@@ -433,7 +497,7 @@ def context(c):
 
     def ref(table, rid, cols="id, code, name"):
         return one(db, f"SELECT {cols} FROM {table} WHERE id=?", (rid,)) if rid else None
-    return {"system": s, "gaps": gaps(db, s, tables), "classification": cls, "questions": questions(), "tables": detail,
+    return {"system": s, "gaps": gaps(db, s, tables), "classification": cls, "questions": questions(db), "tables": detail,
             "supplier": ref("tdr_suppliers", s["supplier_id"]), "process": ref("tdr_processes", s["process_id"]),
             "org_unit": ref("tdr_org_units", s["org_unit_id"], "id, name"), "ci": ref("tdr_cmdb_cis", s["ci_id"], "id, name"),
             "activity": ref("tdr_processing_activities", s["activity_id"], "id, code, name, legal_basis, status"),
@@ -635,6 +699,10 @@ DEFAULT_POLICIES = {
                                                  "(Ek III alanı veya md. 6(3) istisnası seçilip yüksek risk dışı çıkan sonuç), "
                                                  "all (her sınıflandırma), none (onay yok). Onaylayan yönetim yetkili ve "
                                                  "sınıflandırandan farklı kişidir (KVY-AN-37)."),
+    "ai.act_timeline": (TIMELINE, "AB Yapay Zekâ Tüzüğü uygulama takvimi (md. 113): {date, scope, text} listesi. scope: prohibited "
+                                  "(yasaklı uygulamalar), gpai (genel amaçlı modeller), annex_iii (Ek III yüksek risk), transparency "
+                                  "(md. 50), annex_i (Ek I ürün güvenliği). Tarihi gelmemiş kapsamın açıkları düşük önemle gösterilir "
+                                  "ve sağlık kontrolüne girmez (KVY-AN-42)."),
 }
 
 
@@ -669,7 +737,7 @@ def health_checks(db, check, count, readable=lambda name: True):
     active = rows(db, "SELECT * FROM tdr_ai_systems WHERE lifecycle<>'retired' ORDER BY code")
     found = {k: [] for k in ("unassessed", "prohibited", "oversight", "activity")}
     for s in active:
-        keys = {g["key"] for g in gaps(db, s)}
+        keys = {g["key"] for g in gaps(db, s) if not g.get("applies_from")}     # KVY-AN-42: tarihi gelmemiş yükümlülük
         for k in found:
             if k in keys or (k == "oversight" and "automated" in keys):
                 found[k].append({"id": s["id"], "code": s["code"], "title": s["name"]})
@@ -703,6 +771,23 @@ def register(app):
 def _register_policy_rules():                      # PLT-AN-20, K-062: her parametrenin doğrulayıcısı vardır
     from .core import POLICY_RULES, choice_rule
     POLICY_RULES["ai.classification_approval"] = choice_rule(("derogation", "all", "none"), "Onay kapsamı")
+    POLICY_RULES["ai.act_timeline"] = _timeline_rule
+
+
+def _timeline_rule(value):
+    if not isinstance(value, list) or not 1 <= len(value) <= 20:
+        raise crud.Invalid("Uygulama takvimi 1–20 maddelik liste olmalı")
+    for item in value:
+        if not isinstance(item, dict) or set(item) - {"date", "scope", "text"}:
+            raise crud.Invalid("Takvimin her maddesi yalnızca date, scope ve text alanlarını taşıyan nesne olmalı")
+        try:
+            date.fromisoformat(str(item.get("date")))
+        except ValueError:
+            raise crud.Invalid("Takvimdeki her tarih YYYY-AA-GG biçiminde olmalı") from None
+        if item.get("scope") not in (None, *TIMELINE_SCOPES):
+            raise crud.Invalid(f"Takvim kapsamı şunlardan biri olmalı: {', '.join(TIMELINE_SCOPES)}")
+        if not isinstance(item.get("text"), str) or not 5 <= len(item["text"].strip()) <= 300:
+            raise crud.Invalid("Takvimin her maddesinde 5–300 karakter açıklama olmalı")
 
 
 _register_policy_rules()

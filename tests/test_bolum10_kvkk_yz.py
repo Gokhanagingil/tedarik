@@ -154,7 +154,8 @@ class Imha(Ortak):
         self.assertEqual(self.call("PATCH", f"/disposal_items/{failed['id']}", {"note": ""})[0], 400)
         self.ok("PATCH", f"/disposal_items/{done['id']}", {"outcome": "done", "record_count": 40})
         self.assertEqual(self.call("PATCH", f"/disposal_items/{done['id']}", {"action_id": 1})[0], 400)       # salt okunur
-        out = self.ok("POST", f"/disposal_runs/{run}/complete", {"summary": "40 ürün kaydı silindi; müşteri tablosu kilitli."})
+        out = self.ok("POST", f"/disposal_runs/{run}/complete", {"summary": "40 ürün kaydı silindi; müşteri tablosu kilitli."},
+                      app=self.make(role="ADMIN", user="ikinci.yonetici"))        # KVY-AN-10 (K-072): dört göz
         self.assertEqual(len(out["created_actions"]), 1)
         act = self.ok("GET", f"/grc_actions/{out['created_actions'][0]['id']}")
         self.assertEqual((act["owner"], act["priority"], str(act["due_date"])[:10]), ("imha.sorumlusu", "high", day(14)))
@@ -194,7 +195,7 @@ class VeriTalebi(Ortak):
 
     def test_faaliyet_tabloyu_kapsamali(self):
         other = self.activity(name="Pazarlama", status="active")
-        body = {"kind": "extract", "table_id": self.musteri, "purpose": "Analiz"}
+        body = {"kind": "extract", "table_id": self.musteri, "purpose": "Analiz", "access_until": day(30)}   # KVY-AN-18
         self.assertIn("kapsamıyor", self.call("POST", "/data_requests", {**body, "activity_id": other}, app=self.analyst)[1]["error"])
         self.ok("POST", "/data_requests", {**body, "activity_id": self.aid}, app=self.analyst)
         self.assertEqual(self.call("POST", "/data_requests", {**body, "activity_id": 999999}, app=self.analyst)[0], 400)

@@ -925,8 +925,14 @@ class VolumeSections:
             if notified_h is not None:
                 data.update(authority_notified_at=at(detected_h - notified_h), delay_reason=delay,
                             authority_reference=f"KVKK-IHL-{detected[:4]}-{100 + count % 900}")
-            if subjects:
-                data["subjects_notified_at"] = at(detected_h - (notified_h or 24) - 12)
+            if subjects:                     # KVY-AN-27 (K-072): ilgili kişi bildirimi ayrı ve gerekçeli karardır
+                data.update(subjects_notify_decision="notify", subjects_notified_at=at(detected_h - (notified_h or 24) - 12),
+                            subjects_decision_rationale="Kimlik ve iletişim verisi açığa çıktı; kişilerin kimlik avına karşı "
+                                                        "uyarılması ve alabilecekleri önlemlerin anlatılması gerekiyor.")
+            elif decision == "not_required" or status == "closed":
+                data.update(subjects_notify_decision="not_required",
+                            subjects_decision_rationale="Veriye yetkisiz erişim kanıtı yok ve veri şifreliydi; ilgili kişiler "
+                                                        "için yüksek risk öngörülmüyor.")
             if title.startswith("Tedarikçi sisteminde"):
                 data["loss_event_id"] = self._by("loss_events", "title", "Kişisel veri ihlali nedeniyle idari para cezası")
             final = data.pop("status")       # kapalı kayıt kilitlenir (KVY-AN-25): önce geriye tarihlenir, sonra kapanır
@@ -935,9 +941,13 @@ class VolumeSections:
             if decision != "pending":
                 db.execute("UPDATE tdr_privacy_breaches SET decided_by='selin.aydin', decided_at=? WHERE id=?",
                            (at(detected_h - 20), breach_id))
+            if data.get("subjects_notify_decision"):
+                db.execute("UPDATE tdr_privacy_breaches SET subjects_decided_by='selin.aydin', subjects_decided_at=? WHERE id=?",
+                           (at(detected_h - 30), breach_id))
             db.execute("UPDATE tdr_privacy_breaches SET created_at=? WHERE id=?", (detected, breach_id))
             if final == "closed":
-                db.execute("UPDATE tdr_privacy_breaches SET status='closed' WHERE id=?", (breach_id,))
+                db.execute("UPDATE tdr_privacy_breaches SET status='closed', closed_at=? WHERE id=?",
+                           (at(detected_h // 2), breach_id))
         # öz değerlendirme (RCSA) kampanyaları
         # (süreç, şirket): kapsam; kalemler rcsa_launch ile aynı kuralla seçilir (süreç ve/veya şirket)
         campaigns = [
@@ -1140,8 +1150,11 @@ class VolumeSections:
                                (aid, tid))
             for supplier, role, dpa in processors:
                 if supplier:
-                    db.execute("INSERT INTO tdr_processing_processors (activity_id, supplier_id, role, dpa_signed) VALUES "
-                               "(?,?,?,?) ON CONFLICT DO NOTHING", (aid, supplier["id"], role, dpa))
+                    # KVY-AN-07 (K-072): DPA hükmü tedarikçinin en uzun süreli sözleşmesinde
+                    contract = one(db, "SELECT id FROM tdr_contracts WHERE supplier_id=? ORDER BY end_date DESC LIMIT 1",
+                                   (supplier["id"],)) if dpa else None
+                    db.execute("INSERT INTO tdr_processing_processors (activity_id, supplier_id, role, dpa_signed, contract_id) VALUES "
+                               "(?,?,?,?,?) ON CONFLICT DO NOTHING", (aid, supplier["id"], role, dpa, contract["id"] if contract else None))
         dpias = [
             ("Bina güvenliği için kamera ile izleme", "VKED: kamera ile izleme ve kayıt saklama", "medium",
              "proceed_with_measures", "approved", 150),

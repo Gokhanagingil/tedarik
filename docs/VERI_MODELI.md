@@ -166,7 +166,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `attestation_campaigns`, `attestation_units`, `attestations` | Okundu beyanı | Beyanı kişi verir, değişmez; kapanışta kanıt üretilir. Korunan dokümana beyan yoluyla erişim yalnızca kampanya açıkken ve `revision` yürürlükteki revizyonken geçerlidir (K-057) |
 | `user_access`, `user_audits` | Süreli hesap ve dış denetçi kapsamı | Süresi dolan oturum açamaz |
 | `loss_events` | Kayıp olayları | Net kayıp sunucuda hesaplanır; para birimi TRY, USD, EUR, GBP, CHF; dövizde olay tarihindeki kur (`fx_rate`) zorunlu, TL karşılığı (`net_loss_try`) sunucuda hesaplanır ve toplamlarda kullanılır (K-053) |
-| `privacy_breaches` | Kişisel veri ihlalleri | 72 saat; karar gerekçeli; gecikmede gerekçe zorunlu |
+| `privacy_breaches` | Kişisel veri ihlalleri | 72 saat; karar gerekçeli; gecikmede gerekçe zorunlu. İlgili kişilere bildirim ayrı karardır: `subjects_notify_decision` (pending, notify, not_required), `subjects_decision_rationale` (en az 10 karakter), `subjects_decided_by` ve `subjects_decided_at` (sunucu); iki karar verilmeden kapanmaz. `closed_at` kapanışta sunucuda yazılır; kapalı kayıt kilitlidir, saklama süresi (`privacy.own_record_retention_months`) dolunca açıklama ve olası sonuçlar bir kez anonimleştirilir, `anonymized_at` yazılır (`unlock_when`, K-072) |
 | `rcsa_campaigns`, `rcsa_items` | Risk ve kontrol öz değerlendirmesi | Yanıtı atanan kişi verir; kalemden tek bulgu (`finding_id`, K-053) |
 | `risk_quant_runs` | Nicel risk analizleri (Monte Carlo) | Değiştirilemez |
 | `access_reviews`, `access_review_items` | Erişim gözden geçirme (diğer sistemler) | Kişi kendi erişimine karar veremez; kampanyayı Uyum Sorumlusu veya Yönetici açar (K-054) |
@@ -202,12 +202,12 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `data_subject_groups` | İlgili kişi grupları | Başlangıç listesi önerilir |
 | `column_categories` | Kolonun kişisel veri kategorileri | Kategori kolonu kişisel/özel nitelikli yapar, sınıfı yükseltir |
 | `pii_suggestions` | Keşif önerileri (yöntem, güven, gerekçe) | Kolon + kategori tekil; reddedilen yeniden açılmaz |
-| `processing_activities` (+ `processing_categories`, `processing_subjects`, `processing_columns`, `processing_tables`, `processing_processors`) | İşleme envanteri (VERBİS) | Hukuki sebepsiz etkinleşmez; eksikler kural olarak hesaplanır |
-| `dpias` | Veri koruma etki değerlendirmesi | Hazırlayan onaylayamaz; onaylı değişmez |
+| `processing_activities` (+ `processing_categories`, `processing_subjects`, `processing_columns`, `processing_tables`, `processing_processors`) | İşleme envanteri (VERBİS) | Hukuki sebepsiz etkinleşmez; eksikler kural olarak hesaplanır. `processing_processors.contract_id`: DPA hükmünü içeren sözleşme (aynı tedarikçinin); süresi dolmuş veya sona ermiş sözleşme DPA eksiği sayılır (K-072) |
+| `dpias` | Veri koruma etki değerlendirmesi | Hazırlayan onaylayamaz; onaylı değişmez. Onayda sunucu `review_date` (`privacy.dpia_review_months`), `activity_snapshot` (faaliyetin onay anındaki ölçütleri, JSON) ve artık risk politikadaki düzeydeyse açılan risk kaydını `risk_id` yazar (K-072) |
 | `retention_rules` | Saklama ve imha kuralları | Tablolara (`data_tables.retention_rule_id`) ve faaliyetlere bağlanır |
-| `disposal_runs`, `disposal_items` | Periyodik imha | En çok 6 ay (politika 1–6); tamamlanan değişmez; "Yapılamadı" kalem en az 10 karakter not ister, tamamlamada bulgu ve DÖF açılır, kalemde `action_id` (salt okunur, K-059) |
-| `data_requests`, `data_request_columns` | Veri talepleri | Talep eden onaylayamaz; kişisel veride işleme faaliyeti zorunlu |
-| `subject_requests`, `subject_request_tables` | İlgili kişi başvuruları | 30 gün; kimlik doğrulaması; kısıtlı okuma |
+| `disposal_runs`, `disposal_items` | Periyodik imha | En çok 6 ay (politika 1–6); tamamlanan değişmez; "Yapılamadı" kalem en az 10 karakter not ister, tamamlamada bulgu ve DÖF açılır, kalemde `action_id` (salt okunur, K-059). Tamamlama `privacy.disposal_completion_control` denetiminden geçer (varsayılan dört göz); açık kayıt gerekçeyle iptal edilir: `cancel_reason`, `cancelled_by`, `cancelled_at` (sunucu, K-072) |
+| `data_requests`, `data_request_columns` | Veri talepleri | Talep eden onaylayamaz; kişisel veride işleme faaliyeti zorunlu. Türler erasure ve rectification (başvurudan) ile genişledi; `fulfillment_method` (`privacy.request_methods` listesinden), `revoked_by`, `revoked_at`, `revocation_note` (durum `revoked`: erişim geri alındı), `subject_request_id` (başvurudan açılan görev); hepsi sunucuda yazılır (K-072) |
+| `subject_requests`, `subject_request_tables` | İlgili kişi başvuruları | 30 gün; kimlik doğrulaması; kısıtlı okuma. Silme ve düzeltmede her incelenen tablonun görevi (`data_requests.subject_request_id`) sonuçlanmadan yanıtlanmaz. Kapanmış kayıt kilitlidir; saklama süresi (`privacy.own_record_retention_months`) dolunca içerik, kişi referansı, yanıt özeti ve tarih gerekçesi bir kez anonimleştirilir, `anonymized_at` yazılır (`unlock_when`, K-072) |
 | `breach_data_tables` | İhlalden etkilenen veri varlıkları | Kategoriler ve kişi grupları önerilir |
 | `risk_data_tables` | Risk kaydına aktarılan veri varlıkları | Tablo başına bir açık risk |
 

@@ -61,7 +61,7 @@ class KvkkBase(Base):
 class Kesif(KvkkBase):
     def test_meta_veri_kesfi_kabul_red_ve_sinif(self):
         run = self.ok("POST", "/datagov/discovery/run", {"source_id": self.sid})
-        self.assertGreaterEqual(run["new"], 4)
+        self.assertEqual(run["new"], 0)               # KVY-AN-01 (K-072): içe aktarma keşfi kendiliğinden çalıştırdı
         items = self.ok("GET", f"/datagov/discovery?source_id={self.sid}")["items"]
         by = {(i["column_name"], i["category_name"]): i for i in items}
         self.assertIn(("TCKN", "Kimlik"), by)
@@ -199,7 +199,8 @@ class SaklamaImha(KvkkBase):
         self.assertEqual(self.call("POST", f"/disposal_runs/{run}/complete", {"summary": "Özet yeterince uzun"})[0], 400)
         self.ok("PATCH", f"/disposal_items/{item['id']}", {"outcome": "done", "record_count": 1250})
         self.assertEqual(self.call("POST", f"/disposal_runs/{run}/complete", {"summary": "kısa"})[0], 400)
-        done = self.ok("POST", f"/disposal_runs/{run}/complete", {"summary": "Süresi dolan 1250 kampanya kaydı yok edildi."})
+        done = self.ok("POST", f"/disposal_runs/{run}/complete", {"summary": "Süresi dolan 1250 kampanya kaydı yok edildi."},
+                       app=self.make(role="ADMIN", user="ikinci.yonetici"))       # KVY-AN-10 (K-072): dört göz
         self.assertEqual(done["status"], "completed")
         self.assertEqual(self.call("PATCH", f"/disposal_items/{item['id']}", {"record_count": 1})[0], 409)
         self.assertEqual(self.call("PATCH", f"/disposal_runs/{run}", {"title": "x"})[0], 409)
@@ -249,7 +250,8 @@ class Talepler(KvkkBase):
         self.ok("POST", f"/data_requests/{rid}/approve", {"note": "Süreli erişim uygun"}, app=owner)
         self.assertEqual(self.call("POST", f"/data_requests/{rid}/fulfill", {"note": "Rol verildi"}, app=owner)[0], 403)
         self.assertEqual(self.ok("GET", "/my-work", app=custodian)["data_requests_to_fulfill"][0]["id"], rid)
-        ctx = self.ok("POST", f"/data_requests/{rid}/fulfill", {"note": "Salt okunur rol 30 günlüğüne verildi"}, app=custodian)
+        ctx = self.ok("POST", f"/data_requests/{rid}/fulfill", {"note": "Salt okunur rol 30 günlüğüne verildi",
+                                                                   "method": "role_grant"}, app=custodian)
         self.assertEqual(ctx["status"], "fulfilled")
         mask = self.ok("POST", "/data_requests", {"kind": "masking", "table_id": self.musteri, "purpose": "Test ortamına maskeli kopya",
                                                   "environment": "UAT"}, app=analyst)["id"]

@@ -67,7 +67,7 @@ class Resource:
     def __init__(self, name, label, fields, *, module, enums=None, unique=(), search=("code", "name"),
                  write="manage", api=("list", "get", "create", "update"), readonly=(), filters=None,
                  read_roles=None, machine="", immutable=False, indexes=(), write_roles=None, code_prefix=None,
-                 code_yearly=False, private=(), locked_when=None):
+                 code_yearly=False, private=(), locked_when=None, unlock_when=None):
         self.name, self.label, self.fields, self.module = name, label, fields, module
         self.table = PREFIX + name
         self.columns = {f: Field(f, d) for f, d in fields.items()}
@@ -90,6 +90,10 @@ class Resource:
         # sonuçlanınca kilit (KVY-AN-12): eski satır (OLD) üzerinde SQL koşulu, ör. "OLD.status IN ('completed')".
         # Koşul doğruysa güncelleme ve silme veritabanı tetikleyicisiyle reddedilir; sistem yolları da kapsanır.
         self.locked_when = locked_when
+        # kilidin tek dar istisnası (K-072, KVY-AN-23): OLD ve NEW üzerinde SQL koşulu; doğruysa kilitli satırda bu
+        # güncelleme yapılabilir (ör. saklama süresi dolan kaydın kişisel alanlarının bir kez anonimleştirilmesi). Silme yine
+        # reddedilir.
+        self.unlock_when = unlock_when
         self.indexes = tuple(indexes)   # ek dizinler: sütun demetleri; yabancı anahtarlar kendiliğinden
         self.before_save = None         # kanca: (db, data, mevcut_kayıt, principal)
         self.scope = None               # birim kapsamı: (db, kayıt) -> kaydın ait olduğu birim kimlikleri

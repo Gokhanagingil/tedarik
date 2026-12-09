@@ -345,8 +345,10 @@ class AssuranceSections:
                                               "description": "Saha ekibine ait şifreli dizüstü bilgisayar kayboldu. " + TAG,
                                               "data_categories": "İş iletişim bilgileri", "subjects_count": 40}, admin)
         db.execute("UPDATE tdr_privacy_breaches SET notify_decision='not_required', decision_rationale=?, decided_by='selin.aydin', "
-                   "decided_at=?, status='closed', measures=? WHERE id=?",
+                   "decided_at=?, subjects_notify_decision='not_required', subjects_decision_rationale=?, "
+                   "subjects_decided_by='selin.aydin', subjects_decided_at=?, status='closed', closed_at=?, measures=? WHERE id=?",
                    ("Disk tam şifreli (BitLocker), anahtar cihazda değil; kişiler için risk düşük.", stamp(59),
+                    "Şifreli diskteki veriye erişilemez; ilgili kişilere bildirim gerekmiyor (KVY-AN-27).", stamp(59), stamp(45),
                     "Cihaz uzaktan kilitlendi, hesaplar sıfırlandı.", closed))
         # RCSA
         proc = one(db, "SELECT id FROM tdr_processes WHERE name='Olay Yönetimi'")

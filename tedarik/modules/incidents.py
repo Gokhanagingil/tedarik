@@ -54,13 +54,21 @@ BREACHES = Resource("privacy_breaches", "Kişisel Veri İhlalleri", {
     "subject_groups": "TEXT", "consequences": "TEXT", "measures": "TEXT", "loss_event_id": fk("loss_events", False),
     "notify_decision": "TEXT NOT NULL DEFAULT 'pending'", "decision_rationale": "TEXT", "decided_by": "TEXT",
     "decided_at": "TIMESTAMP", "authority_notified_at": "TIMESTAMP", "authority_reference": "TEXT", "delay_reason": "TEXT",
+    "subjects_notify_decision": "TEXT NOT NULL DEFAULT 'pending'", "subjects_decision_rationale": "TEXT",
+    "subjects_decided_by": "TEXT", "subjects_decided_at": "TIMESTAMP",
     "subjects_notified_at": "TIMESTAMP", "status": "TEXT NOT NULL DEFAULT 'open'",
-    "detected_at_change_reason": "TEXT", "created_by": "TEXT",
+    "detected_at_change_reason": "TEXT", "closed_at": "TIMESTAMP", "anonymized_at": "TIMESTAMP", "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="IHL", code_yearly=True, search=("code", "title"), write_roles=PRIVACY_ROLES,
-    read_roles=PRIVACY_ROLES | {"AUDITOR"}, readonly=("decided_by", "decided_at", "created_by"),
+    read_roles=PRIVACY_ROLES | {"AUDITOR"},
+    readonly=("decided_by", "decided_at", "subjects_decided_by", "subjects_decided_at", "closed_at", "anonymized_at",
+              "created_by"),
     locked_when="OLD.status = 'closed'",
-    enums={"notify_decision": ("pending", "notify", "not_required"), "status": ("open", "notified", "closed")})
+    # K-072 (KVY-AN-23): saklama süresi dolan kapalı ihlalin kişisel alanları bir kez anonimleştirilebilir
+    unlock_when="OLD.anonymized_at IS NULL AND NEW.anonymized_at IS NOT NULL AND NEW.status = OLD.status "
+                "AND NEW.code = OLD.code AND NEW.detected_at = OLD.detected_at AND NEW.notify_decision = OLD.notify_decision",
+    enums={"notify_decision": ("pending", "notify", "not_required"),
+           "subjects_notify_decision": ("pending", "notify", "not_required"), "status": ("open", "notified", "closed")})
 
 RCSA_CAMPAIGNS = Resource("rcsa_campaigns", "Öz Değerlendirme (RCSA)", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "period": "TEXT", "process_id": fk("processes", False),
@@ -88,6 +96,11 @@ QUANT_RUNS = Resource("risk_quant_runs", "Nicel Risk Analizleri", {
 
 DEFAULT_POLICIES = {
     "privacy.notification_hours": (72, "Kişisel veri ihlalinin Kurula bildirim süresi (saat, KVKK Kurul kararı 2019/10)."),
+    "privacy.own_record_retention_months": (0, "Platformun kendi kişisel veri kayıtlarının (ilgili kişi başvurusu ve kişisel "
+                                               "veri ihlali) kapanıştan sonra saklama süresi (ay, 0–600). 0: anonimleştirme "
+                                               "kapalı. Süre dolunca günlük iş kaydın kişisel alanlarını anonimleştirir; "
+                                               "kayıt, kodu ve denetim izi kalır. Süre kurumun saklama ve imha politikasına "
+                                               "göre seçilir (KVY-AN-23, K-072)."),
     "quant.iterations": (10000, "Nicel risk analizinde Monte Carlo benzetim sayısı (1.000–50.000)."),
     "quant.portfolio_max": (PORTFOLIO_MAX, "Risk Panosu portföy benzetimine giren en çok risk (beklenen yıllık kayba göre "
                                            "en yüksekler, 1–100); dışarıda kalan risk sayısı ve kaybı panoda gösterilir."),
@@ -104,7 +117,8 @@ def _range_rule(low, high, label):
 POLICY_RULES.update({"quant.iterations": _range_rule(1000, 50000, "Benzetim sayısı"),       # RSK-AN-49
                      "quant.portfolio_max": _range_rule(1, 100, "Portföydeki en çok risk"),
                      # PLT-AN-20, K-062: Kurul kararı 2019/10 en geç 72 saat
-                     "privacy.notification_hours": _range_rule(1, 72, "Bildirim süresi (saat; Kurul kararı: en çok 72)")})
+                     "privacy.notification_hours": _range_rule(1, 72, "Bildirim süresi (saat; Kurul kararı: en çok 72)"),
+                     "privacy.own_record_retention_months": _range_rule(0, 600, "Saklama süresi (ay; 0 kapalı)")})
 
 
 def _notify(db, *args, **kw):
@@ -221,6 +235,21 @@ def _breach_rules(db, data, current, principal):
             raise crud.Invalid("Bildirim kararını değiştirirken yeni kararın gerekçesini yazın")
         data["decided_by"] = principal.username if principal else "system"
         data["decided_at"] = utcnow()
+    # KVY-AN-27 (K-072): ilgili kişilere bildirim ayrı ve gerekçeli karardır (Kurul kararı 2019/10: en kısa sürede)
+    subjects = merged.get("subjects_notify_decision") or "pending"
+    if "subjects_notify_decision" in data and data["subjects_notify_decision"] != (current or {}).get("subjects_notify_decision", "pending"):
+        if data["subjects_notify_decision"] == "pending" and current is not None:
+            raise crud.Invalid("Verilen ilgili kişi bildirimi kararı geri alınamaz; gerekçeyle değiştirin")
+        if data["subjects_notify_decision"] != "pending":
+            why = str(merged.get("subjects_decision_rationale") or "").strip()
+            if len(why) < 10 or (current is not None and current.get("subjects_notify_decision") not in (None, "pending")
+                                 and why == str(current.get("subjects_decision_rationale") or "").strip()):
+                raise crud.Invalid("İlgili kişilere bildirim kararının gerekçesini yazın (en az 10 karakter; karar "
+                                   "değişiyorsa yeni gerekçe)")
+            data["subjects_decided_by"] = principal.username if principal else "system"
+            data["subjects_decided_at"] = utcnow()
+    if merged.get("subjects_notified_at") and subjects != "notify":
+        raise crud.Invalid("İlgili kişilere bildirim zamanı için önce 'ilgililere bildirilecek' kararını verin")
     if merged.get("authority_notified_at"):
         if decision != "notify":
             raise crud.Invalid("Kurula bildirim için karar 'bildirilecek' olmalı")
@@ -236,6 +265,12 @@ def _breach_rules(db, data, current, principal):
             raise crud.Invalid("Kurula bildirim zamanı girilmeden kapatılamaz")
         if not (merged.get("measures") or "").strip():
             raise crud.Invalid("Alınan önlemleri yazın")
+        if subjects == "pending":                                       # KVY-AN-27 (K-072)
+            raise crud.Invalid("İlgili kişilere bildirim kararı verilmeden ihlal kaydı kapatılamaz")
+        if subjects == "notify" and not merged.get("subjects_notified_at"):
+            raise crud.Invalid("İlgili kişilere bildirim zamanı girilmeden kapatılamaz")
+        if (current or {}).get("status") != "closed":
+            data["closed_at"] = utcnow()                                # KVY-AN-23: saklama süresi kapanıştan başlar
     if current is None:
         data["created_by"] = principal.username if principal else "system"
 
@@ -250,9 +285,13 @@ def breach_state(db, breach):
     notified = _ts(breach["authority_notified_at"])
     remaining = (due - now).total_seconds() / 3600
     late = (notified > due) if notified else (now > due and breach["notify_decision"] != "not_required")
+    subjects = breach.get("subjects_notify_decision") or "pending"
     return {"deadline": due.isoformat(timespec="minutes"), "remaining_hours": round(remaining, 1),
             "late": bool(late), "open": breach["status"] != "closed",
-            "needs_action": breach["notify_decision"] == "pending" or (breach["notify_decision"] == "notify" and not notified)}
+            "needs_action": breach["notify_decision"] == "pending" or (breach["notify_decision"] == "notify" and not notified),
+            # KVY-AN-27 (K-072): ilgili kişilere bildirim kararı veya bildirimi bekliyor
+            "subjects_pending": breach["status"] != "closed" and (
+                subjects == "pending" or (subjects == "notify" and not breach.get("subjects_notified_at")))}
 
 
 def breach_context(c):
@@ -294,6 +333,53 @@ def breach_reminders(db, app):
                          users=[b["owner"], *_admins(db)], link=f"#/r/privacy_breaches/{b['id']}",
                          object_type="privacy_breaches", object_id=b["id"], dedupe=f"ihl:{b['id']}:{stage}")
     return n
+
+
+def health_checks(db, check, count):
+    """KVY-AN-27 (K-072): Kurula bildirim süresi aşılmış ve karar ya da bildirim bekleyen açık ihlaller (kritik)."""
+    late = []
+    for b in rows(db, "SELECT * FROM tdr_privacy_breaches WHERE status<>'closed' ORDER BY detected_at"):
+        st = breach_state(db, b)
+        if st["needs_action"] and st["remaining_hours"] < 0:
+            late.append({"id": b["id"], "code": b["code"],
+                         "title": f"{b['title']} — {-round(st['remaining_hours'])} saat gecikme "
+                                  f"({'karar verilmedi' if b['notify_decision'] == 'pending' else 'Kurula bildirilmedi'})"})
+    hours = int(policy(db, "privacy.notification_hours", 72))
+    return [check("privacy_breaches_overdue", f"Kurula bildirim süresi ({hours} saat) aşılan kişisel veri ihlalleri",
+                  "KVKK md. 12/5 ve Kurul kararı 2019/10: ihlal tespitten itibaren en geç 72 saat içinde Kurula bildirilir; "
+                  "bildirim gerekmiyorsa bu karar gerekçesiyle kayda geçer. Gecikmede gecikme gerekçesi zorunludur.",
+                  "critical", late, "privacy_breaches",
+                  population=count(db, "SELECT COUNT(*) AS n FROM tdr_privacy_breaches WHERE status<>'closed'"))]
+
+
+BREACH_ANONYMIZED = "Anonimleştirildi: platform kaydının saklama süresi doldu (K-072)."
+
+
+@reminder
+def breach_retention(db, app):
+    """KVY-AN-23 (K-072): `privacy.own_record_retention_months` > 0 ise kapanışından bu süre geçen ihlal kaydının kişisel
+    alanları (açıklama, olası sonuçlar) anonimleştirilir. Kayıt, kodu, kararlar, tarihler, önlemler ve denetim izi kalır.
+    Her çalışma denetim izine yazılır. Dönüş: 0 (ileti üretmez)."""
+    if not app.enabled("risks"):
+        return 0
+    months = int(policy(db, "privacy.own_record_retention_months", 0) or 0)
+    if months <= 0:
+        return 0
+    today = date.today()
+    month = today.month - 1 - months
+    y, m = today.year + month // 12, month % 12 + 1
+    import calendar
+    limit = date(y, m, min(today.day, calendar.monthrange(y, m)[1])).isoformat()
+    found = rows(db, "SELECT id, code FROM tdr_privacy_breaches WHERE status='closed' AND anonymized_at IS NULL AND "
+                     "COALESCE(closed_at, updated_at, created_at) < ? ORDER BY id", (limit,))
+    now = utcnow()
+    for b in found:
+        db.execute("UPDATE tdr_privacy_breaches SET description=?, consequences=NULL, anonymized_at=? WHERE id=?",
+                   (BREACH_ANONYMIZED, now, b["id"]))
+    audit.log(db, authz.Principal("system", "ADMIN", "system", "Zamanlanmış görev"), "ANONYMIZE", "privacy_breaches", None,
+              {"months": months, "closed_before": limit, "count": len(found), "codes": [b["code"] for b in found][:500]},
+              description=f"Saklama süresi dolan {len(found)} kişisel veri ihlali kaydı anonimleştirildi")
+    return 0
 
 
 # ------------------------------------------------------------------ RCSA

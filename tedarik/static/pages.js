@@ -206,6 +206,8 @@ const WORK_GROUPS = [
   ['subject_requests', 'İlgili kişi başvurularım (30 gün)', 'subject_requests', r => [display('subject_requests', 'request_type', r.title)], 'due_date'],
   ['data_requests_to_approve', 'Onayımı bekleyen veri talepleri', 'data_requests', r => [h('span', {class: 'chip', text: 'Talep eden: ' + personName((r.requested_by || '—'))})], null],
   ['data_requests_to_fulfill', 'Uygulamamı bekleyen veri talepleri', 'data_requests', () => [pill('Onaylandı', 'good')], null],
+  ['data_requests_to_revoke', 'Erişimini geri almam gereken veri talepleri', 'data_requests', r => [pill(late(r.access_until) || r.access_until === today() ? 'Süre doldu' : 'Bitiş yaklaşıyor', late(r.access_until) || r.access_until === today() ? 'bad' : 'warn')], 'access_until'],
+  ['activity_reviews', 'Gözden geçirme zamanı gelen işleme faaliyetlerim', 'processing_activities', () => [], 'review_date'],
   ['dpias_to_approve', 'Onayımı bekleyen VKED', 'dpias', () => [], null],
   ['disposals', 'Periyodik imha işlerim', 'disposal_runs', () => [], 'due_date'],
   ['pii_suggestions', 'Kişisel veri keşfi', 'pii_suggestions', () => [pill('Karar bekliyor', 'warn')], null],
@@ -224,7 +226,7 @@ PAGES['my-work'] = async function myWork() {
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
     ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
-    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length, 0)]]);
+    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length + (w.activity_reviews || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
     const d = dateKey ? r[dateKey] : null;

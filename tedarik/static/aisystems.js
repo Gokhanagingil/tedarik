@@ -13,7 +13,8 @@ const AI = {
 };
 const aiClassPill = c => pill(META.option('ai_systems', 'risk_class', c), AI.tone[c] || 'neutral');
 const aiGapList = gaps => gaps.length ? h('ul', {class: 'mini'}, gaps.map(g => h('li', {},
-  h('div', {class: 'chips'}, pill(META.option('findings', 'severity', g.severity), AI.sev[g.severity]), h('strong', {text: g.text})),
+  h('div', {class: 'chips'}, pill(META.option('findings', 'severity', g.severity), AI.sev[g.severity]),
+    g.applies_from ? pill('Uygulama ' + fmt.date(g.applies_from), 'neutral') : null, h('strong', {text: g.text})),
   g.ref ? h('span', {class: 'cell-sub', text: 'Dayanak: ' + g.ref}) : null))) : h('div', {class: 'notice success small', text: 'Kural tabanlı açık yok.'});
 
 function aiForm(record, onsaved) {

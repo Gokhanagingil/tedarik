@@ -107,6 +107,16 @@ DETAILS.privacy_breaches = async function breachDetail(id) {
       h('label', {class: 'field', for: 'pbDec'}, 'Karar', h('div', {class: 'control'}, sel)), h('label', {class: 'field', for: 'pbWhy'}, h('span', {}, change ? 'Yeni gerekçe' : 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, why))),
       [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => { if (!why.value.trim()) { why.focus(); throw new Error('Gerekçe gerekli'); } await patch({notify_decision: sel.value, decision_rationale: why.value.trim()}); Modal.close(); })]);
   };
+  const decideSubjects = () => {   // KVY-AN-27 (K-072): ilgili kişilere bildirim ayrı ve gerekçeli karardır
+    const change = b.subjects_notify_decision !== 'pending';
+    const sel = h('select', {id: 'pbSubDec'}, [['notify', 'İlgililere bildirilecek'], ['not_required', 'Bildirim gerekmiyor']].filter(([v]) => v !== b.subjects_notify_decision).map(([v, l]) => h('option', {value: v, text: l})));
+    const why = h('textarea', {id: 'pbSubWhy', placeholder: 'Kişiler için olası sonuçlar, verinin şifreli olup olmadığı, ulaşılabilirlik; bildirilecekse kanal ve içerik (en az 10 karakter)'});
+    Modal.open((change ? 'İlgili kişi bildirimi kararını değiştir: ' : 'İlgili kişilere bildirim kararı: ') + b.code, h('div', {},
+      h('p', {class: 'intro', text: 'KVKK md. 12/5 ve Kurul kararı 2019/10: ihlalden etkilenen ilgili kişilere makul en kısa sürede doğrudan bildirim yapılır. Bildirim gerekmediğine karar veriyorsanız nedenini yazın.'}),
+      change ? h('div', {class: 'notice warn', text: `Mevcut karar: ${META.option('privacy_breaches', 'subjects_notify_decision', b.subjects_notify_decision)}. Yeni kararın gerekçesini yazın; önceki karar denetim izinde kalır.`}) : null,
+      h('label', {class: 'field', for: 'pbSubDec'}, 'Karar', h('div', {class: 'control'}, sel)), h('label', {class: 'field', for: 'pbSubWhy'}, h('span', {}, 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, why))),
+      [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => { if (why.value.trim().length < 10) { why.focus(); throw new Error('Gerekçe en az 10 karakter olmalı'); } await patch({subjects_notify_decision: sel.value, subjects_decision_rationale: why.value.trim()}); Modal.close(); })]);
+  };
   const fixDetected = () => {
     const at = h('input', {type: 'datetime-local', id: 'pbDet'}); const why = h('textarea', {id: 'pbDetWhy', placeholder: 'Neden düzeltiliyor? Doğru tespit zamanının kaynağı (en az 20 karakter)'});
     Modal.open('Tespit zamanını düzelt: ' + b.code, h('div', {},
@@ -127,22 +137,29 @@ DETAILS.privacy_breaches = async function breachDetail(id) {
         await patch({authority_notified_at: new Date(at.value).toISOString(), authority_reference: ref.value.trim() || null, delay_reason: delay.value.trim() || null}); Modal.close(); })]);
   };
   const body = h('div', {}, open ? clock : h('div', {class: 'notice', text: 'Kapatılmış ihlal kaydı değiştirilemez; yeni bilgi için yeni ihlal kaydı açın.'}),
-    h('div', {class: 'steps'}, [['Tespit', true], ['Karar', b.notify_decision !== 'pending'], ['Kurula bildirim', !!b.authority_notified_at || b.notify_decision === 'not_required'], ['Kapanış', b.status === 'closed']]
+    h('div', {class: 'steps'}, [['Tespit', true], ['Karar', b.notify_decision !== 'pending'], ['Kurula bildirim', !!b.authority_notified_at || b.notify_decision === 'not_required'],
+      ['İlgili kişiler', b.subjects_notify_decision === 'not_required' || !!b.subjects_notified_at], ['Kapanış', b.status === 'closed']]
       .map(([t, done], i) => h('span', {class: 'step' + (done ? ' done' : '')}, h('b', {text: done ? '✓' : String(i + 1)}), t))),
     section('İhlal', kv([['Açıklama', b.description], ['Tespit', fmt.datetime(b.detected_at)], b.detected_at_change_reason ? ['Tespit zamanı düzeltmesi', b.detected_at_change_reason] : null, ['İhlal zamanı', fmt.datetime(b.occurred_at)], ['Veri kategorileri', b.data_categories],
       ['Özel nitelikli veri', b.special_categories ? pill('Var', 'bad') : 'Yok'], ['Etkilenen kişi', b.subjects_count], ['Kişi grupları', b.subject_groups], ['Olası sonuçlar', b.consequences],
       ['Alınan önlemler', b.measures], ['Sorumlu', b.owner], ['Şirket', display('privacy_breaches', 'company_id', b.company_id)]])),
     section('Karar ve bildirim', kv([['Karar', display('privacy_breaches', 'notify_decision', b.notify_decision)], ['Gerekçe', b.decision_rationale], ['Karar veren', b.decided_by],
-      ['Kurula bildirim', fmt.datetime(b.authority_notified_at)], ['Referans', b.authority_reference], ['Gecikme gerekçesi', b.delay_reason], ['İlgili kişilere bildirim', fmt.datetime(b.subjects_notified_at)]])),
+      ['Kurula bildirim', fmt.datetime(b.authority_notified_at)], ['Referans', b.authority_reference], ['Gecikme gerekçesi', b.delay_reason]])),
+    section('İlgili kişilere bildirim', kv([['Karar', display('privacy_breaches', 'subjects_notify_decision', b.subjects_notify_decision)], ['Gerekçe', b.subjects_decision_rationale],
+      ['Karar veren', b.subjects_decided_by ? `${b.subjects_decided_by} · ${fmt.datetime(b.subjects_decided_at)}` : null], ['Bildirim zamanı', fmt.datetime(b.subjects_notified_at)]])),
+    b.anonymized_at ? h('div', {class: 'notice small', text: `Açıklama ve olası sonuçlar saklama süresi dolduğu için ${fmt.datetime(b.anonymized_at)} tarihinde anonimleştirildi (privacy.own_record_retention_months).`}) : null,
     typeof breachAssetsSection === 'function' && hasModule('datagov') ? breachAssetsSection(b, reload) : null);
   const buttons = !can || !open ? [] : [
-    btn('Düzenle', () => recordForm('privacy_breaches', b, {skip: ['code', 'detected_at', 'detected_at_change_reason', 'notify_decision', 'decision_rationale', 'authority_notified_at', 'authority_reference', 'delay_reason', 'status'], onsaved: reload}), 'secondary'),
+    btn('Düzenle', () => recordForm('privacy_breaches', b, {skip: ['code', 'detected_at', 'detected_at_change_reason', 'notify_decision', 'decision_rationale', 'authority_notified_at', 'authority_reference', 'delay_reason', 'status',
+      'subjects_notify_decision', 'subjects_decision_rationale', 'subjects_notified_at'], onsaved: reload}), 'secondary'),
     b.notify_decision === 'pending' ? btn('Bildirim kararı', decide) : null,
     b.notify_decision !== 'pending' && !b.authority_notified_at ? btn('Kararı değiştir', decide, 'ghost') : null,
     S.me.role === 'ADMIN' ? btn('Tespit zamanını düzelt', fixDetected, 'ghost') : null,
     b.notify_decision === 'notify' && !b.authority_notified_at ? btn('Kurula bildirildi', notified) : null,
-    b.notify_decision !== 'pending' && !b.subjects_notified_at ? btn('İlgililere bildirildi', () => patch({subjects_notified_at: new Date().toISOString()}), 'ghost') : null,
-    b.notify_decision !== 'pending' ? btn('Kapat', () => transition('İhlal kaydını kapat: ' + b.code, b.measures ? 'Kayıtlı önlemler kutuda; kalıcı iyileştirmeleri ekleyerek güncelleyin.' : 'Alınan önlemleri ve kalıcı iyileştirmeleri yazın.', 'Alınan önlemler', 'Kapat',
+    b.subjects_notify_decision === 'pending' ? btn('İlgili kişi kararı', decideSubjects, 'secondary') : null,
+    b.subjects_notify_decision !== 'pending' && !b.subjects_notified_at ? btn('İlgili kişi kararını değiştir', decideSubjects, 'ghost') : null,
+    b.subjects_notify_decision === 'notify' && !b.subjects_notified_at ? btn('İlgililere bildirildi', () => patch({subjects_notified_at: new Date().toISOString()}), 'ghost') : null,
+    b.notify_decision !== 'pending' && b.subjects_notify_decision !== 'pending' ? btn('Kapat', () => transition('İhlal kaydını kapat: ' + b.code, b.measures ? 'Kayıtlı önlemler kutuda; kalıcı iyileştirmeleri ekleyerek güncelleyin.' : 'Alınan önlemleri ve kalıcı iyileştirmeleri yazın.', 'Alınan önlemler', 'Kapat',
       note => patch({status: 'closed', measures: note}), {value: b.measures}), 'secondary') : null];
   Drawer.open(b.code + ' · ' + b.title, body, buttons, 'Kişisel veri ihlali');
 };

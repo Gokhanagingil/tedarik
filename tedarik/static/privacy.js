@@ -29,8 +29,22 @@ const PII = {
   email: v => /^[^@\s]{1,64}@[^@\s]+\.[A-Za-z]{2,}$/.test(String(v).trim()),
   phone(v) { const s = String(v).replace(/[\s().-]/g, ''); return /^(\+90|0090|0)?5\d{9}$/.test(s) || /^(\+90|0090|0)[2-4]\d{9}$/.test(s); },
   ipv4: v => /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(String(v).trim()),
+  ipv6(v) {   // KVY-AN-04 (K-072): RFC 4291 metin biçimi; '::' en çok bir kez, son iki grup yerine IPv4 olabilir
+    const s = String(v).trim(); if (s.length < 2 || s.length > 45 || !s.includes(':') || s.split('::').length > 2) return false;
+    const sep = s.includes('::'); const [head, tail = ''] = sep ? s.split('::') : [s, ''];
+    let parts = [...(head ? head.split(':') : []), ...(tail ? tail.split(':') : [])]; let v4 = 0;
+    if (!parts.length && !sep) return false;
+    if (parts.length && parts[parts.length - 1].includes('.')) { if (!PII.ipv4(parts[parts.length - 1])) return false; parts = parts.slice(0, -1); v4 = 2; }
+    if (parts.some(p => !/^[0-9A-Fa-f]{1,4}$/.test(p))) return false;
+    return sep ? parts.length + v4 < 8 : parts.length + v4 === 8;
+  },
+  passport(v) { const s = String(v).trim().toUpperCase(); return /^[A-Z]\d{8}$/.test(s) && new Set(s.slice(1)).size > 1; },
+  plate(v) {
+    const m = String(v).trim().toUpperCase().match(/^(0[1-9]|[1-7]\d|8[01]) ?([A-Z]{1,3}) ?(\d{2,5})$/); if (!m) return false;
+    const [low, high] = {1: [4, 5], 2: [3, 4], 3: [2, 3]}[m[2].length]; return m[3].length >= low && m[3].length <= high;
+  },
 };
-const PII_LABEL = {tckn: 'TCKN', iban: 'IBAN', card: 'Kart', email: 'E-posta', phone: 'Telefon', ipv4: 'IP'};
+const PII_LABEL = {tckn: 'TCKN', iban: 'IBAN', card: 'Kart', email: 'E-posta', phone: 'Telefon', ipv4: 'IPv4', ipv6: 'IPv6', passport: 'Pasaport', plate: 'Plaka'};
 function parseCsv(text, limit = 2001) {
   const first = text.split(/\r?\n/, 1)[0] || '';
   const delim = [';', ',', '\t', '|'].map(d => [d, first.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
@@ -73,7 +87,8 @@ function sampleDialog(t, reload) {
       })));
   });
   Modal.open('Örnek veriyle doğrula: ' + t.name, h('div', {},
-    h('p', {class: 'intro', text: 'Tablodan aldığınız örnek bir CSV (ilk 2000 satır yeterli) seçin. TCKN, IBAN, kart, e-posta, telefon ve IP doğrulaması bu tarayıcıda yapılır. Başlıklar kolon adlarıyla aynı olmalı.'}),
+    h('p', {class: 'intro', text: 'Tablodan aldığınız örnek bir CSV (ilk 2000 satır yeterli) seçin. TCKN, IBAN, kart, e-posta, telefon, IPv4, IPv6, pasaport numarası ve araç plakası doğrulaması bu tarayıcıda yapılır. Başlıklar kolon adlarıyla aynı olmalı.'}),
+    h('div', {class: 'notice small', text: 'Sınır: değer taraması yalnızca bu biçimleri tanır. Sağlık, din, biyometrik gibi özel nitelikli veri değerden anlaşılmaz; kolon adı, açıklama ve sözlük terimleriyle (meta veri keşfi) bulunur. Pasaport ve plaka biçimi başka kodlarla (ürün, sipariş) çakışabilir; öneriyi kabul etmeden önce kolonu kontrol edin.'}),
     h('label', {class: 'field', for: 'smpFile'}, h('span', {text: 'Örnek dosya'}), h('div', {class: 'control'}, file)),
     h('p', {class: 'small muted', text: 'Büyük tablolarda aynı tarama kaynağın yanında da çalıştırılabilir: python -m tedarik.pii dosya.csv > sayilar.json'}), result),
   [btn('Kapat', () => Modal.close(), 'secondary')], true);
@@ -112,13 +127,17 @@ PAGES.privacy = async function privacyPage() {
       pill(r.late ? `${-r.remaining_days} gün gecikti` : `${r.remaining_days} gün kaldı`, r.late ? 'bad' : r.remaining_days <= 5 ? 'warn' : 'neutral')),
       h('span', {class: 'cell-sub', text: `${META.option('subject_requests', 'request_type', r.request_type)} · ${r.owner}`}))),
     d.data_requests.map(r => h('li', {class: 'link', onclick: () => openRecord('data_requests', r.id)}, h('div', {class: 'chips'}, h('strong', {text: r.code}),
-      display('data_requests', 'status', r.status)), h('span', {class: 'cell-sub', text: `${META.option('data_requests', 'kind', r.kind)} · ${r.table_name} · ${r.requested_by}`}))));
+      display('data_requests', 'status', r.status), r.status === 'fulfilled' ? pill('Erişim süresi doldu · geri alın', 'bad') : null),
+      h('span', {class: 'cell-sub', text: `${META.option('data_requests', 'kind', r.kind)} · ${r.table_name} · ${r.requested_by}${r.access_until ? ' · bitiş ' + fmt.date(r.access_until) : ''}`}))));
   content(
     h('div', {class: 'grid four'},
       metric('Kişisel veri kolonu', fmt.num(cols.personal), `${fmt.num(cols.special)} özel nitelikli · ${fmt.num(cols.unassessed)} değerlendirilmedi`, '', () => Router.go('catalog?f=personal')),
       metric('Envanter dışı kişisel veri', fmt.num(cols.uncovered), 'İşleme faaliyetine bağlı değil', cols.uncovered ? 'bad' : 'good'),
       metric('Karar bekleyen öneri', fmt.num(d.suggestions), 'Kişisel veri keşfi', d.suggestions ? 'warn' : '', () => Router.go('discovery')),
       metric('İlgili kişi başvurusu', fmt.num(subj.length), nearest ? (nearest.late ? 'Süresi geçen var' : `En yakın: ${nearest.remaining_days} gün`) : 'Açık başvuru yok', nearest && nearest.late ? 'bad' : '', () => Router.go('r/subject_requests'))),
+    (d.regulation || []).length ? h('div', {class: 'grid four'}, d.regulation.map(g => metric(`${g.code} uyum skoru`, g.score === null || g.score === undefined ? '—' : `%${fmt.num(g.score)}`,
+      `${fmt.num(g.non_compliant)} karşılanmayan · ${fmt.num(g.partial)} kısmi · ${fmt.num(g.applicable)} uygulanabilir madde`,
+      g.score === null || g.score === undefined ? '' : g.score >= 85 ? 'good' : g.score >= 60 ? 'warn' : 'bad', () => Router.go('regulation?k=' + g.code)))) : null,
     h('div', {class: 'grid two'},
       panel('Kişisel veri haritası', matrix, null, 'kategori × kaynak, kolon sayısı'),
       panel('İşleme faaliyetleri', acts, canWrite('processing_activities') ? btn('+ Faaliyet', () => createRecord('processing_activities'), 'ghost small') : null)),
@@ -238,7 +257,8 @@ PAGES.activity = async function activityPage(parts) {
     !a.tables.length && !a.columns.length ? empty('Veri varlığı bağlanmadı', 'Bu faaliyette işlenen tablo veya kolonları bağlayın; kategoriler kolonlardan önerilir ve envanter dışı veri azalır.') : null);
   const processors = () => h('div', {}, can ? h('div', {class: 'toolbar wrap'}, btn('Veri işleyenleri düzenle', () => editProcessors(a, link), 'secondary')) : null,
     a.processors.length ? h('ul', {class: 'mini'}, a.processors.map(p => h('li', {}, h('div', {class: 'chips'}, h('strong', {text: p.supplier_name}), pill(META.option('processing_processors', 'role', p.role), 'neutral'),
-      p.role === 'processor' ? (p.dpa_signed ? pill('Sözleşme var', 'good') : pill('Veri işleme sözleşmesi yok', 'bad')) : null), p.note ? h('span', {class: 'cell-sub', text: p.note}) : null))) :
+      dpaPill(p.dpa_state), p.contract_id ? h('a', {class: 'chip', href: '#/r/contracts/' + p.contract_id, text: `${p.contract_code} · ${META.option('contracts', 'status', p.contract_status)}${p.contract_end ? ' · bitiş ' + fmt.date(p.contract_end) : ''}`}) : null),
+      p.note ? h('span', {class: 'cell-sub', text: p.note}) : null))) :
       h('div', {class: 'muted small', text: 'Veri işleyen veya alıcı tedarikçi yok.'}));
   const observed = () => h('div', {}, h('p', {class: 'small muted', text: 'Bağlı tablo ve kolonlarda kabul edilmiş kategoriler. Envanterde olmayanlar VERBİS kaydını eksik bırakır.'}),
     a.observed_categories.length ? h('div', {class: 'chips'}, a.observed_categories.map(k => pill(k.name + (a.categories.some(x => x.id === k.id) ? '' : ' · envanterde yok'), a.categories.some(x => x.id === k.id) ? 'good' : 'warn'))) : h('div', {class: 'muted small', text: 'Bağlı kolonlarda kategori yok.'}),
@@ -259,19 +279,28 @@ async function editSubjects(a, link) {
   const chosen = await pickMany('İlgili kişi grupları', all, a.subjects.map(g => g.id), {label: g => g.name});
   if (chosen) link({subjects: chosen});
 }
+/** Veri işleyenin DPA durumu (KVY-AN-07, K-072): sözleşme kaydına bağlı ve geçerli mi. */
+function dpaPill(state) {
+  return {ok: pill('DPA geçerli', 'good'), unlinked: pill('DPA işaretli · sözleşme bağlı değil', 'warn'), missing: pill('Veri işleme sözleşmesi yok', 'bad'),
+    expired: pill('Sözleşme sona ermiş', 'bad')}[state] || null;
+}
 async function editProcessors(a, link) {
-  const suppliers = await list('suppliers');
+  const [suppliers, contracts] = await Promise.all([list('suppliers'), META.def('contracts') ? list('contracts').catch(() => []) : []]);
   const rowsEl = h('div', {class: 'proc-rows'});
   const addRow = (p = {}) => {
     const sup = h('select', {'aria-label': 'Tedarikçi'}, h('option', {value: '', text: '— Tedarikçi —'}), suppliers.slice().sort((x, y) => x.name.localeCompare(y.name, TR)).map(s => h('option', {value: s.id, text: s.name, selected: s.id === p.supplier_id})));
     const role = h('select', {'aria-label': 'Rol'}, META.field('processing_processors', 'role') ? META.field('processing_processors', 'role').options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === (p.role || 'processor')}))
       : [['processor', 'Veri işleyen'], ['joint_controller', 'Ortak veri sorumlusu'], ['recipient', 'Alıcı']].map(([v, l]) => h('option', {value: v, text: l, selected: v === (p.role || 'processor')})));
     const dpa = h('input', {type: 'checkbox', checked: !!p.dpa_signed}); const note = h('input', {type: 'text', placeholder: 'Not', value: p.note || ''});
-    const row = h('div', {class: 'proc-row'}, sup, role, h('label', {class: 'toggle'}, dpa, h('span', {text: 'DPA imzalı'})), note, btn('Sil', () => row.remove(), 'ghost small'));
-    row.read = () => ({supplier_id: Number(sup.value), role: role.value, dpa_signed: dpa.checked, note: note.value.trim()}); rowsEl.append(row);
+    const con = h('select', {'aria-label': 'Veri işleme sözleşmesi'});
+    const fillContracts = keep => con.replaceChildren(h('option', {value: '', text: '— Sözleşme kaydı —'}),
+      contracts.filter(k => String(k.supplier_id) === sup.value).map(k => h('option', {value: k.id, text: `${k.code} · ${k.title || ''} (${META.option('contracts', 'status', k.status)})`, selected: keep && k.id === p.contract_id})));
+    sup.addEventListener('change', () => fillContracts(false)); fillContracts(true);
+    const row = h('div', {class: 'proc-row'}, sup, role, h('label', {class: 'toggle'}, dpa, h('span', {text: 'DPA imzalı'})), con, note, btn('Sil', () => row.remove(), 'ghost small'));
+    row.read = () => ({supplier_id: Number(sup.value), role: role.value, dpa_signed: dpa.checked, contract_id: con.value ? Number(con.value) : null, note: note.value.trim()}); rowsEl.append(row);
   };
   for (const p of a.processors) addRow(p); if (!a.processors.length) addRow();
-  Modal.open('Veri işleyenler ve alıcılar', h('div', {}, h('p', {class: 'intro', text: 'Bu faaliyette kişisel veriyi işleyen veya alan tedarikçiler. Veri işleyenle veri işleme sözleşmesi (DPA) imzalanmış olmalı.'}), rowsEl,
+  Modal.open('Veri işleyenler ve alıcılar', h('div', {}, h('p', {class: 'intro', text: 'Bu faaliyette kişisel veriyi işleyen veya alan tedarikçiler. Veri işleyenle veri işleme sözleşmesi (DPA) imzalanmış olmalı; DPA hükmünü içeren sözleşme kaydını seçin. Bağlı sözleşmenin süresi dolar veya sözleşme sona ererse envanter eksiği çıkar.'}), rowsEl,
     btn('+ Satır', () => addRow(), 'ghost small')),
   [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => { const items = [...rowsEl.children].map(r => r.read()).filter(x => x.supplier_id); Modal.close(); await link({processors: items}); })], true);
 }
@@ -287,6 +316,7 @@ PAGES.disposal = async function disposalPage(parts) {
       const sum = h('textarea', {id: 'dspSum', value: r.summary || ''});
       const failed = r.items.filter(i => i.outcome === 'failed' && !i.action_id).length;
       Modal.open('Periyodik imhayı tamamla', h('div', {}, h('p', {class: 'intro', text: 'Tamamlanan kayıt değiştirilemez ve en az 3 yıl saklanır. Ne, hangi yöntemle, kim tarafından imha edildi?'}),
+        r.completion_blockers.length ? h('div', {class: 'notice error', text: r.completion_blockers.join(' · ')}) : null,
         failed ? h('div', {class: 'notice warn', text: `${failed} kalem "Yapılamadı". Tamamlayınca her biri için yüksek öncelikli düzeltici faaliyet (DÖF) açılır ve kaleme bağlanır; sorumlusu bu imha kaydının sorumlusudur.`}) : null,
         h('label', {class: 'field', for: 'dspSum'}, h('span', {text: 'İmha özeti'}), h('div', {class: 'control'}, sum))),
       [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Tamamla', async () => {
@@ -295,7 +325,9 @@ PAGES.disposal = async function disposalPage(parts) {
         toast(acts.length ? `İmha kaydı tamamlandı · ${acts.length} DÖF açıldı (${acts.map(a => a.code).join(', ')})` : 'İmha kaydı tamamlandı'); reload();
       })]);
     }) : null,
-    r.can_edit ? btn('Düzenle', () => recordForm('disposal_runs', r, {only: ['title', 'planned_date', 'owner', 'summary', 'evidence_id'], onsaved: reload}), 'ghost') : null],
+    r.can_edit ? btn('Düzenle', () => recordForm('disposal_runs', r, {only: ['title', 'planned_date', 'owner', 'summary', 'evidence_id'], onsaved: reload}), 'ghost') : null,
+    r.can_edit ? btn('İptal et', () => transition('İmha kaydını iptal et', 'Yanlış açılan veya gereksiz kalan kayıt iptal edilir. İptal edilen kayıt değiştirilemez ve periyodik imha takvimini karşılamaz; dönem için yeni kayıt açılır.',
+      'İptal gerekçesi (en az 10 karakter)', 'İptal et', reason => api(`disposal_runs/${id}/cancel`, {method: 'POST', body: {reason}}).then(() => { toast('İmha kaydı iptal edildi'); reload(); }), {required: true}), 'ghost') : null],
   [['KVKK Panosu', 'privacy'], ['Periyodik İmha', 'r/disposal_runs']]);
   const pending = r.items.filter(i => i.outcome === 'pending').length; const failedN = r.items.filter(i => i.outcome === 'failed').length;
   const rowsEl = r.items.map(i => h('tr', {class: r.can_edit ? 'link' : '', onclick: () => r.can_edit && recordForm('disposal_items', i, {only: ['outcome', 'method', 'record_count', 'note'], title: `İmha: ${i.table_name}`, onsaved: reload})},
@@ -308,7 +340,10 @@ PAGES.disposal = async function disposalPage(parts) {
     h('div', {class: 'grid wide-left'},
       h('div', {class: 'panel'}, statStrip([['Kalem', fmt.num(r.items.length)], ['Bekleyen', fmt.num(pending), pending ? 'warn' : ''],
         ['Yapılamadı', fmt.num(failedN), failedN ? 'bad' : ''], ['İmha edilen kayıt', fmt.num(r.items.reduce((n, i) => n + (i.record_count || 0), 0))]]),
-        r.summary ? h('p', {class: 'small', text: r.summary}) : null, r.status === 'completed' ? h('div', {class: 'notice success', text: `Tamamlandı: ${r.performed_by} · ${fmt.datetime(r.completed_at)}. Kayıt değiştirilemez.`}) : null),
+        r.summary ? h('p', {class: 'small', text: r.summary}) : null, r.status === 'completed' ? h('div', {class: 'notice success', text: `Tamamlandı: ${r.performed_by} · ${fmt.datetime(r.completed_at)}. Kayıt değiştirilemez.`}) : null,
+        r.status === 'cancelled' ? h('div', {class: 'notice warn', text: `İptal edildi: ${r.cancelled_by || '—'} · ${fmt.datetime(r.cancelled_at)}. Gerekçe: ${r.cancel_reason || '—'}. Kayıt değiştirilemez.`}) : null,
+        r.can_edit && r.completion_control !== 'none' ? h('div', {class: 'small muted', text: {four_eyes: 'Tamamlama denetimi: dört göz. Kaydın sorumlusu ve kalem sonuçlarını giren kişi tamamlayamaz; başka bir veri koruma yetkilisi tamamlar.',
+          evidence: 'Tamamlama denetimi: imha tutanağı kanıt olarak bağlanmalı.', both: 'Tamamlama denetimi: dört göz ve kanıt olarak bağlı imha tutanağı.'}[r.completion_control] || ''}) : null),
       h('div', {class: 'panel'}, h('h3', {text: 'Periyodik imha takvimi'}), kv([['Aralık', `en çok ${st.interval_months} ay`], ['Son tamamlanan', st.last ? `${st.last.code} · ${fmt.date(st.last.completed_at)}` : 'Yok'],
         ['Sonraki son tarih', st.next_due ? h('span', {class: st.overdue ? 'late' : '', text: fmt.date(st.next_due)}) : '—'], ['Kanıt', r.evidence ? h('a', {href: '#/r/evidence/' + r.evidence.id, text: `${r.evidence.code} ${r.evidence.title}`}) : '—']]))),
     r.items.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Tablo', 'Saklama kuralı', 'Yöntem', 'Sonuç', 'Kayıt', 'Not'].map(x => h('th', {text: x})))), h('tbody', {}, rowsEl))) :
@@ -324,13 +359,19 @@ DETAILS.data_requests = async function requestPanel(id) {
   let r; try { r = await api(`data_requests/${id}/context`); } catch (e) { toast(e.message, false); return; }
   const act = (action, title, label, required) => {
     const note = h('textarea', {id: 'reqNote'});
-    const run = async () => { await api(`data_requests/${id}/${action}`, {method: 'POST', body: {note: note.value}}); Modal.close(); toast('Kaydedildi'); refreshList('data_requests'); DETAILS.data_requests(id); };
+    const method = action === 'fulfill' && r.methods.length ? h('select', {id: 'reqMethod'}, h('option', {value: '', text: '— Yöntem seçin —'}),
+      r.methods.map(m => h('option', {value: m, text: META.option('data_requests', 'fulfillment_method', m)}))) : null;
+    const run = async () => { await api(`data_requests/${id}/${action}`, {method: 'POST', body: {note: note.value, ...(method ? {method: method.value} : {})}}); Modal.close(); toast('Kaydedildi'); refreshList('data_requests'); DETAILS.data_requests(id); };
     if (!required) return run();
-    Modal.open(title, h('label', {class: 'field', for: 'reqNote'}, h('span', {text: label}), h('div', {class: 'control'}, note)), [btn('Vazgeç', () => Modal.close(), 'secondary'), btn(title, run)]);
+    Modal.open(title, h('div', {}, method ? h('label', {class: 'field', for: 'reqMethod'}, h('span', {text: 'Uygulama yöntemi'}), h('div', {class: 'control'}, method)) : null,
+      method ? h('div', {class: 'small muted', text: 'Yalnızca bu talep türü için yeterli sayılan yöntemler listelenir (Politika Parametreleri: privacy.request_methods).'}) : null,
+      h('label', {class: 'field', for: 'reqNote'}, h('span', {text: label}), h('div', {class: 'control'}, note))), [btn('Vazgeç', () => Modal.close(), 'secondary'), btn(title, run)]);
   };
   const body = h('div', {},
     h('div', {class: 'chips'}, display('data_requests', 'kind', r.kind), display('data_requests', 'status', r.status)),
+    r.access_ended ? h('div', {class: 'notice warn', text: `Erişim bitiş tarihi (${fmt.date(r.access_until)}) geldi. Teknik sorumlu verilen rolü veya kopyayı kaldırıp "Erişim geri alındı" ile kaydeder.`}) : null,
     section('Talep', kv([['Tablo', h('a', {href: '#/catalog/table/' + r.table.id, text: `${r.table.source} / ${r.table.name}`})], ['Amaç', r.purpose],
+      r.subject_request ? ['İlgili kişi başvurusu', h('button', {type: 'button', class: 'linklike', text: `${r.subject_request.code} · ${META.option('subject_requests', 'request_type', r.subject_request.request_type)}`, onclick: () => openRecord('subject_requests', r.subject_request.id)})] : null,
       ['İşleme faaliyeti', r.activity ? h('a', {href: '#/activity/' + r.activity.id, text: `${r.activity.code} ${r.activity.name}`}) : null],
       ['Hedef ortam', r.environment], ['Erişim bitişi', r.access_until ? fmt.date(r.access_until) : null], ['Talep eden', r.requested_by], ['Tarih', fmt.datetime(r.created_at)]])),
     section('Kolonlar', h('div', {}, r.columns.length ? h('div', {class: 'chips'}, r.columns.map(c => pill(c.name, c.personal_data && c.personal_data !== 'none' ? 'warn' : 'neutral'))) : h('div', {class: 'muted small', text: 'Tüm tablo'}),
@@ -342,11 +383,14 @@ DETAILS.data_requests = async function requestPanel(id) {
       }, 'ghost small') : null),
     section('Sorumlular', kv([['Onaylayacak (veri sahibi)', r.people.owner || 'Atanmamış — veri yönetişimi yöneticisi'], ['Uygulayacak (teknik sorumlu)', r.people.custodian || 'Atanmamış — veri yönetişimi yöneticisi']])),
     r.approver ? section('Karar', kv([['Karar veren', r.approver], ['Zaman', fmt.datetime(r.decided_at)], ['Not', r.decision_note]])) : null,
-    r.fulfilled_by ? section('Uygulama', kv([['Uygulayan', r.fulfilled_by], ['Zaman', fmt.datetime(r.fulfilled_at)], ['Not', r.fulfillment_note]])) : null);
+    r.fulfilled_by ? section('Uygulama', kv([['Uygulayan', r.fulfilled_by], ['Zaman', fmt.datetime(r.fulfilled_at)],
+      ['Yöntem', r.fulfillment_method ? display('data_requests', 'fulfillment_method', r.fulfillment_method) : null], ['Not', r.fulfillment_note]])) : null,
+    r.revoked_by ? section('Erişimin geri alınması', kv([['Geri alan', r.revoked_by], ['Zaman', fmt.datetime(r.revoked_at)], ['Not', r.revocation_note]])) : null);
   Drawer.open(`${r.code} · ${META.option('data_requests', 'kind', r.kind)}`, body, [
     r.can.decide ? btn('Onayla', () => act('approve', 'Onayla', 'Not (isteğe bağlı)', false)) : null,
     r.can.decide ? btn('Reddet', () => act('reject', 'Reddet', 'Ret gerekçesi', true), 'secondary') : null,
-    r.can.fulfill ? btn('Uygulandı', () => act('fulfill', 'Uygulandı', 'Uygulama notu (ör. maskeleme yöntemi, verilen rol)', true)) : null,
+    r.can.fulfill ? btn('Uygulandı', () => act('fulfill', 'Uygulandı', 'Uygulama notu (ör. verilen rol, maskelenen kolonlar, kopyanın teslim yolu)', true)) : null,
+    r.can.revoke ? btn('Erişim geri alındı', () => act('revoke', 'Erişim geri alındı', 'Ne kaldırıldı? (ör. rol geri alındı, kopya silindi ve teyit alındı)', true), r.access_ended ? '' : 'secondary') : null,
     r.can.cancel ? btn('İptal', () => act('cancel', 'İptal', 'Not', false), 'ghost') : null], 'Veri talebi');
 };
 
@@ -382,11 +426,21 @@ DETAILS.subject_requests = async function subjectPanel(id) {
       const chosen = await pickMany('İncelenen tablolar', items, r.tables.map(t => t.id), {label: t => `${t.source_name} / ${dgPath(t.schema_name, t.name)}`, intro: 'Önerilenler: bu ilgili kişi grubunu içeren işleme faaliyetlerinin tabloları.'});
       if (chosen) { await api(`subject_requests/${id}/tables`, {method: 'POST', body: {table_ids: chosen}}); reload(); }
     }, 'ghost small') : null);
+  const taskKind = ['erasure', 'rectification'].includes(r.request_type);
+  const tasksSec = taskKind ? section(`Tablo görevleri (${r.tasks.length})`, h('div', {},
+    r.tasks.length ? h('ul', {class: 'mini'}, r.tasks.map(t => h('li', {class: 'link', onclick: () => openRecord('data_requests', t.id)}, h('div', {class: 'chips'},
+      h('strong', {text: `${t.code} · ${dgPath(t.schema_name, t.table_name)}`}), display('data_requests', 'status', t.status), t.fulfillment_method ? display('data_requests', 'fulfillment_method', t.fulfillment_method) : null),
+      t.decision_note && t.status === 'rejected' ? h('span', {class: 'cell-sub', text: 'Ret gerekçesi: ' + t.decision_note}) : null))) :
+      h('div', {class: 'muted small', text: 'Silme veya düzeltmenin yapıldığını kanıtlamak için incelenen her tablo için görev açın. Görevi verinin sahibi onaylar (kanuni saklama yükümlülüğü varsa gerekçeyle reddeder), teknik sorumlu yöntemiyle uygular.'}),
+    r.task_gaps.length && open ? h('div', {class: 'notice warn small', text: 'Yanıtlamadan önce: ' + r.task_gaps.join(' · ')}) : null),
+    r.can_tasks && r.tables.length ? btn('Tablo görevlerini aç', async () => { await api(`subject_requests/${id}/tasks`, {method: 'POST', body: {}}); toast('Görevler açıldı; veri sahiplerine bildirildi'); reload(); }, 'ghost small') : null) : null;
   const body = h('div', {}, clock,
     section('Başvuru', kv([['Tür', display('subject_requests', 'request_type', r.request_type)], ['Kanal', display('subject_requests', 'channel', r.channel)], ['Başvuru tarihi', fmt.date(r.received_on)],
       ['İlgili kişi grubu', display('subject_requests', 'subject_group_id', r.subject_group_id)], ['Referans', r.subject_reference], ['Kimlik doğrulandı', r.identity_verified ? pill('Evet', 'good') : pill('Hayır', 'warn')],
       ['İçerik', r.description], ['Sorumlu', r.owner]])),
-    !open ? section('Yanıt', kv([['Yanıt tarihi', fmt.date(r.response_date)], ['Özet', r.response_summary]])) : null, tablesSec);
+    !open ? section('Yanıt', kv([['Yanıt tarihi', fmt.date(r.response_date)], ['Özet', r.response_summary]])) : null,
+    r.anonymized_at ? h('div', {class: 'notice small', text: `Kişisel alanlar saklama süresi dolduğu için ${fmt.datetime(r.anonymized_at)} tarihinde anonimleştirildi (Politika Parametreleri: privacy.own_record_retention_months). Kayıt, kodu ve denetim izi korunur.`}) : null,
+    tablesSec, tasksSec);
   Drawer.open(`${r.code} · ${META.option('subject_requests', 'request_type', r.request_type)}`, body, can && open ? [
     r.status === 'received' ? btn('İncelemeye al', () => api('subject_requests/' + id, {method: 'PATCH', body: {status: 'in_progress'}}).then(reload), 'secondary') : null,
     btn('Yanıtlandı', () => close('answered')), btn('Reddet', () => close('rejected'), 'secondary'),
@@ -406,7 +460,10 @@ DETAILS.dpias = async function dpiaPanel(id) {
     section('Değerlendirme', kv([['İşleme faaliyeti', h('a', {href: '#/activity/' + d.activity_id, text: display('dpias', 'activity_id', d.activity_id)})], ['Gereklilik ve orantılılık', d.necessity],
       ['İlgili kişiler için riskler', d.risks], ['Önlemler', d.measures], ['Hazırlayan', d.prepared_by],
       d.last_edited_by && d.last_edited_by !== d.prepared_by ? ['Son düzenleyen', d.last_edited_by] : null,
-      d.submitted_by ? ['Onaya gönderen', `${d.submitted_by} · ${fmt.datetime(d.submitted_at)}`] : null, ['Onaylayan', d.approver ? `${d.approver} · ${fmt.datetime(d.approved_at)}` : null]])));
+      d.submitted_by ? ['Onaya gönderen', `${d.submitted_by} · ${fmt.datetime(d.submitted_at)}`] : null, ['Onaylayan', d.approver ? `${d.approver} · ${fmt.datetime(d.approved_at)}` : null],
+      d.review_date ? ['Sonraki gözden geçirme', h('span', {class: String(d.review_date).slice(0, 10) < today() ? 'late' : '', text: fmt.date(d.review_date)})] : null,
+      d.risk_id ? ['Artık risk kaydı', h('a', {href: '#/r/supplier_risks/' + d.risk_id, text: display('dpias', 'risk_id', d.risk_id)})] : null])),
+    d.status === 'approved' ? h('div', {class: 'small muted', text: 'Onaydan sonra faaliyete yeni veri kategorisi, özel nitelikli veri, yurt dışı aktarım, profilleme, büyük ölçek veya yeni teknoloji eklenirse ya da gözden geçirme tarihi geçerse faaliyette yeniden değerlendirme eksiği çıkar; yeni VKED açın.'}) : null);
   Drawer.open(`${d.code} · ${d.title}`, body, can ? [
     ['draft', 'rejected'].includes(d.status) ? btn('Düzenle', () => recordForm('dpias', d, {only: ['title', 'necessity', 'risks', 'measures', 'residual_risk', 'decision'], onsaved: reload}), 'secondary') : null,
     ['draft', 'rejected'].includes(d.status) ? btn('Onaya gönder', () => act('submit')) : null,
@@ -483,9 +540,11 @@ function breachAssetsSection(b, reload) {
 SUPPLIER_TABS.push({key: 'privacy', label: 'Kişisel veri', visible: () => hasModule('datagov'), render: async id => {
   const d = await api(`suppliers/${id}/privacy`);
   return h('div', {},
-    d.missing_dpa ? h('div', {class: 'notice warn', text: `${d.missing_dpa} faaliyette veri işleyen olarak yer alıyor ama veri işleme sözleşmesi (DPA) işaretli değil.`}) : null,
+    d.missing_dpa ? h('div', {class: 'notice warn', text: `${d.missing_dpa} faaliyette veri işleyen olarak yer alıyor ama geçerli veri işleme sözleşmesi (DPA) yok: işaretli değil ya da bağlı sözleşmenin süresi dolmuş.`}) : null,
     section('İşleme faaliyetleri', d.activities.length ? h('ul', {class: 'mini'}, d.activities.map(a => h('li', {class: 'link', onclick: () => { Drawer.close(); Router.go('activity/' + a.id); }},
-      h('div', {class: 'chips'}, h('strong', {text: `${a.code} · ${a.name}`}), pill(META.option('processing_processors', 'role', a.role), 'neutral'), a.role === 'processor' ? (a.dpa_signed ? pill('DPA var', 'good') : pill('DPA yok', 'bad')) : null),
+      h('div', {class: 'chips'}, h('strong', {text: `${a.code} · ${a.name}`}), pill(META.option('processing_processors', 'role', a.role), 'neutral'),
+        a.role === 'processor' ? (a.dpa_missing ? pill(a.dpa_signed ? 'Sözleşme sona ermiş' : 'DPA yok', 'bad') : a.contract ? pill('DPA geçerli', 'good') : pill('DPA işaretli · sözleşme bağlı değil', 'warn')) : null,
+        a.contract ? h('span', {class: 'chip', text: `${a.contract.code}${a.contract.end_date ? ' · bitiş ' + fmt.date(a.contract.end_date) : ''}`}) : null),
       h('span', {class: 'cell-sub', text: [a.categories.join(', '), a.foreign_transfer ? 'yurt dışı: ' + (a.transfer_countries || '?') : null].filter(Boolean).join(' · ')})))) :
       h('div', {class: 'muted small', text: 'Bu tedarikçi bir işleme faaliyetinde veri işleyen veya alıcı olarak tanımlanmamış.'})),
     section('Barındırdığı veri kaynakları', d.sources.length ? h('ul', {class: 'mini'}, d.sources.map(s => h('li', {class: 'link', onclick: () => { Drawer.close(); Router.go('datasource/' + s.id); }}, h('strong', {text: s.name}),

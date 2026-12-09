@@ -841,6 +841,7 @@ def import_structure(c):
         if guard:
             entry["removal_confirmed"] = {k: guard[k] for k in ("limit", "tables", "columns")}
         audit.log(c.db, c.principal, "IMPORT", "data_sources", source["id"], entry)
+        summary["discovery"] = privacy.discover_after_import(c.db, source["id"], c.principal)     # KVY-AN-01 (K-072)
     return summary
 
 

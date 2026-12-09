@@ -820,15 +820,21 @@ class DatagovSections:
                     db.execute("INSERT INTO tdr_processing_tables (activity_id, table_id) VALUES (?,?)", (aid, t["id"]))
             for supplier, role, dpa in processors:
                 if supplier:
-                    db.execute("INSERT INTO tdr_processing_processors (activity_id, supplier_id, role, dpa_signed) VALUES (?,?,?,?)",
-                               (aid, supplier["id"], role, dpa))
+                    # KVY-AN-07 (K-072): DPA işaretli veri işleyen, DPA hükmünü taşıyan sözleşme kaydına bağlanır
+                    contract = one(db, "SELECT id FROM tdr_contracts WHERE supplier_id=? ORDER BY end_date DESC LIMIT 1",
+                                   (supplier["id"],)) if dpa else None
+                    db.execute("INSERT INTO tdr_processing_processors (activity_id, supplier_id, role, dpa_signed, contract_id) "
+                               "VALUES (?,?,?,?,?)", (aid, supplier["id"], role, dpa, contract["id"] if contract else None))
         dpia = self.add("dpias", {"activity_id": acts["crm"], "title": "VKED: CRM ve yurt dışı bulut barındırma",
                                   "necessity": "Müşteri ilişkisinin yürütülmesi için gerekli; veri en aza indirildi.",
                                   "risks": "Yurt dışı aktarımda yetkisiz erişim; büyük ölçekli müşteri verisi",
                                   "measures": "Standart sözleşme, şifreleme, erişim kayıtları, AB bölgesinde barındırma",
                                   "residual_risk": "medium", "decision": "proceed_with_measures"})
-        db.execute("UPDATE tdr_dpias SET status='approved', prepared_by='ayse.yilmaz', submitted_at=?, approver='selin.aydin', approved_at=? "
-                   "WHERE id=?", (stamp(30), stamp(28), dpia))
+        # KVY-AN-30 (K-072): onaylı VKED gözden geçirme tarihi ve onaydaki faaliyet ölçütlerini taşır
+        crm_activity = one(db, "SELECT * FROM tdr_processing_activities WHERE id=?", (acts["crm"],))
+        db.execute("UPDATE tdr_dpias SET status='approved', prepared_by='ayse.yilmaz', submitted_at=?, approver='selin.aydin', approved_at=?, "
+                   "review_date=?, activity_snapshot=? WHERE id=?",
+                   (stamp(30), stamp(28), day(337), json.dumps(P.activity_snapshot(db, crm_activity)), dpia))
         dpia2 = self.add("dpias", {"activity_id": acts["pazarlama"], "title": "VKED: kampanya hedefleme ve profilleme",
                                    "necessity": "Açık rızalı abonelere ilgi alanına göre içerik", "risks": "Profilleme; yurt dışı aktarım güvencesiz",
                                    "measures": "Aktarım mekanizması belirlenecek; segmentler anonimleştirilecek",
@@ -846,22 +852,44 @@ class DatagovSections:
         db.execute("""UPDATE tdr_disposal_runs SET status='completed', summary=?, performed_by='mehmet.kaya', completed_at=? WHERE id=?""",
                    ("Saklama süresi dolan müşteri, pazarlama ve BT kayıtları silindi veya yok edildi; tutanak imzalandı (sentetik).",
                     stamp(150), run))
+        # KVY-AN-11 (K-072): yanlış açılan kayıt gerekçeyle iptal edilir; iptal kaydı değişmez
+        dup = self.add("disposal_runs", {"title": "2026 1. dönem periyodik imha (mükerrer kayıt)", "planned_date": day(-150),
+                                         "owner": "mehmet.kaya"})
+        db.execute("UPDATE tdr_disposal_runs SET status='cancelled', cancel_reason=?, cancelled_by='selin.aydin', cancelled_at=? WHERE id=?",
+                   ("Aynı dönem için ikinci kez açıldı; imha 2026 1. dönem kaydında yürütüldü.", stamp(149), dup))
         self.add("disposal_runs", {"title": "2026 2. dönem periyodik imha", "planned_date": day(25), "owner": "mehmet.kaya"})
         # veri talepleri
         contact, kna1, pa = tbl("Dynamics 365 CRM", "contact"), tbl("SAP S/4HANA Üretim", "KNA1"), tbl("SAP S/4HANA Üretim", "PA0002")
         r1 = self.add("data_requests", {"kind": "masking", "table_id": contact["id"], "purpose": "UAT ortamına maskeli kopya (sürüm testi)",
                                         "environment": "UAT", "org_unit_id": unit("Uygulama Geliştirme")}, created_days_ago=12)
         db.execute("""UPDATE tdr_data_requests SET requested_by='deniz.koc', status='fulfilled', approver='zeynep.demir', decided_at=?,
-            decision_note='Maskeli kopya uygun', fulfilled_by='deniz.koc', fulfilled_at=?, fulfillment_note=? WHERE id=?""",
+            decision_note='Maskeli kopya uygun', fulfilled_by='deniz.koc', fulfilled_at=?, fulfillment_method='substitution',
+            fulfillment_note=? WHERE id=?""",
                    (stamp(11), stamp(9), "Ad, soyad, e-posta ve telefon tutarlı takma değerlerle değiştirildi", r1))
         r2 = self.add("data_requests", {"kind": "access", "table_id": kna1["id"], "purpose": "Dolandırıcılık analizi için müşteri ana "
                                         "verisine süreli salt okunur erişim", "activity_id": acts["crm"], "access_until": day(30),
                                         "org_unit_id": unit("Bilgi Güvenliği")}, created_days_ago=2)
         db.execute("UPDATE tdr_data_requests SET requested_by='okan.yildiz' WHERE id=?", (r2,))
         r3 = self.add("data_requests", {"kind": "extract", "table_id": pa["id"], "purpose": "Eğitim planlaması için çalışan listesi",
-                                        "activity_id": acts["ik"], "org_unit_id": unit("Operasyon")}, created_days_ago=6)
+                                        "activity_id": acts["ik"], "access_until": day(40), "org_unit_id": unit("Operasyon")},
+                      created_days_ago=6)
         db.execute("""UPDATE tdr_data_requests SET requested_by='kerem.aksoy', status='rejected', approver='selin.aydin', decided_at=?,
             decision_note=? WHERE id=?""", (stamp(5), "Ad soyad yerine personel numarası ve birim yeterli (veri en aza indirme).", r3))
+        # KVY-AN-18 (K-072): süresi dolan erişim geri alınmayı bekler; geri alınan erişim kanıtıyla kapanır
+        r4 = self.add("data_requests", {"kind": "access", "table_id": contact["id"], "purpose": "Şikâyet analizi için müşteri "
+                                        "iletişim kayıtlarına süreli salt okunur erişim", "activity_id": acts["crm"],
+                                        "access_until": day(40), "org_unit_id": unit("Müşteri Hizmetleri")}, created_days_ago=50)
+        db.execute("""UPDATE tdr_data_requests SET requested_by='okan.yildiz', status='fulfilled', approver='zeynep.demir', decided_at=?,
+            fulfilled_by='deniz.koc', fulfilled_at=?, fulfillment_method='role_grant', fulfillment_note=?, access_until=? WHERE id=?""",
+                   (stamp(49), stamp(48), "CRM_SIKAYET_OKUMA rolü 45 günlüğüne verildi", day(-3), r4))
+        r5 = self.add("data_requests", {"kind": "extract", "table_id": kna1["id"], "purpose": "Kampanya sonrası müşteri memnuniyeti "
+                                        "anketi için iletişim listesi", "activity_id": acts["crm"], "access_until": day(40),
+                                        "org_unit_id": unit("Müşteri Hizmetleri")}, created_days_ago=70)
+        db.execute("""UPDATE tdr_data_requests SET requested_by='okan.yildiz', status='revoked', approver='zeynep.demir', decided_at=?,
+            fulfilled_by='deniz.koc', fulfilled_at=?, fulfillment_method='secure_copy', fulfillment_note=?, access_until=?,
+            revoked_by='deniz.koc', revoked_at=?, revocation_note=? WHERE id=?""",
+                   (stamp(69), stamp(68), "Şifreli ZIP olarak 30 gün süreli paylaşım bağlantısıyla teslim edildi", day(-38),
+                    stamp(37), "Paylaşım bağlantısı kapatıldı; talep edenden kopyanın silindiğine dair yazılı teyit alındı.", r5))
         # ilgili kişi başvuruları
         lead = tbl("Dynamics 365 CRM", "lead")
         for days_ago, kind, channel, group, ref, status, verified, extra in (
@@ -876,6 +904,14 @@ class DatagovSections:
                        (status, extra.get("response_date"), extra.get("response_summary"), sid))
             if kind == "erasure" and lead:
                 db.execute("INSERT INTO tdr_subject_request_tables (request_id, table_id) VALUES (?,?)", (sid, lead["id"]))
+                # KVY-AN-22 (K-072): silme başvurusundan tablo görevi; veri sahibi onayladı, teknik sorumlunun uygulaması bekleniyor
+                code = one(db, "SELECT code FROM tdr_subject_requests WHERE id=?", (sid,))["code"]
+                task = self.add("data_requests", {"kind": "erasure", "table_id": lead["id"], "org_unit_id": unit("Pazarlama"),
+                                                  "purpose": f"{code} ilgili kişi başvurusu (silme): başvuru sahibinin potansiyel "
+                                                             "müşteri kaydı ve kampanya izinleri silinecek."}, created_days_ago=10)
+                db.execute("""UPDATE tdr_data_requests SET subject_request_id=?, requested_by='ayse.yilmaz', status='approved',
+                    approver='kerem.aksoy', decided_at=?, decision_note=? WHERE id=?""",
+                           (sid, stamp(8), "Kanuni saklama yükümlülüğü yok; kayıt silinebilir.", task))
         breach = one(db, "SELECT id FROM tdr_privacy_breaches WHERE title LIKE ?", ("Müşteri bildirim listesinin%",))
         if breach:
             for t in (contact, tbl("Dynamics 365 CRM", "account")):
