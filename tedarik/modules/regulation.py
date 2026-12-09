@@ -86,14 +86,15 @@ class Context:
     """Göstergelerin ortak verisi (bir istekte bir kez hesaplanır)."""
 
     def __init__(self, db):
-        from .privacy import activity_categories, activity_gaps, disposal_state, dpia_required, linked_column_categories
+        from .privacy import activity_gaps, disposal_state, dpia_required, gap_inputs
         self.db = db
         self.activities = rows(db, "SELECT * FROM tdr_processing_activities WHERE status<>'retired' ORDER BY code")
         self.gaps, self.dpia_required = {}, 0
+        pre = gap_inputs(db)                         # faaliyet başına sorgu yerine toplu girdiler
         for a in self.activities:
-            cats = activity_categories(db, a["id"])
-            self.gaps[a["id"]] = {g["key"]: g["text"] for g in activity_gaps(db, a, cats=cats)}
-            self.dpia_required += 1 if dpia_required(a, list(cats) + linked_column_categories(db, a["id"])) else 0
+            cats = pre["cats"].get(a["id"], [])
+            self.gaps[a["id"]] = {g["key"]: g["text"] for g in activity_gaps(db, a, pre=pre)}
+            self.dpia_required += 1 if dpia_required(a, list(cats) + pre["observed"].get(a["id"], [])) else 0
         self.disposal = disposal_state(db)
         self.personal_tables = rows(db, """SELECT DISTINCT t.id, t.schema_name, t.name, t.retention_rule_id, s.name AS source_name
             FROM tdr_data_tables t JOIN tdr_data_sources s ON s.id=t.source_id JOIN tdr_data_columns c ON c.table_id=t.id

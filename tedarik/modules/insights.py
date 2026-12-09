@@ -8,7 +8,7 @@ import json
 from datetime import date, timedelta
 
 from .. import auth as authz, crud
-from ..db import fold, one, rows
+from ..db import fold, one, read_cache, rows
 from ..labels import choice
 from ..schema import RESOURCES, Resource
 from .core import policy
@@ -659,8 +659,14 @@ def health(c):
 
 
 def evaluate_health(c):
-    """İlişki bütünlüğü ve yönetişim boşlukları. Her madde neden önemli olduğunu ve ilgili kaydı verir."""
+    """İlişki bütünlüğü ve yönetişim boşlukları. Her madde neden önemli olduğunu ve ilgili kaydı verir.
+    Okumalar istek içi önbellekten geçer: modüllerin aynı parametre ve sayım sorguları bir kez çalışır."""
     authz.require(c.principal, "read")
+    with read_cache(c.db):
+        return _evaluate_health(c)
+
+
+def _evaluate_health(c):
     db, today, checks = c.db, date.today().isoformat(), []
     limits, weights = health_settings(db)
     stale = (date.today() - timedelta(days=limits["finding_no_action_days"])).isoformat()
@@ -950,7 +956,7 @@ def evaluate_health(c):
 def supplier_checks(db, today):
     """K-064 (Bölüm 02): firma ve tedarikçi kayıtlarının tarih, yaşam döngüsü, kritiklik ve eşleme bütünlüğü."""
     from .core import CONTRACT_OPEN
-    from .firm_ops import source_ref_alerts, tier_mismatch
+    from .firm_ops import source_ref_alerts, tier_floors, tier_mismatch
     out = []
     open_engagements = "SELECT COUNT(*) AS n FROM tdr_engagements WHERE status IN ('planned','active','ending')"
     out.append(_check("engagements_past_end", "Bitiş tarihi geçmiş, sona erdirilmemiş angajmanlar",
@@ -978,11 +984,13 @@ def supplier_checks(db, today):
     suppliers = rows(db, """SELECT id, code, name, tier FROM tdr_suppliers WHERE status IN ('prospect','active',
         'suspended','offboarding') AND merged_into_id IS NULL AND id IN (SELECT supplier_id FROM tdr_engagements
         WHERE status IN ('planned','active','ending')) ORDER BY code""")
+    floors = tier_floors(db)
     out.append(_check("supplier_tier_mismatch", "Kritikliği angajman kritikliğinin altında kalan tedarikçiler",
                       "FRM-AN-20: kritik angajmanı olan tedarikçi en az Kritik, yüksek kritiklikteki angajmanı olan en "
                       "az Önemli olmalı (supplier.tier_criteria, engagement_floor). Seviye değerlendirme ve anket "
                       "sıklığını belirler.", "medium",
-                      [{"id": s["id"], "code": s["code"], "title": s["name"]} for s in suppliers if tier_mismatch(db, s)],
+                      [{"id": s["id"], "code": s["code"], "title": s["name"]} for s in suppliers
+                       if tier_mismatch(db, s, floors)],
                       "suppliers", population=len(suppliers)))
     stale, multiple = source_ref_alerts(db)
     names = {r["id"]: r for r in rows(db, "SELECT id, code, name FROM tdr_suppliers WHERE id IN (SELECT supplier_id "

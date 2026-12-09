@@ -53,19 +53,54 @@ def today(days=0, months=0):
     return (value + timedelta(days=days)).isoformat()
 
 
+_READ = re.compile(r"\s*SELECT\b", re.IGNORECASE)
+
+
 def rows(db, sql, args=()):
+    cache = getattr(db, "read_cache", None)
+    if cache is not None and _READ.match(sql):
+        key = ("rows", sql, tuple(args))
+        if key not in cache:
+            cache[key] = [dict(r) for r in db.execute(sql, args).fetchall()]
+        return [dict(r) for r in cache[key]]
     return [dict(r) for r in db.execute(sql, args).fetchall()]
 
 
 def one(db, sql, args=()):
+    cache = getattr(db, "read_cache", None)
+    if cache is not None and _READ.match(sql):
+        key = ("one", sql, tuple(args))
+        if key not in cache:
+            row = db.execute(sql, args).fetchone()
+            cache[key] = dict(row) if row else None
+        return dict(cache[key]) if cache[key] is not None else None
     row = db.execute(sql, args).fetchone()
     return dict(row) if row else None
+
+
+@contextmanager
+def read_cache(db):
+    """Salt okunur hesaplamada (ör. sağlık kontrolü) aynı sorgu ve parametreyle yinelenen `rows`/`one` okumaları bir kez
+    çalıştırılır; her çağıran kendi kopyasını alır. İçeride yazma yapılırsa önbellek boşalır (bkz. `_invalidate`)."""
+    previous = db.read_cache
+    db.read_cache = {} if previous is None else previous
+    try:
+        yield db
+    finally:
+        db.read_cache = previous
+
+
+def _invalidate(conn, sql):
+    if conn.read_cache and not _READ.match(sql):
+        conn.read_cache.clear()
 
 
 _SAVEPOINTS = itertools.count(1)
 
 
 class _Savepoints:
+    read_cache = None                     # read_cache() içindeyken sözlük
+
     @contextmanager
     def savepoint(self):
         """Satır bazında geri alma: içerideki hata yalnızca o adımı geri alır, işlem sürer (iki motorda)."""
@@ -101,9 +136,11 @@ class SqliteConn(_Savepoints):
         self.raw = raw
 
     def execute(self, sql, args=()):
+        _invalidate(self, sql)
         return self.raw.execute(sql, tuple(args))
 
     def executemany(self, sql, seq):
+        _invalidate(self, sql)
         return self.raw.executemany(sql, seq)
 
     @property
@@ -199,6 +236,7 @@ class PgConn(_Savepoints):
         self.raw, self.database = raw, database
 
     def execute(self, sql, args=()):
+        _invalidate(self, sql)
         match = _INSERT.match(sql)
         returning = bool(match and " RETURNING " not in sql.upper()
                          and match.group(1).lower() in self.database.id_tables(self.raw))

@@ -33,7 +33,14 @@ DUAL_CONTROL_DEFAULT = ["privacy.notification_hours", "privacy.subject_request_d
 
 
 def policy(db, code, default=None):
-    """Süreç kuralı parametresi (ör. gözden geçirme sıklığı). Kod değişmeden yönetici değiştirir."""
+    """Süreç kuralı parametresi (ör. gözden geçirme sıklığı). Kod değişmeden yönetici değiştirir.
+    Okuma önbelleği açıkken (db.read_cache) tüm parametreler tek sorguda okunur."""
+    cache = getattr(db, "read_cache", None)
+    if cache is not None:
+        if "policies" not in cache:
+            cache["policies"] = {r["code"]: r["value_json"] for r in rows(db, "SELECT code, value_json FROM tdr_policies")}
+        raw = cache["policies"].get(code)
+        return json.loads(raw) if raw is not None else default
     row = one(db, "SELECT value_json FROM tdr_policies WHERE code=?", (code,))
     return json.loads(row["value_json"]) if row else default
 

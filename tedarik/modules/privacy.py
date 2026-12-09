@@ -710,11 +710,13 @@ DPA_MISSING_SQL = ("p.role='processor' AND (p.dpa_signed=0 OR EXISTS (SELECT 1 F
 
 
 def processor_dpa(db, activity_id):
-    """Faaliyetin veri işleyenleri ve DPA durumu: ok | missing | expired | unlinked (DPA işaretli, sözleşmeye bağlı değil)."""
-    out = rows(db, """SELECT p.*, s.code AS supplier_code, s.name AS supplier_name, k.code AS contract_code,
+    """Faaliyetin veri işleyenleri ve DPA durumu: ok | missing | expired | unlinked (DPA işaretli, sözleşmeye bağlı değil).
+    activity_id None ise tüm faaliyetlerinki (her satırda activity_id)."""
+    where, args = ("WHERE p.activity_id=? ", (activity_id,)) if activity_id is not None else ("", ())
+    out = rows(db, f"""SELECT p.*, s.code AS supplier_code, s.name AS supplier_name, k.code AS contract_code,
         k.title AS contract_title, k.status AS contract_status, k.end_date AS contract_end FROM tdr_processing_processors p
         JOIN tdr_suppliers s ON s.id=p.supplier_id LEFT JOIN tdr_contracts k ON k.id=p.contract_id
-        WHERE p.activity_id=? ORDER BY s.name""", (activity_id,))
+        {where}ORDER BY s.name""", args)
     for p in out:
         expired = p["contract_id"] and (p["contract_status"] in ("expired", "terminated")
                                          or (p["contract_end"] and _day(p["contract_end"]) < _today()))
@@ -743,12 +745,41 @@ def active_retention_rules(db):
     return {r["id"] for r in rows(db, "SELECT id FROM tdr_retention_rules WHERE active=1")}
 
 
-def activity_gaps(db, a, cats=None, subjects=None):
-    """Envanter açıkları: her madde kural, açıklama ve önem taşır."""
+def gap_inputs(db):
+    """activity_gaps girdileri tüm faaliyetler için beş sorguda (sağlık kontrolü faaliyet başına sorgu atmaz).
+    Her sözlük faaliyet kimliğinden tekil sorgularla aynı biçim ve sıradaki listeye (VKED için tek kayda) gider."""
+    def group(items, strip=True):
+        out = {}
+        for r in items:
+            out.setdefault(r.pop("activity_id") if strip else r["activity_id"], []).append(r)
+        return out
+    verdicts = {}
+    for d in rows(db, """SELECT activity_id, id, code, decision, approved_at, review_date, activity_snapshot FROM tdr_dpias
+            WHERE status='approved' ORDER BY approved_at DESC, id DESC"""):
+        verdicts.setdefault(d.pop("activity_id"), d)
+    return {
+        "cats": group(rows(db, """SELECT m.activity_id, k.id, k.name, k.special FROM tdr_processing_categories m
+            JOIN tdr_personal_data_categories k ON k.id=m.category_id ORDER BY k.sort, k.name""")),
+        "subjects": group(rows(db, "SELECT activity_id, subject_group_id FROM tdr_processing_subjects")),
+        "observed": group(rows(db, """SELECT DISTINCT x.activity_id, k.id, k.name, k.special FROM (
+            SELECT activity_id, column_id FROM tdr_processing_columns
+            UNION SELECT pt.activity_id, c.id FROM tdr_processing_tables pt JOIN tdr_data_columns c ON c.table_id=pt.table_id
+            ) x JOIN tdr_data_columns c ON c.id=x.column_id AND c.status='active'
+            JOIN tdr_column_categories cc ON cc.column_id=c.id JOIN tdr_personal_data_categories k ON k.id=cc.category_id
+            ORDER BY k.name""")),
+        "processors": group(processor_dpa(db, None), strip=False),
+        "verdicts": verdicts}
+
+
+def activity_gaps(db, a, cats=None, subjects=None, pre=None):
+    """Envanter açıkları: her madde kural, açıklama ve önem taşır. pre: gap_inputs(db) (birçok faaliyet birlikte)."""
+    if pre is not None:
+        cats = pre["cats"].get(a["id"], []) if cats is None else cats
+        subjects = pre["subjects"].get(a["id"], []) if subjects is None else subjects
     cats = activity_categories(db, a["id"]) if cats is None else cats
     subjects = rows(db, "SELECT subject_group_id FROM tdr_processing_subjects WHERE activity_id=?", (a["id"],)) \
         if subjects is None else subjects
-    observed = linked_column_categories(db, a["id"])
+    observed = pre["observed"].get(a["id"], []) if pre is not None else linked_column_categories(db, a["id"])
     special = any(k["special"] for k in list(cats) + observed)       # bağlı kolonlarda görülen özel nitelik de sayılır
     gaps = []
 
@@ -775,7 +806,7 @@ def activity_gaps(db, a, cats=None, subjects=None):
         if doc and doc["status"] not in PUBLISHED_DOCS:
             gap("notice", f"Aydınlatma metni ({doc['code']}) yayımlanmamış (durum: "
                 f"{_label('documents', 'status', doc['status'])}); yayımlanmış metin bağlayın (KVKK md. 10).", "medium")
-    for p in processor_dpa(db, a["id"]):
+    for p in pre["processors"].get(a["id"], []) if pre is not None else processor_dpa(db, a["id"]):
         if p["dpa_state"] == "missing":
             gap("dpa", f"Veri işleyen {p['supplier_name']} ile veri işleme sözleşmesi (DPA) yok (KVKK md. 12/2).", "medium")
         elif p["dpa_state"] == "expired":
@@ -796,7 +827,7 @@ def activity_gaps(db, a, cats=None, subjects=None):
                     gap("transfer_late", f"Standart sözleşme Kurula geç bildirilmiş (son gün {limit}).", "medium")
     if not a["security_measures"]:
         gap("measures", "Teknik ve idari tedbirler yazılmamış (KVKK md. 12).", "low")
-    verdict = dpia_verdict(db, a["id"])
+    verdict = pre["verdicts"].get(a["id"]) if pre is not None else dpia_verdict(db, a["id"])
     if verdict and verdict["decision"] == "do_not_proceed":       # KVY-AN-28 (K-059): bu karar eksiği kapatmaz
         gap("dpia_do_not_proceed", f"Onaylı VKED ({verdict['code']}) 'İşleme yapılmamalı' kararı verdi"
             + ("; faaliyet etkin, işlemeyi durdurun veya önlemlerle yeni VKED onaylatın." if a["status"] == "active" else "."), "high")
@@ -1920,9 +1951,9 @@ def privacy_overview(c):
         COUNT(DISTINCT cc.column_id) AS n FROM tdr_column_categories cc JOIN tdr_personal_data_categories k ON k.id=cc.category_id
         JOIN tdr_data_columns c ON c.id=cc.column_id JOIN tdr_data_tables t ON t.id=c.table_id JOIN tdr_data_sources s
         ON s.id=t.source_id WHERE c.status='active' AND t.status<>'removed' GROUP BY k.id, k.name, k.special, s.id, s.name""")
-    activities = []
+    activities, pre = [], gap_inputs(db)
     for a in rows(db, "SELECT * FROM tdr_processing_activities WHERE status<>'retired' ORDER BY code"):
-        gaps = activity_gaps(db, a)
+        gaps = activity_gaps(db, a, pre=pre)
         activities.append({"id": a["id"], "code": a["code"], "name": a["name"], "status": a["status"], "gaps": gaps,
                            "high": sum(1 for g in gaps if g["severity"] == "high")})
     risks = sorted((r for r in table_risks(db).values() if r["personal"]), key=lambda r: (-r["score"], r["table"]))[:10]
@@ -2029,9 +2060,9 @@ def health_checks(db, check, count, readable):
               tdr_processing_tables) ORDER BY t.name, c.name LIMIT 200"""), "data_columns", population=personal),
     ]
     acts = rows(db, "SELECT * FROM tdr_processing_activities WHERE status<>'retired'")
-    bad = []
+    bad, pre = [], gap_inputs(db) if acts else None
     for a in acts:
-        high = [g for g in activity_gaps(db, a) if g["severity"] == "high"]
+        high = [g for g in activity_gaps(db, a, pre=pre) if g["severity"] == "high"]
         if high:
             bad.append({"id": a["id"], "code": a["code"], "title": f"{a['name']} — {high[0]['text']}"})
     out.append(check("activity_gaps", "Yüksek önemli eksiği olan işleme faaliyetleri",

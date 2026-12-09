@@ -240,20 +240,28 @@ def suggest_tier(criteria, chosen):
                    else "standard")
 
 
-def tier_floor(db, firm_id):
-    """Süren angajmanların kritikliğinin gerektirdiği en düşük tedarikçi seviyesi (engagement_floor) veya None."""
+def tier_floors(db, firm_id=None):
+    """Süren angajmanların kritikliğinin gerektirdiği en düşük tedarikçi seviyesi (engagement_floor): {firma: seviye}.
+    firm_id verilmezse tüm firmalar tek sorguda hesaplanır (sağlık kontrolü)."""
     floor_map = tier_criteria(db).get("engagement_floor") or {}
-    need = None
-    for r in rows(db, "SELECT DISTINCT criticality FROM tdr_engagements WHERE supplier_id=? AND status IN "
-                      "('planned','active','ending')", (firm_id,)):
-        level = floor_map.get(r["criticality"])
+    where, args = ("supplier_id=? AND ", (firm_id,)) if firm_id is not None else ("", ())
+    out = {}
+    for r in rows(db, f"SELECT DISTINCT supplier_id, criticality FROM tdr_engagements WHERE {where}status IN "
+                      "('planned','active','ending')", args):
+        level, need = floor_map.get(r["criticality"]), out.get(r["supplier_id"])
         if level in TIERS and (need is None or TIERS.index(level) < TIERS.index(need)):
-            need = level
-    return need
+            out[r["supplier_id"]] = level
+    return out
 
 
-def tier_mismatch(db, firm):
-    need = tier_floor(db, firm["id"])
+def tier_floor(db, firm_id):
+    """Firmanın süren angajmanlarının gerektirdiği en düşük seviye veya None."""
+    return tier_floors(db, firm_id).get(firm_id)
+
+
+def tier_mismatch(db, firm, floors=None):
+    """floors: tier_floors(db) sonucu (birçok firma birlikte denetlenirken sorgu tekrarlanmaz)."""
+    need = floors.get(firm["id"]) if floors is not None else tier_floor(db, firm["id"])
     return need if need and firm.get("tier") in TIERS and TIERS.index(firm["tier"]) > TIERS.index(need) else None
 
 

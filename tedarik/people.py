@@ -200,28 +200,36 @@ def health_items(db, readable):
     readable(kaynak adı) okunabilen kaynakları süzer. Her madde kendi kaynağını taşır."""
     users = {u["username"]: u for u in rows(db, "SELECT u.username, u.display_name, u.is_active, a.expires_on FROM users u "
                                                 "LEFT JOIN tdr_user_access a ON a.user_id=u.id")}
-    unlinked, inactive, population = [], [], 0
+    from .labels import field
+    unlinked, inactive = [], []
+    # Tüm kaynakların dolu kişi alanları tek sorguda (kaynak başına sorgu yerine): satır = (kaynak, kayıt, alan, değer);
+    # sıra kaynak, kayıt kimliği ve alan sırasıdır (öncekiyle aynı).
+    resources, parts = [], []
     for res in _resources(lambda r: readable(r.name) and not r.immutable):
         title = next((f for f in ("code", "title", "name") if f in res.fields), "id")
         label = next((f for f in ("title", "name", "role") if f in res.fields), None)
-        cols = ", ".join(dict.fromkeys(["id", title] + ([label] if label else []) + list(res.people)))
-        for r in rows(db, f"SELECT {cols} FROM {res.table} WHERE {_open(res)} ORDER BY id"):
-            filled = [f for f in res.people if r.get(f)]
-            population += bool(filled)
-            from .labels import field
-            for f in filled:
-                value = str(r[f])
-                item = {"id": r["id"], "resource": res.name, "code": r.get("code") or f"{res.label} #{r['id']}",
-                        "title": r.get(label) if label and label != title else (r.get("name") or r.get("title") or ""),
-                        "field": f}
-                user = users.get(value)
-                if user is None:
-                    item["detail"] = f"{res.label} · {field(f, res.name)}: «{value}» kullanıcıya bağlı değil"
-                    unlinked.append(item)
-                elif not _usable(user):
-                    why = "devre dışı" if not user["is_active"] else "erişim süresi dolmuş"
-                    item["detail"] = f"{res.label} · {field(f, res.name)}: {user['display_name'] or value} ({why})"
-                    inactive.append(item)
+        chosen = {title, label}
+        slots = ", ".join(f"{s} AS c_{s}" if s in chosen else f"NULL AS c_{s}" for s in ("code", "title", "name", "role"))
+        for n, f in enumerate(res.people):
+            parts.append(f"SELECT {len(resources)} AS r_i, id, {n} AS f_i, {slots}, {f} AS v FROM {res.table} "
+                         f"WHERE {_open(res)} AND {f} IS NOT NULL AND {f}<>''")
+        resources.append((res, title, label))
+    found = rows(db, " UNION ALL ".join(parts) + " ORDER BY r_i, id, f_i") if parts else []
+    population = len({(r["r_i"], r["id"]) for r in found})
+    for r in found:
+        res, title, label = resources[r["r_i"]]
+        f, value = res.people[r["f_i"]], str(r["v"])
+        item = {"id": r["id"], "resource": res.name, "code": r["c_code"] or f"{res.label} #{r['id']}",
+                "title": r[f"c_{label}"] if label and label != title else (r["c_name"] or r["c_title"] or ""),
+                "field": f}
+        user = users.get(value)
+        if user is None:
+            item["detail"] = f"{res.label} · {field(f, res.name)}: «{value}» kullanıcıya bağlı değil"
+            unlinked.append(item)
+        elif not _usable(user):
+            why = "devre dışı" if not user["is_active"] else "erişim süresi dolmuş"
+            item["detail"] = f"{res.label} · {field(f, res.name)}: {user['display_name'] or value} ({why})"
+            inactive.append(item)
     return unlinked, inactive, population
 
 

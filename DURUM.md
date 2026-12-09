@@ -1227,6 +1227,24 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     (`veri-dokumu/`) boş veritabanına yüklenip demo bölümleri üzerine eklenerek denendi: altı bölüm de eklendi.
     `deploy.sh` demo hatasının Python izini CI günlüğüne değil root'un okuyabildiği `.demo-seed.err` dosyasına
     yazar. Test: `test_demo` (eski birim kodları), `test_kurulum` (iz ve parola günlüğe gitmez).
+  - İkinci kurulum (2026-12-09, `14dc8a5`, çalıştırma 48286330832): altı demo bölümü eklendi
+    (`data_followups`, `volume_risk_governance`, `volume_bcm_k069`, `volume_k070_process_docs`,
+    `volume_compliance_k067`, `volume_assurance_k068`), var olan parolalar değişmedi; 102 menü ekranı hatasız. Canlı kabul
+    testi 39/40: yalnızca "Yanıt süreleri" kaldı. Sağlık kontrolü uzak istemciden 1.652 ms sürdü (sınır 1.500 ms; önceki
+    sürümlerde 1.050–1.170 ms). Neden: yeni maddelerle sorgu sayısı 265'ten 473'e çıkmıştı. Sunucuda sorgu başına
+    ~2,5 ms gidiyor; her istekte ayrıca ~0,85 sn ağ ve TLS payı var.
+  - Performans düzeltmesi:
+    - `db.read_cache`: salt okunur hesaplamada aynı sorgu bir kez çalışır, her çağıran kendi kopyasını alır; yazma
+      önbelleği boşaltır. Önbellek açıkken `policy()` tüm parametreleri tek sorguda okur.
+    - `firm_ops.tier_floors`: kritiklik tabanı tüm firmalar için tek sorguda hesaplanır.
+    - `privacy.gap_inputs`: KVKK faaliyet eksiklerinin girdileri beş sorguda okunur; sağlık kontrolü, KVKK panosu ve
+      mevzuat boşluk analizi kullanır.
+    - `people.health_items`: kişi alanları tek `UNION ALL` sorgusuyla okunur.
+    - Sorgu sayıları: sağlık kontrolü 473 → 197, KVKK panosu 443 → 169, mevzuat boşluk analizi 143 → 46.
+    - Sunucu verisinin kopyasında (PostgreSQL) dört uç noktanın yanıtı Yönetici, Denetçi, Görüntüleyici, Tedarikçi
+      Yöneticisi ve Birim Kullanıcısı için eski kodla birebir aynı.
+    - Test: `test_okuma_onbellegi` (önbellek kopya döner ve yazmada boşalır; sağlık kontrolü önbellekle aynı sonucu
+      verir ve hiçbir sorguyu tekrarlamaz; toplu girdiler tekil hesapla aynı).
   - Yeni varsayılanların getirdiği engeller (kurum istemezse parametreyi değiştirir):
     - Bulgu kök nedensiz kapanmaz.
     - Devam eden denetim iptal edilmez; başlamamış denetime test sonucu yazılmaz.
