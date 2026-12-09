@@ -3463,10 +3463,16 @@ class VolumeSections:
         roles = {u[0]: (u[1], u[2], u[3]) for u in USERS}
 
         def person(username):
+            """Kişinin birim kapsamı girişteki gibi `tdr_user_units`'ten okunur. Hesap yoksa (veri dökümünden kurulmuş
+            sistem) birimler adla çözülür: önceki sürümle yüklenmiş demoda birim kodları farklıdır."""
             name, role, codes = roles.get(username, (None, None, []))
             if role not in ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER"):
                 return admin
-            units = frozenset(x["id"] for x in (one(db, "SELECT id FROM tdr_org_units WHERE code=?", (c,)) for c in codes) if x)
+            user = one(db, "SELECT id FROM users WHERE username=?", (username,))
+            units = frozenset(r["org_unit_id"] for r in rows(db, "SELECT org_unit_id FROM tdr_user_units WHERE user_id=?",
+                                                              (user["id"],))) if user else frozenset()
+            if not units:
+                units = frozenset(self.ids["unit"][c] for c in codes if c in self.ids.get("unit", {}))
             return Principal(username, role, "session", name, units=units)
 
         def ctx(principal, record_id=None, body=None):
@@ -3499,8 +3505,13 @@ class VolumeSections:
         if action:
             done = {"status": "validation", "resolution": "Önlem uygulandı; tedarikçinin yazılı teyidi ve test raporu "
                                                           "faaliyet kaydına eklendi (sentetik)."}
-            crud.update(db, R.ACTIONS, action["id"], done, person(action["owner"]))
-            audit.log(db, person(action["owner"]), "UPDATE", R.ACTIONS.name, action["id"], done)
+            who = person(action["owner"])
+            try:
+                crud.update(db, R.ACTIONS, action["id"], done, who)
+            except crud.Forbidden:                       # sahibin birim kapsamı dışındaysa koordinatör kaydeder
+                who = admin
+                crud.update(db, R.ACTIONS, action["id"], done, who)
+            audit.log(db, who, "UPDATE", R.ACTIONS.name, action["id"], done)
         R.seal_report(ctx(admin, None, {"title": "Yönetim Kurulu risk raporu — 4. çeyrek (sentetik)",
                                         "note": "Risk Komitesi toplantısına sunulan tarihli rapor."}))
 

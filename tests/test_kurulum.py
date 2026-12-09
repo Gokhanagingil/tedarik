@@ -24,7 +24,14 @@ if [ "$1" = compose ]; then
   case "$1" in
     version) echo "Docker Compose version v2 (sahte)";;
     up) env | grep -E '^(TEDARIK_|COMPOSE_PROFILES=)' | sort > "$FAKE_LOG.up";;
-    exec) case "$*" in *bootstrap*) echo ACCOUNT_ALREADY_EXISTS;; esac;;
+    exec) case "$*" in
+            *bootstrap*) echo ACCOUNT_ALREADY_EXISTS;;
+            *tedarik.demo*) case "${FAKE_DEMO:-}" in
+                fail) echo 'Traceback (most recent call last):' >&2; echo 'tedarik.crud.Forbidden: sentetik iz' >&2; exit 1;;
+                added) printf 'DEMO_SECTIONS_ADDED a,b\nyeni.kisi\tYeni Kişi\tVIEWER\tSENTETIK-GECICI\n';;
+                *) echo DEMO_ALREADY_LOADED;;
+              esac;;
+          esac;;
   esac
   exit 0
 fi
@@ -62,6 +69,22 @@ class DeployScript(unittest.TestCase):
     def up_env(self):
         lines = (Path(str(self.log) + ".up")).read_text().splitlines()
         return dict(line.split("=", 1) for line in lines)
+
+    def test_demo_hatasi_ve_parolalar_gunluge_basilmaz(self):
+        self.settings("")
+        result = self.run_deploy(TEDARIK_SEED_DEMO="1", FAKE_DEMO="fail")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stdout + result.stderr)          # iz CI günlüğüne gitmez
+        self.assertIn("Demo verisi yüklenemedi", result.stderr)
+        err = self.base / ".demo-seed.err"
+        self.assertIn("Traceback", err.read_text())
+        self.assertEqual(err.stat().st_mode & 0o077, 0)                      # yalnızca sahibi okur
+        result = self.run_deploy(TEDARIK_SEED_DEMO="1", FAKE_DEMO="added")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("SENTETIK-GECICI", result.stdout + result.stderr)    # geçici parola günlüğe gitmez
+        self.assertIn("yeni bölümler eklendi (a,b)", result.stdout)
+        self.assertIn("SENTETIK-GECICI", (self.base / ".demo-users").read_text())
+        self.assertFalse(err.exists())                                       # başarılı yüklemede eski hata dosyası kalkar
 
     def test_default_listens_only_on_loopback(self):
         out = self.run_deploy()

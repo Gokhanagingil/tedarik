@@ -452,6 +452,32 @@ class Demo(Base):
                              "AND object_id=?", (name,))["n"] for name in volume]
         self.assertEqual(marks, [1] * len(volume))                  # her bölüm bir kez işaretlenir
 
+    def test_eski_surum_birim_kodlariyla_bolum_eklenir(self):
+        """Önceki sürümle yüklenmiş demoda birim kodları farklıdır (K-017); bölümler kişinin birimini kodla değil
+        hesabın birim atamasından okur (test sunucusundaki kurulum hatası, 2026-12-09)."""
+        from unittest import mock
+        older = tuple(x for x in demo.SECTIONS if x[0] != "volume_risk_governance")
+        with mock.patch.object(demo, "SECTIONS", older):
+            demo.seed(self.app)
+        from tedarik.db import one
+        with self.db() as db:
+            db.execute("UPDATE tdr_org_units SET code = 'ESKI-' || code")
+            # bölümün seçeceği faaliyet: sahibi riskin birimindeki Birim Kullanıcısı (sunucudaki durum)
+            action = one(db, """SELECT a.id, a.risk_id FROM tdr_risk_actions a JOIN tdr_supplier_risks r ON r.id=a.risk_id
+                WHERE a.status='in_progress' AND r.status IN ('open','in_treatment') ORDER BY a.due_date, a.id LIMIT 1""")
+            unit = one(db, "SELECT u.org_unit_id FROM tdr_user_units u JOIN users x ON x.id=u.user_id "
+                           "WHERE x.username='mehmet.kaya'")["org_unit_id"]
+            db.execute("UPDATE tdr_risk_actions SET owner='mehmet.kaya', due_date='2000-01-01' WHERE id=?", (action["id"],))
+            db.execute("UPDATE tdr_supplier_risks SET org_unit_id=?, owner='ayse.yilmaz' WHERE id=?",
+                       (unit, action["risk_id"]))
+        self.assertEqual(demo.seed(self.app), {"added": ["volume_risk_governance"], "users": []})
+        with self.db() as db:
+            row = one(db, "SELECT status FROM tdr_risk_actions WHERE id=?", (action["id"],))
+            by = one(db, "SELECT actor FROM tdr_audit_log WHERE object_type='risk_actions' AND object_id=? "
+                         "AND method='UPDATE' ORDER BY id DESC LIMIT 1", (str(action["id"]),))
+        self.assertEqual(row["status"], "validation")
+        self.assertEqual(by["actor"], "mehmet.kaya")              # sahibi kendi biriminde kaydeder, yedek yola düşmez
+
     def test_demo_disi_veriye_yuklenmez(self):
         self.base_data()
         with self.assertRaises(SystemExit):

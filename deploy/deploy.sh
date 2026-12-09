@@ -209,9 +209,15 @@ fi
 $COMPOSE exec -T app python -m tedarik.standards_cli install || echo "UYARI: standart kütüphanesi kurulamadı" >&2
 
 # Demo verisi (yalnızca istenirse ve veritabanında demo dışı tedarikçi yoksa). Demo kullanıcıların geçici
-# parolaları yalnızca root'un okuyabildiği dosyaya yazılır; CI günlüğüne basılmaz.
+# parolaları yalnızca root'un okuyabildiği dosyaya yazılır; CI günlüğüne basılmaz. Yükleme tek işlemdir: hata olursa
+# hiçbir şey yazılmaz; hata ayrıntısı (Python izi) da günlüğe değil root'un okuyabildiği dosyaya gider.
 if [ "${TEDARIK_SEED_DEMO:-0}" = 1 ] || [ "${TEDARIK_SEED_DEMO:-}" = true ]; then
-  demo=$($COMPOSE exec -T app python -m tedarik.demo)
+  if ! demo=$(umask 077; $COMPOSE exec -T app python -m tedarik.demo 2>"$BASE/.demo-seed.err"); then
+    echo "Demo verisi yüklenemedi; işlem geri alındı, uygulama yeni sürümle çalışıyor." \
+         "Ayrıntı: $BASE/.demo-seed.err (yalnızca root okur)" >&2
+    exit 1
+  fi
+  rm -f "$BASE/.demo-seed.err"
   case "$demo" in
     DEMO_ALREADY_LOADED) echo "Demo verisi zaten yüklü" ;;
     DEMO_SECTIONS_ADDED*)
