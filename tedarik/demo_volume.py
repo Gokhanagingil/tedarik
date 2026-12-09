@@ -870,6 +870,9 @@ class VolumeSections:
                 companies["Holding"] if process in ("İnsan Kaynakları", "Finans ve Muhasebe") else companies["Teknoloji"]
             supplier = suppliers[k % len(suppliers)] if suppliers and (process == "Tedarikçi Yönetimi" or "Bulut" in title) else None
             ref = f"INC{18000 + 37 * k:07d}" if from_itsm else None
+            linked = process_risk.get(process_id)            # K-066 (RSK-AN-46): olayın şirketi bağlı riskinkiyle aynı
+            if linked:
+                company = one(db, "SELECT company_id FROM tdr_supplier_risks WHERE id=?", (linked,))["company_id"] or company
             loss_ids[title] = crud.insert(db, I.LOSS_EVENTS, {
                 "code": self._vcode(I.LOSS_EVENTS, day(-ago)), "title": title, "event_type": kind,
                 "occurred_on": day(-ago), "discovered_on": day(-ago + (0 if from_itsm else r.choice([0, 1, 3, 7]))),
@@ -2299,7 +2302,10 @@ class VolumeSections:
                                               "WHERE q.risk_id=s.id) ORDER BY id LIMIT 3", (shared["supplier_id"],))):
                 I.quantify(ctx(manager, risk["id"], {
                     "freq_min": 0.1, "freq_likely": 0.4 + 0.2 * k, "freq_max": 1.5,
-                    "loss_min": 150000, "loss_likely": 600000 + 250000 * k, "loss_max": 4000000 + 1000000 * k}))
+                    "loss_min": 150000, "loss_likely": 600000 + 250000 * k, "loss_max": 4000000 + 1000000 * k,
+                    "basis": "expert" if k else "external",
+                    "rationale": "Tedarikçi yoğunlaşması için sektör kesinti istatistiği ve BT operasyon ekibiyle tahmin "
+                                 "çalıştayı (sentetik demo verisi)."}))
 
     def volume_second_line(self):
         """Kontrol ve uyum kuralları (K-054, Bölüm 05 risk maddeleri). Uygulamanın kendi işlevleriyle:
@@ -3175,6 +3181,64 @@ class VolumeSections:
                        "VALUES (?,?,?,?) ON CONFLICT (snapshot_date) DO NOTHING",
                        (day.isoformat(), value, json.dumps({"demo": TAG}), f"{day.isoformat()}T06:15:00+00:00"))
 
+    def volume_risk_governance(self):
+        """K-066 (Bölüm 04 [Eksik]) uygulamanın kendi işlevleriyle:
+        - "Gözden geçirildi, değişiklik yok": değerlendirilmiş, işaretsiz dört riskte değiştirilemez gözden geçirme kaydı;
+          sonraki tarih seviyenin politikadaki aralığından (`risk.review_months`) gelir (RSK-AN-32).
+        - Risk iştahı: teknoloji beyanında Yöneticinin önerdiği eşik düşüşü ikinci Yöneticinin onayını bekler (RSK-AN-01).
+        - İşleme faaliyeti: sahibi yapılanları yazıp etkinlik doğrulamasına gönderir; doğrulamayı faaliyet sahibinden farklı
+          biri yapar (RSK-AN-24).
+        - Yönetime sunulan risk raporu tarihli ve SHA-256 özetiyle saklanır (RSK-AN-55)."""
+        from types import SimpleNamespace
+        from . import audit, crud
+        from .demo import USERS
+        from .modules import risks as R
+        db = self.db
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+        roles = {u[0]: (u[1], u[2], u[3]) for u in USERS}
+
+        def person(username):
+            name, role, codes = roles.get(username, (None, None, []))
+            if role not in ("ADMIN", "SUPPLIER_MANAGER", "UNIT_USER"):
+                return admin
+            units = frozenset(x["id"] for x in (one(db, "SELECT id FROM tdr_org_units WHERE code=?", (c,)) for c in codes) if x)
+            return Principal(username, role, "session", name, units=units)
+
+        def ctx(principal, record_id=None, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+        notes = ("Kontrol testleri, göstergeler ve olay kayıtları incelendi; olasılık ve etki değişmedi (sentetik).",
+                 "Tedarikçinin aylık hizmet raporu ve sözleşme maddeleri gözden geçirildi; risk profili aynı (sentetik).")
+        for k, risk in enumerate(rows(db, """SELECT r.id, r.owner, r.risk_level FROM tdr_supplier_risks r WHERE r.status IN
+                ('open','in_treatment','accepted') AND r.residual_score IS NOT NULL AND r.needs_reassessment=0
+                AND NOT EXISTS (SELECT 1 FROM tdr_risk_reviews v WHERE v.risk_id=r.id) ORDER BY r.id LIMIT 4""")):
+            who = person(risk["owner"])
+            try:
+                R.review_risk(ctx(who, risk["id"], {"note": notes[k % 2], "next_review_date":
+                                                    R.review_limit(db, risk["risk_level"]).isoformat()}))
+            except crud.Forbidden:                       # sahibin birim kapsamı dışındaysa koordinatör kaydeder
+                R.review_risk(ctx(admin, risk["id"], {"note": notes[k % 2], "next_review_date":
+                                                      R.review_limit(db, risk["risk_level"]).isoformat()}))
+        tech = one(db, "SELECT * FROM tdr_risk_appetites WHERE category='technology' AND status='approved' AND active=1 "
+                       "AND pending_json IS NULL")
+        if tech and tech["appetite"] > 1:
+            change = {"appetite": tech["appetite"] - 1,
+                      "approval_reference": "Risk Komitesi 2026/12 toplantısı önerisi (sentetik)"}
+            crud.update(db, R.APPETITES, tech["id"], change, admin)
+            audit.log(db, admin, "UPDATE", R.APPETITES.name, tech["id"], {"öneri": change})
+        action = one(db, """SELECT a.id, a.owner FROM tdr_risk_actions a JOIN tdr_supplier_risks r ON r.id=a.risk_id
+            WHERE a.status='in_progress' AND r.status IN ('open','in_treatment') AND a.owner<>r.owner
+            ORDER BY a.due_date, a.id LIMIT 1""") or one(db, """SELECT a.id, a.owner FROM tdr_risk_actions a
+            JOIN tdr_supplier_risks r ON r.id=a.risk_id WHERE a.status='in_progress' AND r.status IN ('open','in_treatment')
+            ORDER BY a.due_date, a.id LIMIT 1""")
+        if action:
+            done = {"status": "validation", "resolution": "Önlem uygulandı; tedarikçinin yazılı teyidi ve test raporu "
+                                                          "faaliyet kaydına eklendi (sentetik)."}
+            crud.update(db, R.ACTIONS, action["id"], done, person(action["owner"]))
+            audit.log(db, person(action["owner"]), "UPDATE", R.ACTIONS.name, action["id"], done)
+        R.seal_report(ctx(admin, None, {"title": "Yönetim Kurulu risk raporu — 4. çeyrek (sentetik)",
+                                        "note": "Risk Komitesi toplantısına sunulan tarihli rapor."}))
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -3201,4 +3265,4 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"),
                    ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"),
                    ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"),
-                   ("volume_health_history", "insights"))
+                   ("volume_health_history", "insights"), ("volume_risk_governance", "risks"))

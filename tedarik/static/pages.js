@@ -54,7 +54,7 @@ function statStrip(items) {
 function panel(title, body, action, sub) {
   return h('div', {class: 'panel'}, h('div', {class: 'panel-title'}, h('h3', {}, title, sub ? h('span', {class: 'sub', text: '  ' + sub}) : null), action || null), body);
 }
-function heatMap(heat, bounds, onclick) {
+function heatMap(heat, bounds, onclick, caption) {
   const grid = h('div', {class: 'heat', role: 'grid', 'aria-label': 'Risk ısı haritası'});
   for (let l = 5; l >= 1; l--) {
     grid.append(h('span', {class: 'ax', text: l}));
@@ -68,7 +68,7 @@ function heatMap(heat, bounds, onclick) {
   }
   grid.append(h('span'));
   for (let i = 1; i <= 5; i++) grid.append(h('span', {class: 'ax', text: i}));
-  return h('div', {}, grid, h('div', {class: 'heat-caption', text: 'Dikey: olasılık · yatay: etki (içsel risk). Hücreye tıklayarak riskleri listeleyin.'}));
+  return h('div', {}, grid, h('div', {class: 'heat-caption', text: caption || 'Dikey: olasılık · yatay: etki (içsel risk). Hücreye tıklayarak riskleri listeleyin.'}));
 }
 function sparkline(values, {amber, red, direction = 'higher_worse', width = 460, height = 120} = {}) {
   const pts = values.filter(v => v.value !== null && v.value !== undefined);
@@ -178,8 +178,11 @@ PAGES.home = async function overview() {
 const WORK_GROUPS = [
   ['control_tasks', 'Kontrol görevlerim (icra)', 'control_tasks', r => [display('control_tasks', 'status', r.status), h('span', {class: 'chip', text: r.control_code})], 'due_date'],
   ['control_tasks_to_review', 'Onayımı bekleyen kontrol icraları', 'control_tasks', r => [pill(META.option('control_tasks', 'result', r.result), r.result === 'effective' ? 'good' : 'warn'), h('span', {class: 'chip', text: 'İcra eden: ' + (r.performed_by_name || personName(r.performed_by) || '—')})], 'due_date'],
-  ['risks', 'Gözden geçirmem gereken riskler', 'supplier_risks', r => [levelPill(r.risk_level), r.last_assessed_at ? null : pill('Değerlendirilmedi', 'warn'), r.needs_reassessment ? pill('Yeniden değerlendirilmeli', 'warn') : null], 'review_date'],
+  ['risks', 'Gözden geçirmem gereken riskler', 'supplier_risks', r => [levelPill(r.risk_level), r.last_assessed_at ? null : pill('Değerlendirilmedi', 'warn'), r.needs_reassessment ? pill('Yeniden değerlendirilmeli', 'warn') : null, r.needs_reassessment && r.reassessment_reason ? h('span', {class: 'chip', text: String(r.reassessment_reason).slice(0, 90)}) : null], 'review_date'],
   ['risk_actions', 'Risk işleme faaliyetlerim', 'risk_actions', r => [display('risk_actions', 'status', r.status)], 'due_date'],
+  ['risk_actions_to_verify', 'Etkinlik doğrulamamı bekleyen risk faaliyetleri', 'risk_actions', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)}), h('span', {class: 'chip', text: r.risk_code})], 'due_date'],
+  ['kris_overdue', 'Ölçümü geciken göstergelerim', 'kris', r => [pill('Ölçüm gecikti', 'warn'), h('span', {class: 'chip', text: r.risk_code})], 'due_date'],
+  ['appetites_to_approve', 'Onayımı bekleyen risk iştahı beyanları', 'risk_appetites', r => [pill(r.status === 'approved' ? 'Değişiklik önerisi' : 'Yeni beyan', 'purple'), h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.status === 'approved' ? r.pending_by : r.prepared_by) || '—')})], null],
   ['findings', 'Bana atanmış bulgular', 'findings', r => [display('findings', 'severity', r.severity), display('findings', 'status', r.status)], 'due_date'],
   ['capa', 'Düzeltici faaliyetlerim (DÖF)', 'grc_actions', r => [display('grc_actions', 'status', r.status)], 'due_date'],
   ['capa_validation', 'Etkinlik doğrulaması bekleyen DÖF', 'grc_actions', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], 'due_date'],
@@ -235,7 +238,7 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'risk_actions_to_verify', 'appetites_to_approve', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
     ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
@@ -389,7 +392,8 @@ PAGES.risk = async function riskBoard(parts, params) {
   const q = new URLSearchParams(); if (company) q.set('company_id', company); if (category) q.set('category', category);
   setPage('Risk Panosu', 'ISO 31000: risk profili, iştah ve tolerans, değerlendirme dönemleri ve anahtar risk göstergeleri. Şirket seçerek kendi şirketlerinizin veya müşterilerinizin risklerini ayırın.', [
     canWrite('supplier_risks') ? btn('+ Yeni risk', () => createRecord('supplier_risks', company ? {company_id: Number(company)} : {})) : null,
-    btn('Risk kaydı', () => Router.go('r/supplier_risks' + (company ? '?company_id=' + company : '')), 'secondary')]);
+    btn('Risk kaydı', () => Router.go('r/supplier_risks' + (company ? '?company_id=' + company : '')), 'secondary'),
+    btn('Risk raporu', () => Router.go('risk-report' + (company ? '?company_id=' + company : '')), 'secondary')]);
   const d = await api('risks/overview?' + q);
   const companies = S.cache.companies || [];
   const filter = h('div', {class: 'filters'},
@@ -401,12 +405,30 @@ PAGES.risk = async function riskBoard(parts, params) {
   const base = 'r/supplier_risks?' + q + (q.toString() ? '&' : '');
   const cards = h('div', {class: 'cards five'},
     metric('Açık risk', fmt.num(d.total, 0), `${d.opportunities} fırsat`, '', () => Router.go(base.replace(/[?&]$/, ''))),
-    metric('İştah üstü', fmt.num(d.above_appetite, 0), 'Artık risk iştahı aşıyor', d.above_appetite ? 'bad' : 'good'),
+    metric('İştah üstü', fmt.num(d.above_appetite, 0), d.above_tolerance ? `${fmt.num(d.above_tolerance, 0)} tanesi toleransı da aşıyor` : 'Artık risk iştahı aşıyor', d.above_appetite ? 'bad' : 'good'),
     metric('Değerlendirilmemiş', fmt.num(d.unassessed, 0), 'Artık risk hesaplanmadı', d.unassessed ? 'warn' : 'good'),
     metric('Gözden geçirmesi geciken', fmt.num(d.review_overdue, 0), 'Gözden geçirme tarihi geçti', d.review_overdue ? 'warn' : 'good', () => Router.go(base + 'review_date__lte=' + today(-1))),
     metric('Geciken faaliyet', fmt.num(d.actions_overdue, 0), d.filtered ? 'Seçili risklerin faaliyetleri' : 'İşleme faaliyeti hedef tarihi', d.actions_overdue ? 'bad' : 'good', () => Router.go(`r/risk_actions?due_date__lte=${today(-1)}&status=open`)));
   const levels = Object.entries(d.levels).filter(([, v]) => v).map(([k, v]) => ({label: META.option('supplier_risks', 'risk_level', k), value: v, color: {low: 1, medium: 2, high: 6, critical: 3}[k]}));
   const kri = Object.fromEntries(d.kri.map(k => [k.key, k.count]));
+  // RSK-AN-54 (K-066): içsel, artık ve hedef ısı haritası; artıkta etki korunur, olasılık artık puan ÷ etki
+  const heatBox = h('div'); const heatAction = h('div', {class: 'chips no-print', role: 'group', 'aria-label': 'Isı haritası türü'});
+  const drawHeat = () => {
+    const view = S.heatView || 'inherent';
+    heatAction.replaceChildren(...[['inherent', 'İçsel'], ['residual', 'Artık'], ['target', 'Hedef']].map(([k, l]) =>
+      btn(l, () => { S.heatView = k; drawHeat(); }, k === view ? 'small' : 'ghost small', {'aria-pressed': String(k === view)})));
+    heatBox.replaceChildren(view === 'residual'
+      ? heatMap(d.heat_residual, d.level_bounds, null, `Dikey: artık olasılık · yatay: etki (artık risk). Önlemlerin olasılığı düşürdüğü varsayılır: hücre artık puan ÷ etki ile bulunur.${d.residual_missing ? ` Değerlendirilmemiş ${d.residual_missing} risk gösterilmez.` : ''}`)
+      : view === 'target' ? heatMap(d.heat_target, d.level_bounds, null, `Dikey: hedef olasılık · yatay: hedef etki (işleme sonrası ulaşılmak istenen).${d.target_missing ? ` Hedefi girilmemiş ${d.target_missing} risk gösterilmez.` : ''}`)
+      : heatMap(d.heat, d.level_bounds, (l, i) => Router.go(base + `likelihood=${l}&impact=${i}`)));
+  };
+  drawHeat();
+  const history = (d.profile_history || []).length > 1 ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Dönem', 'Tarih', 'Açık risk', 'Kritik', 'Yüksek', 'Ort. artık', 'İştah üstü', 'Tolerans üstü'].map((t, i) => h('th', {class: i >= 2 ? 'num' : '', text: t})))),
+    h('tbody', {}, d.profile_history.map(x => h('tr', {class: x.id ? 'clickable' : '', onclick: x.id ? () => openRecord('risk_cycles', x.id) : null},
+      h('td', {class: 'cell-primary', text: x.code ? `${x.code} · ${x.name}` : x.name}), h('td', {text: fmt.date(x.as_of)}), h('td', {class: 'num', text: fmt.num(x.total, 0)}),
+      h('td', {class: 'num', text: fmt.num((x.levels || {}).critical || 0, 0)}), h('td', {class: 'num', text: fmt.num((x.levels || {}).high || 0, 0)}),
+      h('td', {class: 'num', text: x.avg_residual === null || x.avg_residual === undefined ? '—' : fmt.num(x.avg_residual, 2)}),
+      h('td', {class: 'num', text: fmt.num(x.above_appetite || 0, 0)}), h('td', {class: 'num', text: fmt.num(x.above_tolerance || 0, 0)})))))) : null;
   const cycles = d.cycles.length ? h('ul', {class: 'mini'}, d.cycles.map(c => h('li', {class: 'link', onclick: () => openRecord('risk_cycles', c.id)},
     h('strong', {text: c.code + ' · ' + c.name}), h('span', {class: 'cell-sub', text: `${fmt.date(c.period_start)} – ${fmt.date(c.period_end)} · ${titleOf(refRecord('companies', c.company_id)) || 'Tüm şirketler'}`}),
     h('div', {class: 'progress-row'}, progressBar(c.progress_pct), h('span', {class: 'small', text: c.progress_pct === null ? '—' : `%${fmt.num(c.progress_pct, 0)} · ${c.assessed}/${c.in_scope}`})),
@@ -414,7 +436,7 @@ PAGES.risk = async function riskBoard(parts, params) {
     canWrite('risk_cycles') ? btn('+ Dönem', () => createRecord('risk_cycles')) : null);
   content(h('div', {class: 'toolbar'}, filter), cards,
     h('div', {class: 'grid two'},
-      panel('Isı haritası', heatMap(d.heat, d.level_bounds, (l, i) => Router.go(base + `likelihood=${l}&impact=${i}`)), null, 'içsel risk'),
+      panel('Isı haritası', heatBox, heatAction),
       panel('Seviye dağılımı', h('div', {}, donut(levels, {center: String(d.total)}), h('p', {class: 'muted small', text: `Seviye sınırları (politika): düşük ≤ ${d.level_bounds.low}, orta ≤ ${d.level_bounds.medium}, yüksek ≤ ${d.level_bounds.high}; değerlendirilmişse artık, değilse içsel puan.`}),
         h('h3', {class: 'sub-title', text: 'Şirket bazında'}), barChart(d.by_company.map(c => ({label: c.name, value: c.count, color: c.kind === 'own' ? 0 : 4, id: c.id})),
           {format: v => fmt.num(v, 0), onclick: item => Router.go('risk?company_id=' + item.id)})), null, 'artık risk')),
@@ -427,12 +449,89 @@ PAGES.risk = async function riskBoard(parts, params) {
       panel('Kategoriye göre', barChart(d.by_category.map(c => ({label: META.option('supplier_risks', 'category', c.key), value: c.count, key: c.key})), {format: v => fmt.num(v, 0),
         onclick: item => { const p = new URLSearchParams(q); p.set('category', item.key); Router.go('risk?' + p); }})),
       panel('Kaynağa göre', barChart(d.by_source.map(c => ({label: META.option('supplier_risks', 'source', c.key), value: c.count, color: 4})), {format: v => fmt.num(v, 0)}), null, 'elle, tedarikçi, anket, CMDB kuralı')),
-    panel('En yüksek riskler', d.top.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Risk', 'Şirket', 'Seviye', 'İçsel', 'Artık', 'İştah', 'Durum'].map((t, i) => h('th', {class: i >= 4 && i <= 6 ? 'num' : '', text: t})))),
+    history ? panel('Dönemler arası risk profili', h('div', {}, history, h('p', {class: 'muted small', text: 'Kapanan her dönemin profili kapanış anında dondurulur (değiştirilemez); son satır bugünkü durumdur.'}))) : null,
+    panel('En yüksek riskler', d.top.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kod', 'Risk', 'Şirket', 'Seviye', 'İçsel', 'Artık', 'İştah / tolerans', 'Durum'].map((t, i) => h('th', {class: i >= 4 && i <= 6 ? 'num' : '', text: t})))),
       h('tbody', {}, d.top.map(r => h('tr', {class: 'clickable', onclick: () => openRecord('supplier_risks', r.id)}, h('td', {class: 'cell-primary', text: r.code}), h('td', {text: r.title}),
         h('td', {text: titleOf(refRecord('companies', r.company_id)).replace(/^SRK-\d+ — /, '')}), h('td', {}, levelPill(r.risk_level)), h('td', {class: 'num', text: r.inherent_score}),
-        h('td', {class: 'num' + (r.residual_score > r.appetite ? ' over' : ''), text: r.residual_score === null ? '—' : fmt.num(r.residual_score)}), h('td', {class: 'num', text: r.appetite}),
+        h('td', {class: 'num' + (r.residual_score > r.appetite ? ' over' : ''), text: r.residual_score === null ? '—' : fmt.num(r.residual_score)}),
+        h('td', {class: 'num'}, `${r.appetite}${r.tolerance ? ' / ' + r.tolerance : ''}`, r.above_tolerance ? h('span', {}, ' ', pill('Tolerans üstü', 'bad')) : null),
         h('td', {}, display('supplier_risks', 'status', r.status))))))) : empty('Risk yok', '')),
     typeof quantPanel === 'function' ? await quantPanel(q) : null);
+};
+
+// ------------------------------------------------------------------ risk raporu (RSK-AN-55, K-066)
+const reportTL = v => v === null || v === undefined ? '—' : fmt.money(v) + ' TL';
+function riskReportBody(d, seal) {
+  const s = d.summary; const lvl = d.levels || {};
+  const table = (cols, items, row, none) => items.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, cols.map(([t, num]) => h('th', {class: num ? 'num' : '', text: t})))),
+    h('tbody', {}, items.map(row)))) : h('p', {class: 'muted small', text: none});
+  const riskCols = [['Kod'], ['Risk'], ['Sahip'], ['Seviye'], ['Artık', true], ['İştah / tolerans', true]];
+  const riskRow = r => h('tr', {}, h('td', {class: 'cell-primary', text: r.code}), h('td', {text: r.title}), h('td', {text: r.owner ? personName(r.owner) : '—'}), h('td', {}, levelPill(r.risk_level)),
+    h('td', {class: 'num', text: r.residual_score === null || r.residual_score === undefined ? '—' : fmt.num(r.residual_score)}), h('td', {class: 'num', text: `${r.appetite}${r.tolerance ? ' / ' + r.tolerance : ''}`}));
+  return h('article', {class: 'report'}, seal ? seal.notice : null,
+    h('header', {class: 'report-head'}, h('div', {}, h('div', {class: 'muted small', text: 'ISO 31000 6.7 · kayıt ve raporlama'}), h('h2', {text: seal ? seal.title : 'Risk raporu'}),
+      h('div', {class: 'small', text: `${d.company ? d.company.name : 'Tüm şirketler'} · ${fmt.date(d.as_of)}${seal ? ' · ' + seal.code : ''}`}))),
+    statStrip([['Açık risk', fmt.num(s.total, 0)], ['İştah üstü', fmt.num(s.above_appetite, 0), s.above_appetite ? 'bad' : 'good'], ['Tolerans üstü', fmt.num(s.above_tolerance, 0), s.above_tolerance ? 'bad' : 'good'],
+      ['Değerlendirilmemiş', fmt.num(s.unassessed, 0), s.unassessed ? 'warn' : ''], ['Yeniden değerlendirilecek', fmt.num(s.needs_reassessment, 0), s.needs_reassessment ? 'warn' : ''],
+      ['Gözden geçirmesi geciken', fmt.num(s.review_overdue, 0), s.review_overdue ? 'warn' : '']]),
+    h('div', {class: 'grid two'}, section('Artık risk ısı haritası', heatMap(d.heat_residual, d.level_bounds, null, 'Dikey: artık olasılık · yatay: etki (önlemlerin olasılığı düşürdüğü varsayılır). Değerlendirilmemiş risk gösterilmez.')),
+      section('Seviye dağılımı', kv([['Kritik', fmt.num(lvl.critical || 0, 0)], ['Yüksek', fmt.num(lvl.high || 0, 0)], ['Orta', fmt.num(lvl.medium || 0, 0)], ['Düşük', fmt.num(lvl.low || 0, 0)],
+        ['Kabul edilmiş', fmt.num(s.accepted, 0)], ['Fırsat', fmt.num(s.opportunities, 0)]]))),
+    section(`Tolerans üstü riskler (${d.above_tolerance.length})`, table(riskCols, d.above_tolerance, riskRow, 'Toleransı aşan risk yok.')),
+    section(`İştah üstü riskler (${d.above_appetite.length})`, table(riskCols, d.above_appetite, riskRow, 'İştahı aşan risk yok.')),
+    section('En yüksek riskler', table(riskCols, d.top, riskRow, 'Açık risk yok.')),
+    section(`Kabul edilmiş riskler (${d.accepted.length})`, table([['Kod'], ['Risk'], ['Karar veren'], ['Karar tarihi'], ['Gerekçe'], ['Gözden geçirme']], d.accepted,
+      a => h('tr', {}, h('td', {class: 'cell-primary', text: a.code}), h('td', {text: a.title}), h('td', {text: personName(a.actor)}), h('td', {text: fmt.date(a.decided_at)}),
+        h('td', {}, a.rationale, a.exception_rationale ? h('div', {class: 'small muted', text: 'İştah istisnası: ' + a.exception_rationale}) : null,
+          a.tolerance_reference ? h('div', {class: 'small muted', text: 'Tolerans üstü kabul, üst onay: ' + a.tolerance_reference}) : null), h('td', {text: fmt.date(a.review_date)})), 'Kabul edilmiş risk yok.')),
+    section('Risk iştahı beyanları (onaylı)', table([['Kategori'], ['İştah', true], ['Tolerans', true], ['Yıllık kayıp iştahı', true], ['Sürüm', true], ['Onaylayan'], ['Gözden geçirme']], d.appetite,
+      a => h('tr', {}, h('td', {text: META.option('risk_appetites', 'category', a.category)}), h('td', {class: 'num', text: a.appetite}), h('td', {class: 'num', text: a.tolerance}),
+        h('td', {class: 'num', text: reportTL(a.appetite_tl)}), h('td', {class: 'num', text: a.version || 1}), h('td', {text: a.approved_by ? personName(a.approved_by) : '—'}), h('td', {text: fmt.date(a.review_date)})), 'Onaylı iştah beyanı yok.')),
+    section(`Hedef tarihi geçmiş işleme faaliyetleri (${d.actions_overdue.length})`, table([['Kod'], ['Faaliyet'], ['Risk'], ['Sahip'], ['Hedef tarih']], d.actions_overdue,
+      a => h('tr', {}, h('td', {class: 'cell-primary', text: a.code}), h('td', {text: a.title}), h('td', {text: a.risk_code}), h('td', {text: personName(a.owner)}), h('td', {text: fmt.date(a.due_date)})), 'Geciken faaliyet yok.')),
+    section(`Kırmızı göstergeler (${d.kri_red.length})`, table([['Kod'], ['Gösterge'], ['Risk'], ['Son değer', true], ['Ölçüm']], d.kri_red,
+      k => h('tr', {}, h('td', {class: 'cell-primary', text: k.code}), h('td', {text: k.name}), h('td', {text: k.risk_code}), h('td', {class: 'num', text: `${fmt.num(k.last_value, 2)} ${k.unit || ''}`}), h('td', {text: fmt.date(k.last_measured_at)})), 'Kırmızı gösterge yok.')),
+    section('Değerlendirme dönemleri', table([['Dönem'], ['Tarih'], ['İlerleme', true], ['Durum']], d.cycles,
+      c => h('tr', {}, h('td', {text: `${c.code} · ${c.name}`}), h('td', {text: `${fmt.date(c.period_start)} – ${fmt.date(c.period_end)}`}),
+        h('td', {class: 'num', text: c.progress_pct === null ? '—' : `%${fmt.num(c.progress_pct, 0)} (${c.assessed}/${c.in_scope})`}), h('td', {}, display('risk_cycles', 'status', c.status))), 'Dönem yok.')),
+    d.quant.length ? section('Beklenen yıllık kayıp (nicel analiz)', table([['Kod'], ['Risk'], ['Kategori'], ['Beklenen yıllık kayıp', true]], d.quant,
+      q => h('tr', {}, h('td', {class: 'cell-primary', text: q.code}), h('td', {text: q.title}), h('td', {text: META.option('supplier_risks', 'category', q.category)}), h('td', {class: 'num', text: reportTL(q.ale)})), '')) : null,
+    h('footer', {class: 'muted small', text: `Üretim: ${fmt.datetime(d.generated_at)}.` + (seal ? ` SHA-256: ${seal.sha256}` : ' Canlı rapor: veriler değiştikçe değişir; yönetime sunulan hâli "Tarihli kaydet" ile saklayın.')}));
+}
+PAGES['risk-report'] = async function riskReport(parts, params) {
+  await Promise.all([list('companies'), ensurePeople()]);
+  const id = params.get('id'); const company = params.get('company_id') || '';
+  const canSeal = !!META.def('risk_reports')?.can_write;
+  let d, seal = null;
+  if (id) {
+    const r = await api(`risk_reports/${id}/content`); d = r.report;
+    seal = {code: r.code, title: r.title, sha256: r.sha256, notice: h('div', {class: 'notice' + (r.valid ? '' : ' bad')},
+      h('strong', {text: `Tarihli rapor ${r.code}`}), h('div', {class: 'small', text: `${fmt.datetime(r.created_at)} · ${personName(r.created_by)}${r.note ? ' · ' + r.note : ''}`}),
+      h('div', {class: 'small mono', text: 'SHA-256: ' + r.sha256}),
+      h('div', {class: 'small', text: r.valid ? 'Bütünlük doğrulandı: içerik saklandığı andan beri değişmedi.' : 'UYARI: içerik özetle uyuşmuyor; rapor saklandıktan sonra değiştirilmiş olabilir.'}))};
+  } else {
+    d = await api('risks/report' + (company ? '?company_id=' + company : ''));
+  }
+  setPage('Risk Raporu', id ? 'Yönetime sunulmuş tarihli risk raporu; içerik ve SHA-256 özeti değiştirilemez.' : 'Risk profili, iştah ve tolerans aşımları, kabul edilmiş riskler, geciken faaliyetler ve göstergeler. Yazdırın veya tarihli kaydedin.', [
+    btn('Yazdır / PDF', () => window.print(), 'secondary'),
+    !id && canSeal ? btn('Tarihli kaydet', () => {
+      const title = h('input', {id: 'rrTitle', value: `Risk raporu ${fmt.date(d.as_of)}${d.company ? ' — ' + d.company.name : ''}`});
+      const note = h('textarea', {id: 'rrNote', placeholder: 'Hangi toplantıya / kime sunuldu (isteğe bağlı)'});
+      Modal.open('Raporu tarihli kaydet', h('div', {}, h('p', {class: 'intro', text: 'Raporun bugünkü içeriği SHA-256 özetiyle değiştirilemez kayıt olarak saklanır. Sonradan veri değişse de bu kayıt aynı kalır.'}),
+        h('label', {class: 'field', for: 'rrTitle'}, 'Başlık', h('div', {class: 'control'}, title)), h('label', {class: 'field', for: 'rrNote'}, 'Not', h('div', {class: 'control'}, note))), [
+        btn('Vazgeç', () => Modal.close(), 'secondary'),
+        btn('Kaydet', async () => {
+          const r = await api('risk_reports', {method: 'POST', body: {title: title.value.trim(), note: note.value.trim(), ...(company ? {company_id: Number(company)} : {})}});
+          Modal.close(); toast(`Rapor ${r.code} kaydedildi`); Router.go('risk-report?id=' + r.id);
+        })]);
+    }) : null,
+    id ? btn('Canlı rapor', () => Router.go('risk-report'), 'ghost') : btn('Risk Panosu', () => Router.go('risk' + (company ? '?company_id=' + company : '')), 'ghost')], [['Risk Panosu', 'risk']]);
+  const companies = S.cache.companies || [];
+  const filter = id ? null : h('div', {class: 'toolbar no-print'}, h('select', {class: 'compact', 'aria-label': 'Şirket', onchange: e => Router.go('risk-report' + (e.target.value ? '?company_id=' + e.target.value : ''))},
+    h('option', {value: '', text: 'Tüm şirketler'}), companies.map(c => h('option', {value: c.id, text: c.name, selected: String(c.id) === company}))));
+  const saved = META.def('risk_reports') ? await api('risk_reports?limit=50&order=-id').catch(() => []) : [];
+  content(filter, riskReportBody(d, seal), saved.length ? h('div', {class: 'no-print'}, panel(`Tarihli raporlar (${saved.length})`, h('ul', {class: 'mini'}, saved.map(x => h('li', {class: 'link', tabindex: '0', onclick: () => Router.go('risk-report?id=' + x.id)},
+    h('strong', {text: `${x.code} · ${x.title}`}), h('span', {class: 'cell-sub', text: `${fmt.datetime(x.created_at)} · ${personName(x.created_by)}`})))))) : null);
 };
 
 // ------------------------------------------------------------------ risk detayı (ISO 31000)
@@ -459,12 +558,16 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
     ['Hedef', r.target_score ? `${r.target_score} · ${r.target_likelihood}×${r.target_impact}` : '—'], ['İştah / tolerans', `${r.appetite}${tol ? ' / ' + tol : ''}`]]);
   const summary = () => h('div', {},
     terminal ? h('div', {class: 'notice', text: 'Karar verilmiş risk değiştirilemez. Değişiklik için önce gerekçeyle yeniden açın.'}) : !last ? h('div', {class: 'notice warn', text: 'Bu risk henüz değerlendirilmedi: artık risk ve seviye içsel puana göre gösterilir.'}) : null,
-    r.needs_reassessment && !terminal ? h('div', {class: 'notice warn', text: (r.kris || []).some(k => k.last_status === 'red') && last && last.inherent === r.inherent_score && Number(last.appetite) === Number(r.appetite)
+    r.needs_reassessment && !terminal ? h('div', {class: 'notice warn', text: r.reassessment_reason ? `Yeniden değerlendirilmeli: ${r.reassessment_reason} Olasılık ve etkiyi gözden geçirip yeni değerlendirme kaydedin; değerlendirme işareti kaldırır.`
+      : (r.kris || []).some(k => k.last_status === 'red') && last && last.inherent === r.inherent_score && Number(last.appetite) === Number(r.appetite)
       ? `Bağlı gösterge kırmızı eşiği aştı (${r.kris.filter(k => k.last_status === 'red').map(k => k.code).join(', ')}). Olasılık ve etkiyi gözden geçirip yeni değerlendirme kaydedin; değerlendirme işareti kaldırır.`
       : last && Number(last.appetite) !== Number(r.appetite) && last.inherent === r.inherent_score
       ? `İştah eşiği son değerlendirmeden sonra değişti (${last.appetite} → ${r.appetite}). İştah karşılaştırması eski eşiğe dayanıyor; kabul veya kapanıştan önce yeni değerlendirme kaydedin.`
       : `Olasılık, etki veya iştah eşiği son değerlendirmeden sonra değişti (içsel puan şimdi ${r.inherent_score}, eşik ${r.appetite}). Seviye ve artık risk eski değerlendirmeye dayanıyor; yeni değerlendirme kaydedin.`}) : null,
-    above ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(r.residual_score)}) iştah eşiğinin (${r.appetite}) üstünde${tol && Number(last.residual) > tol ? ' ve toleransı da aşıyor' : ''}: işleme planı gerekli veya yetkili istisna kararı verilmeli.`}) : null,
+    above ? h('div', {class: 'notice bad', text: r.above_tolerance
+      ? `Artık risk (${fmt.num(r.residual_score)}) iştah eşiğinin (${r.appetite}) ve kategorinin tolerans sınırının (${r.tolerance}) üstünde: ${r.tolerance_policy === 'senior_approval' ? 'işlenmeli; kabul ancak üst yönetim onayının dayanağı yazılarak, değerlendirmeyi yapandan farklı bir Yöneticiyle mümkündür.' : 'politika gereği kabul edilemez, işlenmelidir.'}`
+      : `Artık risk (${fmt.num(r.residual_score)}) iştah eşiğinin (${r.appetite}) üstünde: işleme planı gerekli veya yetkili istisna kararı verilmeli.`}) : null,
+    r.status === 'in_treatment' && !(r.actions || []).some(a => ['open', 'in_progress', 'validation'].includes(a.status)) ? h('div', {class: 'notice warn', text: 'Risk işlemde ama açık işleme faaliyeti yok. Faaliyet ekleyin ya da riski yeniden değerlendirip kabul / kapanış kararı verin.'}) : null,
     scores,
     section('Risk ifadesi', kv([['Neden', r.cause], ['Olay', r.risk_event], ['Sonuç / etki', r.consequence], ['Etki alanı', display('supplier_risks', 'impact_area', r.impact_area)]])),
     section('Bağlam (ISO 31000 6.3)', kv([['Şirket', company ? h('span', {}, company.name, ' ', pill(META.option('companies', 'kind', company.kind), company.kind === 'own' ? 'neutral' : 'purple')) : null],
@@ -473,7 +576,8 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
       ['Angajman', display('supplier_risks', 'engagement_id', r.engagement_id)], ['Etkilenen varlık / hizmet', r.entity_name],
       ['Risk sahibi', r.owner], ['Danışılan paydaşlar', r.consulted]])),
     section('İşleme (ISO 31000 6.5)', kv([['Yanıt stratejisi', display('supplier_risks', 'response_strategy', r.response_strategy)], ['İşleme planı', r.treatment],
-      ['Gözden geçirme', r.review_date ? h('span', {}, fmt.date(r.review_date), late(r.review_date) && !terminal ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null],
+      ['Gözden geçirme', r.review_date ? h('span', {}, fmt.date(r.review_date), late(r.review_date) && r.status !== 'closed' ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null,
+        h('span', {class: 'muted small', text: ` · bu seviyede en çok ${r.review_months} ay`})) : null],
       ['Son değerlendirme', fmt.datetime(r.last_assessed_at)], ['Kaynak', display('supplier_risks', 'source', r.source)], ['Açıklama', r.description]])),
     r.appetite_statement ? section('İştah beyanı', h('div', {}, h('div', {class: 'notice', text: `${r.appetite_statement.code} · ${r.appetite_statement.statement} (iştah ${r.appetite_statement.appetite}, tolerans ${r.appetite_statement.tolerance})`}),
       Number(r.appetite) !== Number(r.appetite_statement.appetite) && !terminal ? h('div', {class: 'notice warn', text: `Bu riskin iştah eşiği (${r.appetite}) kategorinin güncel beyanından (${r.appetite_statement.appetite}) farklı. Yönetici, iştah beyanı kaydındaki "Risklere uygula" ile eşiği beyana çekebilir; değerlendirilmiş risk yeniden değerlendirilir.`}) : null)) : null);
@@ -487,8 +591,14 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
   const decisions = () => r.decisions.length ? h('ul', {class: 'timeline'}, r.decisions.map(d => h('li', {},
     h('strong', {text: `${META.option('supplier_risks', 'status', d.from_status)} → ${META.option('supplier_risks', 'status', d.to_status)}`}),
     h('div', {class: 'muted', text: `${fmt.datetime(d.decided_at)} · ${d.actor} (${roleLabel(d.actor_role)})`}), h('div', {text: d.rationale}),
-    d.exception_rationale ? h('div', {class: 'notice warn', text: 'İştah istisnası: ' + d.exception_rationale}) : null))) : h('div', {class: 'muted small', text: 'Karar yok'});
-  const actions = () => h('div', {}, recordList('risk_actions', r.actions, {sub: a => `${a.owner} · ${fmt.date(a.due_date)}${late(a.due_date) && !['completed', 'cancelled'].includes(a.status) ? ' · gecikti' : ''}`,
+    d.exception_rationale ? h('div', {class: 'notice warn', text: 'İştah istisnası: ' + d.exception_rationale}) : null,
+    d.tolerance_reference ? h('div', {class: 'notice bad', text: `Tolerans üstü kabul (tolerans ${d.tolerance}) · üst yönetim onayı: ${d.tolerance_reference}`}) : null))) : h('div', {class: 'muted small', text: 'Karar yok'});
+  // RSK-AN-32 (K-066): "değişiklik yok" gözden geçirmeleri değiştirilemez kayıttır
+  const reviews = () => r.reviews.length ? h('ul', {class: 'timeline'}, r.reviews.map(v => h('li', {},
+    h('strong', {text: `${fmt.datetime(v.reviewed_at)} · ${personName(v.reviewer)}`}),
+    h('div', {class: 'muted', text: `Değişiklik yok · seviye ${META.option('supplier_risks', 'risk_level', v.risk_level) || '—'}${v.residual === null ? '' : ' · artık ' + fmt.num(v.residual)} · sonraki gözden geçirme ${fmt.date(v.next_review_date)}`}),
+    h('div', {text: v.note})))) : h('div', {class: 'muted small', text: 'Gözden geçirme kaydı yok. Risk değişmediyse "Gözden geçirildi" ile kayıt bırakın; değiştiyse yeniden değerlendirin.'});
+  const actions = () => h('div', {}, recordList('risk_actions', r.actions, {sub: a => `${a.owner} · ${fmt.date(a.due_date)}${late(a.due_date) && !['completed', 'cancelled'].includes(a.status) ? ' · gecikti' : ''}${a.verified_by ? ' · doğrulayan ' + personName(a.verified_by) : ''}`,
     chips: a => [display('risk_actions', 'priority', a.priority), display('risk_actions', 'status', a.status)], none: 'İşleme faaliyeti yok'}),
     can && !terminal && META.def('risk_actions')?.can_write ? h('p', {}, btn('+ Faaliyet', () => createRecord('risk_actions', {risk_id: id, owner: r.owner}), 'secondary small')) : null);
   const kris = () => h('div', {}, recordList('kris', r.kris, {sub: k => `${k.last_value === null ? 'Ölçüm yok' : fmt.num(k.last_value, 2) + ' ' + (k.unit || '')} · eşikler ${k.threshold_amber} / ${k.threshold_red}`,
@@ -504,8 +614,8 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
         intro: 'Bu riskten etkilenen uygulama ve sunucuları seçin. CMDB kuralının bağladıkları otomatik korunur.'});
       if (ids) { await api(`supplier_risks/${id}/cis`, {method: 'POST', body: {ci_ids: ids}}); toast('Bağlantılar kaydedildi'); reload('cis'); }
     }, 'secondary small')) : null);
-  const history = () => h('div', {}, section('Değerlendirmeler', assessments()), section('Kararlar (değiştirilemez)', decisions()));
-  const items = [{key: 'summary', label: 'Özet', render: summary}, {key: 'assess', label: 'Değerlendirme ve kararlar', count: r.assessments.length + r.decisions.length, render: history},
+  const history = () => h('div', {}, section('Değerlendirmeler', assessments()), section('Kararlar (değiştirilemez)', decisions()), section('Gözden geçirmeler (değiştirilemez)', reviews()));
+  const items = [{key: 'summary', label: 'Özet', render: summary}, {key: 'assess', label: 'Değerlendirme ve kararlar', count: r.assessments.length + r.decisions.length + r.reviews.length, render: history},
     {key: 'actions', label: 'İşleme', count: r.actions.length, render: actions}];
   if (META.def('kris')) items.push({key: 'kris', label: 'KRİ', count: r.kris.length, render: kris});
   if (hasModule('grc')) items.push({key: 'controls', label: 'Kontroller', count: r.controls.length, render: controls});
@@ -522,21 +632,42 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
   for (const t of (typeof RISK_TABS === 'undefined' ? [] : RISK_TABS)) items.push({key: t.key, label: t.label, render: () => t.render(r, reload)});
   const body = h('div', {}, h('div', {class: 'chips'}, levelPill(r.risk_level), display('supplier_risks', 'status', r.status), display('supplier_risks', 'category', r.category),
     r.risk_type === 'opportunity' ? pill('Fırsat', 'good') : null, r.source && r.source !== 'manual' ? pill(META.option('supplier_risks', 'source', r.source), 'purple') : null), h('br'), tabs(items, tab));
-  Drawer.open(r.code + ' · ' + r.title, body, can ? (terminal ? [btn('Yeniden aç', () => decision(r, 'open', () => reload()), 'secondary')] : [
+  const reviewable = last && !r.needs_reassessment && ['open', 'in_treatment', 'accepted'].includes(r.status);
+  const reviewBtn = reviewable ? btn('Gözden geçirildi', () => reviewRisk(r, () => reload('assess')), 'secondary', {title: 'Değişiklik yoksa gözden geçirmeyi kaydedin ve sonraki tarihi belirleyin'}) : null;
+  Drawer.open(r.code + ' · ' + r.title, body, can ? (terminal ? [reviewBtn, btn('Yeniden aç', () => decision(r, 'open', () => reload()), 'secondary')] : [
     btn('Düzenle', () => recordForm('supplier_risks', r, {only: riskForm(), onsaved: () => reload()}), 'secondary'),
     typeof riskQuality === 'function' ? btn('İfade kalitesi', () => riskQuality(r, () => reload()), 'ghost', {title: 'Neden–olay–etki yapısını denetle; öneriyi onayla'}) : null,
-    last ? btn('Kapat', () => decision(r, 'closed', () => reload()), 'secondary') : null, last ? btn('Kabul et', () => decision(r, 'accepted', () => reload()), 'secondary') : null,
+    reviewBtn, last ? btn('Kapat', () => decision(r, 'closed', () => reload()), 'secondary') : null, last ? btn('Kabul et', () => decision(r, 'accepted', () => reload()), 'secondary') : null,
     btn('Değerlendir', () => assessRisk(r, () => reload('assess')))]) : [], (r.supplier_id ? 'Tedarikçi riski' : 'Kurumsal risk') + (company ? ' · ' + company.name : ''));
 };
+
+// RSK-AN-32 (K-066): değişiklik yoksa gözden geçirme kaydı ve politikadaki aralıkla sonraki tarih
+function reviewRisk(r, done) {
+  const note = h('textarea', {id: 'reviewNote', placeholder: 'Neye bakıldı: kontroller, göstergeler, olaylar; neden değişiklik yok'});
+  const next = h('input', {type: 'date', id: 'nextReview', value: r.review_limit, min: today(1), max: r.review_limit});
+  Modal.open('Gözden geçirildi: ' + r.code, h('div', {},
+    h('p', {class: 'intro', text: `Risk değişmediyse bu kaydı bırakın; olasılık, etki veya önlemler değiştiyse bunun yerine yeniden değerlendirin. ${META.option('supplier_risks', 'risk_level', r.risk_level) || 'Bu'} seviyede politikadaki en uzun aralık ${r.review_months} ay.`}),
+    h('label', {class: 'field', for: 'reviewNote'}, h('span', {}, 'Gözden geçirme notu', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note)),
+    h('label', {class: 'field', for: 'nextReview'}, h('span', {}, 'Sonraki gözden geçirme', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, next))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Kaydet', async () => {
+      if (note.value.trim().length < 10) { note.focus(); throw new Error('Gözden geçirme notu en az 10 karakter olmalı'); }
+      await api(`supplier_risks/${r.id}/review`, {method: 'POST', body: {note: note.value.trim(), next_review_date: next.value}});
+      Modal.close(); toast('Gözden geçirme kaydedildi; sonraki tarih ' + fmt.date(next.value)); done();
+    })]);
+}
 
 // ------------------------------------------------------------------ KRİ ve risk değerlendirme dönemi
 DETAILS.kris = async function kriDetail(id) {
   await list('supplier_risks');
   let k, values; try { [k, values] = await Promise.all([api(`kris/${id}`), api(`kri_values?kri_id=${id}&limit=200`)]); } catch (e) { toast(e.message, false); return; }
+  Object.assign(k, await api(`kris/${id}/schedule`).catch(() => ({})));
   values.sort((a, b) => String(a.period).localeCompare(String(b.period)));
   const reload = () => { refreshList('kris'); DETAILS.kris(id); };
   const body = h('div', {}, h('div', {class: 'chips'}, k.last_status ? pill(KRI_TEXT[k.last_status], KRI_TONE[k.last_status]) : pill('Ölçüm yok', 'neutral'),
-    display('kris', 'frequency', k.frequency), k.active ? null : pill('Pasif', 'neutral')), h('br'),
+    display('kris', 'frequency', k.frequency), k.active ? null : pill('Pasif', 'neutral'), k.overdue ? pill('Ölçüm gecikti', 'bad') : null), h('br'),
+    !k.active ? h('div', {class: 'notice', text: 'Gösterge pasif: ölçüm girilmez, gecikme izlenmez. Yeniden izlemek için Düzenle ile etkinleştirin.'})
+      : k.due_date ? h('div', {class: 'notice' + (k.overdue ? ' bad' : ''), text: `Sonraki ölçüm en geç ${fmt.date(k.due_date)} (sıklık + ${k.grace_days} gün tolerans).${k.overdue ? ' Süre geçti; ölçümü girin.' : ''}`}) : null,
     statStrip([['Son değer', k.last_value === null ? '—' : `${fmt.num(k.last_value, 2)} ${k.unit || ''}`, KRI_TONE[k.last_status]], ['Sarı eşik', fmt.num(k.threshold_amber, 2)],
       ['Kırmızı eşik', fmt.num(k.threshold_red, 2)], ['Yön', k.direction === 'higher_worse' ? 'Yüksek kötü' : 'Düşük kötü']]),
     section('Eğilim', sparkline(values, {amber: k.threshold_amber, red: k.threshold_red, direction: k.direction})),
@@ -546,7 +677,7 @@ DETAILS.kris = async function kriDetail(id) {
       h('tbody', {}, values.slice().reverse().map(v => h('tr', {}, h('td', {text: fmt.date(v.period)}), h('td', {class: 'num', text: fmt.num(v.value, 2)}),
         h('td', {}, pill(KRI_TEXT[v.status], KRI_TONE[v.status])), h('td', {}, display('kri_values', 'source', v.source)), h('td', {text: v.recorded_by})))))) : h('div', {class: 'muted small', text: 'Ölçüm yok'})));
   Drawer.open(k.code + ' · ' + k.name, body, [
-    META.def('kri_values')?.can_write ? btn('+ Ölçüm', () => recordForm('kri_values', null, {only: ['period', 'value', 'note'], defaults: {kri_id: id, period: nextPeriod(k.last_measured_at)},
+    META.def('kri_values')?.can_write && k.active ? btn('+ Ölçüm', () => recordForm('kri_values', null, {only: ['period', 'value', 'note'], defaults: {kri_id: id, period: nextPeriod(k.last_measured_at)},
       title: 'Yeni ölçüm: ' + k.name, onsaved: reload})) : null,
     canWrite('kris') ? btn('Düzenle', () => recordForm('kris', k, {onsaved: reload}), 'secondary') : null], 'Anahtar risk göstergesi');
 };
@@ -554,17 +685,22 @@ DETAILS.risk_cycles = async function cycleDetail(id) {
   await list('companies');
   let c; try { c = await api(`risk_cycles/${id}/context`); } catch (e) { toast(e.message, false); return; }
   const reload = () => { refreshList('risk_cycles'); DETAILS.risk_cycles(id); };
-  const pending = c.risks.filter(r => !r.assessed_in_cycle);
-  const body = h('div', {}, h('div', {class: 'chips'}, display('risk_cycles', 'status', c.status)), h('br'),
+  const pending = c.risks.filter(r => !r.assessed_in_cycle); const p = c.profile;
+  const body = h('div', {}, h('div', {class: 'chips'}, display('risk_cycles', 'status', c.status), c.frozen ? pill('Sonuç donduruldu', 'purple') : null), h('br'),
+    c.frozen ? h('div', {class: 'notice', text: `Dönem ${fmt.datetime(c.closed_at)} tarihinde kapandı; kapsam, ilerleme ve risk profili o anki hâliyle saklandı ve sonradan değişmez.`})
+      : c.status === 'planned' ? h('div', {class: 'notice', text: 'Planlı dönem. Düzenle ile "Açık" durumuna alınınca değerlendirmeler bu döneme bağlanır; kapanınca sonuç dondurulur.'}) : null,
     statStrip([['İlerleme', c.progress_pct === null ? '—' : '%' + fmt.num(c.progress_pct, 0), c.progress_pct >= 90 ? 'good' : c.status === 'closed' ? 'warn' : ''],
       ['Kapsamdaki risk', c.in_scope], ['Değerlendirilen', c.assessed], ['Bekleyen', pending.length, pending.length ? 'warn' : 'good']]),
     h('div', {class: 'progress-row'}, progressBar(c.progress_pct)),
     section('Dönem', kv([['Şirket', c.company_id ? titleOf(refRecord('companies', c.company_id)) : 'Tüm şirketler'], ['Dönem', `${fmt.date(c.period_start)} – ${fmt.date(c.period_end)}`],
       ['Sorumlu', c.owner], ['Kapsam', c.scope], ['Açıklama', c.description]])),
+    p ? section(`Dönem sonu risk profili (${fmt.date(p.as_of)})`, h('div', {}, statStrip([['Açık risk', fmt.num(p.total, 0)], ['Kritik', fmt.num(p.levels.critical || 0, 0), p.levels.critical ? 'bad' : ''],
+      ['Yüksek', fmt.num(p.levels.high || 0, 0)], ['Ort. artık', p.avg_residual === null ? '—' : fmt.num(p.avg_residual, 2)], ['İştah üstü', fmt.num(p.above_appetite, 0), p.above_appetite ? 'bad' : 'good'], ['Tolerans üstü', fmt.num(p.above_tolerance, 0), p.above_tolerance ? 'bad' : 'good']]),
+      heatMap(p.heat_residual, c.level_bounds, null, 'Dönem sonundaki artık risk dağılımı (her riskin dönem sonuna kadarki son değerlendirmesi).'))) : null,
     section(`Değerlendirme bekleyen riskler (${pending.length})`, recordList('supplier_risks', pending.slice(0, 60), {sub: r => r.owner, chips: r => [levelPill(r.risk_level)], none: 'Tüm riskler bu dönemde değerlendirildi'})),
     section(`Bu dönemde değerlendirilenler (${c.assessed})`, recordList('supplier_risks', c.risks.filter(r => r.assessed_in_cycle).slice(0, 60),
       {sub: r => `${r.owner} · ${fmt.datetime(r.assessed_in_cycle)}`, chips: r => [levelPill(r.risk_level)]})));
-  Drawer.open(c.code + ' · ' + c.name, body, [canWrite('risk_cycles') ? btn('Düzenle', () => recordForm('risk_cycles', c, {onsaved: reload}), 'secondary') : null], 'Risk değerlendirme dönemi');
+  Drawer.open(c.code + ' · ' + c.name, body, [canWrite('risk_cycles') && c.status !== 'closed' ? btn('Düzenle', () => recordForm('risk_cycles', c, {onsaved: reload}), 'secondary') : null], 'Risk değerlendirme dönemi');
 };
 
 // ------------------------------------------------------------------ iş sürekliliği panosu

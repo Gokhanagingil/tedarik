@@ -436,9 +436,13 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
                                                "Veri işleme sözleşmesinin imzalanması"]),
                             "owner": risk["owner"], "due_date": day(due), "priority": r.choice(["medium", "high"]),
                             "status": status, "description": TAG}, created_days_ago=assessed_ago - 2)
-                        if status == "completed":
-                            self.db.execute("UPDATE tdr_risk_actions SET resolution=? WHERE id=?",
-                                            ("Tamamlandı; kanıt dosyası tedarikçi kaydında.", action))
+                        if status == "completed":       # K-066 (RSK-AN-24): faaliyet sahibinden farklı doğrulayan
+                            verifier = "okan.yildiz" if risk["owner"] != "okan.yildiz" else "selin.aydin"
+                            self.db.execute("UPDATE tdr_risk_actions SET resolution=?, verification_note=?, verified_by=?, "
+                                            "verified_at=? WHERE id=?",
+                                            ("Tamamlandı; kanıt dosyası tedarikçi kaydında.",
+                                             "Kanıt incelendi; önlemin uygulandığı tedarikçi yazısıyla doğrulandı.",
+                                             verifier, stamp(max(assessed_ago - 10, 1)), action))
 
     # -------------------------------------------------------------- anketler
     def surveys(self):

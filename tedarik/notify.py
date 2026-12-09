@@ -79,6 +79,15 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "review.approval": ("Performans değerlendirmesi onay bekliyor / onaylandı / iade edildi", True, False),
     "kri.red": ("KRİ kırmızı eşiği aştı; risk yeniden değerlendirilmeli (risk ve gösterge sahibine)", True, False),
     "risk.appetite_applied": ("Kategori iştah beyanı riske uygulandı; risk yeniden değerlendirilmeli (sahibine)", True, False),
+    "risk_appetite.approval": ("Risk iştahı beyanı onay bekliyor / onaylandı / iade edildi (yöneticilere ve hazırlayana)",
+                               True, False),
+    "risk.reassessment_needed": ("Risk yeniden değerlendirilmeli: kontrol testi başarısız, kayıp olayı, öz değerlendirme "
+                                 "sapması (risk sahibine)", True, False),
+    "risk.review_due": ("Riskin gözden geçirme tarihi yaklaştı / geçti (risk sahibine)", True, False),
+    "risk_action.assigned": ("Risk aksiyonu atandı (aksiyon sahibine)", True, False),
+    "risk_action.overdue": ("Risk aksiyonunun hedef tarihi geçti (aksiyon ve risk sahibine)", True, False),
+    "rcsa.due": ("Öz değerlendirme son tarihi yaklaştı / geçti (yanıtlamayan katılımcıya)", True, False),
+    "loss.threshold": ("Önemli kayıp olayı: net kayıp bildirim eşiğini aştı (risk sahibine ve yöneticilere)", True, True),
 }
 
 

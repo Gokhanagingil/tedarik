@@ -30,6 +30,7 @@ from ..http import API, MAX_UPLOAD_BODY, Raw, Reply
 from ..labels import CHOICES, choice, field
 from ..schema import RESOURCES, Resource, fk
 from . import firms
+from .core import default_company
 
 M = "transfer"
 SOURCES = ("sap", "crm", "outsourcing", "servicenow", "manual")
@@ -62,7 +63,12 @@ IMPORTABLE = OrderedDict([
     ("engagements", ("supplier_id", "catalog_item_id", "org_unit_id")),
     ("contracts", ("supplier_id", "title")),
     ("sla_definitions", ("engagement_id", "name")),
+    # RSK-AN-09 (K-066): toplu risk kaydı ve işleme faaliyeti (risk bağı risk koduyla verilir)
+    ("supplier_risks", ("company_id", "title")),
+    ("risk_actions", ("risk_id", "title")),
 ])
+# Dosyada boş bırakılabilen anahtar alanları: değer verilmezse buradan doldurulur (yalnızca yeni kayıtta).
+KEY_DEFAULTS = {("supplier_risks", "company_id"): default_company}
 EXPORT_ORDER = ("org_units", "supplier_types", "catalog_items", "suppliers", "firm_relations", "companies",
                 "supplier_contacts", "source_refs", "engagements", "responsibilities", "contracts", "sla_definitions",
                 "sla_measurements", "performance_events", "supplier_risks", "risk_actions")
@@ -318,7 +324,7 @@ def import_generic(c, res, key):
     authz.check(c.principal, res, "write")              # hedef kaynağın yazma yetkisi (analiz FRM-AN-02)
     filename, headers, records, dry_run = _prepare(c)
     mapping = map_headers(res, headers)
-    missing = [field(k) for k in key if k not in mapping.values()]
+    missing = [field(k) for k in key if k not in mapping.values() and (res.name, k) not in KEY_DEFAULTS]
     if missing:
         raise crud.Invalid("Zorunlu sütun bulunamadı: " + ", ".join(missing)
                            + ". Şablonu indirip kullanın (Aktarım → Şablon).")
@@ -332,6 +338,9 @@ def import_generic(c, res, key):
         current = one(c.db, f"SELECT * FROM {res.table} WHERE code=?", (code,)) if code else None
         if code and current is None:
             raise crud.Invalid(f"'{code}' kodlu kayıt yok; yeni kayıtta kod boş bırakılır (kod sunucuda üretilir)")
+        for k in key:
+            if current is None and values.get(k) in (None, "") and (res.name, k) in KEY_DEFAULTS:
+                values[k] = KEY_DEFAULTS[(res.name, k)](c.db)
         natural = tuple(values.get(k) if values.get(k) is not None else (current or {}).get(k) for k in key)
         if any(v in (None, "") for v in natural):
             raise crud.Invalid("Anahtar alan boş: " + ", ".join(field(k) for k in key))
@@ -534,7 +543,7 @@ def template(name):
         authz.require(c.principal, "manage")
         header, notes = [], [["Sütun", "Zorunlu", "Açıklama"]]
         for f in template_columns(name):
-            needed = f in key or (f in res.required and f != "code")
+            needed = (f in key and (name, f) not in KEY_DEFAULTS) or (f in res.required and f != "code")
             if f == "code" and res.code_prefix:
                 label, hint = header_label(res, f), "Yalnızca var olan kaydı güncellemek için; yeni kayıtta boş bırakın"
                 header.append(label)
@@ -557,6 +566,8 @@ def template(name):
                 elif _ref_target(res, f) is not None:
                     hint = (f"{_ref_target(res, f).label} kaydının kodu veya adı; kayıt numarasıyla eşlemek için "
                             "#12 biçimi (düz sayı kimlik sayılmaz)")
+                if (name, f) in KEY_DEFAULTS:
+                    hint += "; boşsa varsayılan şirket"
             header.append(label + (" *" if needed else ""))
             notes.append([label, "Evet" if needed else "Hayır", hint])
         notes += [[], ["Var olan kayıtta yalnızca boş alanlar doldurulur; portalda girilmiş değer korunur.", "", ""],
@@ -569,7 +580,7 @@ def transfer_catalog(c):
     """Aktarım ekranı için: hangi kayıt türleri içe ve dışa aktarılabilir."""
     authz.require(c.principal, "manage")
     return {"imports": [{"resource": n, "label": RESOURCES[n].label, "key": [field(k) for k in IMPORTABLE[n]]}
-                        for n in IMPORTABLE if c.app.enabled(RESOURCES[n].module)
+                        for n in IMPORTABLE if n in RESOURCES and c.app.enabled(RESOURCES[n].module)
                         and _may(c.principal, RESOURCES[n], "write")],
             "exports": [{"resource": n, "label": RESOURCES[n].label} for n in EXPORT_ORDER
                         if n in RESOURCES and c.app.enabled(RESOURCES[n].module)
@@ -581,8 +592,8 @@ def register(app):
     app.route("GET", API + "/transfer/catalog", transfer_catalog)
     app.route("POST", API + "/import/suppliers", import_suppliers, max_body=MAX_UPLOAD_BODY)
     for name, key in IMPORTABLE.items():
-        res = RESOURCES[name]
-        if not app.enabled(res.module):
+        res = RESOURCES.get(name)
+        if res is None or not app.enabled(res.module):
             continue
         if name != "suppliers":
             handler = (lambda r, k: lambda c: import_generic(c, r, k))(res, key)

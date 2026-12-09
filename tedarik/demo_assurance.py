@@ -325,11 +325,12 @@ class AssuranceSections:
             top = losses_sim[-1] or 1
             curve = [[round(top * k / 20, 2), round(sum(1 for v in losses_sim if v > top * k / 20) / len(losses_sim), 4)] for k in range(21)]
             db.execute("INSERT INTO tdr_risk_quant_runs (risk_id, inputs_json, iterations, mean_loss, p50, p90, p95, p99, zero_share, "
-                       "curve_json, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       "curve_json, basis, rationale, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'mixed',?,?,?)",
                        (r["id"], _json.dumps(inputs), 10000, round(mean, 2), round(I._percentile(losses_sim, 50), 2),
                         round(I._percentile(losses_sim, 90), 2), round(I._percentile(losses_sim, 95), 2),
                         round(I._percentile(losses_sim, 99), 2), round(sum(1 for v in losses_sim if v == 0) / len(losses_sim), 4),
-                        _json.dumps(curve), "selin.aydin", stamp(4)))
+                        _json.dumps(curve), "Son üç yılın kayıp olayları ve süreç sahipleriyle yapılan tahmin atölyesi "
+                        "(K-066, RSK-AN-51).", "selin.aydin", stamp(4)))
             db.execute("UPDATE tdr_supplier_risks SET ale=?, quantified_at=? WHERE id=?", (round(mean, 2), stamp(4), r["id"]))
         now = datetime.now(timezone.utc)
         company = self._by("companies", "name", "Demo Ödeme Hizmetleri A.Ş.")

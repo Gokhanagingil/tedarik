@@ -198,7 +198,12 @@ class Demo(Base):
             self.assertTrue(red & set(flagged))
             self.assertEqual(len(rows(db, "SELECT id FROM tdr_audit_log WHERE method='KRI_RED' AND actor='okan.yildiz'")),
                              2)                                  # demo bölümü volume_conflict_fixes
-            self.assertEqual(len([c for c in flagged if c not in applied_codes and c not in red]), 2)
+            # K-066 (RSK-AN-20): başarısız kontrol testi, yeni kayıp olayı ve öz değerlendirme sapması nedeniyle işaretlenir
+            events = {r["code"] for r in rows(db, "SELECT code FROM tdr_supplier_risks WHERE needs_reassessment=1 AND "
+                                                  "(reassessment_reason LIKE 'Bağlı kontrol%' OR reassessment_reason LIKE "
+                                                  "'Riske bağlı yeni%' OR reassessment_reason LIKE 'Öz değerlendirme%')")}
+            self.assertTrue(events)
+            self.assertEqual(len([c for c in flagged if c not in applied_codes and c not in red and c not in events]), 2)
             self.assertTrue([c for c in flagged if c in applied_codes])   # K-053: eşiği değişip henüz değerlendirilmeyen
             self.assertFalse(rows(db, "SELECT id FROM tdr_control_tasks WHERE status='completed' AND submitted_at IS NULL"))
             # K-061: resmî tatil listesi, pasif saklama kuralı (gösterge) ve sözleşmesiz kritik BİA tedarikçisi

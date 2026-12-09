@@ -299,8 +299,10 @@ class SinyalVeIstah(KampanyaYardimci):                       # PRF-AN-31 + 37
         self.assertEqual(set(signals), {"performance", "security"})
         self.assertEqual(signals["security"]["responses"], 3)
         # kategori iştah beyanı 6: Yönetici olmayan kullanıcı sinyalden risk açabilir, iştah beyandan gelir
-        self.ok("POST", "/risk_appetites", {"category": "security", "appetite": 6, "tolerance": 10,
-                                            "statement": "Güvenlik risklerinde düşük iştah"})
+        statement = self.ok("POST", "/risk_appetites", {"category": "security", "appetite": 6, "tolerance": 10,
+                                                        "statement": "Güvenlik risklerinde düşük iştah"})["id"]
+        self.ok("POST", f"/risk_appetites/{statement}/decide", {"decision": "approve"},
+                app=self.make(role="ADMIN", user="ikinci.yonetici"))          # K-066: dört göz onayı
         manager = self.make(role="SUPPLIER_MANAGER", user="selin")
         self.assertEqual(self.call("POST", f"/survey_campaigns/{campaign}/risk-signals",
                                    {"origin_refs": [signals["security"]["origin_ref"]], "appetite": 9},

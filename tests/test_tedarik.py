@@ -563,7 +563,9 @@ class Risk(Base):
         *_, supplier, _ = self.base_data()
         risk = self.new_risk(supplier, appetite=12)
         first = self.assess(risk, [{"weight": "medium"}])                      # 20 × 0,6 = 12, iştah içinde
-        accept = {"status": "accepted", "response_strategy": "accept", "decision_rationale": "İş kararı"}
+        from datetime import date, timedelta     # K-066: kabulde gözden geçirme tarihi seviyenin aralığında olmalı
+        accept = {"status": "accepted", "response_strategy": "accept", "decision_rationale": "İş kararı",
+                  "review_date": (date.today() + timedelta(days=30)).isoformat()}
         self.assertEqual(self.call("PATCH", f"/supplier_risks/{risk}", accept)[0], 409)   # değerlendirme seçilmedi
         self.ok("PATCH", f"/supplier_risks/{risk}", {"appetite": 13})
         stale = self.call("PATCH", f"/supplier_risks/{risk}", {**accept, "assessment_id": first["id"]})
@@ -587,8 +589,9 @@ class Risk(Base):
         risk = self.new_risk(supplier)
         assessor = self.make(role="ADMIN", user="ayse")
         assessed = self.assess(risk, app=assessor)
+        from datetime import date, timedelta
         accept = {"status": "accepted", "response_strategy": "accept", "decision_rationale": "İş kararı",
-                  "assessment_id": assessed["id"]}
+                  "assessment_id": assessed["id"], "review_date": (date.today() + timedelta(days=30)).isoformat()}
         from tedarik.modules.risks import decide
         with self.db() as db:   # oturumlu kullanıcı: değerlendirmeyi yapan kişi kendi istisnasını onaylayamaz
             current = one(db, "SELECT * FROM tdr_supplier_risks WHERE id=?", (risk,))
@@ -612,7 +615,9 @@ class Risk(Base):
         assessed = self.assess(risk)
         close = {"status": "closed", "decision_rationale": "Tamamlandı", "assessment_id": assessed["id"]}
         self.assertEqual(self.call("PATCH", f"/supplier_risks/{risk}", close)[0], 409)
-        done = self.ok("PATCH", f"/risk_actions/{action}", {"status": "completed", "resolution": "Sözleşme imzalandı"})
+        self.ok("PATCH", f"/risk_actions/{action}", {"status": "validation", "resolution": "Sözleşme imzalandı"})
+        done = self.ok("PATCH", f"/risk_actions/{action}", {"status": "completed",           # K-066: etkinlik doğrulaması
+                                                            "verification_note": "İmzalı sözleşme incelendi"})
         self.assertIsNotNone(done["closed_at"])
         self.ok("PATCH", f"/supplier_risks/{risk}", close)
         self.assertEqual(self.call("PATCH", f"/risk_actions/{action}", {"status": "open"})[0], 409)

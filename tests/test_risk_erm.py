@@ -40,8 +40,10 @@ class KurumsalRisk(Base):
                                                                "entity_name": "y", "response_strategy": "exploit"})[0], 400)
         self.ok("POST", "/supplier_risks", {"title": "Yeni pazar", "category": "strategic", "owner": "a", "entity_name": "y",
                                             "risk_type": "opportunity", "response_strategy": "exploit"})
-        self.ok("POST", "/risk_appetites", {"category": "technology", "appetite": 6, "tolerance": 10,
-                                            "statement": "Teknoloji risklerinde düşük iştah"})
+        statement = self.ok("POST", "/risk_appetites", {"category": "technology", "appetite": 6, "tolerance": 10,
+                                                        "statement": "Teknoloji risklerinde düşük iştah"})["id"]
+        self.ok("POST", f"/risk_appetites/{statement}/decide", {"decision": "approve", "note": "Yönetim kurulu"},
+                app=self.make(role="ADMIN", user="ikinci.yonetici"))          # K-066: dört göz onayıyla yürürlüğe girer
         self.assertEqual(self.call("POST", "/risk_appetites", {"category": "legal", "appetite": 10, "tolerance": 5,
                                                                "statement": "x"})[0], 400)
         risk = self.ok("GET", f"/supplier_risks/{self.risk()}")

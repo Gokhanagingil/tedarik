@@ -522,7 +522,8 @@ class PlatformSections:
             if created_ago > 75 and r.random() < 0.85:
                 self._assess(risk["id"], r.choice(["okan.yildiz", "ayse.yilmaz"]), "Dönemsel kurumsal risk değerlendirmesi.",
                              r.choice([0, 0.2, 0.4]), r.randint(70, min(created_ago - 2, 240)))
-        db.execute("UPDATE tdr_risk_cycles SET status='closed' WHERE id=?", (closed,))
+        # K-066 (RSK-AN-18): kapanış iş akışıyla yapılır; kapsam, ilerleme ve risk profili kapanışta dondurulur
+        crud.update(db, RESOURCES["risk_cycles"], closed, {"status": "closed"}, None)
         self.add("risk_cycles", {"name": "Kurumsal risk değerlendirmesi — içinde bulunulan dönem", "company_id": tech,
                                  "period_start": day(-65), "period_end": day(50), "status": "open", "owner": "Okan Yıldız",
                                  "scope": "Tüm kurumsal, tedarikçi ve CMDB kaynaklı riskler; süreç sahipleriyle atölye çalışmaları",

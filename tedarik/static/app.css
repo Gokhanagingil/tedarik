@@ -224,7 +224,7 @@ font-weight:750;font-size:15px;border:0;color:#1d2026}.heat .cell.l-low{backgrou
 .ev{display:block;width:100%;text-align:left;border:0;border-radius:4px;padding:2px 6px;font-size:11.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 background:#f0f1f3;color:var(--text);border-left:3px solid var(--ink)}.ev:hover{filter:brightness(.96)}
 .ev.t-audit,.dot.t-audit{border-color:#2b5fd9}.ev.t-exercise,.dot.t-exercise{border-color:#0f8a5f}.ev.t-risk_cycle,.dot.t-risk_cycle{border-color:#6d4bd1}
-.ev.t-risk_review,.dot.t-risk_review,.ev.t-risk_action,.dot.t-risk_action{border-color:#d50c2d}.ev.t-control_test,.dot.t-control_test{border-color:#2f3b52}
+.ev.t-risk_review,.dot.t-risk_review,.ev.t-risk_action,.dot.t-risk_action,.ev.t-appetite_review,.dot.t-appetite_review,.ev.t-kri_due,.dot.t-kri_due{border-color:#d50c2d}.ev.t-control_test,.dot.t-control_test{border-color:#2f3b52}
 .ev.t-capa,.dot.t-capa,.ev.t-finding,.dot.t-finding{border-color:#e0a020}.ev.t-document_review,.dot.t-document_review{border-color:#0891b2}
 .ev.t-bia_review,.dot.t-bia_review,.ev.t-plan_review,.dot.t-plan_review{border-color:#16a34a}.ev.t-evidence_expiry,.dot.t-evidence_expiry{border-color:#9aa3af}
 .ev.t-contract_end,.dot.t-contract_end,.ev.t-supplier_review,.dot.t-supplier_review,.ev.t-survey,.dot.t-survey{border-color:#c2410c}

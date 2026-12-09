@@ -9,6 +9,7 @@ from datetime import date, timedelta
 
 from .. import auth as authz, crud
 from ..db import fold, one, rows
+from ..labels import choice
 from ..schema import RESOURCES, Resource
 from .core import policy
 
@@ -192,6 +193,7 @@ def process_map(c):
 EVENT_TYPES = {
     "audit": ("Denetim", "grc"), "exercise": ("Tatbikat", "continuity"), "risk_cycle": ("Risk değerlendirme dönemi", "risks"),
     "risk_review": ("Risk gözden geçirme", "risks"), "risk_action": ("Risk faaliyeti", "risks"),
+    "appetite_review": ("Risk iştahı gözden geçirme", "risks"), "kri_due": ("KRİ ölçüm son günü", "risks"),
     "control_test": ("Kontrol testi", "grc"), "capa": ("DÖF hedef tarihi", "grc"), "finding": ("Bulgu hedef tarihi", "grc"),
     "document_review": ("Doküman gözden geçirme", "documents"), "bia_review": ("BİA gözden geçirme", "continuity"),
     "plan_review": ("Plan gözden geçirme", "continuity"), "evidence_expiry": ("Kanıt geçerlilik sonu", "grc"),
@@ -246,6 +248,20 @@ def calendar(c):
                           "status IN ('open','in_treatment','accepted') AND review_date BETWEEN ? AND ?", (lo, hi)):
             add("risk_review", f"{r['code']} {r['title']}", r["review_date"], None, "supplier_risks", r["id"], r["status"],
                 {"level": r["risk_level"]})
+    if on("appetite_review") and _readable(c, "risk_appetites"):      # RSK-AN-06 (K-066)
+        for a in rows(db, "SELECT id, category, version, review_date FROM tdr_risk_appetites WHERE active=1 AND "
+                          "status='approved' AND review_date BETWEEN ? AND ?", (lo, hi)):
+            add("appetite_review", f"İştah beyanı: {choice('risk_appetites', 'category', a['category'])} (sürüm {a['version'] or 1})",
+                a["review_date"], None, "risk_appetites", a["id"], "approved")
+    if on("kri_due") and _readable(c, "kris"):                           # RSK-AN-29 (K-066)
+        from .risks import kri_due
+        grace = int(policy(db, "kri.grace_days", 10))
+        for k in rows(db, """SELECT k.id, k.code, k.name, k.frequency, k.last_measured_at, k.created_at FROM tdr_kris k
+                JOIN tdr_supplier_risks r ON r.id=k.risk_id WHERE k.active=1 AND r.status<>'closed'"""):
+            due = kri_due(db, k, grace)
+            if due is not None:
+                add("kri_due", f"{k['code']} {k['name']}", due.isoformat(), None, "kris", k["id"],
+                    "overdue" if due < date.today() else "due")
     if on("risk_action") and _readable(c, "risk_actions"):
         for r in rows(db, "SELECT id, code, title, status, due_date FROM tdr_risk_actions WHERE status IN ('open','in_progress',"
                           "'validation') AND due_date BETWEEN ? AND ?", (lo, hi)):
@@ -364,11 +380,29 @@ def my_work(c):
         if _readable(c, res):
             out[key] = rows(db, sql, params)
     take("risks", "supplier_risks", f"""SELECT id, code, title, status, risk_level, review_date, residual_score,
-        last_assessed_at, needs_reassessment FROM tdr_supplier_risks WHERE owner IN ({marks})
+        last_assessed_at, needs_reassessment, reassessment_reason FROM tdr_supplier_risks WHERE owner IN ({marks})
         AND status IN ('open','in_treatment','accepted')
         AND (review_date <= ? OR last_assessed_at IS NULL OR needs_reassessment=1) ORDER BY review_date""", (*names, soon))
     take("risk_actions", "risk_actions", f"""SELECT id, code, title, status, due_date FROM tdr_risk_actions WHERE owner IN
         ({marks}) AND status IN ('open','in_progress','validation') ORDER BY due_date""", names)
+    # RSK-AN-24 (K-066): doğrulamadaki faaliyet; risk sahibine (faaliyet sahibi kendisi değilse), risk sahibi faaliyet
+    # sahibiyse Tedarikçi Yöneticisi / Yöneticiye düşer
+    take("risk_actions_to_verify", "risk_actions", f"""SELECT a.id, a.code, a.title, a.owner, a.due_date, r.code AS risk_code
+        FROM tdr_risk_actions a JOIN tdr_supplier_risks r ON r.id=a.risk_id WHERE a.status='validation'
+        AND a.owner NOT IN ({marks}) AND (r.owner IN ({marks}) OR (? AND (r.owner IS NULL OR r.owner=a.owner)))
+        ORDER BY a.due_date""", (*names, *names, c.principal.can("manage")))
+    if _readable(c, "kris") and c.app.enabled("risks"):                # RSK-AN-29 (K-066): ölçümü geciken göstergeler
+        from .risks import overdue_kris
+        out["kris_overdue"] = [{k: x[k] for k in ("id", "code", "title", "risk_code", "due_date")} for x in overdue_kris(
+            db, f" AND (k.owner IN ({marks}) OR (k.owner IS NULL AND r.owner IN ({marks})))", (*names, *names))]
+    if c.principal.role == "ADMIN":                                      # RSK-AN-01 (K-066): iştah beyanı dört göz onayı
+        take("appetites_to_approve", "risk_appetites", f"""SELECT id, category, status, version, prepared_by,
+            pending_by FROM tdr_risk_appetites WHERE (status='draft'
+            AND COALESCE(prepared_by,'') NOT IN ({marks})) OR (pending_json IS NOT NULL
+            AND COALESCE(pending_by,'') NOT IN ({marks})) ORDER BY id""", (*names, *names))
+        for a in out.get("appetites_to_approve", []):
+            a["code"] = f"Sürüm {a['version'] or 1}" + (" — değişiklik önerisi" if a["status"] == "approved" else "")
+            a["title"] = choice("risk_appetites", "category", a["category"])
     take("capa", "grc_actions", f"""SELECT id, code, title, status, due_date FROM tdr_grc_actions WHERE owner IN ({marks})
         AND status IN ('open','in_progress') ORDER BY due_date""", names)
     if c.principal.role in ("ADMIN", "AUDITOR"):
@@ -468,7 +502,8 @@ def my_work(c):
         out["surveys"] = rows(db, """SELECT c.id, c.code, c.name, c.closes_on FROM tdr_survey_invitations i
             JOIN tdr_survey_campaigns c ON c.id=i.campaign_id WHERE i.respondent=? AND i.status='pending'
             AND c.status='open' AND (c.closes_on IS NULL OR c.closes_on >= ?)""", (c.principal.username, today))
-    out["overdue"] = sum(1 for key in ("risk_actions", "capa", "findings", "evidence_requests", "finding_responses",
+    out["overdue"] = sum(1 for key in ("risk_actions", "risk_actions_to_verify", "kris_overdue", "capa", "findings",
+                                       "evidence_requests", "finding_responses",
                                        "control_tasks", "engagements", "reviews_due", "contracts")
                          for r in out.get(key, [])
                          if r.get("due_date") and str(r["due_date"]) < today)
@@ -645,6 +680,37 @@ def evaluate_health(c):
                              "İzleme ve gözden geçirme ISO 31000 6.6'nın parçasıdır.", "medium",
                              rows(db, """SELECT id, code, title FROM tdr_supplier_risks WHERE status IN ('open','in_treatment',
                              'accepted') AND review_date < ? ORDER BY review_date""", (today,)), "supplier_risks", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status IN ('open','in_treatment','accepted')")))
+        # RSK-AN-27 (K-066): "işlemde" riskin açık faaliyeti olmalı; yoksa işleme kâğıt üstünde kalır
+        checks.append(_check("risks_treatment_no_action", "İşlemde olup açık işleme faaliyeti olmayan riskler",
+                             "İşleme seçeneği uygulama planıyla yürür (ISO 31000 6.5.3); faaliyetleri biten risk yeniden "
+                             "değerlendirilip kabul ya da kapanış kararına gitmeli.", "low",
+                             rows(db, """SELECT id, code, title FROM tdr_supplier_risks r WHERE status='in_treatment' AND
+                             NOT EXISTS (SELECT 1 FROM tdr_risk_actions a WHERE a.risk_id=r.id AND a.status IN
+                             ('open','in_progress','validation')) ORDER BY code"""), "supplier_risks",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status='in_treatment'")))
+        from .risks import overdue_kris                                    # RSK-AN-29 (K-066)
+        checks.append(_check("kris_overdue", "Ölçümü geciken anahtar risk göstergeleri",
+                             "Gösterge sıklığında ölçülmezse erken uyarı işlevini yitirir (ISO 31000 6.6). Süre: sıklık + "
+                             "kri.grace_days.", "medium",
+                             [{"id": k["id"], "code": k["code"], "title": k["name"]} for k in overdue_kris(db)], "kris",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_kris WHERE active=1")))
+        checks.append(_check("appetite_review_overdue", "Gözden geçirme tarihi geçmiş risk iştahı beyanları",  # RSK-AN-06
+                             "İştah beyanı en az yılda bir yönetimce gözden geçirilir; eski beyan kabul kararlarını "
+                             "yanlış eşiğe bağlar (ISO 31000 6.3.4).", "medium",
+                             [{"id": a["id"], "code": f"Sürüm {a['version'] or 1}",
+                               "title": choice("risk_appetites", "category", a["category"])} for a in rows(
+                                 db, "SELECT id, category, version FROM tdr_risk_appetites WHERE active=1 AND "
+                                     "status='approved' AND review_date < ? ORDER BY review_date", (today,))],
+                             "risk_appetites", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_risk_appetites WHERE "
+                                                                 "active=1 AND status='approved'")))
+        late = (date.today() - timedelta(days=int(policy(db, "loss.analysis_days", 30)))).isoformat()  # RSK-AN-46
+        checks.append(_check("losses_no_root_cause", "Kök nedeni yazılmadan bekleyen kayıp olayları",
+                             "Kayıp olayının kök nedeni analiz edilmeden ders çıkarılamaz ve ilgili risk güncellenemez "
+                             "(süre: loss.analysis_days).", "medium",
+                             rows(db, """SELECT id, code, title FROM tdr_loss_events WHERE status IN ('open','analysis')
+                             AND COALESCE(root_cause,'')='' AND COALESCE(discovered_on, occurred_on) < ?
+                             ORDER BY occurred_on""", (late,)), "loss_events",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_loss_events WHERE status IN ('open','analysis')")))
         checks.append(_check("risks_no_context", "Süreç, tedarikçi veya varlık bağı olmayan riskler",
                              "Bağlamı belirsiz risk sahiplenilemez ve kontrollere bağlanamaz (ISO 31000 6.3).", "low",
                              rows(db, """SELECT id, code, title FROM tdr_supplier_risks WHERE status IN ('open','in_treatment')

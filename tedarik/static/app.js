@@ -541,7 +541,7 @@ function content(...nodes) { const c = clear($('content')); append(c, nodes); re
 // Menü: [başlık, [[rota, ikon, etiket?, gereken yetki?]]]. Etiket yoksa kaynağın Türkçe adı kullanılır.
 const MENU = [
   ['Genel', [['home', 'home', 'Genel Bakış'], ['my-work', 'inbox', 'İşlerim'], ['calendar', 'calendar', 'GRC Takvimi'], ['health', 'pulse', 'GRC Sağlık Kontrolü'], ['my-surveys', 'edit', 'Anketlerim'], ['help', 'help', 'Kullanım Kılavuzu']]],
-  ['Risk yönetimi', [['risk', 'gauge', 'Risk Panosu'], ['r/supplier_risks', 'alert'], ['r/risk_actions', 'trend'], ['r/kris', 'activity'], ['r/rcsa_campaigns', 'check'], ['r/loss_events', 'coin'], ['r/risk_cycles', 'repeat'], ['r/risk_catalog', 'book'], ['r/risk_appetites', 'target'], ['r/risk_criteria', 'sliders']]],
+  ['Risk yönetimi', [['risk', 'gauge', 'Risk Panosu'], ['risk-report', 'file', 'Risk Raporu'], ['r/supplier_risks', 'alert'], ['r/risk_actions', 'trend'], ['r/kris', 'activity'], ['r/rcsa_campaigns', 'check'], ['r/loss_events', 'coin'], ['r/risk_cycles', 'repeat'], ['r/risk_catalog', 'book'], ['r/risk_appetites', 'target'], ['r/risk_criteria', 'sliders']]],
   ['Uyum', [['compliance', 'shield', 'Uyum Panosu'], ['library', 'book', 'Standart Kütüphanesi'], ['trace', 'route', 'İzlenebilirlik'], ['obligations', 'scale', 'Yükümlülükler'], ['r/controls', 'check'], ['control-tasks', 'clipboard', 'Kontrol Görevleri'], ['r/objectives', 'target'], ['r/policy_exceptions', 'flag'], ['r/attestation_campaigns', 'edit'], ['r/certifications', 'star'], ['r/access_reviews', 'users']]],
   ['Denetim', [['audit-plan', 'calendar', 'Denetim Planı'], ['r/audits', 'search'], ['r/evidence_requests', 'inbox'], ['r/findings', 'flag'], ['r/grc_actions', 'repeat'], ['r/evidence', 'paperclip'], ['archive', 'archive', 'Denetim Arşivi']]],
   ['İş sürekliliği', [['bcm', 'lifebuoy', 'Süreklilik Panosu'], ['crisis', 'zap', 'Kriz Yönetimi'], ['r/bias', 'layers'], ['r/bc_plans', 'clipboard'], ['r/bc_exercises', 'zap']]],
@@ -1342,7 +1342,7 @@ function moveSourceRef(ctx, ref) {
 }
 
 // ------------------------------------------------------------------ risk
-const WEIGHT = {low: 0.2, medium: 0.4, high: 0.6};
+const WEIGHT = {low: 20, medium: 40, high: 60, partial_pct: 50};      // yedek; asıl değer risk.mitigation_weights (K-066)
 const RISK_FIELDS = ['title', 'company_id', 'risk_type', 'category', 'process_id', 'org_unit_id', 'supplier_id', 'engagement_id', 'entity_name', 'impact_area',
   'cause', 'risk_event', 'consequence', 'likelihood', 'impact', 'target_likelihood', 'target_impact', 'appetite', 'owner', 'consulted', 'response_strategy',
   'treatment', 'review_date', 'catalog_id', 'description'];
@@ -1353,6 +1353,7 @@ async function assessRisk(risk, done) {
   const rows = h('div'); const preview = h('div', {class: 'score-preview'}); const rationale = h('textarea', {id: 'assessRationale', placeholder: 'Değerlendirmenin dayanağı: gözlem, kanıt, görüşme…'});
   const missing = ['owner', 'cause', 'risk_event', 'consequence', 'review_date'].filter(k => !risk[k]);
   const cap = (risk.max_mitigation_pct ?? 80) / 100;
+  const weights = risk.mitigation_weights || WEIGHT; const partial = (weights.partial_pct ?? 50) / 100;
   // RSK-AN-15: önlem bir kontrole dayanabilir; bağlı kontrol pasifse ya da son testi başarısızsa katkısı sayılmaz
   const linked = risk.controls || []; const byId = new Map(linked.map(k => [k.id, k]));
   const others = META.def('controls') ? (await list('controls')).filter(k => k.active && !byId.has(k.id)) : [];
@@ -1365,8 +1366,8 @@ async function assessRisk(risk, done) {
   const addRow = (m = {}) => {
     const row = h('div', {class: 'mitigation-row' + (grc ? ' with-control' : '')},
       h('input', {placeholder: 'Önlem (ör. yedek tedarikçi sözleşmesi)', value: m.title || '', 'aria-label': 'Önlem'}),
-      h('select', {'aria-label': 'Katkı ağırlığı'}, [['low', 'Düşük katkı (%20)'], ['medium', 'Orta katkı (%40)'], ['high', 'Yüksek katkı (%60)']].map(([v, l]) => h('option', {value: v, text: l, selected: v === (m.weight || 'medium')}))),
-      h('select', {'aria-label': 'Etkinlik'}, h('option', {value: 'effective', text: 'Etkili'}), h('option', {value: 'partial', text: 'Kısmen etkili (yarısı)'})),
+      h('select', {'aria-label': 'Katkı ağırlığı'}, [['low', 'Düşük katkı'], ['medium', 'Orta katkı'], ['high', 'Yüksek katkı']].map(([v, l]) => h('option', {value: v, text: `${l} (%${fmt.num(weights[v], 0)})`, selected: v === (m.weight || 'medium')}))),
+      h('select', {'aria-label': 'Etkinlik'}, h('option', {value: 'effective', text: 'Etkili'}), h('option', {value: 'partial', text: `Kısmen etkili (%${fmt.num(weights.partial_pct ?? 50, 0)})`})),
       grc ? controlSelect(m) : null,
       h('button', {type: 'button', class: 'btn ghost', 'aria-label': 'Önlemi kaldır', text: '✕', onclick: () => { row.remove(); update(); }}));
     row.addEventListener('input', update); rows.append(row); update();
@@ -1379,7 +1380,7 @@ async function assessRisk(risk, done) {
   });
   function update() {
     const items = read(); const excluded = items.filter(m => unusable(byId.get(m.control_id)));
-    const claimed = items.reduce((a, m) => a + (unusable(byId.get(m.control_id)) ? 0 : WEIGHT[m.weight] * (m.effectiveness === 'partial' ? 0.5 : 1)), 0);
+    const claimed = items.reduce((a, m) => a + (unusable(byId.get(m.control_id)) ? 0 : (weights[m.weight] / 100) * (m.effectiveness === 'partial' ? partial : 1)), 0);
     const total = Math.min(cap, claimed);
     const inherent = risk.likelihood * risk.impact; const residual = inherent * (1 - total);
     preview.replaceChildren(...[h('span', {}, 'İçsel ', h('b', {text: inherent})), h('span', {}, 'Azaltım ', h('b', {text: '%' + Math.round(total * 100)})),
@@ -1389,7 +1390,8 @@ async function assessRisk(risk, done) {
   }
   Modal.open('Riski değerlendir: ' + risk.code, h('div', {},
     missing.length ? h('div', {class: 'notice bad', text: 'Önce riski düzenleyip şu alanları doldurun: ' + missing.map(k => META.label('supplier_risks', k)).join(', ')}) : null,
-    h('p', {class: 'intro', text: `Olasılık ${risk.likelihood} × etki ${risk.impact}. Riski azaltan önlemleri ekleyin; önlemlerin toplam katkısı en çok %${Math.round(cap * 100)} sayılır, artık risk sıfırlanmaz.` +
+    risk.needs_reassessment && risk.reassessment_reason ? h('div', {class: 'notice warn', text: 'Yeniden değerlendirme nedeni: ' + risk.reassessment_reason}) : null,
+    h('p', {class: 'intro', text: `Olasılık ${risk.likelihood} × etki ${risk.impact}. Riski azaltan önlemleri ekleyin; katkı ağırlıkları ve toplam sınır (en çok %${Math.round(cap * 100)}) Ayarlar → Politikalar'dan gelir, artık risk sıfırlanmaz.` +
       (grc ? ' Önlem bir kontrole dayanıyorsa seçin: kontrol pasifse ya da son testi başarısızsa önlemin katkısı sayılmaz.' : '') + ' Değerlendirme kaydı sonradan değiştirilemez.'}),
     h('div', {class: 'field'}, 'Azaltıcı önlemler', h('div', {class: 'control'}, rows), btn('+ Önlem ekle', () => addRow(), 'ghost small')), preview, h('br'),
     h('label', {class: 'field', for: 'assessRationale'}, h('span', {}, 'Gerekçe', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, rationale))), [
@@ -1408,16 +1410,23 @@ function decision(risk, target, done) {
   const above = target === 'accepted' && overLimit; const aboveClose = target === 'closed' && overLimit;
   const rationale = h('textarea', {id: 'decisionRationale'}); const exception = h('textarea', {id: 'exceptionRationale'});
   const reason = h('select', {id: 'closureReason'}, h('option', {value: '', text: aboveClose ? 'Seçin' : 'Belirtilmedi'}), ((META.def('risk_decisions')?.fields || []).find(f => f.name === 'closure_reason')?.options || []).map(o => h('option', {value: o.value, text: o.label})));
-  const review = h('input', {type: 'date', id: 'reviewDate', value: risk.review_date && risk.review_date >= today() ? risk.review_date : today(180), min: today()});
+  const limit = risk.review_limit || today(180);
+  const review = h('input', {type: 'date', id: 'reviewDate', value: risk.review_date && risk.review_date >= today() && risk.review_date <= limit ? risk.review_date : limit, min: today(), max: limit});
+  const overTolerance = target === 'accepted' && risk.above_tolerance; const blocked = overTolerance && risk.tolerance_policy !== 'senior_approval';
+  const reference = h('input', {id: 'toleranceReference', placeholder: 'Ör. YK kararı 2026/14, Risk Komitesi tutanağı'});
   const titles = {accepted: 'Riski kabul et', closed: 'Riski kapat', open: 'Riski yeniden aç'};
   const notes = {accepted: 'Kabul kararı en son değerlendirmeye dayanır ve değiştirilemez bir karar kaydı oluşturur.',
     closed: 'Açık işleme faaliyeti olan risk kapatılamaz.', open: 'Yeniden açılan risk için yeni değerlendirme gerekir.'};
   Modal.open(titles[target] + ': ' + risk.code, h('div', {},
     h('p', {class: 'intro', text: notes[target]}),
     above ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(last.residual)}) iştah eşiğinin (${last.appetite}) üstünde. Bu kabulü değerlendirmeyi yapandan (${last.assessor}) farklı bir Yönetici ayrı istisna gerekçesiyle onaylar.`}) : null,
+    overTolerance ? h('div', {class: 'notice bad', text: blocked
+      ? `Artık risk (${fmt.num(risk.residual_score)}) kategorinin tolerans sınırının (${risk.tolerance}) üstünde. Politika (risk.above_tolerance_acceptance) gereği tolerans üstü risk kabul edilemez; riski işleyin veya sınırı yönetim onayıyla değiştirin.`
+      : `Artık risk (${fmt.num(risk.residual_score)}) kategorinin tolerans sınırının (${risk.tolerance}) üstünde. Kabul için üst yönetim onayının dayanağını yazın; kararı değerlendirmeyi yapandan farklı bir Yönetici verir.`}) : null,
     aboveClose ? h('div', {class: 'notice bad', text: `Artık risk (${fmt.num(last.residual)}) iştah eşiğinin (${last.appetite}) üstünde. Bu kapanışı değerlendirmeyi yapandan (${last.assessor}) farklı bir Yönetici kapanış nedeniyle onaylar.`}) : null,
     target === 'closed' ? h('label', {class: 'field', for: 'closureReason'}, h('span', {}, 'Kapanış nedeni', aboveClose ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, reason)) : null,
-    target === 'accepted' ? h('label', {class: 'field', for: 'reviewDate'}, 'Gözden geçirme tarihi', h('div', {class: 'control'}, review)) : null,
+    target === 'accepted' ? h('label', {class: 'field', for: 'reviewDate'}, 'Gözden geçirme tarihi', h('div', {class: 'control'}, review, h('small', {class: 'muted', text: `Bu seviyede politikadaki aralık ${risk.review_months || 6} ay (en geç ${fmt.date(limit)}).`}))) : null,
+    overTolerance && !blocked ? h('label', {class: 'field', for: 'toleranceReference'}, h('span', {}, 'Üst yönetim onayının dayanağı', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reference)) : null,
     h('label', {class: 'field', for: 'decisionRationale'}, h('span', {}, 'Karar gerekçesi', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, rationale)),
     above ? h('label', {class: 'field', for: 'exceptionRationale'}, h('span', {}, 'İştah istisnası gerekçesi', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, exception)) : null), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
@@ -1427,10 +1436,11 @@ function decision(risk, target, done) {
       if (target !== 'open') body.assessment_id = last.id;
       if (target === 'accepted') { body.response_strategy = 'accept'; body.review_date = review.value; }
       if (above) body.exception_rationale = exception.value.trim();
+      if (overTolerance && !blocked) { if (!reference.value.trim()) { reference.focus(); throw new Error('Üst yönetim onayının dayanağını yazın'); } body.tolerance_reference = reference.value.trim(); }
       if (target === 'closed' && reason.value) body.closure_reason = reason.value;
       if (aboveClose && !reason.value) { reason.focus(); throw new Error('Kapanış nedenini seçin'); }
       await api(`supplier_risks/${risk.id}`, {method: 'PATCH', body}); Modal.close(); toast('Karar kaydedildi'); done();
-    }, target === 'open' ? 'secondary' : '')]);
+    }, target === 'open' ? 'secondary' : '', {disabled: blocked})]);
 }
 
 // ------------------------------------------------------------------ anket: ortak soru çizimi (yanıt formu ve önizleme)
@@ -2509,7 +2519,7 @@ DETAILS.grc_actions = async function actionDetail(id) {
 };
 
 // risk kataloğundan risk
-EXTRA_ACTIONS.risk_catalog = r => META.def('supplier_risks')?.can_write ? [btn('Bu senaryodan risk aç', () => createRecord('supplier_risks', {catalog_id: r.id, title: r.title,
+EXTRA_ACTIONS.risk_catalog = r => META.def('supplier_risks')?.can_write && r.active ? [btn('Bu senaryodan risk aç', () => createRecord('supplier_risks', {catalog_id: r.id, title: r.title,
   category: r.category, cause: r.cause, risk_event: r.risk_event, consequence: r.consequence, likelihood: r.likelihood, impact: r.impact}), 'secondary')] : [];
 
 // RSK-AN-03: iştah beyanının eşiği kategorideki risklerden farklıysa liste ve (Yönetici) tek tek ya da toplu uygulama
@@ -2544,7 +2554,88 @@ async function appetiteAffected(a) {
       toast(`${out.applied} riske uygulandı${out.needs_reassessment ? `; ${out.needs_reassessment} risk yeniden değerlendirilmeli` : ''}`);
     }) : null].filter(Boolean), true);
 }
-EXTRA_ACTIONS.risk_appetites = a => META.def('supplier_risks') ? [btn(S.me?.role === 'ADMIN' && a.active ? 'Risklere uygula' : 'Etkilenen riskler', () => appetiteAffected(a), 'secondary')] : [];
+// RSK-AN-01 (K-066): beyan dört göz onayıyla yürürlüğe girer; onaylı beyandaki değişiklik öneri olarak bekler, her sürüm saklanır
+const APPETITE_FORM = ['category', 'appetite', 'tolerance', 'appetite_tl', 'statement', 'approval_reference', 'review_date', 'active'];
+CREATE.risk_appetites = defaults => recordForm('risk_appetites', null, {only: APPETITE_FORM, defaults: {active: 1, ...defaults},
+  extra: h('div', {class: 'notice wide', text: 'Yeni beyan taslak olarak kaydedilir; başka bir Yönetici onaylayınca yürürlüğe girer ve risklerin iştah eşiği buradan gelir.'}),
+  onsaved: r => { refreshList('risk_appetites'); openRecord('risk_appetites', r.id); }});
+DETAILS.risk_appetites = async function appetiteDetail(id) {
+  let a, versions; try { [a, versions] = await Promise.all([api(`risk_appetites/${id}`), api(`risk_appetites/${id}/versions`)]); } catch (e) { toast(e.message, false); return; }
+  await ensurePeople();
+  const reload = () => { invalidate('risk_appetites'); refreshList('risk_appetites'); DETAILS.risk_appetites(id); };
+  const admin = S.me.role === 'ADMIN' && META.def('risk_appetites')?.can_write;
+  const pending = a.pending_json ? JSON.parse(a.pending_json) : null; const draft = a.status === 'draft';
+  const author = draft ? a.prepared_by : a.pending_by; const mine = author === S.me.username; const awaiting = draft || !!pending;
+  const val = (k, v) => k === 'appetite_tl' ? (v === null || v === undefined ? '—' : fmt.money(v) + ' TL') : display('risk_appetites', k, v);
+  const decide = async (decision, note = '') => { await api(`risk_appetites/${id}/decide`, {method: 'POST', body: {decision, note}}); reload(); };
+  const body = h('div', {},
+    h('div', {class: 'chips'}, display('risk_appetites', 'status', a.status), a.version ? pill('Sürüm ' + a.version, 'neutral') : null, a.active ? null : pill('Pasif', 'neutral'), pending ? pill('Değişiklik onay bekliyor', 'warn') : null), h('br'),
+    draft ? h('div', {class: 'notice warn', text: `Taslak: ${personName(a.prepared_by)} hazırladı. Başka bir Yönetici onaylayınca yürürlüğe girer; o zamana kadar risklerin iştah eşiği bu beyandan gelmez.`}) : null,
+    a.status === 'returned' ? h('div', {class: 'notice bad', text: `İade edildi: ${a.review_note || '—'}. Düzenleyip kaydedince yeniden onaya gider.`}) : null,
+    pending ? section('Onay bekleyen değişiklik', h('div', {}, h('p', {class: 'small muted', text: `Öneren ${personName(a.pending_by)} · ${fmt.datetime(a.pending_at)}. Onaylanınca yeni sürüm olur; reddedilir veya geri çekilirse yürürlükteki değerler kalır.`}),
+      h('div', {class: 'tablewrap plain'}, h('table', {}, h('thead', {}, h('tr', {}, ['Alan', 'Yürürlükte', 'Önerilen'].map(t => h('th', {text: t})))),
+        h('tbody', {}, Object.entries(pending).map(([k, v]) => h('tr', {}, h('td', {text: META.label('risk_appetites', k)}), h('td', {}, val(k, a[k])), h('td', {}, h('strong', {}, val(k, v)))))))))) : null,
+    section('Beyan', kv([['Kategori', display('risk_appetites', 'category', a.category)], ['İştah eşiği', a.appetite], ['Tolerans sınırı', a.tolerance], ['Yıllık kayıp iştahı (TL)', val('appetite_tl', a.appetite_tl)],
+      ['Beyan', a.statement], ['Gözden geçirme', a.review_date ? h('span', {}, fmt.date(a.review_date), late(a.review_date) && a.active ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null]])),
+    section('Onay', kv([['Hazırlayan', a.prepared_by ? personName(a.prepared_by) : null], ['Onaylayan', a.approved_by ? personName(a.approved_by) : null], ['Onay tarihi', fmt.date(a.approved_on)],
+      ['Onay dayanağı', a.approval_reference], ['Not', a.review_note]])),
+    section(`Sürümler (${versions.length})`, versions.length ? h('ul', {class: 'timeline'}, versions.map(v => h('li', {},
+      h('strong', {text: `Sürüm ${v.version} · ${fmt.datetime(v.approved_at)}`}), h('div', {class: 'muted', text: `Hazırlayan ${v.prepared_by ? personName(v.prepared_by) : '—'} · onaylayan ${personName(v.approved_by)}${v.active ? '' : ' · pasif'}`}),
+      h('div', {text: `İştah ${v.appetite} · tolerans ${v.tolerance}${v.appetite_tl ? ' · ' + fmt.money(v.appetite_tl) + ' TL' : ''} · ${v.statement}`}), v.note ? h('div', {class: 'muted small', text: v.note}) : null)))
+      : h('div', {class: 'muted small', text: 'Henüz onaylanmış sürüm yok.'})));
+  const buttons = [
+    META.def('supplier_risks') && a.status === 'approved' ? btn(S.me?.role === 'ADMIN' && a.active ? 'Risklere uygula' : 'Etkilenen riskler', () => appetiteAffected(a), 'secondary') : null,
+    admin && !pending ? btn(a.status === 'approved' ? 'Değişiklik öner' : 'Düzenle', () => recordForm('risk_appetites', a, {only: APPETITE_FORM, onsaved: reload,
+      extra: a.status === 'approved' ? h('div', {class: 'notice wide', text: 'Onaylı beyandaki değişiklik öneri olarak kaydedilir; başka bir Yönetici onaylayınca yeni sürüm olarak yürürlüğe girer.'}) : null}), 'secondary') : null,
+    admin && pending && mine ? btn('Önerimi geri çek', async () => { if (await confirmDialog('Öneriyi geri çek', 'Önerdiğiniz değişiklik geri çekilir; yürürlükteki beyan aynen kalır.', 'Geri çek')) { await decide('withdraw'); toast('Öneri geri çekildi'); } }, 'secondary') : null,
+    admin && awaiting && !mine ? btn(draft ? 'İade et' : 'Reddet', () => transition((draft ? 'Taslağı iade et: ' : 'Değişikliği reddet: ') + a.code, 'Gerekçe hazırlayana bildirilir ve denetim izine yazılır.', 'Gerekçe (en az 10 karakter)', draft ? 'İade et' : 'Reddet',
+      async note => { await decide('reject', note); toast(draft ? 'Taslak iade edildi' : 'Öneri reddedildi'); }), 'secondary') : null,
+    admin && awaiting && !mine ? btn('Onayla', () => transition('Onayla: ' + a.code, draft ? 'Beyan onaylandığı anda yürürlüğe girer; yeni risklerin iştah eşiği buradan gelir. Mevcut riskler için "Risklere uygula" kullanılır.' : 'Değişiklik onaylandığı anda yeni sürüm olarak yürürlüğe girer.',
+      'Not (isteğe bağlı)', 'Onayla', async note => { await decide('approve', note); toast('Onaylandı; beyan yürürlükte'); }, {required: false})) : null,
+    admin && awaiting && mine ? h('span', {class: 'muted small', text: 'Kendi hazırladığınızı veya önerdiğinizi onaylayamazsınız; başka bir Yönetici karar verir.'}) : null];
+  Drawer.open(`${a.code} · ${META.option('risk_appetites', 'category', a.category)}`, body, buttons, 'Risk iştahı beyanı');
+};
+
+// RSK-AN-24 (K-066): risk işleme faaliyeti DÖF gibi doğrulamadan geçer; doğrulayan faaliyet sahibinden farklıdır
+FORM_SKIP.risk_actions = ['code', 'status', 'resolution', 'verification_note'];
+DETAILS.risk_actions = async function riskActionDetail(id) {
+  await list('supplier_risks');
+  let a; try { a = await api(`risk_actions/${id}`); } catch (e) { toast(e.message, false); return; }
+  const risk = await api(`supplier_risks/${a.risk_id}`).catch(() => null);
+  const can = META.def('risk_actions')?.can_write; const reload = () => { refreshList('risk_actions'); DETAILS.risk_actions(id); };
+  const patch = body => api(`risk_actions/${id}`, {method: 'PATCH', body}).then(() => { toast('Kaydedildi'); reload(); });
+  const done = ['completed', 'cancelled'].includes(a.status); const steps = ['open', 'in_progress', 'validation', 'completed'];
+  const verifier = can && S.me.username !== a.owner && (META.can('manage') || (risk && risk.owner === S.me.username));
+  const body = h('div', {},
+    h('div', {class: 'steps'}, steps.map((st, i) => h('span', {class: 'step' + (st === a.status ? ' on' : steps.indexOf(st) < steps.indexOf(a.status) || a.status === 'completed' ? ' done' : '')},
+      h('b', {text: a.status === 'completed' || steps.indexOf(st) < steps.indexOf(a.status) ? '✓' : String(i + 1)}), META.option('risk_actions', 'status', st)))),
+    a.status === 'cancelled' ? h('div', {class: 'notice', text: 'Faaliyet iptal edildi.'}) : null,
+    !done && a.due_date < today() ? h('div', {class: 'notice bad', text: 'Hedef tarih geçti.'}) : null,
+    a.status === 'validation' && !verifier ? h('div', {class: 'notice', text: `Etkinliği risk sahibi (${risk ? personName(risk.owner) : '—'}), Tedarikçi Yöneticisi veya Yönetici doğrular; faaliyet sahibi kendi faaliyetini doğrulayamaz.`}) : null,
+    section('Faaliyet', kv([['Risk', h('a', {href: '#/r/supplier_risks/' + a.risk_id, text: titleOf(refRecord('supplier_risks', a.risk_id))})], ['Açıklama', a.description], ['Sahip', personName(a.owner)],
+      ['Hedef tarih', fmt.date(a.due_date)], ['Öncelik', display('risk_actions', 'priority', a.priority)]])),
+    section('Sonuç ve doğrulama', kv([['Yapılanlar', a.resolution], ['Doğrulayan', a.verified_by ? personName(a.verified_by) : null], ['Doğrulama zamanı', fmt.datetime(a.verified_at)],
+      ['Doğrulama notu', a.verification_note], ['Kapanış', fmt.datetime(a.closed_at)]])));
+  const buttons = done || !can ? [] : [
+    btn('Düzenle', () => recordForm('risk_actions', a, {skip: FORM_SKIP.risk_actions, onsaved: reload}), 'secondary'),
+    a.status === 'open' ? btn('Başla', () => patch({status: 'in_progress'}), 'secondary') : null,
+    ['open', 'in_progress'].includes(a.status) ? btn('İptal et', () => transition('Faaliyeti iptal et: ' + a.code, 'İptal gerekçesi doğrulama notuna yazılır.', 'İptal gerekçesi', 'İptal et', note => patch({status: 'cancelled', verification_note: note})), 'secondary') : null,
+    ['open', 'in_progress'].includes(a.status) ? btn('Doğrulamaya gönder', () => transition('Etkinlik doğrulamasına gönder: ' + a.code, 'Ne yapıldığını ve kanıtın nerede olduğunu yazın.', 'Yapılanlar', 'Gönder', note => patch({status: 'validation', resolution: note}), {value: a.resolution})) : null,
+    a.status === 'validation' && verifier ? btn('Etkinliği doğrula', () => transition('Etkinliği doğrula: ' + a.code, 'Önlemin riski gerçekten azalttığını nasıl doğruladınız? (yeniden test, gözlem, kanıt)', 'Doğrulama notu', 'Doğrula ve tamamla', note => patch({status: 'completed', verification_note: note}))) : null,
+    a.status === 'validation' && verifier ? btn('Geri gönder', () => transition('Faaliyeti geri gönder: ' + a.code, 'Etkinlik doğrulanamadı; faaliyet "Devam ediyor" durumuna döner. Gerekçe doğrulama notuna yazılır.', 'Gerekçe', 'Geri gönder', note => patch({status: 'in_progress', verification_note: note})), 'secondary') : null];
+  Drawer.open(a.code + ' · ' + a.title, body, buttons, 'Risk işleme faaliyeti');
+};
+CREATE.risk_actions = defaults => recordForm('risk_actions', null, {skip: FORM_SKIP.risk_actions, defaults: {priority: 'medium', ...defaults},
+  extra: h('div', {class: 'notice wide', text: 'Faaliyet tamamlanınca sahibi yapılanları yazıp "Doğrulamaya gönder" der; etkinliği faaliyet sahibinden farklı biri (risk sahibi, Tedarikçi Yöneticisi veya Yönetici) doğrular.'}),
+  onsaved: async r => {
+    refreshList('risk_actions');
+    const risk = defaults.risk_id ? await api(`supplier_risks/${defaults.risk_id}`).catch(() => null) : null;
+    // RSK-AN-27 (K-066): ilk faaliyetle açık risk işleme alınabilir
+    if (risk && risk.status === 'open' && canWrite('supplier_risks') && await confirmDialog('Riski işleme al', `${risk.code} için işleme faaliyeti eklendi. Risk durumu "Aksiyon alınıyor" olsun mu?`, 'İşleme al')) {
+      await api(`supplier_risks/${risk.id}`, {method: 'PATCH', body: {status: 'in_treatment', response_strategy: risk.response_strategy || 'mitigate'}}); toast('Risk işleme alındı');
+    }
+    if (defaults.risk_id && DETAILS.supplier_risks) DETAILS.supplier_risks(defaults.risk_id, 'actions'); else openRecord('risk_actions', r.id);
+  }});
 
 // denetim
 const AUDIT_FIELDS = ['name', 'kind', 'supplier_id', 'audit_objective', 'scope', 'planned_start', 'planned_end', 'lead_auditor', 'auditors', 'auditees'];

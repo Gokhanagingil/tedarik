@@ -812,6 +812,12 @@ def record_execution(db, principal, data, source=None):
                  control["id"], execution_id, audit_id, data.get("details") or "", severity, control["owner"],
                  due.isoformat(), now, "system" if source == "system" else principal.username if not machine else "mcp",
                  now)).lastrowid
+        from .risks import flag_reassessment        # RSK-AN-20 (K-066): bağlı risk yeniden değerlendirilmeli
+        for link in rows(db, "SELECT risk_id FROM tdr_control_risks WHERE control_id=?", (control["id"],)):
+            flag_reassessment(db, link["risk_id"], f"Bağlı kontrol {control['code']} ({control['name']}) testi "
+                              f"{executed_at[:10]} tarihinde başarısız oldu; kontrolün etkinliğini ve artık riski gözden geçirin.",
+                              principal, dedupe=f"risk.reassessment_needed:control:{control['id']}:{link['risk_id']}:{executed_at[:10]}",
+                              since=executed_at)
     audit.log(db, principal, "EXECUTE", CONTROLS.name, control["id"],
               {"execution_id": execution_id, "status": status, "source": source, "finding_id": finding_id})
     return {"execution_id": execution_id, "finding_id": finding_id, "finding_repeated": repeated}

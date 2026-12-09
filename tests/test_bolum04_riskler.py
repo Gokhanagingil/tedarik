@@ -38,6 +38,13 @@ class RiskTabani(Base):
             "status": "accepted", "response_strategy": "accept", "review_date": day(120),
             "decision_rationale": "Artık risk iştah içinde; yıllık gözden geçirilecek", "assessment_id": last["id"]})
 
+    def approve_appetite(self, statement):
+        """K-066 (RSK-AN-01): iştah beyanı ve değişikliği ikinci Yöneticinin onayıyla yürürlüğe girer."""
+        if not hasattr(self, "_second"):
+            self._second = self.make(role="ADMIN", user="ikinci.yonetici")
+        return self.ok("POST", f"/risk_appetites/{statement}/decide", {"decision": "approve", "note": "Kurul onayı"},
+                       app=self._second)
+
     def policy(self, code, value):
         row = next(p for p in self.ok("GET", "/policies?limit=500") if p["code"] == code)
         return self.call("PATCH", f"/policies/{row['id']}", {"change_reason": "Test değişikliği gerekçesi", "value_json": json.dumps(value)})
@@ -47,6 +54,7 @@ class IstahBeyani(RiskTabani):
     def test_beyan_degisikligi_risklere_uygulanir(self):          # RSK-AN-03
         statement = self.ok("POST", "/risk_appetites", {"category": "security", "appetite": 8, "tolerance": 12,
                                                         "statement": "Bilgi güvenliğinde orta iştah"})["id"]
+        self.approve_appetite(statement)
         assessed, fresh, other = self.risk(), self.risk(title="Erişim kayıtları tutulmuyor"), self.risk(category="legal")
         self.assess(assessed)
         accepted = self.risk(title="Eski sürüm şifreleme", likelihood=2, impact=2)
@@ -54,6 +62,7 @@ class IstahBeyani(RiskTabani):
         self.accept(accepted)
         self.assertEqual(self.ok("GET", f"/supplier_risks/{fresh}")["appetite"], 8)
         self.ok("PATCH", f"/risk_appetites/{statement}", {"appetite": 6})
+        self.approve_appetite(statement)
         affected = self.ok("GET", f"/risk_appetites/{statement}/affected")
         self.assertEqual(({r["id"] for r in affected["risks"]}, affected["applicable"], affected["accepted"]),
                          ({assessed, fresh, accepted}, 2, 1))
@@ -82,11 +91,12 @@ class IstahBeyani(RiskTabani):
         self.assertEqual(status, 409)
         self.assertIn("yeniden değerlendirin", reply["error"])
         self.ok("PATCH", f"/risk_appetites/{statement}", {"active": 0})
+        self.approve_appetite(statement)
         self.assertEqual(self.call("POST", f"/risk_appetites/{statement}/apply", {})[0], 409)
 
     def test_kategori_degisince_istah_yeni_kategoriden(self):    # RSK-AN-03
-        self.ok("POST", "/risk_appetites", {"category": "privacy", "appetite": 5, "tolerance": 8,
-                                            "statement": "Kişisel veride düşük iştah"})
+        self.approve_appetite(self.ok("POST", "/risk_appetites", {"category": "privacy", "appetite": 5, "tolerance": 8,
+                                                                  "statement": "Kişisel veride düşük iştah"})["id"])
         manager = self.make(role="SUPPLIER_MANAGER", user="okan")
         risk = self.risk(category="technology")
         self.assess(risk)
@@ -266,7 +276,8 @@ class DovizliKayip(RiskTabani):
         self.ok("POST", "/supplier_risks", {"title": "x", "category": "technology", "owner": "a", "entity_name": "y"})
         risk = self.risk()
         self.ok("POST", f"/supplier_risks/{risk}/quantify", {"freq_min": 0.1, "freq_likely": 0.2, "freq_max": 0.5,
-                                                             "loss_min": 1000, "loss_likely": 5000, "loss_max": 20000})
+                                                             "loss_min": 1000, "loss_likely": 5000, "loss_max": 20000,
+                                                             "basis": "expert", "rationale": "Uzman çalıştayı tahmini"})
         self.assertEqual(self.ok("GET", "/risks/quant-summary")["actual_losses_12m"], 54000.0)
         with self.db() as db:                                   # eski sürümden kalan TL kaydı açılışta TL karşılığını alır
             db.execute("UPDATE tdr_loss_events SET currency='TRY', fx_rate=NULL, net_loss_try=NULL WHERE id=?", (usd["id"],))
@@ -275,7 +286,8 @@ class DovizliKayip(RiskTabani):
 
 
 class NicelPortfoy(RiskTabani):
-    BODY = {"freq_min": 0.5, "freq_likely": 1, "freq_max": 3, "loss_min": 100000, "loss_likely": 400000, "loss_max": 2000000}
+    BODY = {"freq_min": 0.5, "freq_likely": 1, "freq_max": 3, "loss_min": 100000, "loss_likely": 400000, "loss_max": 2000000,
+            "basis": "mixed", "rationale": "Kayıp verisi ve uzman görüşü birlikte (sentetik)"}
 
     def test_benzetim_sayisi_dogrulanir(self):                       # RSK-AN-49
         for bad in (0, -5, 999, 50001, "10000", 2.5):

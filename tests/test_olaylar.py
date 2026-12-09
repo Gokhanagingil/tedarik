@@ -115,7 +115,7 @@ class NicelRisk(Base):
         bad = {"freq_min": 1, "freq_likely": 0.5, "freq_max": 2, "loss_min": 1, "loss_likely": 2, "loss_max": 3}
         self.assertEqual(self.call("POST", f"/supplier_risks/{risk}/quantify", bad)[0], 400)
         body = {"freq_min": 0.1, "freq_likely": 0.3, "freq_max": 1, "loss_min": 500000, "loss_likely": 2000000,
-                "loss_max": 15000000}
+                "loss_max": 15000000, "basis": "external", "rationale": "Sektör kayıp verisi raporu (sentetik)"}
         a = self.ok("POST", f"/supplier_risks/{risk}/quantify", body)
         b = self.ok("POST", f"/supplier_risks/{risk}/quantify", body)
         self.assertEqual(a["mean_loss"], b["mean_loss"])                        # aynı girdi, aynı sonuç

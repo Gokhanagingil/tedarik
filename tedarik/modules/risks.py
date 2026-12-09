@@ -17,6 +17,7 @@ bağlıdır. Tablo ve uç nokta adı (`supplier_risks`) MCP sözleşmesi bozulma
 Azaltıcı önlem bir GRC kontrolüne dayanıyorsa `control_ref` alanına kontrol kodu yazılır; grc modülü açıksa
 riskin bağlı kontrolleri ve son test sonuçları risk bağlamında görünür.
 """
+import hashlib
 import json
 from datetime import date, timedelta
 from decimal import Decimal
@@ -25,12 +26,16 @@ from .. import audit, auth as authz, crud
 from ..db import one, rows, utcnow
 from ..http import API, guard_readonly
 from ..schema import Resource, fk
-from .core import POLICY_EFFECTS, POLICY_RULES, default_company, engagement_or_supplier, policy, via
+from . import reminder
+from .core import (POLICY_EFFECTS, POLICY_RULES, add_months, choice_rule, default_company, engagement_or_supplier, human,
+                   int_rule, keyed_ints_rule, policy, via)
 
 M = "risks"
-WEIGHTS = {"low": Decimal("0.2"), "medium": Decimal("0.4"), "high": Decimal("0.6")}
+WEIGHTS = {"low": Decimal("0.2"), "medium": Decimal("0.4"), "high": Decimal("0.6")}     # varsayılan; politika değiştirir
+MITIGATION_WEIGHTS = {"low": 20, "medium": 40, "high": 60, "partial_pct": 50}           # `risk.mitigation_weights` (%)
+REVIEW_MONTHS = {"low": 12, "medium": 12, "high": 6, "critical": 3}                     # `risk.review_months`
 TERMINAL = ("accepted", "closed")
-DECISION_INPUT = {"assessment_id", "decision_rationale", "exception_rationale", "closure_reason"}
+DECISION_INPUT = {"assessment_id", "decision_rationale", "exception_rationale", "closure_reason", "tolerance_reference"}
 CLOSURE_REASONS = ("eliminated", "activity_ended", "transferred", "merged")
 STATEMENT = ("owner", "cause", "risk_event", "consequence")
 SNAPSHOT = ("code", "title", "supplier_id", "engagement_id", "entity_name", "company_id", "process_id", "owner", "cause", "risk_event", "consequence",
@@ -65,11 +70,11 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     "risk_type": "TEXT NOT NULL DEFAULT 'threat'", "source": "TEXT NOT NULL DEFAULT 'manual'", "impact_area": "TEXT",
     "target_likelihood": "INTEGER", "target_impact": "INTEGER", "consulted": "TEXT",
     "inherent_score": "INTEGER", "residual_score": "REAL", "risk_level": "TEXT", "last_assessed_at": "TIMESTAMP",
-    "needs_reassessment": "INTEGER NOT NULL DEFAULT 0", "ale": "DECIMAL", "quantified_at": "TIMESTAMP",
-    "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "needs_reassessment": "INTEGER NOT NULL DEFAULT 0", "reassessment_reason": "TEXT", "ale": "DECIMAL",
+    "quantified_at": "TIMESTAMP", "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, write="write", api=("list", "get", "create"), search=("code", "title"), machine="r", code_prefix="RSK",
     readonly=("origin_ref", "source", "inherent_score", "residual_score", "risk_level", "last_assessed_at",
-              "needs_reassessment", "ale", "quantified_at", "closed_at"),
+              "needs_reassessment", "reassessment_reason", "ale", "quantified_at", "closed_at"),
     indexes=(("company_id", "status"),),
     enums={"category": CATEGORIES, "status": ("open", "in_treatment", "accepted", "closed"),
            "response_strategy": ("mitigate", "avoid", "transfer", "accept", "exploit"),
@@ -89,7 +94,7 @@ DECISIONS = Resource("risk_decisions", "Risk Kararları", {
     "from_status": "TEXT NOT NULL", "to_status": "TEXT NOT NULL", "actor": "TEXT NOT NULL",
     "actor_role": "TEXT NOT NULL", "decided_at": "TIMESTAMP NOT NULL", "rationale": "TEXT NOT NULL",
     "exception_rationale": "TEXT", "residual": "REAL", "appetite": "INTEGER", "review_date": "DATE",
-    "closure_reason": "TEXT"},
+    "closure_reason": "TEXT", "tolerance": "INTEGER", "tolerance_reference": "TEXT"},
     module=M, write="admin", api=("list", "get"), search=(), immutable=True,
     enums={"closure_reason": CLOSURE_REASONS})
 
@@ -97,8 +102,9 @@ ACTIONS = Resource("risk_actions", "Risk İşleme Faaliyetleri", {
     "code": "TEXT NOT NULL UNIQUE", "risk_id": fk("supplier_risks"), "title": "TEXT NOT NULL",
     "description": "TEXT", "owner": "TEXT NOT NULL", "due_date": "DATE NOT NULL",
     "priority": "TEXT NOT NULL DEFAULT 'medium'", "status": "TEXT NOT NULL DEFAULT 'open'",
-    "resolution": "TEXT", "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL"},
-    module=M, write="write", search=("code", "title"), readonly=("closed_at",), code_prefix="RIF",
+    "resolution": "TEXT", "verification_note": "TEXT", "verified_by": "TEXT", "verified_at": "TIMESTAMP",
+    "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, write="write", search=("code", "title"), readonly=("closed_at", "verified_by", "verified_at"), code_prefix="RIF",
     enums={"priority": ("low", "medium", "high", "critical"),
            "status": ("open", "in_progress", "validation", "completed", "cancelled")})
 
@@ -110,23 +116,54 @@ CRITERIA = Resource("risk_criteria", "Risk Kriterleri", {
 
 APPETITES = Resource("risk_appetites", "Risk İştahı", {
     "code": "TEXT NOT NULL UNIQUE", "category": "TEXT NOT NULL UNIQUE", "appetite": "INTEGER NOT NULL",
-    "tolerance": "INTEGER NOT NULL", "statement": "TEXT NOT NULL", "approved_by": "TEXT", "approved_on": "DATE",
+    "tolerance": "INTEGER NOT NULL", "appetite_tl": "DECIMAL", "statement": "TEXT NOT NULL",
+    "approval_reference": "TEXT", "status": "TEXT NOT NULL DEFAULT 'approved'", "version": "INTEGER",
+    "prepared_by": "TEXT", "approved_by": "TEXT", "approved_on": "DATE", "review_note": "TEXT",
+    "pending_json": "TEXT", "pending_by": "TEXT", "pending_at": "TIMESTAMP",
     "review_date": "DATE", "active": "INTEGER NOT NULL DEFAULT 1"},
-    module=M, write="admin", code_prefix="RIS", search=("code", "statement"), enums={"category": CATEGORIES})
+    module=M, write="admin", code_prefix="RIS", search=("code", "statement"),
+    readonly=("status", "version", "prepared_by", "approved_by", "approved_on", "review_note", "pending_json", "pending_by",
+              "pending_at"),
+    enums={"category": CATEGORIES, "status": ("draft", "returned", "approved")})
+
+# RSK-AN-01 (K-066): onaylı beyanın her sürümü değiştirilemez kayıttır (hazırlayan, onaylayan, eşikler, metin)
+APPETITE_VERSIONS = Resource("risk_appetite_versions", "Risk İştahı Sürümleri", {
+    "appetite_id": fk("risk_appetites"), "version": "INTEGER NOT NULL", "category": "TEXT NOT NULL",
+    "appetite": "INTEGER NOT NULL", "tolerance": "INTEGER NOT NULL", "appetite_tl": "DECIMAL", "statement": "TEXT NOT NULL",
+    "approval_reference": "TEXT", "review_date": "DATE", "active": "INTEGER NOT NULL DEFAULT 1", "prepared_by": "TEXT",
+    "approved_by": "TEXT NOT NULL", "approved_at": "TIMESTAMP NOT NULL", "note": "TEXT"},
+    module=M, write="admin", api=("list", "get"), search=("statement",), immutable=True,
+    unique=(("appetite_id", "version"),), enums={"category": CATEGORIES})
 
 CYCLES = Resource("risk_cycles", "Risk Değerlendirme Dönemleri", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "company_id": fk("companies", False),
     "period_start": "DATE NOT NULL", "period_end": "DATE NOT NULL", "status": "TEXT NOT NULL DEFAULT 'planned'",
-    "owner": "TEXT", "scope": "TEXT", "description": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
+    "owner": "TEXT", "scope": "TEXT", "description": "TEXT", "closed_at": "TIMESTAMP", "result_json": "TEXT",
+    "created_at": "TIMESTAMP NOT NULL"},
     module=M, write="manage", code_prefix="RDD", code_yearly=True, search=("code", "name"),
-    enums={"status": ("planned", "open", "closed")})
+    readonly=("closed_at", "result_json"), enums={"status": ("planned", "open", "closed")})
+
+# RSK-AN-32 (K-066): "gözden geçirildi, değişiklik yok" kaydı; sonraki tarih `risk.review_months` sınırındadır
+REVIEWS = Resource("risk_reviews", "Risk Gözden Geçirmeleri", {
+    "risk_id": fk("supplier_risks"), "reviewed_at": "TIMESTAMP NOT NULL", "reviewer": "TEXT NOT NULL",
+    "note": "TEXT NOT NULL", "status": "TEXT NOT NULL", "risk_level": "TEXT", "residual": "REAL",
+    "previous_review_date": "DATE", "next_review_date": "DATE NOT NULL"},
+    module=M, write="write", api=("list", "get"), search=("note",), immutable=True)
+
+# RSK-AN-55 (K-066): yönetime sunulan tarihli risk raporu; içerik ve özeti (SHA-256) değiştirilemez
+REPORTS = Resource("risk_reports", "Risk Raporları", {
+    "code": "TEXT NOT NULL UNIQUE", "title": "TEXT NOT NULL", "company_id": fk("companies", False),
+    "as_of": "DATE NOT NULL", "note": "TEXT", "content_json": "TEXT NOT NULL", "sha256": "TEXT NOT NULL",
+    "created_by": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, write="manage", api=("list", "get"), search=("code", "title"), code_prefix="RRP", code_yearly=True,
+    immutable=True, write_roles=("SUPPLIER_MANAGER", "ADMIN"))       # yazma yalnızca `POST /risk_reports` (mühür) ucundan
 
 KRIS = Resource("kris", "Anahtar Risk Göstergeleri", {
     "code": "TEXT NOT NULL UNIQUE", "risk_id": fk("supplier_risks"), "name": "TEXT NOT NULL", "unit": "TEXT",
     "direction": "TEXT NOT NULL DEFAULT 'higher_worse'", "threshold_amber": "REAL NOT NULL",
     "threshold_red": "REAL NOT NULL", "frequency": "TEXT NOT NULL DEFAULT 'monthly'", "owner": "TEXT",
     "description": "TEXT", "last_value": "REAL", "last_status": "TEXT", "last_measured_at": "DATE",
-    "active": "INTEGER NOT NULL DEFAULT 1"},
+    "active": "INTEGER NOT NULL DEFAULT 1", "created_at": "TIMESTAMP"},
     module=M, write="write", code_prefix="KRI", search=("code", "name"), machine="r",
     readonly=("last_value", "last_status", "last_measured_at"),
     enums={"direction": ("higher_worse", "lower_worse"), "frequency": ("weekly", "monthly", "quarterly"),
@@ -212,14 +249,35 @@ def overview_filter(query, alias="r"):
     return where, params
 
 
+def statement_of(db, category):
+    """Kategorinin etkin ve onaylı iştah beyanı (RSK-AN-01: taslak veya iade edilmiş beyan etki doğurmaz)."""
+    return one(db, "SELECT * FROM tdr_risk_appetites WHERE category=? AND active=1 AND status='approved'", (category,))
+
+
 def derived_appetite(db, category):
-    """Kategorinin etkin iştah beyanındaki eşik; beyan yoksa `risk.default_appetite` (RSK-İK-07)."""
-    row = one(db, "SELECT appetite FROM tdr_risk_appetites WHERE category=? AND active=1", (category,))
+    """Kategorinin etkin, onaylı iştah beyanındaki eşik; beyan yoksa `risk.default_appetite` (RSK-İK-07)."""
+    row = statement_of(db, category)
     return row["appetite"] if row else int(policy(db, "risk.default_appetite", 9))
+
+
+def review_months(db, level):
+    """Seviyeye göre en uzun gözden geçirme aralığı (ay, RSK-AN-32): `risk.review_months`."""
+    value = policy(db, "risk.review_months", REVIEW_MONTHS)
+    value = value if isinstance(value, dict) else REVIEW_MONTHS
+    months = value.get(level or "medium", REVIEW_MONTHS.get(level or "medium", 12))
+    return months if type(months) is int and months > 0 else REVIEW_MONTHS.get(level or "medium", 12)
+
+
+def review_limit(db, level, start=None):
+    """Seviyenin politikadaki aralığına göre en geç gözden geçirme tarihi."""
+    return add_months(start or date.today(), review_months(db, level))
 
 
 def _risk_fields(db, data, current, principal):
     merged = {**(current or {}), **data}
+    if current is None and human(principal) and merged.get("status", "open") in TERMINAL:
+        # RSK-AN-09 (K-066): içe aktarımla da olsa kabul ve kapanış karar kaydıyla yapılır
+        raise crud.Invalid("Yeni risk Açık veya İşlemde durumunda kaydedilir; kabul ve kapanış karar kaydıyla yapılır")
     if not merged.get("company_id"):
         company = default_company(db)
         if company is None:
@@ -249,6 +307,10 @@ def _risk_fields(db, data, current, principal):
         raise crud.Invalid("Hedef risk, içsel riskten yüksek olamaz")
     if merged.get("response_strategy") == "exploit" and merged.get("risk_type") != "opportunity":
         raise crud.Invalid("'Fırsatı değerlendir' yanıtı yalnızca fırsat türündeki risklerde seçilir")
+    if data.get("catalog_id") and (current is None or data["catalog_id"] != current.get("catalog_id")):
+        scenario = one(db, "SELECT active FROM tdr_risk_catalog WHERE id=?", (data["catalog_id"],))
+        if scenario is not None and not scenario["active"]:        # RSK-AN-05 (K-066)
+            raise crud.Invalid("Pasif senaryodan risk açılamaz; senaryoyu etkinleştirin veya başka senaryo seçin")
     if current is None:
         data["source"] = ("survey" if merged.get("origin_ref", "") and str(merged["origin_ref"]).startswith("survey")
                           else "cmdb_rule" if str(merged.get("origin_ref") or "").startswith("cmdb:")
@@ -262,6 +324,10 @@ def _risk_fields(db, data, current, principal):
         value = merged.get(field, 3)
         if type(value) is not int or not 1 <= value <= 5:
             raise crud.Invalid("Olasılık ve etki 1–5 arasında olmalı")
+    if current is None and not merged.get("review_date"):
+        # RSK-AN-32 (K-066): gözden geçirme tarihi verilmezse içsel seviyenin politikadaki aralığından gelir
+        level = level_of(db, merged.get("likelihood", 3) * merged.get("impact", 3))
+        data["review_date"] = merged["review_date"] = review_limit(db, level).isoformat()
     if merged.get("review_date"):
         try:
             if date.fromisoformat(merged["review_date"]).isoformat() != merged["review_date"]:
@@ -293,8 +359,13 @@ def _risk_scores(db, data, current, principal):
     if current is not None and residual is not None and \
             any(k in data and int(data[k]) != int(current[k]) for k in ("likelihood", "impact", "appetite")):
         data["needs_reassessment"] = 1
+        data["reassessment_reason"] = "Olasılık, etki veya iştah eşiği son değerlendirmeden sonra değişti"
     if current is not None and "status" in data and data["status"] != current["status"]:
         data["closed_at"] = utcnow() if data["status"] == "closed" else None
+    if current is not None and human(principal) and current["status"] in TERMINAL \
+            and data.get("status", current["status"]) in TERMINAL and _changed(current, {**current, **data}):
+        # karar verilmiş risk hiçbir yoldan (ör. içe aktarma) yeniden açılmadan değişmez (RSK-AN-09, K-066)
+        raise crud.Conflict("Karar verilmiş riski değiştirmeden önce yeniden açın")
 
 
 def origin_risk(db, ref):
@@ -382,6 +453,12 @@ def decide(db, current, proposal, details, principal):
         if status == "accepted" and (proposal.get("response_strategy") != "accept" or not proposal.get("review_date")
                                      or proposal["review_date"] < date.today().isoformat()):
             raise crud.Invalid("Kabul stratejisini ve geçerli bir gözden geçirme tarihini seçin")
+        if status == "accepted" and human(principal):                 # RSK-AN-32 (K-066): kabulde en geç tarih politikadan
+            level = proposal.get("risk_level") or current["risk_level"]
+            limit = review_limit(db, level)
+            if proposal["review_date"] > limit.isoformat():
+                raise crud.Invalid(f"Bu seviyedeki risk en geç {limit.isoformat()} tarihinde yeniden gözden geçirilir "
+                                   f"(risk.review_months: {review_months(db, level)} ay)")
         if status == "closed" and one(db, "SELECT 1 AS x FROM tdr_risk_actions WHERE risk_id=? "
                                           "AND status NOT IN ('completed','cancelled')", (current["id"],)):
             raise crud.Conflict("Açık işleme faaliyeti olan risk kapatılamaz")
@@ -393,6 +470,21 @@ def decide(db, current, proposal, details, principal):
             exception = _text(exception, "Risk iştahının aşılması için ayrı istisna gerekçesi gerekli")
         elif exception:
             raise crud.Invalid("İstisna yalnızca iştah üzerindeki riskin kabulünde kullanılabilir")
+        statement = statement_of(db, proposal.get("category"))
+        tolerance = statement["tolerance"] if statement else None
+        over_tolerance = status == "accepted" and tolerance is not None and last["residual"] > tolerance
+        if over_tolerance:
+            # RSK-AN-02 (K-066): tolerans iştahın üst sınırıdır; aşan riskin kabulü politikaya göre yasak ya da üst onaylı
+            if policy(db, "risk.above_tolerance_acceptance", "block") != "senior_approval":
+                raise crud.Conflict(f"Artık risk ({last['residual']:g}) kategorinin tolerans sınırını ({tolerance}) aşıyor; "
+                                    "tolerans üstü risk kabul edilemez. Riski işleyip yeniden değerlendirin")
+            if principal.role != "ADMIN" or same_person:
+                raise crud.Forbidden("Tolerans üstü kabulü değerlendirmeyi yapandan farklı bir yönetici kaydeder")
+            details["tolerance_reference"] = _text(details.get("tolerance_reference"),
+                                                   "Tolerans üstü kabul için üst yönetim onayının dayanağını yazın "
+                                                   "(karar numarası ve tarihi)")
+        elif details.get("tolerance_reference"):
+            raise crud.Invalid("Üst onay dayanağı yalnızca tolerans üstü riskin kabulünde girilir")
         closure = details.get("closure_reason") or None
         if closure is not None and (status != "closed" or closure not in CLOSURE_REASONS):
             raise crud.Invalid("Kapanış nedeni yalnızca kapanışta ve listeden seçilir")
@@ -403,14 +495,17 @@ def decide(db, current, proposal, details, principal):
             if closure is None:
                 raise crud.Invalid("İştah üstündeki riskin kapanış nedenini seçin (ortadan kalktı, faaliyet sona erdi, "
                                    "devredildi, birleştirildi)")
+    if reopening:
+        tolerance = None
     return db.execute(
         "INSERT INTO tdr_risk_decisions (risk_id, assessment_id, from_status, to_status, actor, actor_role, "
-        "decided_at, rationale, exception_rationale, residual, appetite, review_date, closure_reason) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "decided_at, rationale, exception_rationale, residual, appetite, review_date, closure_reason, tolerance, "
+        "tolerance_reference) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (current["id"], last["id"] if last else None, old, status, principal.username,
          principal.role, utcnow(), rationale, exception or None, last["residual"] if last else None,
          last["appetite"] if last else None, proposal.get("review_date"),
-         None if reopening else details.get("closure_reason") or None)).lastrowid
+         None if reopening else details.get("closure_reason") or None, tolerance,
+         None if reopening else details.get("tolerance_reference") or None)).lastrowid
 
 
 def update_risk(c):
@@ -457,8 +552,31 @@ def _control_of(db, item):
     return {**control, "last_status": last["status"] if last else None, "last_executed_at": last["executed_at"] if last else None}
 
 
+def weights_of(db):
+    """Önlem katkı ağırlıkları ve kısmen etkili önlemin oranı (RSK-AN-16, K-066): `risk.mitigation_weights` (%).
+    Dönüş: ({low, medium, high} → 0-1, kısmen oranı 0-1). Geçersiz kayıtlı değer varsayılana döner."""
+    value = policy(db, "risk.mitigation_weights", MITIGATION_WEIGHTS) if db is not None else MITIGATION_WEIGHTS
+    try:
+        _weights_rule(value)
+    except crud.Invalid:
+        value = MITIGATION_WEIGHTS
+    return ({k: Decimal(value[k]) / 100 for k in ("low", "medium", "high")}, Decimal(value["partial_pct"]) / 100)
+
+
+def _weights_rule(value):
+    keys = ("low", "medium", "high", "partial_pct")
+    if not isinstance(value, dict) or set(value) != set(keys) or any(type(value[k]) is not int for k in keys):
+        raise crud.Invalid("Değer {\"low\": 20, \"medium\": 40, \"high\": 60, \"partial_pct\": 50} biçiminde tamsayı "
+                           "yüzdeler olmalı")
+    if any(not 1 <= value[k] <= 100 for k in keys):
+        raise crud.Invalid("Ağırlıklar ve kısmen etkili oranı 1–100 arasında olmalı (%)")
+    if not value["low"] <= value["medium"] <= value["high"]:
+        raise crud.Invalid("Ağırlıklar düşük ≤ orta ≤ yüksek sırasında olmalı")
+
+
 def contribution(mitigations, db=None, app=None):
-    """Azaltıcı önlemlerin toplam katkısı (0-1). Kısmen etkili önlem ağırlığının yarısını verir.
+    """Azaltıcı önlemlerin toplam katkısı (0-1). Ağırlıklar ve kısmen etkili önlemin oranı `risk.mitigation_weights`
+    politikasındadır (varsayılan düşük %20, orta %40, yüksek %60, kısmen etkili yarısı; RSK-AN-16).
 
     `db` verilirse toplam `risk.max_mitigation_pct` ile sınırlanır (varsayılan %80). Uyum modülü açıkken (`app`)
     önlem bir kontrole dayanabilir (`control_id` veya `control_ref` kodu): kontrol bulunmalıdır; pasif ya da son
@@ -467,6 +585,7 @@ def contribution(mitigations, db=None, app=None):
     if not isinstance(mitigations, list) or len(mitigations) > 50:
         raise crud.Invalid("mitigations en fazla 50 öğelik liste olmalı")
     grc = db is not None and app is not None and app.enabled("grc")
+    weights, partial = weights_of(db)
     total, items = Decimal(0), []
     for item in mitigations:
         if not isinstance(item, dict) or item.get("weight") not in WEIGHTS:
@@ -474,7 +593,7 @@ def contribution(mitigations, db=None, app=None):
         effectiveness = item.get("effectiveness", "effective")
         if effectiveness not in ("effective", "partial"):
             raise crud.Invalid("effectiveness: effective | partial")
-        value = WEIGHTS[item["weight"]] * (Decimal("0.5") if effectiveness == "partial" else 1)
+        value = weights[item["weight"]] * (partial if effectiveness == "partial" else 1)
         control, excluded = _control_of(db, item) if grc else None, None
         if control and not control["active"]:
             excluded = "Kontrol pasif; katkı sayılmadı"
@@ -520,7 +639,9 @@ def record_assessment(db, risk, assessor, rationale, total, credits, assessed_at
     inherent = risk["likelihood"] * risk["impact"]
     residual = float(inherent * (1 - total))
     snapshot = {k: risk.get(k) for k in SNAPSHOT}
-    snapshot.update({"method": "weighted-v1", "mitigations": credits})
+    weights, partial = weights_of(db)
+    snapshot.update({"method": "weighted-v1", "mitigations": credits,
+                     "weights": {**{k: float(v * 100) for k, v in weights.items()}, "partial_pct": float(partial * 100)}})
     day = str(assessed_at)[:10]
     # şirkete özgü dönem genelden önce; boş değerin sıralaması motora göre değiştiği için koşulla (RSK-AN-17)
     cycle = one(db, "SELECT id FROM tdr_risk_cycles WHERE status='open' AND period_start<=? AND period_end>=? AND "
@@ -533,18 +654,25 @@ def record_assessment(db, risk, assessor, rationale, total, credits, assessed_at
          risk["appetite"], json.dumps(snapshot, ensure_ascii=False, default=str), cycle["id"] if cycle else None)).lastrowid
     newest = latest(db, risk["id"])               # geçmiş tarihli kayıt (ör. dönem aktarımı) özeti değiştirmez
     stale = int(newest["inherent"] != risk["likelihood"] * risk["impact"])  # geçmiş tarihli kayıt işareti kaldırmaz
-    db.execute("UPDATE tdr_supplier_risks SET residual_score=?, risk_level=?, last_assessed_at=?, needs_reassessment=? "
-               "WHERE id=?", (float(newest["residual"]), level_of(db, float(newest["residual"])), newest["assessed_at"],
-                             stale, risk["id"]))
+    db.execute("UPDATE tdr_supplier_risks SET residual_score=?, risk_level=?, last_assessed_at=?, needs_reassessment=?, "
+               "reassessment_reason=CASE WHEN ?=1 THEN reassessment_reason ELSE NULL END WHERE id=?",
+               (float(newest["residual"]), level_of(db, float(newest["residual"])), newest["assessed_at"], stale, stale,
+                risk["id"]))
     return record_id
+
+
+def kri_status(kri, value):
+    """Ölçümün durumu: eşik ve yöne göre yeşil, sarı veya kırmızı."""
+    worse = (lambda a, b: a >= b) if kri["direction"] == "higher_worse" else (lambda a, b: a <= b)
+    return "red" if worse(value, kri["threshold_red"]) else "amber" if worse(value, kri["threshold_amber"]) else "green"
 
 
 def _kri_value_rules(db, data, current, principal):
     kri = crud.get(db, KRIS, data["kri_id"])
+    if not kri["active"]:                                    # RSK-AN-29 (K-066)
+        raise crud.Conflict("Pasif göstergeye ölçüm girilmez; önce göstergeyi etkinleştirin")
     value = data["value"]
-    worse = (lambda a, b: a >= b) if kri["direction"] == "higher_worse" else (lambda a, b: a <= b)
-    data["status"] = "red" if worse(value, kri["threshold_red"]) else "amber" if worse(value, kri["threshold_amber"]) \
-        else "green"
+    data["status"] = kri_status(kri, value)
     data["recorded_by"] = principal.username if principal else "system"
     data["recorded_at"] = utcnow()
     if principal and principal.role == "MACHINE":
@@ -568,7 +696,9 @@ def _kri_turned_red(db, kri, data, principal):
     if risk is None or risk["status"] == "closed":
         return
     if risk["residual_score"] is not None:
-        db.execute("UPDATE tdr_supplier_risks SET needs_reassessment=1, updated_at=? WHERE id=?", (utcnow(), risk["id"]))
+        db.execute("UPDATE tdr_supplier_risks SET needs_reassessment=1, reassessment_reason=?, updated_at=? WHERE id=?",
+                   (f"Bağlı gösterge {kri['code']} kırmızı eşiği aştı ({data['period']}: {data['value']})"[:500], utcnow(),
+                    risk["id"]))
     if principal is not None:
         audit.log(db, principal, "KRI_RED", RISKS.name, risk["id"],
                   {"kri": kri["code"], "period": str(data["period"]), "value": data["value"],
@@ -591,29 +721,300 @@ def _kri_rules(db, data, current, principal):
             raise crud.Invalid("Kırmızı eşik sarı eşikten düşük olamaz (yüksek değer kötü)")
         if merged.get("direction") == "lower_worse" and red > amber:
             raise crud.Invalid("Kırmızı eşik sarı eşikten yüksek olamaz (düşük değer kötü)")
+    if current is not None and current.get("last_value") is not None and \
+            any(k in data and data[k] != current[k] for k in ("threshold_amber", "threshold_red", "direction")):
+        # RSK-AN-30 (K-066): son ölçümün durumu yeni eşik ve yönle yeniden yazılır (ölçüm kaydı değişmez)
+        status = kri_status(merged, float(current["last_value"]))
+        if status != current["last_status"]:
+            data["last_status"] = status
+            audit.log(db, principal or SYSTEM, "KRI_RESTATUS", KRIS.name, current["id"],
+                      {"eski": current["last_status"], "yeni": status, "değer": current["last_value"]})
+            if status == "red" and merged.get("active", 1):
+                _kri_turned_red(db, merged, {"period": current["last_measured_at"], "value": current["last_value"]},
+                                principal)
 
 
-def _appetite_rules(db, data, current, principal):
-    merged = {**(current or {}), **data}
+def flag_reassessment(db, risk_id, reason, principal=None, dedupe=None, users=(), since=None):
+    """RSK-AN-20 (K-066): riski etkileyen olay (başarısız kontrol testi, yeni kayıp olayı, öz değerlendirme sapması;
+    kırmızı KRİ kendi olayıyla) değerlendirilmiş açık riski "yeniden değerlendirilmeli" işaretler, nedenini yazar ve
+    risk sahibine bildirim gönderir. Risk İşlerim'de görünür; yeni değerlendirme işareti kaldırır. Kapalı riskte bir şey
+    yapılmaz; aynı nedenle zaten işaretli risk yeniden işaretlenmez. `since`: olayın tarihi (öğrenildiği gün); riskin son
+    değerlendirmesinden önceyse olay o değerlendirmede bilinebilirdi, işaret konmaz. Dönüş: işlem yapıldı mı."""
+    from .. import notify
+    risk = one(db, "SELECT id, code, title, owner, status, residual_score, needs_reassessment, reassessment_reason, "
+                   "last_assessed_at FROM tdr_supplier_risks WHERE id=?", (risk_id,))
+    if risk is None or risk["status"] == "closed":
+        return False
+    if since and risk["last_assessed_at"] and str(since)[:10] < str(risk["last_assessed_at"])[:10]:
+        return False
+    reason = reason[:500]
+    if risk["needs_reassessment"] and risk["reassessment_reason"] == reason:
+        return False
+    assessed = risk["residual_score"] is not None
+    if assessed:                    # değerlendirilmemiş riskte kayıt değişmez; yalnızca sahibine bilgi gider
+        db.execute("UPDATE tdr_supplier_risks SET needs_reassessment=1, reassessment_reason=?, updated_at=? WHERE id=?",
+                   (reason, utcnow(), risk_id))
+        audit.log(db, principal or SYSTEM, "FLAG", RISKS.name, risk_id, {"neden": reason})
+    people = [u for u in dict.fromkeys((risk["owner"], *users)) if u]
+    if people:
+        notify.enqueue(db, "risk.reassessment_needed", f"Risk yeniden değerlendirilmeli: {risk['code']}",
+                       f"{risk['code']} ({risk['title']}): {reason}\n\n" + (
+                           "Olasılık ve etkiyi gözden geçirip yeni değerlendirme kaydedin; yeni değerlendirme işareti "
+                           "kaldırır." if assessed else "Risk henüz değerlendirilmedi; değerlendirirken bu olayı dikkate alın.")
+                       + (" Risk kabul edilmiş durumda; değerlendirme için önce gerekçeyle yeniden açın."
+                          if risk["status"] == "accepted" else ""),
+                       users=people, link=f"#/r/supplier_risks/{risk_id}", object_type="supplier_risks",
+                       object_id=risk_id, dedupe=dedupe or f"risk.reassessment_needed:{risk_id}:{utcnow()}")
+    return True
+
+
+def kri_due(db, kri, grace=None):
+    """RSK-AN-29 (K-066): göstergenin bir sonraki ölçümünün en geç tarihi. Ölçüm dönemi (`period`) dönemin
+    başlangıcıdır; sonraki dönemin ölçümü o dönem bitince `kri.grace_days` gün içinde beklenir. Hiç ölçümü olmayan
+    göstergede ilk dönem göstergenin açıldığı gün başlar."""
+    grace = int(policy(db, "kri.grace_days", 10)) if grace is None else grace
+    months = {"weekly": None, "monthly": 1, "quarterly": 3}.get(kri["frequency"], 1)
+    if kri["last_measured_at"]:
+        start, periods = date.fromisoformat(str(kri["last_measured_at"])[:10]), 2
+    elif kri.get("created_at"):
+        start, periods = date.fromisoformat(str(kri["created_at"])[:10]), 1
+    else:
+        return None
+    end = start + timedelta(days=7 * periods) if months is None else add_months(start, months * periods)
+    return end + timedelta(days=grace)
+
+
+def overdue_kris(db, where="", params=()):
+    """Ölçümü geciken etkin göstergeler (kapalı olmayan risklerde). `where`: ek koşul (`k.` ve `r.` takma adlarıyla)."""
+    today, grace, out = date.today(), int(policy(db, "kri.grace_days", 10)), []
+    for k in rows(db, f"""SELECT k.id, k.code, k.name, k.owner, k.frequency, k.last_measured_at, k.created_at, k.risk_id,
+            r.code AS risk_code, r.owner AS risk_owner FROM tdr_kris k JOIN tdr_supplier_risks r ON r.id=k.risk_id
+            WHERE k.active=1 AND r.status<>'closed'{where} ORDER BY k.code""", params):
+        due = kri_due(db, k, grace)
+        if due is not None and due < today:
+            out.append({**k, "title": k["name"], "due_date": due.isoformat()})
+    return out
+
+
+APPETITE_CONTROLLED = ("category", "appetite", "tolerance", "appetite_tl", "statement", "approval_reference",
+                       "review_date", "active")
+
+
+def _appetite_values(merged):
     for key in ("appetite", "tolerance"):
         if merged.get(key) is not None and not 1 <= merged[key] <= 25:
             raise crud.Invalid("İştah ve tolerans 1–25 arasında olmalı")
     if merged.get("appetite") and merged.get("tolerance") and merged["tolerance"] < merged["appetite"]:
         raise crud.Invalid("Tolerans, iştahtan düşük olamaz")
+    if merged.get("appetite_tl") is not None and float(merged["appetite_tl"]) < 0:
+        raise crud.Invalid("TL cinsinden iştah eşiği negatif olamaz")
+
+
+def _same(a, b):
+    """Kayıtlı değerle gelen değer aynı mı (sayılar türden bağımsız, tarihler metin olarak)."""
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, (int, float, Decimal)) or isinstance(b, (int, float, Decimal)):
+        try:
+            return float(a) == float(b)
+        except (TypeError, ValueError):
+            return False
+    return str(a) == str(b)
+
+
+def _appetite_rules(db, data, current, principal):
+    """RSK-AN-01 (K-066): kişinin açtığı beyan taslaktır, etki doğurmaz; başka bir Yönetici onaylayınca geçerli olur.
+    Onaylı beyanda kişinin her değişikliği öneri olarak bekler (onaylanınca yeni sürüm). Sistem işlemi (kurulum, demo,
+    göç) beyanı onaylı yazar."""
+    merged = {**(current or {}), **data}
+    _appetite_values(merged)
+    if current is None:
+        if human(principal):
+            data.update(status="draft", prepared_by=principal.username, version=None)
+            for key in ("approved_by", "approved_on", "review_note"):
+                data.pop(key, None)
+        else:
+            data.setdefault("status", "approved")
+            data["version"] = 1 if data["status"] == "approved" else None
+            if data["status"] == "approved" and not data.get("approved_on"):
+                data["approved_on"] = date.today().isoformat()
+        return
+    if not human(principal):
+        return
+    if current["status"] in ("draft", "returned"):
+        data.update(status="draft", prepared_by=principal.username)
+        return
+    if current.get("pending_json"):
+        raise crud.Conflict("Bu beyanda onay bekleyen bir değişiklik var; önce o değişiklik onaylanır, reddedilir veya geri "
+                            "çekilir")
+    changes = {k: v for k, v in data.items() if k in APPETITE_CONTROLLED and not _same(v, current.get(k))}
+    if not changes:
+        raise crud.Invalid("Onaylı beyanda değişiklik yok")
+    if "category" in changes and one(db, "SELECT id FROM tdr_risk_appetites WHERE category=? AND id<>?",
+                                     (changes["category"], current["id"])):
+        raise crud.Conflict("Bu kategoride başka bir iştah beyanı var")
+    data.clear()
+    data.update(pending_json=json.dumps(changes, ensure_ascii=False, default=str), pending_by=principal.username,
+                pending_at=utcnow())
+
+
+def _record_version(db, appetite_id, note=None):
+    """Onaylı beyanın bu hâlini değiştirilemez sürüm olarak yazar."""
+    a = one(db, "SELECT * FROM tdr_risk_appetites WHERE id=?", (appetite_id,))
+    db.execute("INSERT INTO tdr_risk_appetite_versions (appetite_id, version, category, appetite, tolerance, appetite_tl, "
+               "statement, approval_reference, review_date, active, prepared_by, approved_by, approved_at, note) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+               (a["id"], a["version"] or 1, a["category"], a["appetite"], a["tolerance"], a["appetite_tl"], a["statement"],
+                a["approval_reference"], a["review_date"], a["active"], a["prepared_by"], a["approved_by"] or "system",
+                utcnow(), note))
+
+
+def _appetite_inserted(db, record_id, data, principal):
+    if data.get("status") == "approved":
+        _record_version(db, record_id, "İlk sürüm")
+    elif human(principal):
+        _appetite_notify(db, record_id, principal, "Risk iştahı beyanı onay bekliyor",
+                         f"{principal.username} yeni bir iştah beyanı taslağı hazırladı. Beyan, hazırlayandan farklı bir "
+                         "Yönetici onaylayınca geçerli olur.", None)
+
+
+def _appetite_updated(db, record_id, data, current, principal):
+    if data.get("pending_json"):
+        _appetite_notify(db, record_id, principal, "Risk iştahı değişikliği onay bekliyor",
+                         f"{principal.username} onaylı beyanda değişiklik önerdi: {data['pending_json']}. Değişiklik başka "
+                         "bir Yönetici onaylayınca yeni sürüm olarak geçerli olur.", None)
+    elif not human(principal) and current["status"] == "approved" and \
+            any(k in data and not _same(data[k], current.get(k)) for k in APPETITE_CONTROLLED):
+        # sistem işlemiyle (ör. göç, demo) değişen onaylı beyan da yeni sürümdür
+        db.execute("UPDATE tdr_risk_appetites SET version=? WHERE id=?", ((current["version"] or 1) + 1, record_id))
+        _record_version(db, record_id, "Sistem işlemiyle güncellendi")
+
+
+def _appetite_notify(db, record_id, principal, subject, body, user):
+    from .. import notify
+    a = one(db, "SELECT id, code, category FROM tdr_risk_appetites WHERE id=?", (record_id,))
+    users = [user] if user else [u for u in authz.role_holders(db, ("ADMIN",)) if u != principal.username]
+    notify.enqueue(db, "risk_appetite.approval", f"{subject}: {a['code']}", body, users=users,
+                   link=f"#/r/risk_appetites/{record_id}", object_type="risk_appetites", object_id=record_id,
+                   dedupe=f"risk_appetite.approval:{record_id}:{subject}:{utcnow()}")
+
+
+def decide_appetite(c):
+    """İştah beyanının ikinci Yönetici kararı (RSK-AN-01, K-066). Taslak: approve (yürürlüğe girer) veya reject (iade).
+    Onaylı beyanda bekleyen değişiklik: approve (yeni sürüm), reject veya withdraw (öneren geri çeker). Hazırlayan ya da
+    öneren onaylayamaz ve reddedemez; red en az 10 karakter gerekçe ister."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, APPETITES, "write")
+    c.db.lock(f"risk_appetite:{c.params['id']}")
+    row = crud.get(c.db, APPETITES, c.params["id"])
+    decision, note = c.body.get("decision"), (c.body.get("note") or "").strip()
+    if decision not in ("approve", "reject", "withdraw"):
+        raise crud.Invalid("Karar: approve (onayla), reject (reddet / iade et) veya withdraw (geri çek)")
+    draft = row["status"] == "draft"
+    if not draft and not row["pending_json"]:
+        raise crud.Conflict("Bu beyanda onay bekleyen taslak veya değişiklik yok")
+    author = row["prepared_by"] if draft else row["pending_by"]
+    own = author == c.principal.username
+    if decision == "withdraw" and (draft or not own):
+        raise crud.Forbidden("Değişiklik önerisini yalnızca öneren geri çeker; taslak düzenlenir ya da onaylanır")
+    if decision != "withdraw" and own:
+        raise crud.Forbidden("Beyanı hazırlayan veya değişikliği öneren onaylayamaz ya da reddedemez; başka bir Yönetici "
+                             "karar verir")
+    if decision == "reject" and len(note) < 10:
+        raise crud.Invalid("Red gerekçesi en az 10 karakter olmalı")
+    clear = "pending_json=NULL, pending_by=NULL, pending_at=NULL"
+    if decision == "approve":
+        changes = {} if draft else json.loads(row["pending_json"])
+        _appetite_values({**row, **changes})
+        if "category" in changes and one(c.db, "SELECT id FROM tdr_risk_appetites WHERE category=? AND id<>?",
+                                         (changes["category"], row["id"])):
+            raise crud.Conflict("Bu kategoride başka bir iştah beyanı var")
+        version = (one(c.db, "SELECT MAX(version) AS v FROM tdr_risk_appetite_versions WHERE appetite_id=?",
+                       (row["id"],))["v"] or 0) + 1
+        values = {**changes, "status": "approved", "version": version, "approved_by": c.principal.username,
+                  "approved_on": date.today().isoformat(), "review_note": note or None}
+        if not draft:
+            values["prepared_by"] = row["pending_by"]
+        c.db.execute(f"UPDATE tdr_risk_appetites SET {', '.join(f'{k}=?' for k in values)}, {clear} WHERE id=?",
+                     (*values.values(), row["id"]))
+        _record_version(c.db, row["id"], note or None)
+    elif decision == "reject" and draft:
+        c.db.execute("UPDATE tdr_risk_appetites SET status='returned', review_note=? WHERE id=?", (note, row["id"]))
+    else:
+        c.db.execute(f"UPDATE tdr_risk_appetites SET review_note=?, {clear} WHERE id=?",
+                     (note or None if decision == "reject" else row["review_note"], row["id"]))
+    if decision != "withdraw":
+        verdict = "onaylandı ve geçerli oldu" if decision == "approve" else "reddedildi"
+        _appetite_notify(c.db, row["id"], c.principal, f"İştah beyanı {'taslağı' if draft else 'değişikliği'} {verdict}",
+                         f"{c.principal.username} kararı: {verdict}." + (f"\n\nNot: {note}" if note else "")
+                         + ("\n\nEşik değiştiyse kategorideki açık risklere 'Risklere uygula' ile yansıtın."
+                            if decision == "approve" else ""), author)
+    audit.log(c.db, c.principal, "DECIDE", APPETITES.name, row["id"],
+              {"decision": decision, "taslak": draft, "öneri": row["pending_json"], "hazırlayan": author,
+               "not": note or None})
+    return crud.get(c.db, APPETITES, row["id"])
+
+
+def appetite_versions(c):
+    authz.check(c.principal, APPETITES, "read")
+    crud.get(c.db, APPETITES, c.params["id"])
+    return rows(c.db, "SELECT * FROM tdr_risk_appetite_versions WHERE appetite_id=? ORDER BY version DESC",
+                (c.params["id"],))
 
 
 def _cycle_rules(db, data, current, principal):
+    """RSK-AN-18 (K-066): dönem Planlandı → Açık → Kapalı sırasıyla ilerler; aynı kapsamda (aynı şirket veya tüm
+    şirketler) tarihleri çakışan iki dönem olmaz; kapanan dönem değiştirilemez (yalnızca açıklama)."""
     merged = {**(current or {}), **data}
     if merged.get("period_start") and merged.get("period_end") and str(merged["period_end"]) < str(merged["period_start"]):
         raise crud.Invalid("Dönem bitişi başlangıçtan önce olamaz")
     if current is not None and current["status"] == "closed" and set(data) - {"description"}:
         raise crud.Conflict("Kapanmış değerlendirme dönemi değiştirilemez")
+    if current is None and merged.get("status", "planned") == "closed":
+        raise crud.Invalid("Dönem Planlandı veya Açık olarak açılır; kapanış açık dönemden yapılır")
+    if current is not None and "status" in data and data["status"] != current["status"] and \
+            {"planned": "open", "open": "closed"}.get(current["status"]) != data["status"]:
+        raise crud.Conflict("Dönem durumu yalnızca Planlandı → Açık → Kapalı sırasıyla ilerler")
+    if current is None or any(k in data for k in ("period_start", "period_end", "company_id")):
+        company = merged.get("company_id")
+        clash = one(db, "SELECT code, name, period_start, period_end FROM tdr_risk_cycles WHERE "
+                        + ("company_id=?" if company else "company_id IS NULL")
+                        + " AND period_start<=? AND period_end>=?" + (" AND id<>?" if current else "") + " ORDER BY id LIMIT 1",
+                    ([company] if company else []) + [merged["period_end"], merged["period_start"]]
+                    + ([current["id"]] if current else []))
+        if clash:
+            raise crud.Conflict(f"Aynı kapsamda tarihleri çakışan dönem var: {clash['code']} {clash['name']} "
+                                f"({clash['period_start']} – {clash['period_end']})")
+
+
+def _cycle_updated(db, record_id, data, current, principal):
+    if data.get("status") == "closed" and current["status"] != "closed":
+        freeze_cycle(db, record_id, principal)
+
+
+def _catalog_rules(db, data, current, principal):
+    merged = {**(current or {}), **data}
+    for field in ("likelihood", "impact"):                   # RSK-AN-05 (K-066)
+        value = merged.get(field, 3)
+        if type(value) is not int or not 1 <= value <= 5:
+            raise crud.Invalid("Senaryonun olasılık ve etkisi 1–5 arasında tamsayı olmalı")
+
+
+def _criteria_rules(db, data, current, principal):
+    level = {**(current or {}), **data}.get("level")
+    if type(level) is not int or not 1 <= level <= 5:        # RSK-AN-05 (K-066)
+        raise crud.Invalid("Kriter seviyesi 1–5 arasında tamsayı olmalı (5×5 ölçek)")
 
 
 KRI_VALUES.before_save = _kri_value_rules
 KRIS.before_save = _kri_rules
 APPETITES.before_save = _appetite_rules
+APPETITES.after_insert = _appetite_inserted
+APPETITES.after_update = _appetite_updated
 CYCLES.before_save = _cycle_rules
+CYCLES.after_update = _cycle_updated
+CATALOG.before_save = _catalog_rules
+CRITERIA.before_save = _criteria_rules
 KRIS.scope = lambda db, record: RISKS.scope(db, one(db, "SELECT * FROM tdr_supplier_risks WHERE id=?",
                                                     (record.get("risk_id"),)) or {})
 KRI_VALUES.scope = via("kris", "kri_id")
@@ -629,11 +1030,52 @@ def _action_rules(db, data, current, principal):
         raise crud.Conflict("Bağlantıyı değiştirmeden önce riski yeniden açın")
     if risk["status"] == "closed" and merged.get("status") not in ("completed", "cancelled"):
         raise crud.Conflict("Faaliyeti açmadan önce riski yeniden açın")
+    target = data.get("status")
+    if human(principal) and current is None and merged.get("status", "open") not in ("open", "in_progress"):
+        raise crud.Invalid("Yeni faaliyet Açık veya Devam ediyor durumunda başlar; tamamlanması etkinlik doğrulamasından "
+                           "geçer")
+    if human(principal) and current is not None and target and target != current["status"]:
+        # RSK-AN-24 (K-066): DÖF kuralı (K-015 4b) — çözüm yazılmadan doğrulamaya gidilmez; tamamlanma yalnızca
+        # doğrulamadan, faaliyet sahibinden farklı ve yetkili (risk sahibi, Tedarikçi Yöneticisi, Yönetici) kişiyle
+        if target in ("validation", "completed") and not (merged.get("resolution") or "").strip():
+            raise crud.Invalid("Etkinlik doğrulamasına göndermek için yapılanları çözüm açıklamasına yazın")
+        if target == "completed":
+            if current["status"] != "validation":
+                raise crud.Conflict("Faaliyet önce etkinlik doğrulamasına gönderilir; etkinliği doğrulandıktan sonra "
+                                    "tamamlanır")
+            if principal.username in (current["owner"], merged.get("owner")):
+                raise crud.Forbidden("Faaliyet sahibi kendi faaliyetinin etkinliğini doğrulayamaz")
+            if not (principal.can("manage") or principal.username == risk["owner"]):
+                raise crud.Forbidden("Etkinliği risk sahibi, Tedarikçi Yöneticisi veya Yönetici doğrular")
+            if not (merged.get("verification_note") or "").strip():
+                raise crud.Invalid("Doğrulama notu gerekli (etkinlik nasıl doğrulandı: yeniden test, gözlem, kanıt)")
+            data["verified_by"], data["verified_at"] = principal.username, utcnow()
+        elif current["status"] == "completed":
+            data["verified_by"] = data["verified_at"] = None
     if "status" in data:
         data["closed_at"] = utcnow() if data["status"] in ("completed", "cancelled") else None
 
 
+def _action_assigned(db, record_id, data, principal, previous=None):
+    """RSK-AN-25 (K-066): faaliyet açılınca veya sahibi değişince yeni sahibe bildirim; kişinin kendine atadığı iş ve
+    sistem işlemi bildirim üretmez."""
+    from .. import notify
+    owner = data.get("owner")
+    if not human(principal) or not owner or owner == principal.username or owner == previous:
+        return
+    a = one(db, """SELECT a.code, a.title, a.due_date, r.code AS risk_code, r.title AS risk_title FROM tdr_risk_actions a
+        JOIN tdr_supplier_risks r ON r.id=a.risk_id WHERE a.id=?""", (record_id,))
+    notify.enqueue(db, "risk_action.assigned", f"Risk işleme faaliyeti size atandı: {a['code']}",
+                   f"{a['code']} {a['title']} — risk {a['risk_code']} ({a['risk_title']}). Hedef tarih {a['due_date']}. "
+                   f"Atayan: {principal.username}. Tamamlayınca yapılanları çözüm alanına yazıp etkinlik doğrulamasına "
+                   "gönderin.", users=[owner], link=f"#/r/risk_actions/{record_id}", object_type="risk_actions",
+                   object_id=record_id, dedupe=f"risk_action.assigned:{record_id}:{owner}:{utcnow()}")
+
+
 ACTIONS.before_save = _action_rules
+ACTIONS.after_insert = lambda db, record_id, data, principal: _action_assigned(db, record_id, data, principal)
+ACTIONS.after_update = lambda db, record_id, data, current, principal: (
+    _action_assigned(db, record_id, data, principal, current["owner"]) if "owner" in data else None)
 RISKS.scope = lambda db, record: engagement_or_supplier(db, record) | {record.get("org_unit_id")}
 ACTIONS.scope = via("supplier_risks", "risk_id")
 SIGNAL_LINKS.scope = via("supplier_risks", "risk_id")
@@ -651,12 +1093,23 @@ def risk_context(c):
     risk["actions"] = rows(c.db, "SELECT * FROM tdr_risk_actions WHERE risk_id=? ORDER BY due_date", (risk["id"],))
     risk["kris"] = rows(c.db, "SELECT * FROM tdr_kris WHERE risk_id=? ORDER BY code", (risk["id"],))
     risk["above_appetite"] = is_above_appetite(risk)          # tek tanım (RSK-AN-53)
-    risk["appetite_statement"] = one(c.db, "SELECT * FROM tdr_risk_appetites WHERE category=? AND active=1",
-                                     (risk["category"],))
+    statement = risk["appetite_statement"] = statement_of(c.db, risk["category"])        # onaylı beyan (RSK-AN-01)
+    risk["tolerance"] = statement["tolerance"] if statement else None
+    risk["above_tolerance"] = is_above_tolerance(risk, risk["tolerance"])                # RSK-AN-02
+    risk["tolerance_policy"] = policy(c.db, "risk.above_tolerance_acceptance", "block")
+    risk["appetite_tl"] = float(statement["appetite_tl"]) if statement and statement["appetite_tl"] is not None else None
+    risk["ale_above_appetite"] = bool(risk["appetite_tl"] is not None and risk["ale"] is not None
+                                      and float(risk["ale"]) > risk["appetite_tl"])             # RSK-AN-47
     risk["target_score"] = (risk["target_likelihood"] * risk["target_impact"]
                             if risk["target_likelihood"] and risk["target_impact"] else None)
     risk["level_bounds"] = policy(c.db, "risk.levels", LEVELS)
     risk["max_mitigation_pct"] = float(max_mitigation(c.db) * 100)
+    weights, partial = weights_of(c.db)                      # RSK-AN-16: ekran önizlemesi aynı ağırlıkları kullanır
+    risk["mitigation_weights"] = {**{k: float(v * 100) for k, v in weights.items()}, "partial_pct": float(partial * 100)}
+    risk["review_months"] = review_months(c.db, risk["risk_level"])                       # RSK-AN-32
+    risk["review_limit"] = review_limit(c.db, risk["risk_level"]).isoformat()
+    risk["reviews"] = rows(c.db, "SELECT * FROM tdr_risk_reviews WHERE risk_id=? ORDER BY reviewed_at DESC, id DESC",
+                           (risk["id"],))
     risk["cis"] = []
     if c.app.enabled("cmdb"):        # etkilenen CI'lar (elle veya CMDB kuralıyla bağlı)
         from .cmdb import risk_cis
@@ -705,6 +1158,8 @@ def apply_appetite(c):
     statement = crud.get(c.db, APPETITES, c.params["id"])
     if not statement["active"]:
         raise crud.Conflict("Pasif iştah beyanı risklere uygulanamaz")
+    if statement["status"] != "approved":                   # RSK-AN-01 (K-066)
+        raise crud.Conflict("Onaylanmamış iştah beyanı risklere uygulanamaz; önce başka bir Yönetici onaylamalı")
     wanted = c.body.get("risk_ids")
     if wanted is not None and (not isinstance(wanted, list) or not wanted or any(type(i) is not int for i in wanted)):
         raise crud.Invalid("risk_ids risk kimliklerinden oluşan boş olmayan liste olmalı")
@@ -721,8 +1176,11 @@ def apply_appetite(c):
     for r in candidates:
         assessed = r["residual_score"] is not None
         marked += assessed
-        c.db.execute("UPDATE tdr_supplier_risks SET appetite=?, needs_reassessment=?, updated_at=? WHERE id=?",
-                     (statement["appetite"], 1 if assessed else r["needs_reassessment"], now, r["id"]))
+        c.db.execute("UPDATE tdr_supplier_risks SET appetite=?, needs_reassessment=?, reassessment_reason=CASE WHEN ?=1 "
+                     "THEN ? ELSE reassessment_reason END, updated_at=? WHERE id=?",
+                     (statement["appetite"], 1 if assessed else r["needs_reassessment"], int(assessed),
+                      f"İştah beyanı {statement['code']} uygulandı: eşik {r['appetite']} → {statement['appetite']}", now,
+                      r["id"]))
         audit.log(c.db, c.principal, "UPDATE", RISKS.name, r["id"],
                   {"appetite": {"eski": r["appetite"], "yeni": statement["appetite"]}, "iştah_beyanı": statement["code"]})
         if r["owner"]:
@@ -737,18 +1195,87 @@ def apply_appetite(c):
     return {"applied": len(candidates), "needs_reassessment": marked, "risks": [r["code"] for r in candidates]}
 
 
+def is_above_tolerance(risk, tolerance):
+    """Tolerans aşımı (RSK-AN-02): değerlendirilmiş açık, işlemdeki veya kabul edilmiş riskin artık riski kategorinin
+    onaylı beyanındaki toleransı aşar."""
+    return tolerance is not None and risk["status"] in ("open", "in_treatment", "accepted") \
+        and risk["residual_score"] is not None and float(risk["residual_score"]) > float(tolerance)
+
+
+def tolerances(db):
+    """Kategori → onaylı ve etkin beyandaki tolerans."""
+    return {s["category"]: s["tolerance"] for s in rows(db, "SELECT category, tolerance FROM tdr_risk_appetites "
+                                                            "WHERE active=1 AND status='approved'")}
+
+
+def residual_cell(likelihood, impact, residual):
+    """Artık ısı haritasındaki hücre (RSK-AN-54): etki korunur; olasılık artık puanın etkiye bölümüdür (yuvarlanır,
+    1 ile içsel olasılık arasında). Önlemler çoğunlukla olasılığı düşürür; bu varsayım ekranda yazılıdır."""
+    if residual is None or not impact:
+        return None
+    return max(1, min(int(likelihood), int(float(residual) / int(impact) + 0.5))), int(impact)
+
+
+def _heats(items):
+    """items: (olasılık, etki, artık, hedef_olasılık, hedef_etki) → içsel, artık ve hedef ısı haritaları."""
+    heat, residual, target = ([[0] * 5 for _ in range(5)] for _ in range(3))
+    for likelihood, impact, res, tl, ti in items:
+        heat[likelihood - 1][impact - 1] += 1
+        cell = residual_cell(likelihood, impact, res)
+        if cell:
+            residual[cell[0] - 1][cell[1] - 1] += 1
+        if tl and ti:
+            target[tl - 1][ti - 1] += 1
+    return heat, residual, target
+
+
+def profile_of(db, risks, tol):
+    """Risk profili özeti (dönem anlık görüntüsü ve pano için aynı hesap)."""
+    levels = {k: 0 for k in LEVELS}
+    for r in risks:
+        levels[level_of(db, r["residual_score"] if r["residual_score"] is not None else r["likelihood"] * r["impact"])] += 1
+    assessed = [float(r["residual_score"]) for r in risks if r["residual_score"] is not None]
+    heat, residual, target = _heats((r["likelihood"], r["impact"], r["residual_score"], r.get("target_likelihood"),
+                                     r.get("target_impact")) for r in risks)
+    return {"total": len(risks), "levels": levels, "assessed": len(assessed),
+            "above_appetite": sum(1 for r in risks if r["residual_score"] is not None
+                                  and float(r["residual_score"]) > float(r["appetite"])),
+            "above_tolerance": sum(1 for r in risks if r["residual_score"] is not None and tol.get(r["category"]) is not None
+                                   and float(r["residual_score"]) > float(tol[r["category"]])),
+            "avg_residual": round(sum(assessed) / len(assessed), 2) if assessed else None,
+            "heat": heat, "heat_residual": residual, "heat_target": target}
+
+
+def profile_as_of(db, scope_sql, scope_params, cutoff):
+    """Dönem sonundaki risk profili (RSK-AN-54): kapsamdaki, o tarihte açılmış ve kapanmamış her riskin o tarihe kadarki
+    son değerlendirmesi (değiştirilemez kayıt); değerlendirmesi yoksa güncel olasılık ve etki."""
+    out = []
+    for r in rows(db, f"""SELECT r.id, r.category, r.likelihood, r.impact, r.appetite, r.target_likelihood, r.target_impact
+            FROM tdr_supplier_risks r WHERE r.created_at <= ? AND (r.closed_at IS NULL OR r.closed_at > ?)
+            AND r.status IN ('open','in_treatment','accepted','closed'){scope_sql}""", [cutoff, cutoff] + list(scope_params)):
+        last = one(db, "SELECT residual, appetite, snapshot FROM tdr_risk_assessments WHERE risk_id=? AND assessed_at <= ? "
+                       "ORDER BY assessed_at DESC, id DESC LIMIT 1", (r["id"], cutoff))
+        if last:
+            snap = json.loads(last["snapshot"])
+            r.update(likelihood=int(snap.get("likelihood") or r["likelihood"]), impact=int(snap.get("impact") or r["impact"]),
+                     residual_score=last["residual"], appetite=last["appetite"])
+        else:
+            r["residual_score"] = None
+        out.append(r)
+    return profile_of(db, out, tolerances(db))
+
+
 def overview(c):
-    """Risk panosu: ısı haritası (içsel olasılık × etki), seviye dağılımı (artık, yoksa içsel), iştah üstü,
-    gözden geçirmesi geciken, geciken faaliyet, KRİ durumu, dönemler, en yüksek riskler. Şirket, kategori ve birim
-    süzgeci her göstergeye uygulanır (RSK-AN-52)."""
+    """Risk panosu: içsel, artık ve hedef ısı haritası, seviye dağılımı (artık, yoksa içsel), iştah ve tolerans üstü,
+    gözden geçirmesi geciken, geciken faaliyet, KRİ durumu, dönemler, dönemler arası profil, en yüksek riskler. Şirket,
+    kategori ve birim süzgeci her göstergeye uygulanır (RSK-AN-52)."""
     authz.check(c.principal, RISKS, "read")
     where, params = overview_filter(c.query)
     scope = "".join(f" AND {w}" for w in where)
     risks = rows(c.db, f"SELECT r.* FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted')"
                        f"{scope}", params)
-    heat = [[0] * 5 for _ in range(5)]
-    for r in risks:
-        heat[r["likelihood"] - 1][r["impact"] - 1] += 1
+    tol = tolerances(c.db)
+    profile = profile_of(c.db, risks, tol)
     levels = {k: 0 for k in LEVELS}
     for r in risks:
         if r["risk_level"]:
@@ -764,21 +1291,38 @@ def overview(c):
         JOIN tdr_supplier_risks r ON r.id=k.risk_id WHERE k.active=1 AND k.last_status IS NOT NULL{scope}
         GROUP BY k.last_status""", params)
     company = c.query.get("company_id")
-    cycles = rows(c.db, "SELECT * FROM tdr_risk_cycles WHERE status IN ('planned','open')"
-                        + (" AND (company_id=? OR company_id IS NULL)" if company else "") + " ORDER BY period_start",
+    match = " AND (company_id=? OR company_id IS NULL)" if company else ""
+    cycles = rows(c.db, "SELECT * FROM tdr_risk_cycles WHERE status IN ('planned','open')" + match + " ORDER BY period_start",
                   [int(company)] if company else [])
+    closed = rows(c.db, "SELECT * FROM tdr_risk_cycles WHERE status='closed' AND result_json IS NOT NULL" + match
+                        + " ORDER BY period_end", [int(company)] if company else [])
+    history = []                    # RSK-AN-54: dönem kapanışlarındaki anlık görüntüler ve bugün
+    for x in closed[-6:]:
+        snap = (json.loads(x["result_json"]) or {}).get("profile")
+        if snap:
+            history.append({"id": x["id"], "code": x["code"], "name": x["name"], "company_id": x["company_id"],
+                            "as_of": snap.get("as_of") or str(x["period_end"]),
+                            **{k: snap.get(k) for k in ("total", "levels", "above_appetite", "above_tolerance", "avg_residual")}})
+    history.append({"id": None, "code": None, "name": "Bugün", "company_id": int(company) if company else None, "as_of": today,
+                    **{k: profile[k] for k in ("total", "levels", "above_appetite", "above_tolerance", "avg_residual")}})
     actions_overdue = one(c.db, f"""SELECT COUNT(*) AS n FROM tdr_risk_actions a JOIN tdr_supplier_risks r
         ON r.id=a.risk_id WHERE a.status IN ('open','in_progress') AND a.due_date < ?{scope}""", [today] + params)["n"]
-    return {"total": len(risks), "heat": heat, "levels": levels, "level_bounds": policy(c.db, "risk.levels", LEVELS),
-            "above_appetite": len(above), "unassessed": sum(1 for r in risks if is_unassessed(r)),
+    return {"total": len(risks), "heat": profile["heat"], "heat_residual": profile["heat_residual"],
+            "heat_target": profile["heat_target"], "residual_missing": len(risks) - profile["assessed"],
+            "target_missing": sum(1 for r in risks if not (r["target_likelihood"] and r["target_impact"])),
+            "levels": levels, "level_bounds": policy(c.db, "risk.levels", LEVELS),
+            "above_appetite": len(above), "above_tolerance": profile["above_tolerance"],
+            "unassessed": sum(1 for r in risks if is_unassessed(r)),
             "review_overdue": sum(1 for r in risks if r["review_date"] and str(r["review_date"]) < today),
             "by_category": _count(risks, "category"), "by_source": _count(risks, "source"),
             "by_company": by_company, "kri": kri,
-            "cycles": [cycle_progress(c.db, x, where, params) for x in cycles],
+            "cycles": [cycle_progress(c.db, x, where, params) for x in cycles], "profile_history": history,
             "opportunities": sum(1 for r in risks if r["risk_type"] == "opportunity"),
             "actions_overdue": actions_overdue, "filtered": bool(where),
-            "top": [{k: r[k] for k in ("id", "code", "title", "category", "company_id", "inherent_score", "residual_score",
-                                       "appetite", "risk_level", "status", "owner")} for r in top]}
+            "top": [{**{k: r[k] for k in ("id", "code", "title", "category", "company_id", "inherent_score", "residual_score",
+                                          "appetite", "risk_level", "status", "owner")},
+                     "tolerance": tol.get(r["category"]), "above_tolerance": is_above_tolerance(r, tol.get(r["category"]))}
+                    for r in top]}
 
 
 def _count(items, key):
@@ -788,45 +1332,280 @@ def _count(items, key):
     return [{"key": k, "count": v} for k, v in sorted(out.items(), key=lambda x: -x[1])]
 
 
+def _cycle_scope(cycle):
+    """Dönemin kapsamı (RSK-AN-18): şirkete özgü dönemde o şirketin riskleri; tüm şirketleri kapsayan dönemde tarihleri
+    çakışan kendi açık veya kapanmış dönemi olan şirketler hariç (onların değerlendirmesi kendi dönemlerine bağlanır)."""
+    if cycle["company_id"]:
+        return " AND r.company_id=?", [cycle["company_id"]]
+    return (" AND NOT EXISTS (SELECT 1 FROM tdr_risk_cycles k WHERE k.company_id=r.company_id AND k.status IN "
+            "('open','closed') AND k.period_start<=? AND k.period_end>=?)", [cycle["period_end"], cycle["period_start"]])
+
+
+def _public_cycle(cycle):
+    return {k: v for k, v in cycle.items() if k != "result_json"}
+
+
 def cycle_progress(db, cycle, where=(), params=()):
-    """Dönemdeki ilerleme: kapsamdaki açık risklerden kaçı dönem içinde değerlendirildi. `where` panonun süzgecidir
-    (ör. tüm şirketleri kapsayan dönemde seçili şirketin ilerlemesi; RSK-AN-52)."""
-    extra = [cycle["company_id"]] if cycle["company_id"] else []
-    company = " AND r.company_id=?" if cycle["company_id"] else ""
+    """Dönemdeki ilerleme: kapsamdaki açık risklerden kaçının bu döneme bağlı (`cycle_id`) değerlendirmesi var. Kapanan
+    dönemin sonucu kapanışta dondurulur ve sonradan açılan, kapanan veya değişen risklerle değişmez (RSK-AN-18).
+    `where` panonun süzgecidir (RSK-AN-52)."""
+    frozen = json.loads(cycle["result_json"]) if cycle.get("result_json") else None
+    if frozen:
+        return {**_public_cycle(cycle), "in_scope": frozen["in_scope"], "assessed": frozen["assessed"],
+                "progress_pct": frozen["progress_pct"], "frozen": True}
+    sql, extra = _cycle_scope(cycle)
     scope = "".join(f" AND {w}" for w in where)
     row = one(db, f"""SELECT COUNT(*) AS total, SUM(CASE WHEN EXISTS (SELECT 1 FROM tdr_risk_assessments a
-        WHERE a.risk_id=r.id AND a.assessed_at >= ? AND a.assessed_at < ?) THEN 1 ELSE 0 END) AS done
-        FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){company}{scope}""",
-              [cycle["period_start"], _next_day(cycle["period_end"])] + extra + list(params))
+        WHERE a.risk_id=r.id AND a.cycle_id=?) THEN 1 ELSE 0 END) AS done
+        FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){sql}{scope}""",
+              [cycle["id"]] + extra + list(params))
     total, done = row["total"] or 0, row["done"] or 0
-    return {**cycle, "in_scope": total, "assessed": done, "progress_pct": round(100 * done / total, 1) if total else None}
+    return {**_public_cycle(cycle), "in_scope": total, "assessed": done,
+            "progress_pct": round(100 * done / total, 1) if total else None, "frozen": False}
 
 
 def _next_day(value):
     return (date.fromisoformat(str(value)[:10]) + timedelta(days=1)).isoformat()
 
 
+def _cycle_risks(db, cycle):
+    sql, extra = _cycle_scope(cycle)
+    return rows(db, f"""SELECT r.id, r.code, r.title, r.owner, r.risk_level, r.residual_score, r.status, r.company_id,
+        (SELECT MAX(a.assessed_at) FROM tdr_risk_assessments a WHERE a.risk_id=r.id AND a.cycle_id=?) AS assessed_in_cycle
+        FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){sql} ORDER BY r.code""",
+                [cycle["id"]] + extra)
+
+
+def freeze_cycle(db, cycle_id, principal=None):
+    """Dönem kapanışı (RSK-AN-18, 54): kapsam, ilerleme, risk listesi ve dönem sonundaki risk profili dondurulur."""
+    cycle = one(db, "SELECT * FROM tdr_risk_cycles WHERE id=?", (cycle_id,))
+    live = cycle_progress(db, {**cycle, "result_json": None})
+    now, end = utcnow(), _next_day(cycle["period_end"])
+    cutoff, as_of = (now, now[:10]) if now < end else (end, str(cycle["period_end"])[:10])   # dönem sonu dahil
+    sql, extra = _cycle_scope(cycle)
+    profile = profile_as_of(db, sql, extra, cutoff)
+    profile["as_of"] = as_of
+    result = {"in_scope": live["in_scope"], "assessed": live["assessed"], "progress_pct": live["progress_pct"],
+              "risks": _cycle_risks(db, cycle), "profile": profile, "frozen_at": str(now)}
+    db.execute("UPDATE tdr_risk_cycles SET closed_at=?, result_json=? WHERE id=?",
+               (now, json.dumps(result, ensure_ascii=False, default=str), cycle_id))
+    audit.log(db, principal or SYSTEM, "FREEZE", CYCLES.name, cycle_id,
+              {"kapsam": live["in_scope"], "değerlendirilen": live["assessed"], "ilerleme": live["progress_pct"],
+               "profil": {k: profile[k] for k in ("total", "levels", "above_appetite", "above_tolerance")}})
+    return result
+
+
 def cycle_context(c):
     authz.check(c.principal, CYCLES, "read")
-    cycle = cycle_progress(c.db, crud.get(c.db, CYCLES, c.params["id"]))
-    company = " AND r.company_id=?" if cycle["company_id"] else ""
-    cycle["risks"] = rows(c.db, f"""SELECT r.id, r.code, r.title, r.owner, r.risk_level, r.residual_score, r.status,
-        (SELECT MAX(a.assessed_at) FROM tdr_risk_assessments a WHERE a.risk_id=r.id AND a.assessed_at >= ? AND
-         a.assessed_at < ?) AS assessed_in_cycle FROM tdr_supplier_risks r
-        WHERE r.status IN ('open','in_treatment','accepted'){company} ORDER BY r.code""",
-                          [cycle["period_start"], _next_day(cycle["period_end"])] +
-                          ([cycle["company_id"]] if company else []))
+    raw = crud.get(c.db, CYCLES, c.params["id"])
+    cycle = cycle_progress(c.db, raw)
+    frozen = json.loads(raw["result_json"]) if raw.get("result_json") else None
+    cycle["risks"] = frozen["risks"] if frozen else _cycle_risks(c.db, raw)
+    cycle["profile"] = frozen.get("profile") if frozen else None
+    cycle["level_bounds"] = policy(c.db, "risk.levels", LEVELS)
     return cycle
+
+
+def kri_schedule(c):
+    """RSK-AN-29 (K-066): göstergenin sonraki ölçümünün en geç tarihi ve gecikip gecikmediği (ekran için)."""
+    authz.check(c.principal, KRIS, "read")
+    kri = crud.get(c.db, KRIS, c.params["id"])
+    grace = int(policy(c.db, "kri.grace_days", 10))
+    due = kri_due(c.db, kri, grace) if kri["active"] else None
+    return {"due_date": due.isoformat() if due else None, "overdue": bool(due and due < date.today()),
+            "grace_days": grace}
+
+
+# ------------------------------------------------------------------ gözden geçirme (RSK-AN-32, 33)
+
+def review_risk(c):
+    """"Gözden geçirildi, değişiklik yok" kaydı: değerlendirilmiş ve işaretsiz risk için değiştirilemez gözden geçirme
+    kaydı yazılır; sonraki tarih seviyenin `risk.review_months` aralığını aşamaz. Kabul edilmiş risk de böyle gözden
+    geçirilir (kabul kararı değişmez)."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, RISKS, "write")
+    risk = crud.get(c.db, RISKS, c.params["id"])
+    crud.check_scope(c.db, RISKS, c.principal, risk)
+    if risk["status"] not in ("open", "in_treatment", "accepted"):
+        raise crud.Conflict("Kapatılmış risk gözden geçirilmez")
+    if risk["residual_score"] is None:
+        raise crud.Conflict("Değerlendirilmemiş risk için önce değerlendirme kaydedin")
+    if risk["needs_reassessment"]:
+        raise crud.Conflict("Risk yeniden değerlendirilmeli işaretli; 'değişiklik yok' yerine yeni değerlendirme kaydedin")
+    note = _text(c.body.get("note"), "Gözden geçirme notunu yazın (neye bakıldı, neden değişiklik yok)")
+    if len(note) < 10:
+        raise crud.Invalid("Gözden geçirme notu en az 10 karakter olmalı")
+    limit = review_limit(c.db, risk["risk_level"])
+    wanted = c.body.get("next_review_date") or limit.isoformat()
+    try:
+        wanted = date.fromisoformat(str(wanted)).isoformat()
+    except ValueError:
+        raise crud.Invalid("Sonraki gözden geçirme tarihi YYYY-AA-GG olmalı") from None
+    if wanted <= date.today().isoformat():
+        raise crud.Invalid("Sonraki gözden geçirme tarihi bugünden sonra olmalı")
+    if wanted > limit.isoformat():
+        raise crud.Invalid(f"Bu seviyedeki risk en geç {limit.isoformat()} tarihinde yeniden gözden geçirilir "
+                           f"(risk.review_months: {review_months(c.db, risk['risk_level'])} ay)")
+    now = utcnow()
+    review_id = c.db.execute(
+        "INSERT INTO tdr_risk_reviews (risk_id, reviewed_at, reviewer, note, status, risk_level, residual, "
+        "previous_review_date, next_review_date) VALUES (?,?,?,?,?,?,?,?,?)",
+        (risk["id"], now, c.principal.username, note, risk["status"], risk["risk_level"], risk["residual_score"],
+         risk["review_date"], wanted)).lastrowid
+    c.db.execute("UPDATE tdr_supplier_risks SET review_date=?, updated_at=? WHERE id=?", (wanted, now, risk["id"]))
+    audit.log(c.db, c.principal, "REVIEW", RISKS.name, risk["id"],
+              {"önceki": str(risk["review_date"] or ""), "sonraki": wanted, "not": note})
+    return 201, {"id": review_id, "next_review_date": wanted}
+
+
+@reminder
+def risk_review_reminders(db, app):
+    """RSK-AN-33 (K-066): gözden geçirme tarihi `risk.review_notice_days` gün içine giren ve geçen risk için sahibine
+    tarih ve aşama başına bir kez bildirim."""
+    from .. import notify
+    if not app.enabled(M):
+        return 0
+    today = date.today()
+    soon = (today + timedelta(days=int(policy(db, "risk.review_notice_days", 14)))).isoformat()
+    n = 0
+    for r in rows(db, "SELECT id, code, title, owner, review_date, status FROM tdr_supplier_risks WHERE status IN "
+                      "('open','in_treatment','accepted') AND review_date IS NOT NULL AND review_date <= ?", (soon,)):
+        late = str(r["review_date"]) < today.isoformat()
+        if not r["owner"]:
+            continue
+        n += notify.enqueue(db, "risk.review_due", f"Risk gözden geçirme {'tarihi geçti' if late else 'yaklaşıyor'}: "
+                            f"{r['code']}", f"{r['code']} ({r['title']}) için gözden geçirme tarihi {r['review_date']}. "
+                            "Riski gözden geçirin: değişiklik varsa yeni değerlendirme, yoksa 'Gözden geçirildi' kaydı.",
+                            users=[r["owner"]], link=f"#/r/supplier_risks/{r['id']}", object_type="supplier_risks",
+                            object_id=r["id"],
+                            dedupe=f"risk.review_due:{r['id']}:{r['review_date']}:{'late' if late else 'soon'}")
+    return n
+
+
+@reminder
+def risk_action_reminders(db, app):
+    """RSK-AN-25 (K-066): hedef tarihi geçen açık işleme faaliyeti için sahibine hedef tarih başına bir kez bildirim."""
+    from .. import notify
+    if not app.enabled(M):
+        return 0
+    n = 0
+    for a in rows(db, """SELECT a.id, a.code, a.title, a.owner, a.due_date, r.code AS risk_code FROM tdr_risk_actions a
+            JOIN tdr_supplier_risks r ON r.id=a.risk_id WHERE a.status IN ('open','in_progress') AND a.due_date < ?""",
+                  (date.today().isoformat(),)):
+        n += notify.enqueue(db, "risk_action.overdue", f"Risk işleme faaliyeti gecikti: {a['code']}",
+                            f"{a['code']} {a['title']} (risk {a['risk_code']}) hedef tarihi {a['due_date']} geçti. "
+                            "Faaliyeti tamamlayıp doğrulamaya gönderin ya da hedef tarihi gerekçesiyle güncelleyin.",
+                            users=[a["owner"]], link=f"#/r/risk_actions/{a['id']}", object_type="risk_actions",
+                            object_id=a["id"], dedupe=f"risk_action.overdue:{a['id']}:{a['due_date']}")
+    return n
+
+
+# ------------------------------------------------------------------ yönetim raporu (RSK-AN-55)
+
+def report_data(db, company_id=None):
+    """Tarihli risk raporu içeriği (ISO 31000 6.7). Kararlar, değerlendirmeler ve iştah sürümleri değiştirilemez
+    kayıtlardır; rapor bunların o günkü hâlini derler."""
+    where, params = (["r.company_id=?"], [company_id]) if company_id else ([], [])
+    scope = "".join(f" AND {w}" for w in where)
+    risks = rows(db, f"SELECT r.* FROM tdr_supplier_risks r WHERE r.status IN ('open','in_treatment','accepted'){scope} "
+                     "ORDER BY r.code", params)
+    tol = tolerances(db)
+    profile = profile_of(db, risks, tol)
+    today = date.today().isoformat()
+    brief = ("id", "code", "title", "owner", "category", "status", "risk_level", "inherent_score", "residual_score",
+             "appetite", "review_date")
+    pick = lambda r: {**{k: r[k] for k in brief}, "tolerance": tol.get(r["category"])}  # noqa: E731
+    accepted = rows(db, f"""SELECT r.id, r.code, r.title, r.owner, r.residual_score, r.appetite, r.review_date,
+        d.decided_at, d.actor, d.rationale, d.exception_rationale, d.tolerance_reference FROM tdr_supplier_risks r
+        JOIN tdr_risk_decisions d ON d.id=(SELECT MAX(x.id) FROM tdr_risk_decisions x WHERE x.risk_id=r.id)
+        WHERE r.status='accepted'{scope} ORDER BY r.code""", params)
+    company = one(db, "SELECT id, code, name FROM tdr_companies WHERE id=?", (company_id,)) if company_id else None
+    return {
+        "as_of": today, "generated_at": str(utcnow()), "company": company,
+        "summary": {"total": len(risks), "above_appetite": sum(1 for r in risks if is_above_appetite(r)),
+                    "above_tolerance": profile["above_tolerance"],
+                    "unassessed": sum(1 for r in risks if is_unassessed(r)),
+                    "needs_reassessment": sum(1 for r in risks if r["needs_reassessment"]),
+                    "review_overdue": sum(1 for r in risks if r["review_date"] and str(r["review_date"]) < today),
+                    "accepted": len(accepted), "opportunities": sum(1 for r in risks if r["risk_type"] == "opportunity")},
+        "levels": profile["levels"], "level_bounds": policy(db, "risk.levels", LEVELS),
+        "heat": profile["heat"], "heat_residual": profile["heat_residual"],
+        "appetite": rows(db, "SELECT code, category, appetite, tolerance, appetite_tl, statement, version, approved_by, "
+                             "approved_on, review_date FROM tdr_risk_appetites WHERE active=1 AND status='approved' "
+                             "ORDER BY category"),
+        "above_appetite": [pick(r) for r in risks if is_above_appetite(r)],
+        "above_tolerance": [pick(r) for r in risks if is_above_tolerance(r, tol.get(r["category"]))],
+        "top": [pick(r) for r in sorted(risks, key=lambda r: -(float(r["residual_score"]) if r["residual_score"] is not None
+                                                               else r["inherent_score"] or 0))[:15]],
+        "accepted": accepted,
+        "actions_overdue": rows(db, f"""SELECT a.code, a.title, a.owner, a.due_date, a.status, r.code AS risk_code
+            FROM tdr_risk_actions a JOIN tdr_supplier_risks r ON r.id=a.risk_id WHERE a.status IN ('open','in_progress')
+            AND a.due_date < ?{scope} ORDER BY a.due_date""", [today] + params),
+        "kri_red": rows(db, f"""SELECT k.code, k.name, k.last_value, k.unit, k.last_measured_at, r.code AS risk_code
+            FROM tdr_kris k JOIN tdr_supplier_risks r ON r.id=k.risk_id WHERE k.active=1 AND k.last_status='red'{scope}
+            ORDER BY k.code""", params),
+        "cycles": [cycle_progress(db, x) for x in rows(
+            db, "SELECT * FROM tdr_risk_cycles WHERE status IN ('open','closed')"
+                + (" AND (company_id=? OR company_id IS NULL)" if company_id else "") + " ORDER BY period_end DESC",
+            [company_id] if company_id else [])[:6]],
+        "quant": rows(db, f"""SELECT r.code, r.title, r.ale, r.category FROM tdr_supplier_risks r WHERE r.ale IS NOT NULL
+            AND r.status IN ('open','in_treatment','accepted'){scope} ORDER BY r.ale DESC""", params)[:10],
+    }
+
+
+def risk_report(c):
+    authz.check(c.principal, RISKS, "read")
+    company = c.query.get("company_id")
+    if company and not str(company).isdigit():
+        raise crud.Invalid("company_id: sayı olmalı")
+    return report_data(c.db, int(company) if company else None)
+
+
+def seal_report(c):
+    """Raporu tarihli ve değiştirilemez olarak saklar; içeriğin SHA-256 özeti kayıttadır."""
+    authz.require_human(c.principal)
+    authz.check(c.principal, REPORTS, "write")
+    company = c.body.get("company_id")
+    if company is not None and type(company) is not int:
+        raise crud.Invalid("company_id: sayı olmalı")
+    content = report_data(c.db, company)
+    text = json.dumps(content, ensure_ascii=False, sort_keys=True, default=str)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    note = (c.body.get("note") or "").strip()[:2000] or None
+    title = (str(c.body.get("title") or "").strip() or
+             f"Risk raporu {content['as_of']}" + (f" — {content['company']['name']}" if content["company"] else ""))[:300]
+    code = crud.next_code(c.db, REPORTS)
+    record_id = c.db.execute(
+        "INSERT INTO tdr_risk_reports (code, title, company_id, as_of, note, content_json, sha256, created_by, created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?)", (code, title, company, content["as_of"], note, text, digest, c.principal.username,
+                                       utcnow())).lastrowid
+    audit.log(c.db, c.principal, "CREATE", REPORTS.name, record_id, {"code": code, "sha256": digest, "company_id": company})
+    return 201, {"id": record_id, "code": code, "sha256": digest}
+
+
+def report_content(c):
+    authz.check(c.principal, REPORTS, "read")
+    row = crud.get(c.db, REPORTS, c.params["id"])
+    valid = hashlib.sha256(row["content_json"].encode("utf-8")).hexdigest() == row["sha256"]
+    return {**{k: v for k, v in row.items() if k != "content_json"}, "valid": valid,
+            "report": json.loads(row["content_json"])}
 
 
 def register(app):
     app.route("PATCH", API + "/supplier_risks/{id}", update_risk)
     app.route("POST", API + "/supplier_risks/{id}/assessments", assess)
+    app.route("POST", API + "/supplier_risks/{id}/review", review_risk)
     app.route("GET", API + "/supplier_risks/{id}/context", risk_context)
     app.route("GET", API + "/risks/overview", overview)
+    app.route("GET", API + "/risks/report", risk_report)
+    app.route("POST", API + "/risk_reports", seal_report)
+    app.route("GET", API + "/risk_reports/{id}/content", report_content)
     app.route("GET", API + "/risk_cycles/{id}/context", cycle_context)
+    app.route("GET", API + "/kris/{id}/schedule", kri_schedule)
     app.route("GET", API + "/risk_appetites/{id}/affected", appetite_affected)
     app.route("POST", API + "/risk_appetites/{id}/apply", apply_appetite)
+    app.route("POST", API + "/risk_appetites/{id}/decide", decide_appetite)
+    app.route("GET", API + "/risk_appetites/{id}/versions", appetite_versions)
     _incidents.register(app)
 
 
@@ -836,6 +1615,16 @@ DEFAULT_POLICIES = (
     ("risk.default_appetite", 9, "Kategorisinin iştah beyanı yoksa yeni riskin iştah eşiği (1–25)"),
     ("risk.max_mitigation_pct", MAX_MITIGATION_PCT, "Değerlendirmede azaltıcı önlemlerin toplam katkısının üst sınırı "
      "(%, 1–100): artık risk önlem beyanıyla bu orandan fazla düşürülemez"),
+    ("risk.mitigation_weights", MITIGATION_WEIGHTS, "Değerlendirmede azaltıcı önlem katkıları (%): düşük, orta, yüksek "
+     "katkılı önlem ve kısmen etkili önlemin aldığı oran (partial_pct). 1–100, düşük ≤ orta ≤ yüksek"),
+    ("risk.above_tolerance_acceptance", "block", "Artık riski kategorinin toleransını aşan riskin kabulü: block (kabul "
+     "edilemez, risk işlenir) veya senior_approval (değerlendirmeyi yapandan farklı Yönetici, üst yönetim onayının "
+     "dayanağıyla kabul eder)"),
+    ("risk.review_months", REVIEW_MONTHS, "Risk seviyesine göre en uzun gözden geçirme aralığı (ay, 1–36; kritik ≤ "
+     "yüksek ≤ orta ≤ düşük). Yeni riskin varsayılan gözden geçirme tarihi ve 'değişiklik yok' kaydının sonraki tarihi"),
+    ("risk.review_notice_days", 14, "Risk gözden geçirme tarihinden kaç gün önce sahibine bildirim gider (1–90)"),
+    ("kri.grace_days", 10, "KRİ ölçüm dönemi bittikten sonra ölçüm için tanınan süre (gün, 0–60); aşılınca ölçüm "
+     "gecikmiş sayılır"),
 )
 
 
@@ -874,7 +1663,13 @@ def relevel(db, bounds, principal):
 
 POLICY_RULES.update({"risk.levels": _levels_rule,
                      "risk.default_appetite": _range_rule(1, 25, "Varsayılan iştah eşiği"),
-                     "risk.max_mitigation_pct": _range_rule(1, 100, "Önlem katkısı üst sınırı (%)")})
+                     "risk.max_mitigation_pct": _range_rule(1, 100, "Önlem katkısı üst sınırı (%)"),
+                     "risk.mitigation_weights": _weights_rule,
+                     "risk.above_tolerance_acceptance": choice_rule(("block", "senior_approval"), "Tolerans üstü kabul"),
+                     "risk.review_months": keyed_ints_rule(("critical", "high", "medium", "low"), 1, 36,
+                                                           "Gözden geçirme aralığı (ay)", ascending=True),
+                     "risk.review_notice_days": int_rule(1, 90, "Gözden geçirme bildirimi (gün)"),
+                     "kri.grace_days": int_rule(0, 60, "KRİ ölçüm ek süresi (gün)")})
 POLICY_EFFECTS["risk.levels"] = relevel
 LIKELIHOOD = (
     (1, "Çok düşük", "Olağanüstü koşullarda olabilir", "10 yılda bir veya daha seyrek"),
@@ -897,6 +1692,11 @@ def seed(db):
         db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                    (code, json.dumps(value), description))
     _incidents.seed(db)
+    # RSK-AN-01 öncesi onaylı beyanların ilk sürümü (geçmiş için başlangıç noktası)
+    db.execute("UPDATE tdr_risk_appetites SET version=1 WHERE version IS NULL AND status='approved'")
+    for a in rows(db, "SELECT id FROM tdr_risk_appetites a WHERE status='approved' AND NOT EXISTS (SELECT 1 FROM "
+                      "tdr_risk_appetite_versions v WHERE v.appetite_id=a.id)"):
+        _record_version(db, a["id"], "Sürüm geçmişi başlangıcı (önceki kayıt)")
     if not one(db, "SELECT id FROM tdr_risk_criteria LIMIT 1"):     # öneri ölçek; kurum kendi eşikleriyle değiştirir
         for level, label, description, frequency in LIKELIHOOD:
             db.execute("INSERT INTO tdr_risk_criteria (dimension, level, label, description, frequency) VALUES (?,?,?,?,?)",

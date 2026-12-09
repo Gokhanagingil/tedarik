@@ -333,7 +333,7 @@ class PanoSuzgeci(RiskTabani):
 
     def test_nicel_ozet_suzulur(self):                                 # RSK-AN-52
         body = {"freq_min": 0.1, "freq_likely": 0.2, "freq_max": 0.5, "loss_min": 1000, "loss_likely": 5000,
-                "loss_max": 20000}
+                "loss_max": 20000, "basis": "expert", "rationale": "Uzman çalıştayı tahmini"}
         for rid in (self.ra, self.rb):
             self.ok("POST", f"/supplier_risks/{rid}/quantify", body)
         for company, amount in ((self.a, 1000), (self.b, 7000)):

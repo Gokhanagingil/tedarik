@@ -1141,6 +1141,82 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Varsayılanlar mevcut davranışı olabildiğince korur: Devam kararı onay istemez; tedarikçi kampanyasının sinyal referansı değişmedi.
 - Tamamlama artık sonuç kararı ister; `POST /performance_reviews/{id}/complete` çağıran istemciler gövdeye `outcome` eklemelidir.
 
+## K-066 Risk yönetiminin eksik işlevleri (Bölüm 04 [Eksik])
+
+**Bağlam.** Analiz Bölüm 04'te 26 [Eksik] madde açıktı. İştah beyanının onayı serbest metindi, tolerans hiçbir kuralda kullanılmıyordu. Dönem sonucu canlı veriden hesaplanıyordu. Risk faaliyetinin etkinlik doğrulaması yoktu. KRİ gecikmesi, gözden geçirme kaydı ve hatırlatmaları eksikti. RCSA ve kayıp olayı sonuçları riske bağlanmıyordu. Nicel analizin dayanağı yoktu. Yönetim için tarihli bir risk raporu da yoktu. Önlem ağırlıkları, RCSA sapma eşiği ve bulgu süresi gibi değerler kodda sabitti (CLAUDE.md "süreç kuralını koda gömme").
+
+**Karar.**
+1. **İştah beyanı dört göz onayıyla yürürlüğe girer (RSK-AN-01).**
+   - Kişinin açtığı beyan Taslak'tır ve etki doğurmaz. Hazırlayandan farklı bir Yönetici onaylar (`POST /risk_appetites/{id}/decide`: approve, reject, withdraw); red ve iade en az 10 karakter gerekçe ister.
+   - Onaylı beyandaki değişiklik öneri olarak bekler (`pending_json`); beklerken ikinci öneri yapılamaz. Onaylanınca yeni sürüm olur.
+   - Her onaylı sürüm değiştirilemez `tdr_risk_appetite_versions` kaydıdır. Onaylayan ve onay tarihi onaydan yazılır.
+   - Risklerin iştah eşiği yalnızca onaylı ve etkin beyandan gelir. Kurulum, demo ve göç gibi sistem işlemleri beyanı onaylı yazar.
+   - Bekleyen onay öteki Yöneticilerin İşlerim'inde listelenir ve `risk_appetite.approval` bildirimi gider.
+2. **Tolerans kuralı (RSK-AN-02).** Artık riski onaylı beyandaki toleransı aşan riskin kabulü `risk.above_tolerance_acceptance` politikasına bağlıdır:
+   - `block` (varsayılan): kabul reddedilir.
+   - `senior_approval`: değerlendirenden farklı bir Yönetici, üst yönetim onayının dayanağını (`tolerance_reference`) yazarak kabul eder.
+   - Tolerans ve dayanak karar kaydına yazılır. Pano, en yüksek riskler tablosu ve risk raporu tolerans aşımını ayrıca gösterir.
+3. **Senaryo ve kriter aralığı (RSK-AN-05).** Senaryonun olasılık ve etkisi ile kriter seviyesi 1–5 tamsayıdır. Pasif senaryodan risk açılmaz.
+4. **İştah gözden geçirmesi izlenir (RSK-AN-06).** GRC Takvimi'nde `appetite_review` olayı vardır. Sağlık kontrolüne `appetite_review_overdue` (orta) maddesi eklendi.
+5. **Risk ve faaliyet içe aktarımı (RSK-AN-09).** `supplier_risks` (şirket + başlık; şirket boşsa `core.default_company`, `KEY_DEFAULTS`) ve `risk_actions` (risk + başlık) K-007 aktarım hattına eklendi. Yeni kayıtta kaynağın bütün kuralları uygulanır.
+6. **Önlem ağırlıkları politikada (RSK-AN-16).** `risk.mitigation_weights` = `{"low": 20, "medium": 40, "high": 60, "partial_pct": 50}`. Değerler 1–100 tamsayıdır ve düşük ≤ orta ≤ yüksek olmalıdır. Sunucu hesabı ve önizleme aynı değeri kullanır.
+7. **Değerlendirme dönemi (RSK-AN-18).**
+   - Durum yalnızca Planlandı → Açık → Kapalı ilerler; aynı kapsamda tarihleri çakışan dönem reddedilir.
+   - İlerleme `cycle_id` ile sayılır.
+   - Kapanışta kapsam, ilerleme, risk listesi ve dönem sonu risk profili `result_json` alanına dondurulur (`closed_at`, denetim izinde `FREEZE`). Kapalı dönemin bağlamı bu anlık görüntüden okunur.
+8. **Yeniden değerlendirme tetikleyicileri (RSK-AN-20).** Ortak işlev `flag_reassessment` şunlarda çalışır: kırmızı KRİ, riske eşlenmiş kontrolün başarısız testi, riske bağlanan yeni kayıp olayı ve sapan RCSA yanıtı.
+   - Değerlendirilmiş riski işaretler ve nedeni `reassessment_reason` alanına yazar.
+   - Sahibine `risk.reassessment_needed` bildirimi gönderir.
+   - Olay son değerlendirmeden önce öğrenildiyse (`since`) işaret konmaz.
+9. **Risk işleme faaliyeti (RSK-AN-24, 25, 27).**
+   - DÖF kuralı (K-015 4b) uygulanır: Etkinlik doğrulamasına çözüm açıklamasıyla gidilir. Tamamlandı yalnızca doğrulamadan verilir. Doğrulayan faaliyet sahibinden farklı bir risk sahibi, Tedarikçi Yöneticisi veya Yönetici'dir ve not yazar (`verification_note`, `verified_by`, `verified_at`).
+   - `risk_action.assigned` ve `risk_action.overdue` bildirimleri eklendi.
+   - İlk faaliyette arayüz riski "Aksiyon alınıyor" yapmayı önerir. Açık faaliyeti olmayan işlemdeki risk sağlık kontrolünde (`risks_treatment_no_action`, düşük) görünür.
+10. **KRİ takvimi (RSK-AN-29, 30).**
+    - Sonraki ölçümün son günü sıklıktan ve `kri.grace_days` (varsayılan 10) politikasından hesaplanır (`GET /kris/{id}/schedule`). Geciken ölçüm İşlerim, sağlık kontrolü (`kris_overdue`) ve takvimde (`kri_due`) görünür.
+    - Pasif göstergeye ölçüm girilmez.
+    - Eşik veya yön değişince son ölçümün durumu yeniden yazılır (`KRI_RESTATUS`); ölçüm kaydı değişmez.
+11. **Gözden geçirme (RSK-AN-32, 33).**
+    - `risk.review_months` (kritik 3, yüksek 6, orta ve düşük 12 ay) yeni riskin varsayılan tarihini ve kabuldeki en geç tarihi belirler.
+    - **Gözden geçirildi** (`POST /supplier_risks/{id}/review`) değiştirilemez `tdr_risk_reviews` kaydı yazar ve tarihi yeniler. Yeniden değerlendirilmeli riskte kullanılamaz.
+    - `risk.review_notice_days` (varsayılan 14) içinde ve tarih geçince `risk.review_due` bildirimi gider.
+12. **Öz değerlendirme (RSK-AN-34, 35, 40).**
+    - Sapma eşiği `rcsa.divergence_threshold` (6), bulgu süresi `rcsa.finding_due_days` (60) politikadır.
+    - Sapan yanıt riski işaretler. **Riske aktar** (`POST /rcsa_items/{id}/apply`) öz değerlendirmeyi kalem başına bir kez riske yazar.
+    - Yanıt revizyonla değişir (`revision`); bulgu açıldıktan veya riske aktarıldıktan sonra kilitlenir.
+    - `rcsa.reminder_days` (3) içinde ve son tarih geçince `rcsa.due` hatırlatması gider. Kapanışta yanıtsız kalem sayısı `unanswered_at_close` alanına yazılır.
+13. **Kayıp olayları (RSK-AN-44, 45, 46).**
+    - Riske bağlanan olay riski işaretler ve nicel analize öneri (`loss_basis`) verir.
+    - Kapalı olayda tutar değişikliği ve yeniden açma gerekçe (`change_reason`, en az 10 karakter) ister.
+    - `loss.notify_threshold` (1.000.000 TL) eşiğini ilk kez aşan olay için `loss.threshold` bildirimi gider. `loss.analysis_days` (30) günden uzun kök nedensiz olay sağlık kontrolüne (`losses_no_root_cause`) düşer.
+    - Riske bağlı olayın şirketi riskin şirketidir.
+14. **Nicel analiz (RSK-AN-47, 50, 51).**
+    - İştah beyanına TL cinsinden yıllık kayıp eşiği (`appetite_tl`) eklendi; beklenen yıllık kayıp bununla karşılaştırılır ve aşım `QUANTIFY` izine yazılır.
+    - Kabul edilmiş veya kapalı riskte analiz 409 ile reddedilir.
+    - Girdilerin dayanağı (`basis`) ve gerekçesi (`rationale`) zorunludur.
+15. **Isı haritaları ve dönemler arası profil (RSK-AN-54).** Risk Panosu içsel, artık ve hedef ısı haritasını gösterir. Artık görünümde etki korunur, olasılık = artık / etki. "Dönemler arası risk profili" son altı kapalı dönemin dondurulmuş profilini bugünle karşılaştırır.
+16. **Risk raporu (RSK-AN-55, ISO 31000 6.7).**
+    - **Risk Raporu** ekranı (`GET /risks/report`) canlı raporu üretir ve yazdırılır.
+    - **Tarihli kaydet** (`POST /risk_reports`, yönetim seviyesi, yalnızca kullanıcı oturumu) içeriği SHA-256 özetiyle değiştirilemez `tdr_risk_reports` kaydına (RRP-yıl) mühürler. `GET /risk_reports/{id}/content` bütünlüğü yeniden doğrular.
+
+**Sonuç.**
+- Yeni politikalar (hepsi doğrulayıcılı):
+  - `risk.mitigation_weights`, `risk.above_tolerance_acceptance`, `risk.review_months`, `risk.review_notice_days`
+  - `kri.grace_days`
+  - `rcsa.divergence_threshold`, `rcsa.finding_due_days`, `rcsa.reminder_days`
+  - `loss.notify_threshold`, `loss.analysis_days`
+- Yeni değiştirilemez tablolar: `tdr_risk_appetite_versions`, `tdr_risk_reviews`, `tdr_risk_reports`.
+- Yeni alanlar:
+  - İştah: `status`, `version`, `appetite_tl`, `approval_reference`, `prepared_by`, `pending_*`, `review_note`.
+  - Risk: `reassessment_reason`. Karar: `tolerance`, `tolerance_reference`. Faaliyet: doğrulama alanları.
+  - Dönem: `closed_at`, `result_json`. KRİ: `created_at`.
+  - RCSA kalemi: `revision`, `applied_at`, `applied_by`. Kampanya: `unanswered_at_close`.
+  - Kayıp olayı: `change_reason`. Nicel çalıştırma: `basis`, `rationale`.
+- Yeni bildirim olayları: `risk_appetite.approval`, `risk.reassessment_needed`, `risk.review_due`, `risk_action.assigned`, `risk_action.overdue`, `rcsa.due`, `loss.threshold`. Günlük hatırlatma işleri: `risk_review_reminders`, `risk_action_reminders`, `rcsa_reminders`.
+- Demo beyanları sistem işlemiyle onaylı yazılır. Demoda teknoloji beyanında Yöneticinin önerdiği bir eşik düşüşü onay bekler. Demoda tek Yönetici olduğundan bu öneriyi yalnızca geliştirme kimlik modu (`dev`) onaylayabilir. Gerçek kurulumda beyanı onaylamak için en az iki Yönetici gerekir.
+- Önceden kaydedilmiş değerlendirme, ölçüm ve nicel çalıştırmalar değişmez. Yeni kurallar bundan sonraki işlemlere uygulanır.
+- Var olan kapalı dönemler için dondurulmuş sonuç yoktur. Bu dönemlerin bağlamı eskisi gibi canlı hesaplanır.
+
 ## K-071 Veri yönetişiminin eksik işlevleri (Bölüm 09 [Eksik])
 
 **Bağlam.** Analiz Bölüm 09'da 29 [Eksik] madde açıktı: yeniden adlandırılan tablonun iş tanımının kaybolması, kataloğun ve soy kütüğünün tazeliğinin ölçülmemesi, sahipliğin teyit edilmemesi, rol görevlerinin ekrana bağlanmaması, terim sürümü ve gözden geçirme izi, kullanım dışı terimin etkin bağları, kritiklik seçiminin gerekçesizliği, kayıt kümelerinin sayılmaması, etki bildiriminin izlenmemesi, toplayıcı anahtarı ve sunucusu, ölçüm kayıtlarının süresiz büyümesi, elle kalite sonucunun kanıtsızlığı, kural kapatma yetkisi ve göstergelerin veri alanı kırılımı ile uyarısı. VY-AN-39 (bulgu termini) [Karar bekliyor] olarak kalır; süreler politikaya taşındı, değerleri kurum seçer.

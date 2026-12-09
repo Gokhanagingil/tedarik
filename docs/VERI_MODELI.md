@@ -76,10 +76,10 @@ Model ve kurallar KS GRC ile aynıdır (ayrıntı: `UYUM_SOZLESMESI.md`).
 | --- | --- |
 | `supplier_risks` | Risk kaydı: tedarikçi ve isteğe bağlı angajman; risk ifadesi `cause`, `risk_event`, `consequence`; `likelihood`, `impact` (1-5), `appetite` (1-25), `owner`, `status` (open, in_treatment, accepted, closed), `response_strategy` (mitigate, avoid, transfer, accept), `treatment`, `review_date`, `control_risk_ref` (KS GRC `risks.code`) |
 | `risk_assessments` | Değiştirilemez değerlendirme: `assessor`, `rationale`, `inherent`, `mitigation_pct`, `residual`, o anki `appetite` ve riskin anlık görüntüsü (`snapshot`, azaltıcı önlemler dahil: dayandığı kontrol, son test sonucu, sayılmadıysa gerekçesi). Toplam katkı `risk.max_mitigation_pct` ile sınırlı (K-053) |
-| `risk_decisions` | Değiştirilemez karar: kabul, kapanış, yeniden açma; kim, hangi rolle, hangi değerlendirmeye dayanarak, gerekçe ve iştah istisnası gerekçesi |
-| `risk_actions` | İşleme faaliyeti: `code`, sahip, hedef tarih, öncelik, durum (open, in_progress, validation, completed, cancelled), çözüm, kapanış zamanı |
+| `risk_decisions` | Değiştirilemez karar: kabul, kapanış, yeniden açma; kim, hangi rolle, hangi değerlendirmeye dayanarak, gerekçe ve iştah istisnası gerekçesi; kabulde kategorinin toleransı (`tolerance`) ve tolerans üstü kabulde üst onay dayanağı (`tolerance_reference`, K-066) |
+| `risk_actions` | İşleme faaliyeti: `code`, sahip, hedef tarih, öncelik, durum (open, in_progress, validation, completed, cancelled), çözüm, kapanış zamanı; tamamlanma doğrulamadan geçer: `verification_note`, `verified_by` (sahipten farklı), `verified_at` (K-066) |
 
-Hesap: içsel = olasılık × etki; katkı düşük %20, orta %40, yüksek %60, kısmen etkili önlem yarısı, toplam en çok %100; artık = içsel × (1 − katkı). Kabul ve kapanış `PATCH /api/tdr/supplier_risks/{id}` ile `assessment_id` (güncel değerlendirme) ve `decision_rationale` ister; değerlendirmeden sonra risk veya iştah değiştiyse yeniden değerlendirme gerekir. İştah üstü kabulü, değerlendirmeyi yapandan farklı bir Yönetici `exception_rationale` ile onaylar. Kabul edilmiş veya kapalı risk yalnızca gerekçeyle yeniden açılır ve yeni değerlendirme ister. Açık faaliyeti olan risk kapatılamaz.
+Hesap: içsel = olasılık × etki; katkı düşük %20, orta %40, yüksek %60, kısmen etkili önlem yarısı (`risk.mitigation_weights`, K-066), toplam en çok `risk.max_mitigation_pct`; artık = içsel × (1 − katkı). Kabul ve kapanış `PATCH /api/tdr/supplier_risks/{id}` ile `assessment_id` (güncel değerlendirme) ve `decision_rationale` ister; değerlendirmeden sonra risk veya iştah değiştiyse yeniden değerlendirme gerekir. İştah üstü kabulü, değerlendirmeyi yapandan farklı bir Yönetici `exception_rationale` ile onaylar. Kabul edilmiş veya kapalı risk yalnızca gerekçeyle yeniden açılır ve yeni değerlendirme ister. Açık faaliyeti olan risk kapatılamaz.
 
 ## Uyum (GRC) — K-015
 
@@ -140,7 +140,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `process_categories` | Süreç kataloğu kategorileri (K-039) | SKT-; `parent_id`, `standard`, `clause`; kurulumda ISO/IEC 20000-1:2018 madde yapısıyla önerilir, yönetici düzenler |
 | `process_flows` | Süreçler arası girdi/çıktı (K-039) | SGC-; `source_id`/`source_party`, `target_id`/`target_party` (bir uç süreç), `name`, `kind`: information, request, document, service, approval; `active` (tekillik pasif kaydı da sayar; pasif bağ yeniden etkinleştirilir, K-057) |
 | `supplier_risks` | Kurumsal risk kaydı (ISO 31000) | `company_id` (zorunlu; seçilmezse `core.default_company`), `process_id`, `org_unit_id`, `risk_type`: threat/opportunity, `source`, `impact_area`, `target_likelihood/impact`, `consulted`; özet: `inherent_score`, `residual_score`, `risk_level`, `last_assessed_at` |
-| `risk_criteria`, `risk_appetites`, `risk_cycles` | Risk kriterleri, kategori iştahı ve toleransı, değerlendirme dönemleri | Dönem ilerlemesi dönem içindeki değerlendirmelerden hesaplanır; beyan eşiği risklere Yönetici uygulamasıyla yansır (`/risk_appetites/{id}/apply`); değerlendirme şirkete özgü açık döneme, yoksa genel döneme bağlanır (K-053) |
+| `risk_criteria`, `risk_appetites`, `risk_cycles` | Risk kriterleri, kategori iştahı ve toleransı, değerlendirme dönemleri | Dönem ilerlemesi döneme bağlı (`cycle_id`) değerlendirmelerden hesaplanır ve kapanışta dondurulur; dönem Planlandı → Açık → Kapalı ilerler, aynı kapsamda tarihleri çakışmaz (K-066); beyan eşiği risklere Yönetici uygulamasıyla yansır (`/risk_appetites/{id}/apply`); değerlendirme şirkete özgü açık döneme, yoksa genel döneme bağlanır (K-053) |
 | `kris`, `kri_values` | Anahtar risk göstergeleri ve ölçümleri | Durum eşiklerle sunucuda hesaplanır; MCP ölçüm yazar |
 | `risk_signal_links` | Var olan riske kanıt olarak bağlanan anket sinyali (K-065) | Değişmez; `risk_id`, `origin_ref`, `source` (survey), `campaign_id`, `summary`, `linked_by`, `linked_at`; (risk, referans) tekil. Yalnızca `POST /survey_campaigns/{id}/risk-signals/link` yazar |
 | `cmdb_cis`, `cmdb_relations`, `cmdb_sync_runs` | Konfigürasyon öğeleri, bağımlılıklar, değişmez senkron kayıtları | Kaynaktan gelen alanlar senkronla güncellenir; `company_id`, `supplier_id`, `description` yereldir. Kaynakta kaldırılan CI silinmez, `stale=1` olur: ServiceNow CI'ı tam senkronda (gece görevi `cmdb.full_sync_days` günde bir), MCP CI'ı itmedeki `removed`/`complete` bilgisiyle (K-057). Çalıştırmanın `mode` alanı `full`, `delta` veya `push`tır |
@@ -315,3 +315,20 @@ K-064 ile eklenenler (Bölüm 02 firma ve tedarikçi):
 | `quotes.currency` | `sourcing.currencies` listesinden; teklif veren ihtiyacın adayı olmalı. Onayda kazanana Aday tedarikçi ilişkisi ve Planlandı angajman açılır |
 
 Yeni parametreler: `firm.tax_id_check`, `company.end_relation_on_change`, `engagement.customer_company_required`, `contract.warning_days`, `contract.auto_status`, `source_refs.stale_days`, `sourcing.currencies` ve yukarıdaki `supplier.*` kodları. Yeni bildirim olayı: `contract.ending`. Firma İlişkileri (`firm_relations`) ve Şirketler (`companies`) toplu içe ve dışa aktarılır.
+
+K-066 ile eklenenler (risk yönetimi):
+
+| Kaynak / alan | Amaç |
+| --- | --- |
+| `risk_appetites.status` (draft, returned, approved), `version`, `prepared_by`, `approved_by`, `approved_on`, `review_note`, `pending_json`, `pending_by`, `pending_at` | İştah beyanında dört göz: kişinin açtığı beyan taslaktır, başka bir Yönetici onaylayınca geçerli olur (`POST /risk_appetites/{id}/decide`: approve, reject, withdraw); onaylı beyandaki değişiklik öneri olarak bekler. `approved_by` ve `approved_on` onaydan yazılır, elle girilmez |
+| `risk_appetites.appetite_tl`, `approval_reference` | TL cinsinden yıllık kayıp eşiği (nicel analizde beklenen yıllık kayıpla karşılaştırılır); yönetim kararının numarası ve tarihi |
+| `risk_appetite_versions` | Onaylı beyanın her sürümü (değiştirilemez; `appetite_id` + `version` tekil): eşikler, metin, hazırlayan, onaylayan, onay zamanı; `GET /risk_appetites/{id}/versions` |
+| `supplier_risks.reassessment_reason` | "Yeniden değerlendirilmeli" işaretinin nedeni (kırmızı KRİ, başarısız kontrol testi, yeni kayıp olayı, öz değerlendirme sapması); yeni değerlendirme işareti ve nedeni kaldırır |
+| `risk_reviews` | "Gözden geçirildi, değişiklik yok" kaydı (değiştirilemez): `reviewer`, `note`, o anki durum, seviye ve artık puan, önceki ve sonraki gözden geçirme tarihi; `POST /supplier_risks/{id}/review`, sonraki tarih `risk.review_months` sınırını aşamaz |
+| `risk_cycles.closed_at`, `result_json` | Dönem kapanışında dondurulan kapsam, ilerleme, risk listesi ve dönem sonundaki risk profili (seviye dağılımı, iştah ve tolerans üstü, içsel ve artık ısı haritası) |
+| `risk_reports` | Tarihli yönetim raporu (RRP-, değiştirilemez): `as_of`, `company_id`, `content_json`, `sha256`; `GET /risks/report` (canlı), `POST /risk_reports` (mühürle), `GET /risk_reports/{id}/content` (bütünlük denetimiyle) |
+| `kris.created_at` | Ölçümü olmayan göstergede ilk ölçüm döneminin başlangıcı; sonraki ölçümün son günü `GET /kris/{id}/schedule` |
+| `rcsa_items.revision`, `applied_at`, `applied_by` | Yanıt revizyonu (önceki yanıt denetim izinde); sapan sonucun riske aktarımı (`POST /rcsa_items/{id}/apply`, kalem başına bir kez) |
+| `rcsa_campaigns.unanswered_at_close` | Kapanışta yanıtsız kalan kalem sayısı (liste denetim izinde) |
+| `loss_events.change_reason` | Kapanmış olayın tutarı değiştiğinde veya olay yeniden açıldığında yazılan gerekçe |
+| `risk_quant_runs.basis` (loss_data, expert, external, mixed), `rationale` | Nicel girdilerin dayanağı ve gerekçesi (zorunlu) |

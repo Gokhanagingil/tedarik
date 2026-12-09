@@ -887,3 +887,25 @@ FIELDS.update({
 CHOICES.update({
     "firm_relation_periods.relation": CHOICES["firm_relations.relation"],
 })
+
+# K-066: risk yönetimi (Bölüm 04 [Eksik])
+FIELDS.update({
+    "reassessment_reason": "Yeniden değerlendirme nedeni", "tolerance_reference": "Üst yönetim onayı dayanağı",
+    "risk_decisions.tolerance": "Tolerans (karar anında)", "verified_at": "Doğrulama zamanı",
+    "appetite_id": "İştah beyanı", "appetite_tl": "Yıllık kayıp iştahı (TL)", "approval_reference": "Onay dayanağı",
+    "risk_appetites.status": "Onay durumu", "risk_appetites.review_note": "Onay / iade notu",
+    "risk_appetite_versions.note": "Onay notu", "result_json": "Dönem sonucu (dondurulmuş)",
+    "risk_cycles.closed_at": "Kapanış zamanı", "risk_reviews.reviewed_at": "Gözden geçirme zamanı",
+    "risk_reviews.reviewer": "Gözden geçiren", "risk_reviews.note": "Gözden geçirme notu",
+    "risk_reviews.status": "Risk durumu", "risk_reviews.residual": "Artık risk",
+    "previous_review_date": "Önceki gözden geçirme tarihi", "next_review_date": "Sonraki gözden geçirme tarihi",
+    "as_of": "Rapor tarihi", "content_json": "Rapor içeriği", "risk_reports.note": "Not",
+    "unanswered_at_close": "Kapanışta yanıtsız kalem", "basis": "Girdi dayanağı",
+    "risk_quant_runs.rationale": "Tahmin gerekçesi", "rcsa_items.revision": "Yanıt sürümü",
+    "kris.created_at": "Oluşturma zamanı",
+})
+CHOICES.update({
+    "risk_appetites.status": {"draft": "Taslak (onay bekliyor)", "returned": "İade edildi", "approved": "Onaylı"},
+    "risk_quant_runs.basis": {"loss_data": "Kayıp verisi", "expert": "Uzman görüşü", "external": "Dış veri / sektör",
+                              "mixed": "Karma"},
+})

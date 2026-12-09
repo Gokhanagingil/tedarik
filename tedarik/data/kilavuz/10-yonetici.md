@@ -12,7 +12,7 @@ Yönetici her modülde okur ve yazar. Bu kılavuz yalnızca Yöneticiye özgü i
 4. **Kullanıcılar** (Yönetim → Kullanıcılar): hesapları açın, rol ve birim atayın (aşağıda).
 5. **Politika Parametreleri** (Yönetim → Politika Parametreleri): değerlendirme sıklıkları, süreler, eşikler. Süreç kuralları kodda değil buradadır.
 6. **Entegrasyonlar** (Yönetim → Entegrasyonlar): e-posta, Teams, Entra ID, ServiceNow ve yapay zekâ bağlantıları.
-7. **Risk Kriterleri ve Risk İştahı** (Risk yönetimi menüsü): olasılık/etki ölçekleri ve kategori bazında iştah.
+7. **Risk Kriterleri ve Risk İştahı** (Risk yönetimi menüsü): olasılık/etki ölçekleri ve kategori bazında iştah. İştah beyanı taslak kaydedilir; başka bir Yönetici onaylayınca yürürlüğe girer (dört göz).
 8. **Standart Kütüphanesi** (Uyum menüsü): uyacağınız standart ve mevzuatı kurun veya içe aktarın.
 
 ## Süreç kataloğu: kategoriler ve girdi/çıktılar
@@ -208,6 +208,16 @@ Risk parametreleri:
 - `risk.levels`: seviye sınırları, ör. `{"low": 4, "medium": 9, "high": 16, "critical": 25}`. Dört anahtar da olmalı; değerler 1'den başlayıp kesin artmalı, kritik 25 olmalıdır. Kaydedince bütün risklerin seviyesi yeni sınırlarla yeniden hesaplanır ve denetim izine `RELEVEL` yazılır.
 - `risk.default_appetite`: iştah beyanı olmayan kategorideki yeni riskin iştah eşiği (1–25; varsayılan 9). Beyan değişikliğini mevcut risklere **İştah Beyanları → Risklere uygula** ile siz uygularsınız.
 - `risk.max_mitigation_pct`: değerlendirmede önlemlerin toplam katkısının üst sınırı (%1–100; varsayılan 80).
+- `risk.mitigation_weights`: önlem katkı ağırlıkları ve kısmen etkili önlemin aldığı oran, ör. `{"low": 20, "medium": 40, "high": 60, "partial_pct": 50}` (tamsayı %, 1–100; düşük ≤ orta ≤ yüksek). Yeni değerlendirmeler ve önizleme bu değerleri kullanır; kayıtlı değerlendirmeler değişmez.
+- `risk.above_tolerance_acceptance`: artık riski kategorinin toleransını aşan riskin kabulü. `block` (varsayılan) kabulü engeller, risk işlenir; `senior_approval` kabulü değerlendirmeyi yapandan farklı bir Yöneticiye ve üst yönetim onayının dayanağına bağlar.
+- `risk.review_months`: seviyeye göre en uzun gözden geçirme aralığı (ay, 1–36; varsayılan `{"critical": 3, "high": 6, "medium": 12, "low": 12}`, kritik ≤ yüksek ≤ orta ≤ düşük). Yeni riskin varsayılan gözden geçirme tarihi, kabulde ve "Gözden geçirildi" kaydında en geç sonraki tarih buradan gelir.
+- `risk.review_notice_days`: gözden geçirme tarihinden kaç gün önce risk sahibine bildirim gider (1–90; varsayılan 14).
+- `kri.grace_days`: KRİ ölçüm dönemi bittikten sonra ölçüm için tanınan ek süre (0–60 gün; varsayılan 10); aşılınca ölçüm gecikmiş sayılır.
+- `rcsa.divergence_threshold`: öz değerlendirmenin resmî değerlendirmeden "sapan" sayıldığı puan farkı (1–24; varsayılan 6).
+- `rcsa.finding_due_days`: öz değerlendirmeden açılan bulgunun hedef süresi (1–365 gün; varsayılan 60).
+- `rcsa.reminder_days`: öz değerlendirme son tarihinden kaç gün önce yanıt vermeyenlere hatırlatma gider (1–30; varsayılan 3).
+- `loss.notify_threshold`: Yöneticilere ve risk sahibine bildirilen kayıp olayının TL karşılığı net kayıp eşiği (varsayılan 1.000.000; 0 her kayıplı olayı bildirir).
+- `loss.analysis_days`: kök nedeni yazılmadan açık kalan kayıp olayının sağlık kontrolüne düştüğü gün (1–365; varsayılan 30).
 - `quant.iterations`: nicel analizde benzetim sayısı (1.000–50.000; varsayılan 10.000).
 - `quant.portfolio_max`: Risk Panosu portföyüne giren en çok risk (1–100; varsayılan 25).
 
@@ -225,7 +235,7 @@ Yönetim menüsündeki diğer ekranlar: **Tedarikçi Tipleri**, **Değerlendirme
 2. Dosyayı yükleyin ve **Dene (kayıt yazmaz)** ile sonucu görün: kaç kayıt eklenecek, güncellenecek, hangi satırlarda hata var. Deneme kayıtları gerçekten yazar ve sonunda tümünü geri alır; böylece benzersizlik, kurallar ve kod üretimi uygulamadaki sonucu verir. Eklenecek kayıtların numarası denemede gösterilmez.
 3. Sonuç doğruysa **Uygula**. İçe Aktarım Kayıtları listesinde her çalıştırma **Deneme (yazılmadı)** veya **Uygulandı** olarak görünür.
 
-Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer korunur. Kodlar yalnızca var olan kaydı bulmak için okunur. **Tedarikçi ve risk tabloları (tek Excel)** birimleri, tedarikçi türlerini, katalog kalemlerini, tedarikçileri ve kişilerini, kaynak referanslarını, angajmanları, sorumlulukları, sözleşmeleri, SLA tanımlarını ve ölçümlerini, performans olaylarını, riskleri ve risk faaliyetlerini (14 sayfa; okuma yetkiniz olanlar) tek dosyada verir. Bu dosya yedek değildir: denetim, kontrol, doküman, süreklilik, veri yönetişimi ve KVKK kayıtlarını içermez. Bütün verinin yedeği her gece alınan veritabanı yedeğidir (aşağıdaki zamanlanmış işler tablosu); tek kaynağın verisi aynı paneldeki listede **Excel** veya **CSV** düğmesiyle alınır. Dışa aktarımda her sayfaya en çok 5.000 kayıt yazılır; aşılırsa indirme sonrası **Dışa aktarım kesildi** uyarısı çıkar, Excel dosyasına eksikleri sayan bir **Uyarı** sayfası eklenir ve denetim izine kesilme yazılır.
+Var olan kayıtta yalnızca boş alanlar doldurulur; platformda girilmiş değer korunur. Kodlar yalnızca var olan kaydı bulmak için okunur. **Tedarikçi ve risk tabloları (tek Excel)** birimleri, tedarikçi türlerini, katalog kalemlerini, tedarikçileri ve kişilerini, kaynak referanslarını, angajmanları, sorumlulukları, sözleşmeleri, SLA tanımlarını ve ölçümlerini, performans olaylarını, riskleri ve risk faaliyetlerini (14 sayfa; okuma yetkiniz olanlar) tek dosyada verir. Risk Kaydı ve Risk İşleme Faaliyetleri içe de aktarılır: risk şirket ve başlığıyla (şirket boşsa `core.default_company`), faaliyet risk ve başlığıyla tanınır. Bu dosya yedek değildir: denetim, kontrol, doküman, süreklilik, veri yönetişimi ve KVKK kayıtlarını içermez. Bütün verinin yedeği her gece alınan veritabanı yedeğidir (aşağıdaki zamanlanmış işler tablosu); tek kaynağın verisi aynı paneldeki listede **Excel** veya **CSV** düğmesiyle alınır. Dışa aktarımda her sayfaya en çok 5.000 kayıt yazılır; aşılırsa indirme sonrası **Dışa aktarım kesildi** uyarısı çıkar, Excel dosyasına eksikleri sayan bir **Uyarı** sayfası eklenir ve denetim izine kesilme yazılır.
 
 Başka kayda bağlanan sütunlara (ör. *Tedarikçi (kod veya ad)*, *Birim (kod veya ad)*) kaydın **kodunu** veya **adını** yazın. Kayıt numarasıyla bağlamak için `#12` biçimini kullanın. Düz sayı (ör. `12`) kayıt numarası sayılmaz, kod veya ad olarak aranır. Böylece adı "12" olmayan bir hücre yanlışlıkla 12 numaralı kayda bağlanmaz. Dışa aktarılan dosyada kodu olmayan bağlar `#12` biçiminde yazılır ve aynı dosya geri yüklenebilir.
 

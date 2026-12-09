@@ -33,20 +33,43 @@ function lecChart(curve) {
 }
 const RISK_TABS = [{key: 'quant', label: 'Nicel (TL)', render: (r, reload) => {
   const box = h('div', {}, h('div', {class: 'muted small', text: 'Yükleniyor…'}));
-  api(`supplier_risks/${r.id}/quant`).then(({run}) => {
-    const i = run ? run.inputs : {};
+  api(`supplier_risks/${r.id}/quant`).then(q => {
+    const run = q.run; const i = run ? run.inputs : {}; const lb = q.loss_basis;
     const field = (key, label, step) => h('label', {class: 'field', for: 'q_' + key}, label, h('div', {class: 'control'}, h('input', {id: 'q_' + key, type: 'number', min: '0', step, value: i[key] ?? ''})));
+    // RSK-AN-51 (K-066): girdilerin dayanağı ve gerekçesi zorunlu; kayıp olaylarından öneri alınabilir
+    const basis = h('select', {id: 'q_basis'}, h('option', {value: '', text: 'Seçin…'}),
+      (META.field('risk_quant_runs', 'basis')?.options || []).map(o => h('option', {value: o.value, text: o.label, selected: run && run.basis === o.value})));
+    const rationale = h('textarea', {id: 'q_rationale', maxlength: '5000', placeholder: 'Hangi veri, hangi uzman, hangi varsayım? (en az 10 karakter)'}, run?.rationale || '');
+    const suggest = lb ? btn('Kayıp olaylarından öner', () => {
+      for (const k of ['freq_min', 'freq_likely', 'freq_max', 'loss_min', 'loss_likely', 'loss_max']) if (lb[k] !== null && lb[k] !== undefined) $('q_' + k).value = lb[k];
+      if (!basis.value) basis.value = lb.with_loss ? 'loss_data' : 'mixed';
+      if (!rationale.value.trim()) rationale.value = `${fmt.date(lb.since)} tarihinden bu yana ${lb.events} kayıp olayı (${lb.with_loss} tanesi kayıplı, ${fmt.num(lb.years, 1)} yıl).` +
+        (lb.with_loss ? '' : ' Olay başı kayıp için veri yok; tutarları uzman görüşüyle girin.');
+      toast('Öneri forma yazıldı; gözden geçirip Hesapla deyin');
+    }, 'ghost small') : null;
     const form = h('div', {class: 'formgrid'},
-      h('p', {class: 'intro wide', text: 'FAIR yaklaşımı: yılda kaç kez olabilir ve her olayda ne kadar kayıp doğurur? Üç nokta tahmini (en az / en olası / en çok) girin; 10.000 Monte Carlo benzetimiyle yıllık kayıp dağılımı hesaplanır.'}),
+      h('p', {class: 'intro wide', text: 'FAIR yaklaşımı: yılda kaç kez olabilir ve her olayda ne kadar kayıp doğurur? Üç nokta tahmini (en az / en olası / en çok) girin; Monte Carlo benzetimiyle yıllık kayıp dağılımı hesaplanır.'}),
+      lb ? h('div', {class: 'notice wide'}, `Bu riske bağlı ${lb.events} kayıp olayı var (${fmt.date(lb.since)} – bugün, ${lb.with_loss} tanesi kayıplı). Yıllık sıklık ${fmt.num(lb.freq_min, 0)}–${fmt.num(lb.freq_max, 0)}, ortalama ${fmt.num(lb.freq_likely, 2)}` +
+        (lb.with_loss ? `; olay başı net kayıp ${TL_SHORT(lb.loss_min)} – ${TL_SHORT(lb.loss_max)} (medyan ${TL_SHORT(lb.loss_likely)}).` : '.') + ' ', suggest) : null,
       field('freq_min', 'Yıllık sıklık — en az', '0.01'), field('freq_likely', 'Yıllık sıklık — en olası', '0.01'), field('freq_max', 'Yıllık sıklık — en çok', '0.01'),
-      field('loss_min', 'Olay başı kayıp (TL) — en az', '1000'), field('loss_likely', 'Olay başı kayıp (TL) — en olası', '1000'), field('loss_max', 'Olay başı kayıp (TL) — en çok', '1000'));
-    const result = run ? h('div', {}, statStrip([['Beklenen yıllık kayıp', TL_SHORT(run.mean_loss), 'bad'], ['Medyan yıl', TL_SHORT(run.p50)], ['%90 kötü yıl', TL_SHORT(run.p90)], ['%95 kötü yıl', TL_SHORT(run.p95)]]), lecChart(run.curve),
-      h('div', {class: 'muted small', text: `Kayıp aşım eğrisi: yatay eksendeki tutarın bir yılda aşılma olasılığı. Kayıpsız yıl olasılığı ${fmt.pct(100 * run.zero_share)}. ${run.iterations} benzetim · ${run.created_by} · ${fmt.datetime(run.created_at)}`})) :
-      h('div', {class: 'muted small', text: 'Henüz nicel analiz yok.'});
-    box.replaceChildren(result, canWrite('supplier_risks') ? h('div', {}, form, h('div', {class: 'toolbar'}, btn('Hesapla', async () => {
-      const body = {}; for (const k of ['freq_min', 'freq_likely', 'freq_max', 'loss_min', 'loss_likely', 'loss_max']) body[k] = Number($('q_' + k).value);
-      await api(`supplier_risks/${r.id}/quantify`, {method: 'POST', body}); toast('Nicel analiz kaydedildi'); reload('quant');
-    }))) : null);
+      field('loss_min', 'Olay başı kayıp (TL) — en az', '1000'), field('loss_likely', 'Olay başı kayıp (TL) — en olası', '1000'), field('loss_max', 'Olay başı kayıp (TL) — en çok', '1000'),
+      h('label', {class: 'field', for: 'q_basis'}, 'Girdilerin dayanağı', h('div', {class: 'control'}, basis)),
+      h('label', {class: 'field wide', for: 'q_rationale'}, 'Gerekçe', h('div', {class: 'control'}, rationale)));
+    const appetite = q.appetite_tl !== null && q.appetite_tl !== undefined;
+    const result = run ? h('div', {}, statStrip([['Beklenen yıllık kayıp', TL_SHORT(run.mean_loss), 'bad'], ['Medyan yıl', TL_SHORT(run.p50)], ['%90 kötü yıl', TL_SHORT(run.p90)], ['%95 kötü yıl', TL_SHORT(run.p95)],
+        appetite ? ['İştah eşiği (yıllık)', TL_SHORT(q.appetite_tl), q.above_appetite_tl ? 'bad' : 'good'] : null].filter(Boolean)),
+      q.above_appetite_tl ? h('div', {class: 'notice bad', text: `Beklenen yıllık kayıp (${TL_SHORT(run.mean_loss)}) bu kategorinin onaylı risk iştahındaki ${TL_SHORT(q.appetite_tl)} eşiğini aşıyor. Riski azaltın veya iştah üstü kabulü karar kaydıyla gerekçelendirin.`}) : null,
+      lecChart(run.curve),
+      h('div', {class: 'muted small', text: `Kayıp aşım eğrisi: yatay eksendeki tutarın bir yılda aşılma olasılığı. Kayıpsız yıl olasılığı ${fmt.pct(100 * run.zero_share)}. ${run.iterations} benzetim · ${run.created_by} · ${fmt.datetime(run.created_at)}`}),
+      run.basis || run.rationale ? kv([['Dayanak', run.basis ? META.option('risk_quant_runs', 'basis', run.basis) : '—'], ['Gerekçe', run.rationale || '—']]) : null) :
+      h('div', {class: 'muted small', text: 'Henüz nicel analiz yok.' + (appetite ? ` Bu kategorinin onaylı iştah eşiği yıllık ${TL_SHORT(q.appetite_tl)}.` : '')});
+    // RSK-AN-50 (K-066): kabul edilmiş veya kapatılmış riskte yeni analiz yapılmaz
+    const locked = q.locked ? h('div', {class: 'notice', text: 'Risk kabul edildi veya kapatıldı; nicel analiz kilitli. Yeni analiz için riski gerekçeyle yeniden açın.'}) : null;
+    box.replaceChildren(...[result, locked, canWrite('supplier_risks') && !q.locked ? h('div', {}, form, h('div', {class: 'toolbar'}, btn('Hesapla', async () => {
+      const body = {basis: basis.value, rationale: rationale.value.trim()}; for (const k of ['freq_min', 'freq_likely', 'freq_max', 'loss_min', 'loss_likely', 'loss_max']) body[k] = Number($('q_' + k).value);
+      const out = await api(`supplier_risks/${r.id}/quantify`, {method: 'POST', body});
+      toast(out.above_appetite_tl ? 'Nicel analiz kaydedildi; beklenen kayıp iştah eşiğinin üstünde' : 'Nicel analiz kaydedildi', !out.above_appetite_tl); reload('quant');
+    }))) : null].filter(Boolean));          // DOM replaceChildren null'ı "null" metni olarak yazar
   }).catch(e => box.replaceChildren(h('div', {class: 'notice bad', text: e.message})));
   return box;
 }}];
@@ -63,6 +86,33 @@ const lossesOf = r => {
     .catch(e => box.replaceChildren(h('div', {class: 'notice bad', text: e.message})));
   return box;
 };
+// RSK-AN-45 (K-066): kapanmış kayıp olayı kilitlidir; tutar düzeltmesi veya yeniden açma gerekçeyle yapılır, önceki değer denetim izinde
+FORM_SKIP.loss_events = ['change_reason'];
+LOCKED.loss_events = e => e.status === 'closed' ? 'Olay kapandı. Tutarı düzeltmek veya olayı yeniden açmak için "Düzelt / yeniden aç" ile gerekçe yazın; önceki değerler denetim izinde kalır.' : null;
+EXTRA_ACTIONS.loss_events = e => e.status === 'closed' && META.def('loss_events')?.can_write ? [btn('Düzelt / yeniden aç', () => correctLoss(e), 'secondary')] : [];
+function correctLoss(e) {
+  const field = (id, label, control, req) => h('label', {class: 'field', for: id}, h('span', {}, label, req ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, control));
+  const num = (id, v) => h('input', {id, type: 'number', min: '0', step: 'any', value: v ?? ''});
+  const gross = num('leGross', e.gross_loss), recovery = num('leRecovery', e.recovery), fx = num('leFx', e.fx_rate);
+  const currency = h('select', {id: 'leCurrency'}, META.field('loss_events', 'currency').options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === e.currency})));
+  const status = h('select', {id: 'leStatus'}, META.field('loss_events', 'status').options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === e.status})));
+  const cause = h('textarea', {id: 'leCause', rows: 2}, e.root_cause || '');
+  const reason = h('textarea', {id: 'leReason', rows: 3, placeholder: 'Neden değişiyor? Örn. sigorta tazminatı kesinleşti, kur düzeltildi, yeni bilgi geldi.'});
+  Modal.open('Kayıp olayını düzelt: ' + e.code, h('div', {},
+    h('p', {class: 'intro', text: `Kayıtlı tutar: brüt ${fmt.num(e.gross_loss, 2)}, geri kazanım ${fmt.num(e.recovery, 2)} ${e.currency}. Tutarı değiştirmek veya olayı yeniden açmak gerekçe ister; önceki değerler ve gerekçe denetim izinde kalır.`}),
+    h('div', {class: 'formgrid'}, field('leGross', 'Brüt kayıp', gross, true), field('leRecovery', 'Geri kazanım', recovery, true), field('leCurrency', 'Para birimi', currency, true),
+      field('leFx', 'Kur (olay tarihindeki)', fx), field('leStatus', 'Durum', status, true)),
+    h('label', {class: 'field wide', for: 'leCause'}, 'Kök neden', h('div', {class: 'control'}, cause)),
+    h('label', {class: 'field wide', for: 'leReason'}, h('span', {}, 'Değişiklik gerekçesi (en az 10 karakter)', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, reason))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Kaydet', async () => {
+      if (reason.value.trim().length < 10) { reason.focus(); throw new Error('Değişiklik gerekçesi en az 10 karakter olmalı'); }
+      const body = {gross_loss: Number(gross.value), recovery: Number(recovery.value), currency: currency.value, status: status.value, root_cause: cause.value.trim() || null, change_reason: reason.value.trim()};
+      if (currency.value !== 'TRY') body.fx_rate = fx.value === '' ? null : Number(fx.value);
+      await api(`loss_events/${e.id}`, {method: 'PATCH', body}); Modal.close();
+      toast(status.value === 'closed' ? 'Kayıp olayı düzeltildi' : 'Kayıp olayı yeniden açıldı'); refreshList('loss_events'); openRecord('loss_events', e.id);
+    })]);
+}
 RISK_TABS[0].label = 'Nicel ve kayıplar';
 const quantOnly = RISK_TABS[0].render;
 RISK_TABS[0].render = (r, reload) => h('div', {}, quantOnly(r, reload), section('Gerçekleşen kayıp olayları', lossesOf(r)));
@@ -171,15 +221,17 @@ CREATE.privacy_breaches = defaults => recordForm('privacy_breaches', null, {only
 // ------------------------------------------------------------------ öz değerlendirme (RCSA)
 async function rcsaRespond(item, done) {
   const risk = item.item_type === 'risk';
-  const scale = (id, label) => h('label', {class: 'field', for: id}, label, h('div', {class: 'control'}, h('select', {id}, [1, 2, 3, 4, 5].map(v => h('option', {value: v, text: v, selected: v === 3})))));
-  const eff = h('select', {id: 'rcEff'}, META.field('rcsa_items', 'effectiveness').options.map(o => h('option', {value: o.value, text: o.label})));
-  const comment = h('textarea', {id: 'rcCom', placeholder: risk ? 'Değerlendirmenizin dayanağı' : 'Kontrol nasıl işliyor? Etkin değilse neden?'});
-  Modal.open('Öz değerlendirme: ' + item.title, h('div', {}, h('p', {class: 'intro', text: risk ? 'Riskin bugünkü olasılık ve etkisini kendi alanınızdan değerlendirin (1 çok düşük – 5 çok yüksek).' : 'Kontrolün son dönemde gerçekten işleyip işlemediğini değerlendirin.'}),
-    risk ? h('div', {class: 'formgrid'}, scale('rcL', 'Olasılık'), scale('rcI', 'Etki')) : h('label', {class: 'field', for: 'rcEff'}, 'Etkinlik', h('div', {class: 'control'}, eff)),
+  const again = item.status === 'submitted';
+  const scale = (id, label, cur) => h('label', {class: 'field', for: id}, label, h('div', {class: 'control'}, h('select', {id}, [1, 2, 3, 4, 5].map(v => h('option', {value: v, text: v, selected: v === (cur || 3)})))));
+  const eff = h('select', {id: 'rcEff'}, META.field('rcsa_items', 'effectiveness').options.map(o => h('option', {value: o.value, text: o.label, selected: o.value === item.effectiveness})));
+  const comment = h('textarea', {id: 'rcCom', placeholder: risk ? 'Değerlendirmenizin dayanağı' : 'Kontrol nasıl işliyor? Etkin değilse neden?'}, again ? item.comment || '' : '');
+  Modal.open((again ? 'Yanıtı değiştir: ' : 'Öz değerlendirme: ') + item.title, h('div', {}, h('p', {class: 'intro', text: risk ? 'Riskin bugünkü olasılık ve etkisini kendi alanınızdan değerlendirin (1 çok düşük – 5 çok yüksek).' : 'Kontrolün son dönemde gerçekten işleyip işlemediğini değerlendirin.'}),
+    again ? h('div', {class: 'notice', text: 'Önceki yanıtınız denetim izinde kalır. Bu yanıttan bulgu açılır veya sonuç riske aktarılırsa yanıt kilitlenir.'}) : null,
+    risk ? h('div', {class: 'formgrid'}, scale('rcL', 'Olasılık', again && item.likelihood), scale('rcI', 'Etki', again && item.impact)) : h('label', {class: 'field', for: 'rcEff'}, 'Etkinlik', h('div', {class: 'control'}, eff)),
     h('label', {class: 'field', for: 'rcCom'}, 'Açıklama', h('div', {class: 'control'}, comment))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Gönder', async () => { const body = risk ? {likelihood: Number($('rcL').value), impact: Number($('rcI').value)} : {effectiveness: eff.value};
-      await api(`rcsa_items/${item.id}/respond`, {method: 'POST', body: {...body, comment: comment.value.trim()}}); Modal.close(); toast('Yanıtınız kaydedildi'); done && done(); })]);
+      await api(`rcsa_items/${item.id}/respond`, {method: 'POST', body: {...body, comment: comment.value.trim()}}); Modal.close(); toast(again ? 'Yanıtınız güncellendi' : 'Yanıtınız kaydedildi'); done && done(); })]);
 }
 DETAILS.rcsa_campaigns = async function rcsaDetail(id) {
   await loadRefs('rcsa_campaigns');
@@ -188,16 +240,24 @@ DETAILS.rcsa_campaigns = async function rcsaDetail(id) {
   const can = canWrite('rcsa_campaigns'); const p = k.progress;
   const EFF = {effective: 'good', partially_effective: 'warn', ineffective: 'bad', not_operating: 'bad'};
   const body = h('div', {}, h('div', {class: 'chips'}, display('rcsa_campaigns', 'status', k.status), k.period ? h('span', {class: 'chip', text: k.period}) : null), h('br'),
-    p.total ? statStrip([['Kalem', fmt.num(p.total, 0)], ['Yanıtlanan', `${p.submitted} (${fmt.pct(p.pct)})`], ['Resmî değerlendirmeden sapan risk', fmt.num(p.divergent, 0), p.divergent ? 'warn' : ''],
+    p.total ? statStrip([['Kalem', fmt.num(p.total, 0)], ['Yanıtlanan', `${p.submitted} (${fmt.pct(p.pct)})`], [`Resmî değerlendirmeden sapan risk (skor farkı ≥ ${p.divergence_threshold})`, fmt.num(p.divergent, 0), p.divergent ? 'warn' : ''],
       ['Etkin olmayan kontrol', fmt.num(p.ineffective, 0), p.ineffective ? 'bad' : '']]) : h('div', {class: 'notice', text: 'Başlatınca kapsamdaki açık riskler ve manuel kontroller sahiplerine atanır.' + (k.company_id ? ' Şirket seçili: kontrollerin şirket alanı olmadığından yalnızca bu şirketin açık risklerine eşlenmiş kontroller kapsama girer.' : '')}),
+    k.status === 'closed' && k.unanswered_at_close ? h('div', {class: 'notice warn', text: `Kapanışta ${k.unanswered_at_close} kalem yanıtsızdı; listesi denetim izinde.`}) :
+      k.status === 'open' && p.pending ? h('div', {class: 'muted small', text: `${p.pending} kalem yanıt bekliyor.` + (k.due_date ? ` Son tarih ${fmt.date(k.due_date)}.` : '')}) : null,
     section('Kapsam', kv([['Süreç', display('rcsa_campaigns', 'process_id', k.process_id)], ['Birim', display('rcsa_campaigns', 'org_unit_id', k.org_unit_id)], ['Şirket', display('rcsa_campaigns', 'company_id', k.company_id)], ['Son tarih', fmt.date(k.due_date)], ['Açıklama', k.instructions]])),
     k.items.length ? section('Kalemler', h('ul', {class: 'mini'}, k.items.map(i => h('li', {},
       h('strong', {text: i.item_type === 'risk' ? `${i.risk_code} · ${i.risk_title}` : `${i.control_code || ''} · ${i.control_name || ''}`}),
       h('span', {class: 'cell-sub', text: `${i.respondent}` + (i.comment ? ' · ' + i.comment : '')}),
       h('div', {class: 'chips'}, display('rcsa_items', 'status', i.status),
-        i.item_type === 'risk' && i.status === 'submitted' ? pill(`Öz: ${i.likelihood}×${i.impact} · resmî ${i.official_likelihood}×${i.official_impact}`, Math.abs(i.gap || 0) >= 6 ? 'warn' : 'neutral') : null,
+        i.item_type === 'risk' && i.status === 'submitted' ? pill(`Öz: ${i.likelihood}×${i.impact} · resmî ${i.official_likelihood}×${i.official_impact}`, i.divergent ? 'warn' : 'neutral') : null,
+        i.revision ? h('span', {class: 'chip', text: `${i.revision}. revizyon`}) : null,
+        i.applied_at ? h('span', {class: 'chip', text: `Riske aktarıldı · ${fmt.date(i.applied_at)}`}) : null,
         i.effectiveness ? pill(META.option('rcsa_items', 'effectiveness', i.effectiveness), EFF[i.effectiveness]) : null,
         i.status === 'pending' && k.status === 'open' && (i.respondent === S.me.username || S.me.role === 'ADMIN') ? btn('Yanıtla', () => rcsaRespond({...i, title: i.risk_title || i.control_name}, reload), 'ghost small') : null,
+        i.status === 'submitted' && k.status === 'open' && !i.finding_id && !i.applied_at && (i.respondent === S.me.username || S.me.role === 'ADMIN') ? btn('Yanıtı değiştir', () => rcsaRespond({...i, title: i.risk_title || i.control_name}, reload), 'ghost small') : null,
+        i.item_type === 'risk' && i.status === 'submitted' && i.divergent && !i.applied_at && canWrite('supplier_risks') ? btn('Riske aktar', async () => { if (await confirmDialog('Öz değerlendirme riske aktarılsın mı?',
+          `Riskin olasılık ve etkisi ${i.official_likelihood}×${i.official_impact} yerine ${i.likelihood}×${i.impact} olarak güncellenir; değerlendirilmiş risk yeniden değerlendirilmeli işaretlenir. Kalemin yanıtı bundan sonra değiştirilemez.`,
+          'Riske aktar')) { await api(`rcsa_items/${i.id}/apply`, {method: 'POST', body: {}}); toast('Öz değerlendirme riske aktarıldı'); reload(); } }, 'ghost small') : null,
         // RSK-AN-36: kalem başına tek bulgu; açılmışsa düğme yerine bulgunun kodu ve durumu görünür
         i.finding_id ? h('button', {type: 'button', class: 'chip', title: 'Bulguyu aç', onclick: () => openRecord('findings', i.finding_id)},
           `Bulgu ${i.finding_code || '#' + i.finding_id}` + (i.finding_status ? ' · ' + META.option('findings', 'status', i.finding_status) : '')) : null,

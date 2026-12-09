@@ -54,11 +54,11 @@ Bulgunun sahibiyseniz bulgu ekranında **Yanıt ver** (yanıt verdiyseniz **Yan�
 
 ### Risk ve faaliyetleri güncellemek
 
-Biriminizin riskini açın: risk ifadesini (neden → olay → etki) güncelleyin, **Değerlendirme gir** ile olasılık ve etkiyi işaretleyin, işleme faaliyeti ekleyin. Anahtar risk göstergelerine (KRİ) dönemsel ölçüm girin. Ayrıntı "Risk yönetimi" kılavuzunda.
+Biriminizin riskini açın: risk ifadesini (neden → olay → etki) güncelleyin, **Değerlendirme gir** ile olasılık ve etkiyi işaretleyin, işleme faaliyeti ekleyin. Faaliyeti bitirince yapılanları yazıp **Doğrulamaya gönder** deyin; etkinliğini sizden farklı biri (risk sahibi veya risk ekibi) doğrular. Risk değişmediyse **Gözden geçirildi** ile kayıt bırakın. Anahtar risk göstergelerine (KRİ) dönemsel ölçüm girin; geciken ölçüm İşlerim'de görünür. Ayrıntı "Risk yönetimi" kılavuzunda.
 
 ### Öz değerlendirme (RCSA)
 
-Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz değerlendirme kontrolün tasarımına ve genel işleyişine dair görüştür; dönemsel icra kaydı kontrol görevidir). Riskin olasılık ve etkisini, kontrolün işleyip işlemediğini işaretleyin, yorum yazın ve gönderin. "Kısmen etkin", "Etkin değil" veya "Çalışmıyor" dediğiniz kontrol risk ekibince bulguya dönüştürülebilir; "Etkin değil" ve "Çalışmıyor" seçiminde en az 10 karakterlik yorum istenir.
+Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz değerlendirme kontrolün tasarımına ve genel işleyişine dair görüştür; dönemsel icra kaydı kontrol görevidir). Riskin olasılık ve etkisini, kontrolün işleyip işlemediğini işaretleyin, yorum yazın ve gönderin. Kampanya açıkken **Yanıtı değiştir** ile düzeltebilirsiniz; kalemden bulgu açıldıysa veya sonuç riske aktarıldıysa yanıt kilitlenir. Son tarih yaklaşınca yanıt bekleyen kalemleriniz için hatırlatma gelir. "Kısmen etkin", "Etkin değil" veya "Çalışmıyor" dediğiniz kontrol risk ekibince bulguya dönüştürülebilir; "Etkin değil" ve "Çalışmıyor" seçiminde en az 10 karakterlik yorum istenir.
 
 ### Anket yanıtlamak
 

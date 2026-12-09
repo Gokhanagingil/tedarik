@@ -23,7 +23,7 @@ from ..db import one, rows, utcnow
 from ..http import API
 from ..schema import RESOURCES, Resource, fk
 from . import reminder
-from .core import POLICY_RULES, policy
+from .core import POLICY_RULES, number_rule, policy
 
 M = "risks"
 PRIVACY_ROLES = {"ADMIN", "SUPPLIER_MANAGER"}
@@ -31,6 +31,8 @@ BASEL = ("internal_fraud", "external_fraud", "employment", "clients_products", "
          "execution_process")
 CURRENCIES = ("TRY", "USD", "EUR", "GBP", "CHF")
 PORTFOLIO_MAX = 25          # portföy benzetimine giren en çok risk (varsayılan; `quant.portfolio_max`)
+QUANT_BASIS = ("loss_data", "expert", "external", "mixed")      # nicel girdinin dayanağı (RSK-AN-51)
+AMOUNTS = ("gross_loss", "recovery", "currency", "fx_rate")     # kapanmış olayda gerekçeyle değişir (RSK-AN-45)
 
 LOSS_EVENTS = Resource("loss_events", "Kayıp Olayları", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "event_type": "TEXT NOT NULL DEFAULT 'systems'",
@@ -40,7 +42,7 @@ LOSS_EVENTS = Resource("loss_events", "Kayıp Olayları", {
     "net_loss": "DECIMAL", "currency": "TEXT NOT NULL DEFAULT 'TRY'", "fx_rate": "DECIMAL", "net_loss_try": "DECIMAL",
     "near_miss": "INTEGER NOT NULL DEFAULT 0",
     "description": "TEXT", "root_cause": "TEXT", "status": "TEXT NOT NULL DEFAULT 'open'",
-    "source": "TEXT NOT NULL DEFAULT 'manual'", "external_ref": "TEXT", "created_by": "TEXT",
+    "source": "TEXT NOT NULL DEFAULT 'manual'", "external_ref": "TEXT", "change_reason": "TEXT", "created_by": "TEXT",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="OLY", code_yearly=True, search=("code", "title", "external_ref"), write="write", machine="rw",
     readonly=("net_loss", "net_loss_try", "created_by"),
@@ -74,15 +76,17 @@ RCSA_CAMPAIGNS = Resource("rcsa_campaigns", "Öz Değerlendirme (RCSA)", {
     "code": "TEXT UNIQUE", "title": "TEXT NOT NULL", "period": "TEXT", "process_id": fk("processes", False),
     "org_unit_id": fk("org_units", False), "company_id": fk("companies", False), "due_date": "DATE NOT NULL",
     "instructions": "TEXT", "status": "TEXT NOT NULL DEFAULT 'draft'", "launched_at": "TIMESTAMP", "closed_at": "TIMESTAMP",
-    "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
+    "unanswered_at_close": "INTEGER", "created_by": "TEXT", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, code_prefix="ROD", search=("code", "title"), write="manage",
-    readonly=("status", "launched_at", "closed_at", "created_by"), enums={"status": ("draft", "open", "closed")})
+    readonly=("status", "launched_at", "closed_at", "unanswered_at_close", "created_by"),
+    enums={"status": ("draft", "open", "closed")})
 
 RCSA_ITEMS = Resource("rcsa_items", "Öz Değerlendirme Kalemleri", {
     "campaign_id": fk("rcsa_campaigns"), "item_type": "TEXT NOT NULL", "risk_id": fk("supplier_risks", False),
     "control_id": "INTEGER", "respondent": "TEXT NOT NULL", "status": "TEXT NOT NULL DEFAULT 'pending'",
     "likelihood": "INTEGER", "impact": "INTEGER", "effectiveness": "TEXT", "comment": "TEXT", "submitted_at": "TIMESTAMP",
-    "finding_id": "INTEGER", "created_at": "TIMESTAMP NOT NULL"},
+    "revision": "INTEGER NOT NULL DEFAULT 0", "finding_id": "INTEGER", "applied_at": "TIMESTAMP", "applied_by": "TEXT",
+    "created_at": "TIMESTAMP NOT NULL"},
     module=M, api=("list", "get"), search=("respondent", "comment"), write="manage",
     enums={"item_type": ("risk", "control"), "status": ("pending", "submitted"),
            "effectiveness": ("effective", "partially_effective", "ineffective", "not_operating")})
@@ -90,9 +94,9 @@ RCSA_ITEMS = Resource("rcsa_items", "Öz Değerlendirme Kalemleri", {
 QUANT_RUNS = Resource("risk_quant_runs", "Nicel Risk Analizleri", {
     "risk_id": fk("supplier_risks"), "inputs_json": "TEXT NOT NULL", "iterations": "INTEGER NOT NULL",
     "mean_loss": "DECIMAL NOT NULL", "p50": "DECIMAL NOT NULL", "p90": "DECIMAL NOT NULL", "p95": "DECIMAL NOT NULL",
-    "p99": "DECIMAL NOT NULL", "zero_share": "REAL", "curve_json": "TEXT NOT NULL", "created_by": "TEXT NOT NULL",
-    "created_at": "TIMESTAMP NOT NULL"},
-    module=M, api=("list", "get"), search=(), immutable=True)
+    "p99": "DECIMAL NOT NULL", "zero_share": "REAL", "curve_json": "TEXT NOT NULL", "basis": "TEXT", "rationale": "TEXT",
+    "created_by": "TEXT NOT NULL", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, api=("list", "get"), search=(), immutable=True, enums={"basis": QUANT_BASIS})
 
 DEFAULT_POLICIES = {
     "privacy.notification_hours": (72, "Kişisel veri ihlalinin Kurula bildirim süresi (saat, KVKK Kurul kararı 2019/10)."),
@@ -104,6 +108,15 @@ DEFAULT_POLICIES = {
     "quant.iterations": (10000, "Nicel risk analizinde Monte Carlo benzetim sayısı (1.000–50.000)."),
     "quant.portfolio_max": (PORTFOLIO_MAX, "Risk Panosu portföy benzetimine giren en çok risk (beklenen yıllık kayba göre "
                                            "en yüksekler, 1–100); dışarıda kalan risk sayısı ve kaybı panoda gösterilir."),
+    "rcsa.divergence_threshold": (6, "Öz değerlendirmede olasılık × etki puanının resmî değerlendirmeden bu kadar ya da "
+                                     "daha çok sapması 'sapma' sayılır; risk yeniden değerlendirilmeli işaretlenir (1–24)."),
+    "rcsa.finding_due_days": (60, "Öz değerlendirmede etkin olmadığı belirtilen kontrol için açılan bulgunun hedef süresi "
+                                  "(gün, 1–365)."),
+    "rcsa.reminder_days": (3, "Öz değerlendirme son tarihinden kaç gün önce yanıtlamayanlara hatırlatma gider (1–30)."),
+    "loss.notify_threshold": (1000000, "Bu tutarın (TL karşılığı net kayıp) üstündeki kayıp olayı Yöneticilere ve bağlı "
+                                       "riskin sahibine bildirilir (0: her kayıp)."),
+    "loss.analysis_days": (30, "Kök nedeni yazılmadan açık kalan kayıp olayı bu kadar günden sonra sağlık kontrolünde "
+                               "listelenir (1–365)."),
 }
 
 
@@ -118,7 +131,13 @@ POLICY_RULES.update({"quant.iterations": _range_rule(1000, 50000, "Benzetim say�
                      "quant.portfolio_max": _range_rule(1, 100, "Portföydeki en çok risk"),
                      # PLT-AN-20, K-062: Kurul kararı 2019/10 en geç 72 saat
                      "privacy.notification_hours": _range_rule(1, 72, "Bildirim süresi (saat; Kurul kararı: en çok 72)"),
-                     "privacy.own_record_retention_months": _range_rule(0, 600, "Saklama süresi (ay; 0 kapalı)")})
+                     "privacy.own_record_retention_months": _range_rule(0, 600, "Saklama süresi (ay; 0 kapalı)"),
+                     # RSK-AN-35, 40, 46 (K-066)
+                     "rcsa.divergence_threshold": _range_rule(1, 24, "Sapma eşiği"),
+                     "rcsa.finding_due_days": _range_rule(1, 365, "Bulgu hedef süresi (gün)"),
+                     "rcsa.reminder_days": _range_rule(1, 30, "Hatırlatma (gün)"),
+                     "loss.notify_threshold": number_rule(0, 10 ** 12, "Bildirim eşiği (TL)"),
+                     "loss.analysis_days": _range_rule(1, 365, "Kök neden süresi (gün)")})
 
 
 def _notify(db, *args, **kw):
@@ -140,7 +159,26 @@ def _admins(db):
 
 # ------------------------------------------------------------------ kayıp olayları
 
+def _differs(a, b):
+    if a is None or b is None:
+        return (a is None) != (b is None)
+    try:
+        return float(a) != float(b)
+    except (TypeError, ValueError):
+        return str(a) != str(b)
+
+
 def _loss_rules(db, data, current, principal):
+    reason = str(data.pop("change_reason", "") or "").strip()
+    if current is not None and current["status"] == "closed":
+        # RSK-AN-45 (K-066): kapanmış olayın tutarı veya yeniden açılması gerekçe ister (denetim izinde önceki değerle)
+        changed = [k for k in AMOUNTS if k in data and _differs(data[k], current.get(k))]
+        reopened = "status" in data and data["status"] != "closed"
+        if changed or reopened:
+            if len(reason) < 10:
+                raise crud.Invalid("Kapanmış kayıp olayının tutarını değiştirmek veya olayı yeniden açmak için gerekçe "
+                                   "yazın (en az 10 karakter)")
+            data["change_reason"] = reason[:2000]
     merged = {**(current or {}), **data}
     for key in ("gross_loss", "recovery"):
         if merged.get(key) is not None and float(merged[key]) < 0:
@@ -165,6 +203,15 @@ def _loss_rules(db, data, current, principal):
         raise crud.Invalid("Fark edilme tarihi olay tarihinden önce olamaz")
     if merged.get("status") == "closed" and not (merged.get("root_cause") or "").strip():
         raise crud.Invalid("Kapanış için kök neden gerekli")
+    if merged.get("risk_id") and ("risk_id" in data or "company_id" in data):
+        # RSK-AN-46 (K-066): olayın şirketi bağlı riskin şirketidir; boşsa riskten gelir, farklıysa kayıt reddedilir
+        risk = one(db, "SELECT company_id, code FROM tdr_supplier_risks WHERE id=?", (merged["risk_id"],))
+        if risk and risk["company_id"]:
+            if not merged.get("company_id"):
+                data["company_id"] = risk["company_id"]
+            elif merged["company_id"] != risk["company_id"]:
+                raise crud.Invalid(f"Kayıp olayının şirketi bağlı riskin ({risk['code']}) şirketiyle aynı olmalı; şirketi "
+                                   "boş bırakın veya riskin şirketini seçin")
     if current is None:
         data["created_by"] = principal.username if principal else "system"
         if principal and principal.role == "MACHINE":
@@ -174,7 +221,38 @@ def _loss_rules(db, data, current, principal):
         raise crud.Forbidden("MCP anahtarı yalnızca MCP ile açılan kayıp olayını güncelleyebilir")
 
 
+def _loss_saved(db, record_id, data, current, principal):
+    """RSK-AN-20, 44, 46 (K-066): riske yeni bağlanan kayıp olayı riski yeniden değerlendirilmeli işaretler ve risk
+    sahibine bildirim gönderir; `loss.notify_threshold` eşiğini ilk kez aşan net kayıp Yöneticilere ve risk sahibine
+    bildirilir. Sistem işlemi (demo, göç) bildirim üretmez."""
+    if principal is None:
+        return
+    event = one(db, "SELECT * FROM tdr_loss_events WHERE id=?", (record_id,))
+    linked = event["risk_id"] and (current is None or current.get("risk_id") != event["risk_id"])
+    if linked:
+        from .risks import flag_reassessment
+        kind, amount = (("ramak kala olayı", "") if event["near_miss"]
+                        else ("kayıp olayı", f", net {float(event['net_loss'] or 0):,.2f} {event['currency']}"))
+        flag_reassessment(db, event["risk_id"], f"Riske bağlı yeni {kind}: {event['code']} {event['title']} "
+                          f"({event['occurred_on']}{amount})", principal,
+                          dedupe=f"risk.reassessment_needed:loss:{record_id}:{event['risk_id']}",
+                          since=event["discovered_on"] or event["occurred_on"])
+    threshold = float(policy(db, "loss.notify_threshold", 1000000) or 0)
+    amount = float(event["net_loss_try"]) if event["net_loss_try"] is not None else None
+    before = float(current["net_loss_try"]) if current and current.get("net_loss_try") is not None else None
+    if amount is not None and amount >= threshold and amount > 0 and (before is None or before < threshold):
+        owner = one(db, "SELECT owner, code FROM tdr_supplier_risks WHERE id=?", (event["risk_id"],)) if event["risk_id"] else None
+        _notify(db, "loss.threshold", f"Eşik üstü kayıp olayı: {event['code']} {event['title']}",
+                f"Net kayıp (TL karşılığı) {amount:,.2f} TL; bildirim eşiği {threshold:,.0f} TL (loss.notify_threshold). "
+                f"Olay tarihi {event['occurred_on']}." + (f" Bağlı risk {owner['code']}." if owner else " Riske bağlı değil."),
+                users=[*([owner["owner"]] if owner and owner["owner"] else []), *_admins(db)],
+                link=f"#/r/loss_events/{record_id}", object_type="loss_events", object_id=record_id,
+                dedupe=f"loss.threshold:{record_id}")
+
+
 LOSS_EVENTS.before_save = _loss_rules
+LOSS_EVENTS.after_insert = lambda db, record_id, data, principal: _loss_saved(db, record_id, data, None, principal)
+LOSS_EVENTS.after_update = _loss_saved
 
 
 def _loss_scope(db, record):
@@ -463,6 +541,9 @@ def rcsa_respond(c):
     campaign = crud.get(c.db, RCSA_CAMPAIGNS, item["campaign_id"])
     if campaign["status"] != "open":
         raise crud.Conflict("Öz değerlendirme açık değil")
+    if item["status"] == "submitted" and (item["finding_id"] or item["applied_at"]):
+        # RSK-AN-40 (K-066): yanıtın sonucu (bulgu veya riske aktarım) işlendiyse yanıt kilitlenir
+        raise crud.Conflict("Bu yanıttan bulgu açıldı veya sonuç riske aktarıldı; yanıt artık değiştirilemez")
     body = c.body
     if item["item_type"] == "risk":
         try:
@@ -480,10 +561,57 @@ def rcsa_respond(c):
     comment = (body.get("comment") or "").strip()
     if (values.get("effectiveness") in ("ineffective", "not_operating")) and len(comment) < 10:
         raise crud.Invalid("Etkin olmayan kontrol için açıklama gerekli")
+    revision = item["revision"] + 1 if item["status"] == "submitted" else 0
     c.db.execute("UPDATE tdr_rcsa_items SET likelihood=?, impact=?, effectiveness=?, comment=?, status='submitted', "
-                 "submitted_at=? WHERE id=?", (values["likelihood"], values["impact"], values["effectiveness"],
-                                                comment or None, utcnow(), item["id"]))
-    audit.log(c.db, c.principal, "RESPOND", "rcsa_items", item["id"], {**values, "comment": comment})
+                 "submitted_at=?, revision=? WHERE id=?", (values["likelihood"], values["impact"], values["effectiveness"],
+                                                           comment or None, utcnow(), revision, item["id"]))
+    previous = {k: item[k] for k in ("likelihood", "impact", "effectiveness", "comment", "submitted_at")} \
+        if item["status"] == "submitted" else None           # revizyon izi: önceki yanıt denetim izinde
+    audit.log(c.db, c.principal, "RESPOND", "rcsa_items", item["id"],
+              {**values, "comment": comment, "revision": revision, **({"önceki": previous} if previous else {})})
+    if item["item_type"] == "risk" and item["risk_id"]:
+        risk = one(c.db, "SELECT likelihood, impact FROM tdr_supplier_risks WHERE id=?", (item["risk_id"],))
+        threshold = divergence_threshold(c.db)
+        if risk and abs(values["likelihood"] * values["impact"] - risk["likelihood"] * risk["impact"]) >= threshold:
+            # RSK-AN-34 (K-066): sapan öz değerlendirme riski yeniden değerlendirilmeli işaretler; sahibine bildirim
+            from .risks import flag_reassessment
+            flag_reassessment(c.db, item["risk_id"], f"Öz değerlendirme ({campaign['code']}) resmî değerlendirmeden "
+                              f"sapıyor: öz {values['likelihood']}×{values['impact']}, resmî "
+                              f"{risk['likelihood']}×{risk['impact']} (eşik {threshold})", c.principal,
+                              dedupe=f"risk.reassessment_needed:rcsa:{item['id']}:{revision}")
+    return crud.get(c.db, RCSA_ITEMS, item["id"])
+
+
+def divergence_threshold(db):
+    try:
+        return max(1, min(int(policy(db, "rcsa.divergence_threshold", 6)), 24))
+    except (TypeError, ValueError):
+        return 6
+
+
+def rcsa_apply(c):
+    """RSK-AN-34 (K-066): sapan öz değerlendirmenin olasılık ve etkisi riske aktarılır. Risk kaydı değişir; değerlendirilmiş
+    risk yeniden değerlendirilmeli işaretlenir (resmî değerlendirme yeniden yapılır). Kalem başına bir kez."""
+    authz.require_human(c.principal)
+    risks = RESOURCES["supplier_risks"]
+    authz.check(c.principal, risks, "write")
+    c.db.lock(f"rcsa_item:{c.params['id']}")
+    item = crud.get(c.db, RCSA_ITEMS, c.params["id"])
+    if item["item_type"] != "risk" or item["status"] != "submitted" or not item["risk_id"]:
+        raise crud.Invalid("Yalnızca yanıtlanmış risk kalemi riske aktarılır")
+    if item["applied_at"]:
+        raise crud.Conflict("Bu kalemin sonucu riske zaten aktarıldı")
+    risk = crud.get(c.db, risks, item["risk_id"])
+    crud.check_scope(c.db, risks, c.principal, risk)
+    if risk["status"] in ("accepted", "closed"):
+        raise crud.Conflict("Kabul edilmiş veya kapatılmış riske aktarılmaz; önce riski yeniden açın")
+    changes = {k: item[k] for k in ("likelihood", "impact") if item[k] != risk[k]}
+    if not changes:
+        raise crud.Conflict("Öz değerlendirme riskin kayıtlı olasılık ve etkisiyle aynı")
+    crud.update(c.db, risks, risk["id"], changes, c.principal)
+    c.db.execute("UPDATE tdr_rcsa_items SET applied_at=?, applied_by=? WHERE id=?", (utcnow(), c.principal.username, item["id"]))
+    audit.log(c.db, c.principal, "UPDATE", "supplier_risks", risk["id"],
+              {"önceki": {k: risk[k] for k in changes}, "yeni": changes, "kaynak": f"rcsa_item:{item['id']}"})
     return crud.get(c.db, RCSA_ITEMS, item["id"])
 
 
@@ -506,10 +634,14 @@ def rcsa_context_data(db, app, campaign_id):
             self_score, official = i["likelihood"] * i["impact"], (i["official_likelihood"] or 3) * (i["official_impact"] or 3)
             i["gap"] = self_score - official
     done = sum(1 for i in items if i["status"] == "submitted")
+    threshold = divergence_threshold(db)                      # RSK-AN-35 (K-066)
+    for i in items:
+        i["divergent"] = abs(i.get("gap") or 0) >= threshold
     campaign["items"] = items
     campaign["progress"] = {"total": len(items), "submitted": done, "pct": round(100 * done / len(items), 1) if items else None,
                             "ineffective": sum(1 for i in items if i.get("effectiveness") in ("ineffective", "not_operating")),
-                            "divergent": sum(1 for i in items if abs(i.get("gap") or 0) >= 6)}
+                            "divergent": sum(1 for i in items if i["divergent"]), "divergence_threshold": threshold,
+                            "pending": len(items) - done}
     return campaign
 
 
@@ -524,10 +656,51 @@ def rcsa_close(c):
     authz.check(c.principal, RCSA_CAMPAIGNS, "write")
     if campaign["status"] != "open":
         raise crud.Conflict("Yalnızca açık öz değerlendirme kapatılır")
-    c.db.execute("UPDATE tdr_rcsa_campaigns SET status='closed', closed_at=?, updated_at=? WHERE id=?",
-                 (utcnow(), utcnow(), campaign["id"]))
-    audit.log(c.db, c.principal, "CLOSE", "rcsa_campaigns", campaign["id"], None)
-    return rcsa_context_data(c.db, c.app, campaign["id"])
+    # RSK-AN-40 (K-066): kapanışta yanıtsız kalemlerin sayısı kayda, listesi denetim izine yazılır
+    pending = rows(c.db, """SELECT i.id, i.item_type, i.respondent, i.control_id, r.code AS risk_code
+        FROM tdr_rcsa_items i LEFT JOIN tdr_supplier_risks r ON r.id=i.risk_id
+        WHERE i.campaign_id=? AND i.status='pending' ORDER BY i.id""", (campaign["id"],))
+    c.db.execute("UPDATE tdr_rcsa_campaigns SET status='closed', closed_at=?, unanswered_at_close=?, updated_at=? WHERE id=?",
+                 (utcnow(), len(pending), utcnow(), campaign["id"]))
+    audit.log(c.db, c.principal, "CLOSE", "rcsa_campaigns", campaign["id"],
+              {"yanıtsız": len(pending), "kalemler": [{"kalem": p["id"], "kişi": p["respondent"],
+                                                       "risk": p["risk_code"], "kontrol": p["control_id"]}
+                                                      for p in pending[:200]]})
+    out = rcsa_context_data(c.db, c.app, campaign["id"])
+    out["unanswered"] = pending
+    return out
+
+
+def finding_days(db):
+    try:
+        return max(1, min(int(policy(db, "rcsa.finding_due_days", 60)), 365))      # RSK-AN-35 (K-066)
+    except (TypeError, ValueError):
+        return 60
+
+
+@reminder
+def rcsa_reminders(db, app):
+    """RSK-AN-40 (K-066): açık öz değerlendirmenin son tarihine `rcsa.reminder_days` gün kala ve son tarih geçince
+    yanıtlamayan kişilere kampanya ve aşama başına bir kez hatırlatma."""
+    if not app.enabled("risks"):
+        return 0
+    today = date.today()
+    try:
+        days = max(1, min(int(policy(db, "rcsa.reminder_days", 3)), 30))
+    except (TypeError, ValueError):
+        days = 3
+    n = 0
+    for k in rows(db, "SELECT id, code, title, due_date FROM tdr_rcsa_campaigns WHERE status='open' AND due_date <= ?",
+                  ((today + timedelta(days=days)).isoformat(),)):
+        late = str(k["due_date"]) < today.isoformat()
+        people = [r["respondent"] for r in rows(db, "SELECT DISTINCT respondent FROM tdr_rcsa_items WHERE campaign_id=? "
+                                                    "AND status='pending' ORDER BY respondent", (k["id"],))]
+        for person in people:
+            n += _notify(db, "rcsa.due", f"Öz değerlendirme {'son tarihi geçti' if late else 'son tarihi yaklaşıyor'}: "
+                         f"{k['code']}", f"{k['title']} için son tarih {k['due_date']}. Yanıt bekleyen kalemleriniz "
+                         "İşlerim'de.", users=[person], link="#/my-work", object_type="rcsa_campaigns", object_id=k["id"],
+                         dedupe=f"rcsa.due:{k['id']}:{person}:{'late' if late else 'soon'}")
+    return n
 
 
 def rcsa_finding(c):
@@ -549,7 +722,8 @@ def rcsa_finding(c):
                                        "control_id": control["id"], "source": "self_assessment",
                                        "description": item["comment"], "owner": item["respondent"],
                                        "severity": "high" if item["effectiveness"] != "partially_effective" else "medium",
-                                       "due_date": (date.today() + timedelta(days=60)).isoformat()}, c.principal)
+                                       "due_date": (date.today() + timedelta(days=finding_days(c.db))).isoformat()},
+                     c.principal)
     c.db.execute("UPDATE tdr_rcsa_items SET finding_id=? WHERE id=?", (fid, item["id"]))
     audit.log(c.db, c.principal, "CREATE", "findings", fid, {"rcsa_item": item["id"]})
     return 201, {"finding_id": fid}
@@ -620,7 +794,16 @@ def quantify(c):
     authz.check(c.principal, risks, "write")
     risk = crud.get(c.db, risks, c.params["id"])
     crud.check_scope(c.db, risks, c.principal, risk)
+    if risk["status"] in ("accepted", "closed"):              # RSK-AN-50 (K-066): kararlı risk kilitlidir
+        raise crud.Conflict("Kabul edilmiş veya kapatılmış riskte nicel analiz yapılmaz; önce riski gerekçeyle yeniden açın")
     inputs = _inputs(c.body)
+    basis = c.body.get("basis")                               # RSK-AN-51 (K-066): girdinin dayanağı ve gerekçesi
+    if basis not in QUANT_BASIS:
+        raise crud.Invalid("Girdilerin dayanağını seçin: loss_data (kayıp verisi), expert (uzman görüşü), external "
+                           "(dış veri / sektör), mixed (karma)")
+    rationale = str(c.body.get("rationale") or "").strip()
+    if not 10 <= len(rationale) <= 5000:
+        raise crud.Invalid("Tahminlerin gerekçesini yazın (10–5.000 karakter): hangi veri, hangi uzman, hangi varsayım")
     iterations = iterations_of(c.db)
     seed = int(hashlib.sha256(json.dumps([risk["id"], inputs], sort_keys=True).encode()).hexdigest()[:12], 16)
     losses = simulate(inputs, iterations, seed)
@@ -635,13 +818,54 @@ def quantify(c):
               "p95": round(_percentile(losses, 95), 2), "p99": round(_percentile(losses, 99), 2),
               "zero_share": round(sum(1 for v in losses if v == 0) / len(losses), 4)}
     run_id = c.db.execute("INSERT INTO tdr_risk_quant_runs (risk_id, inputs_json, iterations, mean_loss, p50, p90, p95, p99, "
-                          "zero_share, curve_json, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                          "zero_share, curve_json, basis, rationale, created_by, created_at) "
+                          "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                           (risk["id"], json.dumps(inputs), iterations, result["mean_loss"], result["p50"], result["p90"],
-                           result["p95"], result["p99"], result["zero_share"], json.dumps(curve), c.principal.username,
-                           utcnow())).lastrowid
+                           result["p95"], result["p99"], result["zero_share"], json.dumps(curve), basis, rationale,
+                           c.principal.username, utcnow())).lastrowid
     c.db.execute("UPDATE tdr_supplier_risks SET ale=?, quantified_at=? WHERE id=?", (result["mean_loss"], utcnow(), risk["id"]))
-    audit.log(c.db, c.principal, "QUANTIFY", "supplier_risks", risk["id"], {"inputs": inputs, **result})
-    return 201, {"id": run_id, "risk_id": risk["id"], "inputs": inputs, "iterations": iterations, **result, "curve": curve}
+    limit = appetite_tl(c.db, risk["category"])
+    above = limit is not None and result["mean_loss"] > limit
+    audit.log(c.db, c.principal, "QUANTIFY", "supplier_risks", risk["id"],
+              {"inputs": inputs, "basis": basis, "rationale": rationale, **result,
+               **({"appetite_tl": limit, "iştah_aşımı": above} if limit is not None else {})})
+    return 201, {"id": run_id, "risk_id": risk["id"], "inputs": inputs, "iterations": iterations, **result, "curve": curve,
+                 "basis": basis, "rationale": rationale, "appetite_tl": limit, "above_appetite_tl": above}
+
+
+def appetite_tl(db, category):
+    """RSK-AN-47 (K-066): kategorinin onaylı iştah beyanındaki TL cinsinden yıllık kayıp eşiği (yoksa None)."""
+    row = one(db, "SELECT appetite_tl FROM tdr_risk_appetites WHERE category=? AND active=1 AND status='approved'",
+              (category,))
+    return float(row["appetite_tl"]) if row and row["appetite_tl"] is not None else None
+
+
+def loss_basis(db, risk_id):
+    """RSK-AN-44, 51 (K-066): riske bağlı kayıp olaylarından önerilen nicel girdiler. Sıklık: ilk olay yılından bugüne
+    takvim yıllarındaki olay sayısının en azı, ortalaması ve en çoğu; olay başı kayıp: kayıplı olayların TL karşılığı
+    net kaybının en azı, medyanı ve en çoğu. Ramak kala olaylar sıklığa girer, kayba girmez. Olay yoksa None."""
+    events = rows(db, "SELECT occurred_on, net_loss_try, near_miss FROM tdr_loss_events WHERE risk_id=? ORDER BY occurred_on",
+                  (risk_id,))
+    if not events:
+        return None
+    first, this_year = int(str(events[0]["occurred_on"])[:4]), date.today().year
+    years = list(range(first, this_year + 1))
+    counts = {y: 0 for y in years}
+    for e in events:
+        counts[int(str(e["occurred_on"])[:4])] = counts.get(int(str(e["occurred_on"])[:4]), 0) + 1
+    span = max(1.0, (date.today() - date.fromisoformat(str(events[0]["occurred_on"])[:10])).days / 365.25)
+    amounts = sorted(float(e["net_loss_try"]) for e in events if not e["near_miss"] and e["net_loss_try"] is not None
+                     and float(e["net_loss_try"]) > 0)
+    per_year = [counts[y] for y in years]
+    out = {"events": len(events), "with_loss": len(amounts), "since": str(events[0]["occurred_on"])[:10],
+           "years": round(span, 1), "freq_min": min(per_year), "freq_likely": round(len(events) / span, 2),
+           "freq_max": max(per_year), "loss_min": None, "loss_likely": None, "loss_max": None}
+    out["freq_likely"] = min(max(out["freq_likely"], out["freq_min"]), out["freq_max"])
+    if amounts:
+        mid = len(amounts) // 2
+        median = amounts[mid] if len(amounts) % 2 else (amounts[mid - 1] + amounts[mid]) / 2
+        out.update(loss_min=round(amounts[0], 2), loss_likely=round(median, 2), loss_max=round(amounts[-1], 2))
+    return out
 
 
 def iterations_of(db):
@@ -655,12 +879,16 @@ def iterations_of(db):
 
 def quant_latest(c):
     authz.check(c.principal, RESOURCES["supplier_risks"], "read")
-    run = one(c.db, "SELECT * FROM tdr_risk_quant_runs WHERE risk_id=? ORDER BY id DESC LIMIT 1", (c.params["id"],))
+    risk = crud.get(c.db, RESOURCES["supplier_risks"], c.params["id"])
+    run = one(c.db, "SELECT * FROM tdr_risk_quant_runs WHERE risk_id=? ORDER BY id DESC LIMIT 1", (risk["id"],))
+    limit = appetite_tl(c.db, risk["category"])
+    extra = {"loss_basis": loss_basis(c.db, risk["id"]), "appetite_tl": limit,
+             "locked": risk["status"] in ("accepted", "closed")}
     if not run:
-        return {"run": None}
+        return {"run": None, **extra}
     run["inputs"] = json.loads(run.pop("inputs_json"))
     run["curve"] = json.loads(run.pop("curve_json"))
-    return {"run": run}
+    return {"run": run, **extra, "above_appetite_tl": limit is not None and float(run["mean_loss"]) > limit}
 
 
 @lru_cache(maxsize=128)
@@ -778,6 +1006,7 @@ def register(app):
     app.route("GET", API + "/rcsa_campaigns/{id}/context", rcsa_context)
     app.route("POST", API + "/rcsa_items/{id}/respond", rcsa_respond)
     app.route("POST", API + "/rcsa_items/{id}/finding", rcsa_finding)
+    app.route("POST", API + "/rcsa_items/{id}/apply", rcsa_apply)
     app.route("POST", API + "/supplier_risks/{id}/quantify", quantify)
     app.route("GET", API + "/supplier_risks/{id}/quant", quant_latest)
     app.route("GET", API + "/risks/quant-summary", quant_summary)

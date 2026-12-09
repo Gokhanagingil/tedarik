@@ -27,7 +27,7 @@ Mükerrer açılmış firmayı Yönetici Firma 360 → **Birleştir** ile kalaca
 
 ## Riskler
 
-Tedarikçi riski, tedarikçi bağı olan kurumsal risktir; ayrı bir kayıt yoktur. Risk yönetimi → Risk Kaydı'nda tedarikçiyi seçerek risk açın. Değerlendirme, işleme faaliyetleri ve kabul kuralları "Risk yönetimi" kılavuzundadır. Risk iştahını aşan bir riski kabul etmek yalnızca Yöneticinin kararıdır.
+Tedarikçi riski, tedarikçi bağı olan kurumsal risktir; ayrı bir kayıt yoktur. Risk yönetimi → Risk Kaydı'nda tedarikçiyi seçerek risk açın. Değerlendirme, işleme faaliyetleri ve kabul kuralları "Risk yönetimi" kılavuzundadır. Risk iştahını aşan bir riski kabul etmek yalnızca Yöneticinin kararıdır; toleransı aşan risk politika izin vermedikçe kabul edilemez. Sahibi olmadığınız risk işleme faaliyetinin etkinliğini doğrularsınız (**Etkinliği doğrula**) ve [Risk Raporu](#/risk-report)'nu tarihli kaydedersiniz.
 
 ## Kişisel veri (KVKK) sorumlulukları
 
