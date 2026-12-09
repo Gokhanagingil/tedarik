@@ -218,19 +218,34 @@ PROCESSES = Resource("processes", "Süreçler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "process_type": "TEXT NOT NULL DEFAULT 'core'",
     "parent_id": fk("processes", False), "owner": "TEXT", "org_unit_id": fk("org_units", False),
     "position": "INTEGER", "inputs": "TEXT", "outputs": "TEXT", "description": "TEXT",
-    "active": ACTIVE, "category_id": fk("process_categories", False), "abbreviation": "TEXT"},
+    "active": ACTIVE, "category_id": fk("process_categories", False), "abbreviation": "TEXT",
+    # SDV-AN-05 (K-070): dönemsel gözden geçirme; sıklık process.review_months politikasından, tarih sahibin İşlerim'inde
+    "review_date": "DATE", "last_reviewed_at": "TIMESTAMP", "last_reviewed_by": "TEXT"},
     module=M, write="admin", machine="r", code_prefix="SRC", search=("code", "name", "owner", "abbreviation"),
+    readonly=("last_reviewed_at", "last_reviewed_by"),
     enums={"process_type": ("management", "core", "support")})   # ISO 9001 4.4 süreç yaklaşımı
+
+# SDV-AN-05 (K-070): her gözden geçirme değiştirilemez bir kayıt bırakır (kim, ne zaman, not, sonraki tarih)
+PROCESS_REVIEWS = Resource("process_reviews", "Süreç Gözden Geçirmeleri", {
+    "process_id": fk("processes"), "reviewed_by": "TEXT NOT NULL", "reviewed_at": "TIMESTAMP NOT NULL",
+    "note": "TEXT NOT NULL", "previous_review_date": "DATE", "next_review_date": "DATE NOT NULL"},
+    module=M, api=("list",), write="admin", immutable=True, machine="r", search=("note",), indexes=(("process_id",),))
 
 # K-039: süreçler arası girdi/çıktı (SIPOC). Bir uç süreç olmak zorunda; öbür uç süreç veya dış taraf (müşteri,
 # tedarikçi, düzenleyici) olabilir. Diyagram ve süreç kartındaki girdi/çıktı listesi buradan çizilir.
+# K-070: dış taraf isteğe bağlı olarak firma ilişki türüne ve firmaya (SDV-AN-07), bağ bir dokümana (form / kayıt,
+# SDV-AN-08) bağlanır. Doküman modülü kapalı olabileceği için document_id yabancı anahtar değildir; kural denetler.
 PROCESS_FLOWS = Resource("process_flows", "Süreç Girdi ve Çıktıları", {
     "code": "TEXT NOT NULL UNIQUE", "source_id": fk("processes", False), "source_party": "TEXT",
+    "source_party_kind": "TEXT", "source_firm_id": fk("suppliers", False),
     "name": "TEXT NOT NULL", "kind": "TEXT NOT NULL DEFAULT 'information'",
-    "target_id": fk("processes", False), "target_party": "TEXT", "description": "TEXT", "active": ACTIVE,
+    "target_id": fk("processes", False), "target_party": "TEXT",
+    "target_party_kind": "TEXT", "target_firm_id": fk("suppliers", False),
+    "description": "TEXT", "document_id": "INTEGER", "active": ACTIVE,
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, write="admin", machine="r", code_prefix="SGC", search=("code", "name", "source_party", "target_party"),
-    enums={"kind": ("information", "request", "document", "service", "approval")},
+    enums={"kind": ("information", "request", "document", "service", "approval"),
+           "source_party_kind": firms.RELATIONS, "target_party_kind": firms.RELATIONS},
     indexes=(("source_id",), ("target_id",)))
 
 
@@ -245,6 +260,17 @@ def _no_cycle(db, table, current, parent, message):
         parent = row["parent_id"] if row else None
 
 
+def category_subtree(db, category_id):
+    """Kategori ve tüm alt kategorilerinin kimlikleri (pasifler dahil)."""
+    found, frontier = [category_id], [category_id]
+    while frontier:
+        marks = ",".join("?" * len(frontier))
+        frontier = [r["id"] for r in rows(db, f"SELECT id FROM tdr_process_categories WHERE parent_id IN ({marks})",
+                                          frontier) if r["id"] not in found]
+        found += frontier
+    return found
+
+
 def _category_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
     if data.get("parent_id") is not None:
@@ -252,6 +278,76 @@ def _category_rules(db, data, current, principal):
                   "Kategori kendisinin veya alt kategorisinin altına bağlanamaz")
     if not (merged.get("name") or "").strip():
         raise crud.Invalid("Kategori adı boş olamaz")
+    if current and data.get("active") == 0 and current["active"]:
+        # SDV-AN-03 (K-070): içinde (alt kategoriler dahil) aktif süreç olan kategori pasifleşmez; süreçler sessizce
+        # kategorisiz sayılmaz. Klasörün kuralı (içinde doküman olan klasör pasifleşmez) ile aynı yaklaşım.
+        ids = category_subtree(db, current["id"])
+        inside = rows(db, f"SELECT code FROM tdr_processes WHERE active=1 AND category_id IN ({','.join('?' * len(ids))}) "
+                          "ORDER BY code", ids)
+        if inside:
+            raise crud.Invalid(f"Kategoride veya alt kategorilerinde {len(inside)} aktif süreç var ("
+                               + ", ".join(r["code"] for r in inside[:5]) + (" …" if len(inside) > 5 else "")
+                               + "); pasifleştirmeden önce süreçleri başka bir kategoriye taşıyın")
+    if merged.get("active", 1) and merged.get("parent_id") and (current is None or "parent_id" in data
+                                                                or (data.get("active") and not current["active"])):
+        parent = one(db, "SELECT code, name, active FROM tdr_process_categories WHERE id=?", (merged["parent_id"],))
+        if parent and not parent["active"]:
+            raise crud.Invalid(f"Üst kategori pasif ({parent['code']} {parent['name']}); önce üst kategoriyi etkinleştirin "
+                               "veya başka bir üst kategori seçin")
+
+
+def _category_cascade(db, record_id, data, current, principal):
+    """SDV-AN-03 (K-070): pasifleşen kategorinin alt kategorileri de pasifleşir (her biri denetim izine yazılır)."""
+    if data.get("active") != 0 or not current["active"]:
+        return
+    for sub in category_subtree(db, record_id)[1:]:
+        if db.execute("UPDATE tdr_process_categories SET active=0 WHERE id=? AND active=1", (sub,)).rowcount:
+            audit.log(db, principal or SYSTEM, "UPDATE", PROCESS_CATEGORIES.name, sub,
+                      {"active": {"önceki": 1, "yeni": 0}}, description="Üst kategori pasifleştirildiği için")
+
+
+def _flow_end_rules(db, data, current, merged, side):
+    """SDV-AN-06/07 (K-070): uçtaki süreç aktif olmalı; dış taraf isteğe bağlı olarak firma ilişki türüne ve firmaya
+    bağlanır. Süreç seçilen uçta dış taraf bilgisi tutulmaz."""
+    pid, party, kind, firm = (f"{side}_id", f"{side}_party", f"{side}_party_kind", f"{side}_firm_id")
+    label = "Kaynak" if side == "source" else "Hedef"
+    reactivated = current is not None and data.get("active") == 1 and not current["active"]
+    if merged.get(pid) and (current is None or pid in data or reactivated):
+        row = one(db, "SELECT code, name, active FROM tdr_processes WHERE id=?", (merged[pid],))
+        if row and not row["active"] and (current is None or merged[pid] != current.get(pid) or reactivated):
+            raise crud.Invalid(f"{label} süreç pasif ({row['code']} {row['name']}); pasif sürece bağ tanımlanmaz, haritada "
+                               "görünmez. Aktif bir süreç seçin")
+    if merged.get(pid):
+        for key in (party, kind, firm):
+            if merged.get(key) is not None:
+                merged[key] = data[key] = None
+        return
+    if merged.get(firm) and (current is None or firm in data or kind in data):
+        row = one(db, "SELECT id, name FROM tdr_suppliers WHERE id=?", (merged[firm],))
+        if not row:
+            raise crud.Invalid(f"{label} firma bulunamadı")
+        if merged.get(kind) and not one(db, "SELECT 1 AS x FROM tdr_firm_relations WHERE supplier_id=? AND relation=? "
+                                            "AND status<>'ended'", (row["id"], merged[kind])):
+            from ..labels import choice
+            raise crud.Invalid(f"{label} firma {row['name']} için etkin «{choice('firm_relations', 'relation', merged[kind])}» "
+                               "ilişkisi yok; Firma 360'tan ilişkiyi ekleyin veya taraf türünü değiştirin")
+        if not merged.get(party):
+            merged[party] = data[party] = row["name"]
+
+
+def _flow_document_rules(db, data, current, merged):
+    """SDV-AN-08 (K-070): bağın karşılık geldiği doküman (form / kayıt). Doküman modülü kapalıysa seçilemez; yeni
+    bağda arşivdeki doküman seçilmez."""
+    doc_id = data.get("document_id")
+    if not doc_id or (current is not None and doc_id == current.get("document_id")):
+        return
+    if "id" not in db.columns("tdr_documents"):
+        raise crud.Invalid("Doküman modülü açık değil; bağa doküman seçilemez")
+    doc = one(db, "SELECT code, title, status FROM tdr_documents WHERE id=?", (doc_id,))
+    if not doc:
+        raise crud.Invalid("Seçilen doküman bulunamadı")
+    if doc["status"] in ("archived", "obsolete", "retired", "disposed"):
+        raise crud.Invalid(f"{doc['code']} arşivde; yürürlükteki veya hazırlanan bir doküman seçin")
 
 
 def _flow_rules(db, data, current, principal):
@@ -266,14 +362,13 @@ def _flow_rules(db, data, current, principal):
         raise crud.Invalid("Kaynak veya hedeften en az biri süreç olmalı")
     if src and dst and src == dst:
         raise crud.Invalid("Kaynak ve hedef aynı süreç olamaz")
+    _flow_end_rules(db, data, current, merged, "source")
+    _flow_end_rules(db, data, current, merged, "target")
+    _flow_document_rules(db, data, current, merged)
     if not src and not merged.get("source_party"):
         raise crud.Invalid("Kaynak süreç seçin veya dış kaynağı yazın (ör. Müşteri, Tedarikçi)")
     if not dst and not merged.get("target_party"):
         raise crud.Invalid("Hedef süreç seçin veya dış hedefi yazın (ör. Müşteri, Düzenleyici kurum)")
-    if src and merged.get("source_party"):            # süreç seçildiyse dış taraf adı tutulmaz
-        merged["source_party"] = data["source_party"] = None
-    if dst and merged.get("target_party"):
-        merged["target_party"] = data["target_party"] = None
     if not merged.get("name"):
         raise crud.Invalid("Akan girdi/çıktının adını yazın (ör. Değişiklik talebi)")
     dup = one(db, """SELECT code, active FROM tdr_process_flows WHERE COALESCE(source_id, 0)=? AND COALESCE(target_id, 0)=?
@@ -301,6 +396,10 @@ def _process_rules(db, data, current, principal):
     if data.get("parent_id") is not None:
         _no_cycle(db, "tdr_processes", current, data["parent_id"],
                   "Süreç kendisinin veya alt sürecinin altına bağlanamaz")
+    active_master(db, data, current, (("category_id", "tdr_process_categories", "Kategori"),))   # SDV-AN-03 (K-070)
+    merged = {**(current or {}), **data}
+    if not merged.get("review_date") and merged.get("active", 1):       # SDV-AN-05 (K-070): ilk gözden geçirme tarihi
+        data["review_date"] = next_process_review(db)
     if "abbreviation" not in data:
         return
     abbr = _abbr_text(data["abbreviation"]) if data["abbreviation"] else None
@@ -344,8 +443,62 @@ def process_abbreviation(db, process_id, principal=None):
 
 
 PROCESS_CATEGORIES.before_save = _category_rules
+PROCESS_CATEGORIES.after_update = _category_cascade
 PROCESS_FLOWS.before_save = _flow_rules
 PROCESSES.before_save = _process_rules
+SYSTEM = authz.Principal("system", "ADMIN", "system", "Sistem")
+
+
+def next_process_review(db, start=None):
+    """SDV-AN-05 (K-070): sürecin sonraki gözden geçirme tarihi (process.review_months ay sonra)."""
+    return add_months(start or date.today(), int(policy(db, "process.review_months", 12))).isoformat()
+
+
+def review_process(c):
+    """SDV-AN-05 (K-070): süreç sahibi (veya Yönetici) süreç tanımını gözden geçirdiğini kaydeder: amaç, sahip, girdi /
+    çıktılar, kategori ve dokümanlar hâlâ doğru mu. Not zorunludur; kayıt değiştirilemez gözden geçirme geçmişine ve
+    denetim izine yazılır, sonraki tarih process.review_months kadar ileri alınır."""
+    authz.require_human(c.principal)
+    authz.require(c.principal, "write")
+    record = crud.get(c.db, PROCESSES, c.params["id"])
+    if not people.is_me(c.principal, record["owner"]):
+        authz.require(c.principal, "admin")
+    if not record["active"]:
+        raise crud.Invalid("Pasif süreç gözden geçirilmez")
+    note = str((c.body or {}).get("note") or "").strip()[:2000]
+    if len(note) < 10:
+        raise crud.Invalid("Gözden geçirme notunu yazın (en az 10 karakter): neye bakıldı, değişiklik gerekti mi")
+    now, nxt = utcnow(), next_process_review(c.db)
+    c.db.execute("UPDATE tdr_processes SET review_date=?, last_reviewed_at=?, last_reviewed_by=? WHERE id=?",
+                 (nxt, now, c.principal.username, record["id"]))
+    c.db.execute("INSERT INTO tdr_process_reviews (process_id, reviewed_by, reviewed_at, note, previous_review_date, "
+                 "next_review_date) VALUES (?,?,?,?,?,?)", (record["id"], c.principal.username, now, note,
+                                                            record["review_date"], nxt))
+    audit.log(c.db, c.principal, "REVIEW", PROCESSES.name, record["id"],
+              {"önceki": {"review_date": record["review_date"]}, "yeni": {"review_date": nxt}}, description=note)
+    return crud.get(c.db, PROCESSES, record["id"])
+
+
+def process_health_checks(db, check, count):
+    """SDV-AN-05 (K-070): gözden geçirme tarihi geçmiş veya tanımsız aktif süreçler."""
+    today = date.today().isoformat()
+    items = [{"id": r["id"], "code": r["code"], "title": r["title"],
+              "detail": f"Gözden geçirme tarihi {r['review_date']}" if r["review_date"] else "Gözden geçirme tarihi yok"}
+             for r in rows(db, """SELECT id, code, name AS title, review_date FROM tdr_processes WHERE active=1 AND
+                 (review_date IS NULL OR review_date < ?) ORDER BY review_date""", (today,))]
+    return [check("processes_review_overdue", "Gözden geçirme tarihi geçmiş süreçler",
+                  "ISO 9001 4.4 ve 9.1: süreç tanımı (amaç, sahip, girdi / çıktılar, dokümanlar) dönemsel olarak gözden "
+                  "geçirilir. Süreç sahibi kartta \"Gözden geçirildi\" der; sıklık process.review_months parametresindedir.",
+                  "medium", items, "processes",
+                  population=count(db, "SELECT COUNT(*) AS n FROM tdr_processes WHERE active=1"))]
+
+
+def processes_to_review(db, names, soon):
+    """SDV-AN-05 (K-070): sahibin İşlerim'i; tarihi yaklaşan veya geçen aktif süreçler."""
+    marks = ",".join("?" * len(names))
+    return rows(db, f"""SELECT id, code, name AS title, review_date, review_date AS due_date FROM tdr_processes
+        WHERE owner IN ({marks}) AND active=1 AND (review_date IS NULL OR review_date <= ?) ORDER BY review_date""",
+                (*names, soon))
 
 SUPPLIER_TYPES = Resource("supplier_types", "Tedarikçi Tipleri", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "description": "TEXT", "active": ACTIVE},
@@ -1001,6 +1154,7 @@ def register(app):
         "birim"))
     app.route("GET", API + "/reports/usage", usage_report)
     app.route("POST", API + "/engagements/{id}/review", review_engagement)
+    app.route("POST", API + "/processes/{id}/review", review_process)                # SDV-AN-05 (K-070)
     app.route("GET", API + "/people", people_directory)
     app.route("POST", API + "/policies/{id}/decide", decide_policy)
     integrations.register(app)
@@ -1070,6 +1224,9 @@ DEFAULT_POLICIES = (
      "yazılır; değer kullanıcı adına çevrilir. false: eşleşmeyen metin kabul edilir ve sağlık kontrolünde listelenir"),
     ("engagement.review_months", dict(REVIEW_MONTHS), "Kritikliğe göre angajmanın iş sahibi tarafından gözden "
      "geçirilme sıklığı (ay); tarih yaklaşınca İşlerim'de görünür"),
+    ("process.review_months", 12, "Süreç tanımının dönemsel gözden geçirme sıklığı (ay, 1–60). Yeni süreçte ve "
+     "\"Gözden geçirildi\" kaydında sonraki tarih bu kadar ay ileri alınır; tarih yaklaşınca süreç sahibinin "
+     "İşlerim'inde görünür (SDV-AN-05, K-070)"),
     ("engagement.supplier_statuses", list(ENGAGEMENT_SUPPLIER_STATUSES), "Yeni angajman açılabilecek tedarikçi "
      "durumları (prospect: Aday, active: Aktif, suspended: Askıda); Sona erdi ve Çıkış sürecindeki tedarikçiye açılmaz"),
     ("jobs.max_age_hours", dict(operations.DEFAULT_MAX_AGE), "Zamanlanmış işin en geç kaç saatte bir başarıyla "
@@ -1243,6 +1400,7 @@ POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklı
                      "roles.auditor_second_line": lambda v: _bool_rule(v, "Değer"),
                      "platform_access.apply_separation": lambda v: _bool_rule(v, "Değer"),
                      "engagement.review_months": lambda v: _months_rule(v),
+                     "process.review_months": int_rule(1, 60, "Sıklık (ay)"),
                      "review.cadence_months": lambda v: _tier_months_rule(v),
                      "survey.cadence_months": lambda v: _tier_months_rule(v),
                      "schedule.warning_days": _positive_int(365, "Gün sayısı"),
@@ -1432,6 +1590,8 @@ def seed_categories(db):
 def seed(db):
     sync_roadmap(db)
     seed_categories(db)
+    # SDV-AN-05 (K-070): gözden geçirme tarihi olmayan (alan eklenmeden önce açılmış) aktif süreçlere ilk tarih
+    db.execute("UPDATE tdr_processes SET review_date=? WHERE review_date IS NULL AND active=1", (next_process_review(db),))
     if not one(db, "SELECT id FROM tdr_companies LIMIT 1"):      # her kurulumda en az bir şirket (adı değiştirilir)
         crud.insert(db, COMPANIES, {"name": "Kendi Şirketimiz", "kind": "own",
                                     "description": "Kurulumda açıldı; adını şirketinizin adıyla değiştirin."})

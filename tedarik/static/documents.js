@@ -4,12 +4,12 @@
    app.js ve pages.js yardımcılarını kullanır; satır içi stil yok. */
 
 const DOC = {
-  tone: {draft: 'neutral', in_check: 'purple', in_review: 'warn', published: 'good', active: 'good', archived: 'neutral', obsolete: 'neutral', retired: 'neutral'},
+  tone: {draft: 'neutral', in_check: 'purple', in_review: 'warn', published: 'good', active: 'good', archived: 'neutral', obsolete: 'neutral', retired: 'neutral', disposed: 'bad'},
   views: [['folders', 'Klasörler'], ['process', 'Süreçlere göre'], ['flow', 'Onay akışı'], ['archive', 'Arşiv'], ['rules', 'Kodlama ve hiyerarşi']],
-  form: ['title', 'category', 'process_id', 'parent_id', 'folder_id', 'owner', 'reviewer', 'approver', 'org_unit_id', 'confidentiality',
+  form: ['title', 'category', 'external', 'issuer', 'source_version', 'source_date', 'process_id', 'parent_id', 'folder_id', 'owner', 'reviewer', 'approver', 'org_unit_id', 'confidentiality',
     'review_period_months', 'retention_years', 'reference_url', 'description'],
   published: ['owner', 'reviewer', 'approver', 'process_id', 'parent_id', 'folder_id', 'org_unit_id', 'confidentiality', 'review_period_months', 'retention_years', 'description'],
-  ended: new Set(['archived', 'obsolete', 'retired']),
+  ended: new Set(['archived', 'obsolete', 'retired', 'disposed']),
   people: {},
 };
 /** Kullanıcı adını görünen ada çevirir (yanıtlardaki people eşlemesi); eşleşmeyen metin olduğu gibi kalır. */
@@ -53,6 +53,7 @@ async function newDocument(defaults = {}, onsaved) {
   const refresh = debounce(async () => {
     parentOptions();
     const qs = new URLSearchParams({category: field('category').value});
+    if (field('external')?.checked) qs.set('external', '1');
     const pid = field('process_id')?.value || (S.cache.documents || []).find(d => String(d.id) === field('parent_id')?.value)?.process_id;
     if (pid) qs.set('process_id', pid);
     try {
@@ -62,7 +63,9 @@ async function newDocument(defaults = {}, onsaved) {
     } catch (e) { preview.textContent = 'Kod kaydedilince türe ve sürece göre verilir.'; }
   }, 120);
   for (const n of ['category', 'process_id', 'parent_id']) field(n)?.addEventListener('change', refresh);
-  refresh();
+  const externalFields = () => { const on = !!field('external')?.checked; for (const n of ['issuer', 'source_version', 'source_date']) field(n)?.closest('.field')?.classList.toggle('hidden', !on); };
+  field('external')?.addEventListener('change', () => { externalFields(); refresh(); });
+  externalFields(); refresh();
 }
 CREATE.documents = defaults => newDocument(defaults || {});
 
@@ -143,7 +146,11 @@ PAGES['document-library'] = async function documentLibrary(parts, params) {
     };
     search.addEventListener('input', debounce(draw, 150));
     draw();
-    return h('div', {}, h('div', {class: 'toolbar'}, search), host);
+    const missing = (L.categories_without_folder || {}).categories || [];
+    const hint = missing.length && L.can_admin ? h('div', {class: 'notice warn'}, h('strong', {text: `${missing.length} süreç kategorisinin klasörü yok. `}),
+      'Bu kategorilerdeki süreçlerin dokümanları türün genel klasörüne yerleşir. ', h('span', {class: 'toolbar'}, missing.map(c => btn('Klasör aç: ' + [c.clause, c.name].filter(Boolean).join(' '),
+        () => folderForm(null, {name: c.name, category_id: c.id, parent_id: L.categories_without_folder.parent_id}), 'ghost small')))) : null;
+    return h('div', {}, h('div', {class: 'toolbar'}, search), hint, host);
   };
 
   // ---- süreçlere göre
@@ -195,7 +202,8 @@ PAGES['document-library'] = async function documentLibrary(parts, params) {
         h('span', {class: 'mono small', text: d.code}), h('strong', {text: d.title}),
         h('span', {class: 'chips'}, docType(d.category), d.revision_reason ? pill(META.option('documents', 'revision_reason', d.revision_reason), 'neutral') : null, mine ? pill('Sizde', 'warn') : null),
         d.pending_change ? h('span', {class: 'small muted', text: d.pending_change}) : null,
-        h('span', {class: 'small', text: `${who[0]}: ${who[1] || '—'}`}));
+        h('span', {class: 'small', text: `${who[0]}: ${who[1] || '—'}`}),
+        d.flow_due ? (d.flow_due < L.today ? pill('Hedef ' + fmt.date(d.flow_due) + ' · gecikti', 'bad') : h('span', {class: 'small muted', text: 'Hedef ' + fmt.date(d.flow_due)})) : null);
     };
     const draw = () => {
       const col = (status, title, hint) => {
@@ -205,7 +213,7 @@ PAGES['document-library'] = async function documentLibrary(parts, params) {
       };
       const soon = published.filter(d => d.review_date && d.review_date <= iso(addDays(new Date(L.today + 'T00:00:00'), 30)) && match(d)).sort((a, b) => a.review_date.localeCompare(b.review_date));
       fillEl(host, h('div', {class: 'doc-flow'}, col('draft', 'Hazırlıkta', 'Hazırlayan dosyayı yükler ve gönderir'),
-        col('in_check', 'Kontrolde', 'Kontrol eden içeriği doğrular veya iade eder'), col('in_review', 'Onayda', 'Onaylayan yayımlar; kontrol eden onaylayamaz')),
+        col('in_check', 'Kontrolde', `Kontrol eden içeriği doğrular veya iade eder (hedef ${L.rules.flow_days.in_check} gün)`), col('in_review', 'Onayda', `Onaylayan yayımlar; kontrol eden onaylayamaz (hedef ${L.rules.flow_days.in_review} gün)`)),
       section(`Gözden geçirme zamanı gelen (${soon.length})`, table(soon, {empty: '30 gün içinde gözden geçirmesi gelen doküman yok'})));
     };
     search.addEventListener('input', debounce(draw, 150)); draw();
@@ -224,12 +232,13 @@ PAGES['document-library'] = async function documentLibrary(parts, params) {
             h('td', {class: 'cell-primary'}, h('span', {class: 'mono', text: d.code}), ' ', d.title, h('span', {class: 'cell-sub', text: d.version || 'Yayımlanmadan arşivlendi'})),
             h('td', {}, docType(d.category)), h('td', {}, fmt.date(d.archived_at), h('span', {class: 'cell-sub', text: docWho(d.archived_by)})),
             h('td', {class: 'small', text: d.archive_note || '—'}), h('td', {}, next ? h('a', {href: '#/r/documents/' + next.id, onclick: e => e.stopPropagation(), text: next.code}) : h('span', {class: 'muted', text: '—'})),
-            h('td', {}, fmt.date(d.retain_until), expired ? pill('Saklama süresi doldu', 'warn') : null));
+            h('td', {}, fmt.date(d.retain_until), d.status === 'disposed' ? pill('İmha edildi', 'bad') : d.disposal_action ? pill(d.disposal_action === 'extend' ? 'Süre uzatma önerildi' : 'İmha önerildi', 'purple')
+              : expired ? pill('Saklama süresi doldu', 'warn') : null));
         })))) : empty('Arşivde doküman yok', 'Yürürlükten kaldırılan dokümanlar gerekçesi, tarihi ve saklama bitişiyle burada kalır; değiştirilemez.'));
     };
     search.addEventListener('input', debounce(draw, 150)); draw();
     return h('div', {}, h('div', {class: 'toolbar'}, search),
-      h('p', {class: 'muted small', text: 'Arşivdeki doküman kullanımdan kalkmıştır: içeriği ve revizyon geçmişi saklanır, yeniden yayımlanmaz. Saklama süresi dolan doküman imha kararına konu olur; platform kaydı silmez.'}), host);
+      h('p', {class: 'muted small', text: 'Arşivdeki doküman kullanımdan kalkmıştır: içeriği ve revizyon geçmişi saklanır, yeniden yayımlanmaz. Saklama süresi dolan doküman için Tedarikçi Yöneticisi veya Yönetici imha ya da süre uzatma önerir, öneriyi başka bir yönetici onaylar (dört göz). İmha edilen dokümanın dosyası açılmaz; kaydı ve geçmişi kalır.'}), host);
   };
 
   // ---- kurallar
@@ -274,9 +283,9 @@ function docTreeRow(d, depth) {
 }
 
 function folderForm(folder, defaults = {}) {
-  recordForm('document_folders', folder, {defaults, only: ['name', 'parent_id', 'category_id', 'doc_types', 'description', 'position', 'active'],
+  recordForm('document_folders', folder, {defaults, only: ['name', 'parent_id', 'category_id', 'doc_types', 'external', 'description', 'position', 'active'],
     title: folder ? 'Klasörü düzenle: ' + folder.name : 'Yeni klasör',
-    extra: h('div', {class: 'notice wide', text: 'Türler virgülle yazılır (ör. form veya procedure,instruction). Bu türden yeni doküman, klasör seçilmezse buraya yerleşir; süreç kategorisi bağlı alt klasör varsa oraya. Doküman içeren klasör pasifleştirilemez.'}),
+    extra: h('div', {class: 'notice wide', text: 'Türler virgülle yazılır (ör. form veya procedure,instruction). Bu türden yeni doküman, klasör seçilmezse buraya yerleşir; süreç kategorisi bağlı alt klasör varsa oraya. "Dış kaynaklı" işaretli klasör, dış kaynaklı dokümanların (standart, mevzuat, müşteri şartnamesi) varsayılan yeridir. Kendisinde veya alt klasörlerinde doküman bulunan klasör pasifleştirilemez; pasifleşen klasörün alt klasörleri de pasifleşir.'}),
     onsaved: () => { invalidate('document_folders'); Drawer.close(); render(); }});
 }
 
@@ -330,7 +339,8 @@ DETAILS.documents = async function documentDetail(id, tab) {
   const can = canWrite('documents'); const reload = t => { docRefresh(); DETAILS.documents(id, t); };
   const act = body => api(`documents/${id}/transition`, {method: 'POST', body}).then(() => { toast('Kaydedildi'); reload(); });
   const status = d.status === 'active' ? 'published' : d.status; const ended = DOC.ended.has(status);
-  const open = d.access.open;
+  const open = d.access.open; const gone = status === 'disposed';     // SDV-AN-21 (K-070): imha edilen dokümanın dosyası açılmaz
+  const disposalLabel = d.disposal_action === 'extend' ? `Saklama süresini ${d.disposal_years} yıl uzatma` : 'İmha';
   const isApprover = d.approver ? docMe(d.approver) || S.me.role === 'ADMIN' : META.can('manage');
   const isReviewer = docMe(d.reviewer) || S.me.role === 'ADMIN';
   const fileRow = f => h('li', {class: 'file-row'}, h('span', {}, h('strong', {text: f.file_name}), h('span', {class: 'cell-sub mono', text: `${sizeText(f.file_size)} · SHA-256 ${String(f.sha256).slice(0, 16)}…`})),
@@ -346,20 +356,26 @@ DETAILS.documents = async function documentDetail(id, tab) {
       step(2, 'Onaylayan', docWho(status === 'published' && rev ? rev.approved_by : d.approver) || 'Yönetici', status === 'in_review' ? 'Onay bekliyor' : null),
       step(3, 'Yayın', d.current_revision ? 'Rev. ' + d.current_revision : 'Yayımlanmadı', d.effective_date ? fmt.date(d.effective_date) : null));
   };
+  const lateFlow = !!d.flow_due && d.flow_due < today();
+  const flowDue = d.flow_due ? ` · hedef ${fmt.date(d.flow_due)}${lateFlow ? ', gecikti' : ''}` : '';
   const notices = [
     !open ? h('div', {class: 'notice warn', text: `Bu doküman süreç bazlı erişimle korunuyor; dosyayı doküman sorumluları (sahip, hazırlayan, kontrol eden, onaylayan), süreç sahibi, süreç veya doküman birimi, açık okundu beyanı kampanyasındaki kişiler, Yönetici ve iç denetçi açar. Erişim için: ${d.access.contact || 'doküman sahibi'}.`}) : null,
-    ended ? h('div', {class: 'notice', text: `Arşivde: ${fmt.date(d.archived_at)}${d.archived_by ? ' · ' + docWho(d.archived_by) : ''}. Gerekçe: ${d.archive_note || '—'}. Saklama bitişi: ${fmt.date(d.retain_until)}.`},
+    gone ? h('div', {class: 'notice bad', text: `İmha edildi: ${fmt.date(d.disposed_at)} · ${docWho(d.disposed_by)}. Dosyalar artık açılmaz; kayıt, revizyon geçmişi ve olaylar saklanır.`}) : null,
+    d.disposal_action ? h('div', {class: 'notice warn', text: `${disposalLabel} önerildi (${docWho(d.disposal_proposed_by)}, ${fmt.date(d.disposal_proposed_at)}): ${d.disposal_note}. Öneriyi yapan dışında bir Tedarikçi Yöneticisi veya Yönetici karar verir.`}) : null,
+    status === 'archived' && d.disposal_due && !d.disposal_action ? h('div', {class: 'notice warn', text: `Saklama süresi doldu (${fmt.date(d.retain_until)}). Tedarikçi Yöneticisi veya Yönetici imha ya da süre uzatma önerir; öneriyi başka bir yönetici onaylar.`}) : null,
+    ended && !gone ? h('div', {class: 'notice', text: `Arşivde: ${fmt.date(d.archived_at)}${d.archived_by ? ' · ' + docWho(d.archived_by) : ''}. Gerekçe: ${d.archive_note || '—'}. Saklama bitişi: ${fmt.date(d.retain_until)}.`},
       d.superseded_doc ? h('div', {}, 'Yerine geçen: ', docLink(d.superseded_doc)) : null) : null,
-    status === 'in_check' ? h('div', {class: 'notice warn', text: `Kontrol bekliyor (kontrol eden: ${docWho(d.reviewer)}). Değişiklik: ${d.pending_change || '—'}`}) : null,
-    status === 'in_review' ? h('div', {class: 'notice warn', text: `Onay bekliyor (onaylayan: ${docWho(d.approver) || 'Yönetici'}). Değişiklik: ${d.pending_change || '—'}`}) : null,
-    status === 'draft' && d.current_revision ? h('div', {class: 'notice', text: `Yeni revizyon hazırlanıyor (${META.option('documents', 'revision_reason', d.revision_reason) || 'neden belirtilmedi'}). Yürürlükteki sürüm Rev. ${d.current_revision} olarak kalır.`}) : null,
+    status === 'in_check' ? h('div', {class: 'notice ' + (lateFlow ? 'bad' : 'warn'), text: `Kontrol bekliyor (kontrol eden: ${docWho(d.reviewer)}${flowDue}). Değişiklik: ${d.pending_change || '—'}`}) : null,
+    status === 'in_review' ? h('div', {class: 'notice ' + (lateFlow ? 'bad' : 'warn'), text: `Onay bekliyor (onaylayan: ${docWho(d.approver) || 'Yönetici'}${flowDue}). Değişiklik: ${d.pending_change || '—'}`}) : null,
+    status === 'draft' && d.current_revision ? h('div', {class: 'notice', text: `Yeni revizyon hazırlanıyor (${META.option('documents', 'revision_reason', d.revision_reason) || 'neden belirtilmedi'}${d.revision_ref ? ': ' + refText(d.revision_ref) : ''}). Yürürlükteki sürüm Rev. ${d.current_revision} olarak kalır.`}) : null,
     d.ancestors.some(a => DOC.ended.has(a.status)) ? h('div', {class: 'notice warn', text: 'Üst doküman arşivde; Düzenle ile yeni bir üst doküman seçin.'}) : null];
   const summary = () => h('div', {}, steps(), ...notices,
     statStrip([['Revizyon', d.current_revision ? 'Rev. ' + d.current_revision : '—'], ['Yürürlük', fmt.date(d.effective_date)],
       ['Gözden geçirme', fmt.date(d.review_date), d.review_overdue ? 'bad' : ''], ['Gizlilik', META.option('documents', 'confidentiality', d.confidentiality), d.access.protected ? 'warn' : '']]),
-    d.current_file ? section('Yürürlükteki dosya', h('ul', {class: 'mini'}, fileRow({...d.current_file, id: d.current_file.file_id}))) : null,
+    d.current_file && !gone ? section('Yürürlükteki dosya', h('ul', {class: 'mini'}, fileRow({...d.current_file, id: d.current_file.file_id}))) : null,
     !d.current_file && d.current_link ? section('Yürürlükteki içerik', h('div', {}, extLink(d.current_link), h('div', {class: 'muted small', text: `Rev. ${d.current_revision} bu bağlantıyla yayımlandı.`}))) : null,
     section('Doküman', kv([['Tür', display('documents', 'category', d.category)],
+      ['Dış kaynak', d.external ? [d.issuer, d.source_version ? 'sürüm ' + d.source_version : null, d.source_date ? fmt.date(d.source_date) : null].filter(Boolean).join(' · ') || 'Evet' : null],
       ['Süreç', d.process ? h('a', {href: '#/r/processes/' + d.process.id, text: d.process.name + (d.process.abbreviation ? ` (${d.process.abbreviation})` : '')}) : null],
       ['Klasör', d.folder ? h('a', {href: '#/document-library?v=folders&f=' + d.folder.id, text: d.folder.path.map(p => p.name).join(' / ')}) : null],
       ['Üst doküman', d.ancestors.length ? docLink(d.ancestors[d.ancestors.length - 1]) : null],
@@ -383,15 +399,16 @@ DETAILS.documents = async function documentDetail(id, tab) {
   const revisions = () => d.revisions.length ? h('ul', {class: 'timeline'}, d.revisions.map(r => h('li', {},
     h('strong', {text: `Rev. ${r.revision} · ${fmt.date(r.effective_date)}`}), ' ', r.reason ? pill(META.option('documents', 'revision_reason', r.reason), 'neutral') : null,
     h('div', {text: r.change_summary}),
+    r.reason_ref ? h('div', {class: 'small'}, 'Neden kaydı: ', h('a', {href: `#/r/${r.reason_ref.type}/${r.reason_ref.id}`, text: refText(r.reason_ref)})) : null,
     h('div', {class: 'muted small', text: `Hazırlayan ${docWho(r.prepared_by)}${r.checked_by ? ' · kontrol eden ' + docWho(r.checked_by) : ''} · onaylayan ${docWho(r.approved_by)} · ${fmt.datetime(r.approved_at)}`}),
     r.reference_url && open ? h('div', {class: 'small'}, 'Bağlantı: ', extLink(r.reference_url)) : null,
-    r.file_id && open ? btn('Dosya: ' + r.file_name, () => download(`documents/${id}/files/${r.file_id}`, r.file_name), 'ghost small') : null)))
+    r.file_id && open && !gone ? btn('Dosya: ' + r.file_name, () => download(`documents/${id}/files/${r.file_id}`, r.file_name), 'ghost small') : null)))
     : empty('Revizyon yok', 'İlk onayla Rev. 1 oluşur. Revizyon kayıtları değiştirilemez.');
   const history = () => d.events.length ? h('ul', {class: 'timeline'}, d.events.map(e => h('li', {},
     h('strong', {text: META.option('document_events', 'event', e.event)}), e.revision ? h('span', {class: 'muted small', text: ` · Rev. ${e.revision}`}) : null,
     e.note ? h('div', {text: e.note}) : null, h('div', {class: 'muted small', text: `${docWho(e.actor)} · ${fmt.datetime(e.occurred_at)}`}))))
     : empty('Geçmiş yok', 'Gönderme, kontrol, iade, onay, revizyon, gözden geçirme ve arşiv olayları burada değiştirilemez biçimde tutulur.');
-  const filesTab = () => !open ? h('div', {class: 'notice warn', text: 'Dosyalar süreç bazlı erişimle korunuyor.'}) : h('div', {}, d.files.length ? h('ul', {class: 'mini'}, d.files.map(fileRow)) : h('div', {class: 'muted small', text: 'Dosya yok'}),
+  const filesTab = () => gone ? h('div', {class: 'notice', text: 'Doküman imha edildi; dosyalar açılmaz.'}) : !open ? h('div', {class: 'notice warn', text: 'Dosyalar süreç bazlı erişimle korunuyor.'}) : h('div', {}, d.files.length ? h('ul', {class: 'mini'}, d.files.map(fileRow)) : h('div', {class: 'muted small', text: 'Dosya yok'}),
     can && status === 'draft' ? h('p', {}, uploadButton()) : null);
   const relations = () => h('div', {},
     hasModule('grc') ? section(`Karşıladığı standart maddeleri (${d.clauses.length})`, recordList('clauses', d.clauses.map(c => ({...c, title: `${c.title} (${c.standard})`})), {none: 'Madde eşlemesi yok'}),
@@ -425,7 +442,7 @@ DETAILS.documents = async function documentDetail(id, tab) {
     btn('Kontrol edildi, onaya gönder', () => transition('Kontrol edildi: ' + d.code, `İçeriği doğruladığınızı kaydedin. Doküman onaylayana (${docWho(d.approver) || 'Yönetici'}) gider; kontrol eden aynı dokümanı onaylayamaz.`, 'Kontrol notu', 'Onaya gönder', note => act({action: 'check', note}), {required: false})));
   if (status === 'in_review' && isApprover && !docMe(d.prepared_by) && !docMe(d.checked_by)) buttons.push(
     btn('İade et', () => transition('İade et: ' + d.code, 'Doküman taslağa döner; gerekçe hazırlayana iletilir.', 'İade gerekçesi', 'İade et', note => act({action: 'reject', note})), 'secondary'),
-    btn('Onayla ve yayımla', () => confirmDialog('Doküman yayımlansın mı?', 'Yeni revizyon bugünden itibaren yürürlüğe girer; önceki revizyon geçmişte kalır.', 'Yayımla').then(ok => ok && act({action: 'approve'}))));
+    btn('Onayla ve yayımla', () => approveDialog(d, act)));
   if (can && status === 'published') {
     buttons.push(btn('Düzenle', () => recordForm('documents', d, {only: DOC.published, title: 'Üst veriyi düzenle: ' + d.code,
       extra: h('div', {class: 'notice wide', text: 'Yayımlanmış dokümanın içeriği, türü ve referans bağlantısı değişmez; bunlar için ' + (docMe(d.owner) || META.can('manage') ? 'yeni revizyon başlatın' : 'doküman sahibinden yeni revizyon isteyin') + '. Kod sabittir.'}), onsaved: () => reload()}), 'secondary'),
@@ -435,26 +452,81 @@ DETAILS.documents = async function documentDetail(id, tab) {
       'Gözden geçirme notu', 'Kaydet', note => act({action: 'confirm_review', note})), 'ghost'));
   }
   if (META.can('manage') && !ended) buttons.push(btn('Arşivle', () => archiveDialog(d, act), 'ghost'));
+  // SDV-AN-21 (K-070): saklama süresi dolan arşiv dokümanında imha / süre uzatma önerisi ve dört gözlü karar
+  if (META.can('manage') && status === 'archived' && d.disposal_due && !d.disposal_action) buttons.push(btn('İmha / süre uzatma öner', () => disposalDialog(d, act), 'secondary'));
+  if (META.can('manage') && d.disposal_action && !docMe(d.disposal_proposed_by)) buttons.push(
+    btn('Öneriyi reddet', () => transition('Öneriyi reddet: ' + d.code, 'Öneri kalkar; gerekçe doküman geçmişine yazılır ve önerene iletilir.', 'Ret gerekçesi (en az 10 karakter)', 'Reddet',
+      note => act({action: 'decide_disposal', approve: false, note})), 'secondary'),
+    btn(d.disposal_action === 'extend' ? 'Süre uzatmayı onayla' : 'İmhayı onayla', () => confirmDialog(d.disposal_action === 'extend' ? 'Saklama süresi uzatılsın mı?' : 'Doküman imha edilsin mi?',
+      d.disposal_action === 'extend' ? `Saklama bitişi ${d.disposal_years} yıl ileri alınır.` : 'Doküman "İmha edildi" olur: dosyaları artık açılmaz; kaydı, revizyon geçmişi ve olayları saklanır. Bu karar geri alınmaz.',
+      'Onayla', d.disposal_action === 'extend' ? '' : 'danger').then(ok => ok && act({action: 'decide_disposal', approve: true}))));
   Drawer.open(d.code + ' · ' + d.title, h('div', {}, h('div', {class: 'chips'}, docStatus(status), display('documents', 'category', d.category),
     d.version ? h('span', {class: 'chip', text: d.version}) : null, d.access.protected ? pill(open ? 'Süreç bazlı erişim' : 'Erişim kısıtlı', open ? 'purple' : 'warn') : null,
-    d.review_overdue ? pill('Gözden geçirme gecikti', 'bad') : null), h('br'),
+    d.review_overdue ? pill('Gözden geçirme gecikti', 'bad') : null, d.external ? pill('Dış kaynaklı', 'purple') : null, lateFlow ? pill('Akış hedefi geçti', 'bad') : null), h('br'),
   tabs([{key: 'summary', label: 'Özet', render: summary}, {key: 'hierarchy', label: 'Hiyerarşi', count: d.ancestors.length + d.descendants.length, render: hierarchy},
     {key: 'revisions', label: 'Revizyonlar', count: d.revisions.length, render: revisions}, {key: 'history', label: 'Geçmiş', count: d.events.length, render: history},
     {key: 'files', label: 'Dosyalar', count: open ? d.files.length : undefined, render: filesTab}, {key: 'relations', label: 'İlişkiler', render: relations}], tab)), buttons, 'Doküman');
 };
 
+/** Revizyon nedeninin bağlı olduğu kayıt: "BUL-2026-0004 · Başlık (Bulgu)". */
+const refText = r => `${r.code || '#' + r.id} · ${r.title || ''} (${META.option('documents', 'revision_ref_type', r.type)})`;
+/** SDV-AN-20 (K-070): bulgu / DÖF kartında "Bu kayıt nedeniyle revize edilen dokümanlar". */
+function docLinkedSection(items) {
+  if (!items || !items.length) return null;
+  return section(`Bu kayıt nedeniyle revize edilen dokümanlar (${items.length})`, h('ul', {class: 'mini'}, items.map(x => h('li', {class: 'link', onclick: () => openRecord('documents', x.document_id)},
+    h('strong', {text: `${x.code} · ${x.title}`}), h('span', {class: 'cell-sub', text: `Rev. ${x.revision} · ${x.status === 'published' ? 'yayımlandı ' + fmt.date(x.date) : 'hazırlanıyor'}`}),
+    h('div', {class: 'chips'}, x.status === 'published' ? pill('Yayımlandı', 'good') : pill('Revizyon sürüyor', 'warn'))))));
+}
 function reviseDialog(d, act) {
   const reasons = (META.field('documents', 'revision_reason')?.options || []).filter(o => o.value !== 'new');
   const sel = h('select', {id: 'revReason'}, h('option', {value: '', text: '— Seçin —'}), reasons.map(o => h('option', {value: o.value, text: o.label})));
+  const refTypes = (META.field('documents', 'revision_ref_type')?.options || []).filter(o => META.def(o.value));
+  const refType = h('select', {id: 'revRefType'}, h('option', {value: '', text: '— Bağlanmadı —'}), refTypes.map(o => h('option', {value: o.value, text: o.label})));
+  const refId = h('select', {id: 'revRefId'}, h('option', {value: '', text: '— Önce kayıt türünü seçin —'})); refId.disabled = true;
+  refType.addEventListener('change', async () => {
+    clear(refId); refId.disabled = !refType.value;
+    if (!refType.value) { refId.append(h('option', {value: '', text: '— Önce kayıt türünü seçin —'})); return; }
+    const items = await list(refType.value).catch(() => []);
+    append(refId, [h('option', {value: '', text: '— Kayıt seçin —'}), items.map(x => h('option', {value: x.id, text: `${x.code || '#' + x.id} · ${x.title || x.name || ''}`}))]);
+  });
   const note = h('textarea', {id: 'revNote', placeholder: 'Ör. BUL-2026-0004 bulgusu, yeni KVKK yönetmeliği, süreçte onay adımı değişti'});
   const err = h('div', {class: 'notice bad hidden', role: 'alert'});
   Modal.open('Yeni revizyon: ' + d.code, h('div', {}, h('p', {class: 'intro', text: `Doküman taslağa döner; siz hazırlayan olursunuz. Rev. ${d.current_revision} onaylanacak yeni revizyon yayımlanana kadar yürürlükte kalır. Revizyon nedeni revizyon geçmişine yazılır.`}), err,
     h('label', {class: 'field', for: 'revReason'}, h('span', {}, 'Revizyon nedeni', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, sel)),
+    refTypes.length ? h('div', {class: 'formgrid'}, h('label', {class: 'field', for: 'revRefType'}, h('span', {text: 'Neden kaydı türü (isteğe bağlı)'}), h('div', {class: 'control'}, refType)),
+      h('label', {class: 'field', for: 'revRefId'}, h('span', {text: 'Kayıt'}), h('div', {class: 'control'}, refId))) : null,
     h('label', {class: 'field', for: 'revNote'}, h('span', {text: 'Açıklama (bulgu, mevzuat, talep)'}), h('div', {class: 'control'}, note))), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Revizyonu başlat', async () => {
       if (!sel.value) { err.textContent = 'Revizyon nedenini seçin'; err.classList.remove('hidden'); sel.focus(); throw new Error('Revizyon nedeni gerekli'); }
-      await act({action: 'revise', reason: sel.value, note: note.value.trim()}); Modal.close();
+      if (refType.value && !refId.value) { err.textContent = 'Bağlanacak kaydı seçin veya kayıt türünü boşaltın'; err.classList.remove('hidden'); refId.focus(); throw new Error('Kayıt seçilmedi'); }
+      const ref = refType.value ? {ref_type: refType.value, ref_id: Number(refId.value)} : {};
+      await act({action: 'revise', reason: sel.value, note: note.value.trim(), ...ref}); Modal.close();
+    })]);
+}
+
+function approveDialog(d, act) {
+  const prior = d.attestation_prior || []; const ask = prior.length && d.attestation_renewal === 'ask';
+  const box = h('input', {type: 'checkbox', id: 'apRenew', checked: true});
+  Modal.open('Onayla ve yayımla: ' + d.code, h('div', {}, h('p', {class: 'intro', text: 'Yeni revizyon bugünden itibaren yürürlüğe girer; önceki revizyon geçmişte kalır.'}),
+    ask ? h('label', {class: 'toggle', for: 'apRenew'}, box, h('span', {text: `Okundu beyanını yenile: önceki revizyon için "${prior[0].title}" kampanyası yürütüldü. Yeni revizyon için aynı kitleyle taslak kampanya açılır; Yönetici gözden geçirip başlatır.`})) : null,
+    prior.length && d.attestation_renewal === 'auto' ? h('div', {class: 'notice', text: 'Önceki revizyona okundu beyanı istendiği için yeni revizyon için taslak kampanya kendiliğinden açılır.'}) : null), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Yayımla', async () => { await act({action: 'approve', ...(ask ? {renew_attestation: box.checked} : {})}); Modal.close(); })]);
+}
+
+function disposalDialog(d, act) {
+  const decision = h('select', {id: 'dspDecision'}, h('option', {value: 'dispose', text: 'İmha'}), h('option', {value: 'extend', text: 'Saklama süresini uzat'}));
+  const years = h('input', {type: 'number', id: 'dspYears', min: '1', max: '100', value: '1'});
+  const note = h('textarea', {id: 'dspNote', placeholder: 'Ör. Saklama süresi doldu, yasal saklama yükümlülüğü yok / devam eden dava nedeniyle saklanmalı'});
+  const yearsField = h('label', {class: 'field hidden', for: 'dspYears'}, h('span', {text: 'Uzatma (yıl)'}), h('div', {class: 'control'}, years));
+  decision.addEventListener('change', () => yearsField.classList.toggle('hidden', decision.value !== 'extend'));
+  Modal.open('İmha / süre uzatma öner: ' + d.code, h('div', {}, h('p', {class: 'intro', text: `Saklama süresi ${fmt.date(d.retain_until)} tarihinde doldu. Öneriyi başka bir Tedarikçi Yöneticisi veya Yönetici onaylar (dört göz). İmhada dosyalar artık açılmaz; kayıt ve geçmiş saklanır.`}),
+    h('label', {class: 'field', for: 'dspDecision'}, h('span', {text: 'Öneri'}), h('div', {class: 'control'}, decision)), yearsField,
+    h('label', {class: 'field', for: 'dspNote'}, h('span', {}, 'Gerekçe (en az 10 karakter)', h('span', {class: 'req', text: ' *'})), h('div', {class: 'control'}, note))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Öner', async () => {
+      await act({action: 'propose_disposal', decision: decision.value, note: note.value.trim(), ...(decision.value === 'extend' ? {years: Number(years.value)} : {})}); Modal.close();
     })]);
 }
 

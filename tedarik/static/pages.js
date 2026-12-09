@@ -188,9 +188,13 @@ const WORK_GROUPS = [
   ['findings', 'Bana atanmış bulgular', 'findings', r => [display('findings', 'severity', r.severity), display('findings', 'status', r.status)], 'due_date'],
   ['capa', 'Düzeltici faaliyetlerim (DÖF)', 'grc_actions', r => [display('grc_actions', 'status', r.status)], 'due_date'],
   ['capa_validation', 'Etkinlik doğrulaması bekleyen DÖF', 'grc_actions', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], 'due_date'],
-  ['documents_to_check', 'Kontrolümü bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.prepared_by || '—'))})], null],
-  ['documents_to_approve', 'Onayımı bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.prepared_by || '—'))}), r.checked_by ? h('span', {class: 'chip', text: 'Kontrol eden: ' + personName(r.checked_by)}) : null], null],
+  ['documents_to_check', 'Kontrolümü bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.prepared_by || '—'))})], 'due_date'],
+  ['documents_to_approve', 'Onayımı bekleyen dokümanlar', 'documents', r => [h('span', {class: 'chip', text: 'Hazırlayan: ' + personName((r.prepared_by || '—'))}), r.checked_by ? h('span', {class: 'chip', text: 'Kontrol eden: ' + personName(r.checked_by)}) : null], 'due_date'],
   ['documents_to_review', 'Gözden geçirme zamanı gelen dokümanlarım', 'documents', () => [], 'review_date'],
+  // K-070: saklama süresi dolan dokümanda imha / süre uzatma kararı (SDV-AN-21) ve süreç gözden geçirmesi (SDV-AN-05)
+  ['documents_to_dispose', 'Kararımı bekleyen imha / süre uzatma önerileri', 'documents', r => [pill(r.disposal_action === 'extend' ? `Süre uzatma (+${r.disposal_years} yıl)` : 'İmha önerisi', r.disposal_action === 'extend' ? 'purple' : 'bad'),
+    h('span', {class: 'chip', text: 'Öneren: ' + personName(r.disposal_proposed_by || '—')}), h('span', {class: 'chip', text: 'Saklama bitişi ' + fmt.date(r.retain_until)})], null],
+  ['processes_to_review', 'Gözden geçirme zamanı gelen süreçlerim', 'processes', () => [], 'review_date'],
   ['bias_to_approve', 'Onay bekleyen İş Etki Analizleri', 'bias', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], null],
   ['bias_to_review', 'Gözden geçirme zamanı gelen BİA\'larım', 'bias', () => [], 'review_date'],
   ['plans_to_review', 'Gözden geçirme zamanı gelen süreklilik planlarım', 'bc_plans', () => [], 'review_date'],
@@ -243,8 +247,8 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'risk_actions_to_verify', 'appetites_to_approve', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'plans_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
-    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.plans_after_exercise || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length, 0)]]);
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'risk_actions_to_verify', 'appetites_to_approve', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'plans_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve', 'documents_to_dispose'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.plans_after_exercise || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length + (w.processes_to_review || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
     const d = dateKey ? r[dateKey] : null;
@@ -1202,9 +1206,13 @@ PAGES.cmdb = async function cmdbBoard() {
       h('td', {}, display('cmdb_sync_runs', 'mode', r.mode)), h('td', {}, display('cmdb_sync_runs', 'status', r.status)),
       ...['created', 'updated', 'unchanged', 'stale_marked'].map(k => h('td', {class: 'num', text: r[k]}))))))) : empty('Senkron çalıştırması yok', '');
   const rules = d.rules; const env = (rules.environments || []).map(e => META.option('cmdb_cis', 'environment', e)).join(', ');
-  content(conn,
+  // SDV-AN-37 (K-070): son başarılı senkron eski veya son çalıştırma sorunlu
+  const fresh = d.freshness && d.freshness.problem ? h('div', {class: 'notice bad'}, h('strong', {text: 'CMDB verisi güncel olmayabilir. '}),
+    `${d.freshness.problem}. Kurallar eski veriyle çalışır; son çalıştırmanın hatalarına bakın. Sınır ${d.freshness.max_age_days} gün (cmdb.sync_max_age_days); Yöneticilere günlük bildirim gider.`) : null;
+  content(conn, fresh,
     h('div', {class: 'cards'},
-      metric('Konfigürasyon öğesi', fmt.num(d.total, 0), `${d.stale} bayat (kaynakta bulunamadı)`, d.stale ? 'warn' : '', () => Router.go('r/cmdb_cis')),
+      metric('Konfigürasyon öğesi', fmt.num(d.total, 0), `${d.stale} bayat (kaynakta bulunamadı)${d.stale_relations ? ` · ${d.stale_relations} eski ilişki` : ''}`, d.stale || d.stale_relations ? 'warn' : '', () => Router.go('r/cmdb_cis')),
+      metric('Kural verisi eksik', fmt.num(d.data_gaps || 0, 0), 'Destek bitişi, yama veya açılış alanı boş', d.data_gaps ? 'warn' : 'good', hasModule('insights') ? () => Router.go('health?open=cis_rule_data_missing') : null),
       metric('Açık maruziyet', fmt.num(d.exposures.reduce((a, x) => a + x.count, 0), 0), 'Kurallarla bulunan riskli CI', d.exposures.length ? 'bad' : 'good', () => Router.go('r/ci_exposures?status=open')),
       metric('Şirketi eşlenmemiş', fmt.num(d.unmapped_company, 0), 'Risk açılamaz; şirket eşleyin', d.unmapped_company ? 'warn' : 'good', () => Router.go('r/cmdb_cis?company_id__null=1')),
       metric('Son senkron', d.last_runs[0] ? fmt.date(d.last_runs[0].started_at) : '—', d.last_runs[0] ? META.option('cmdb_sync_runs', 'status', d.last_runs[0].status) + (d.channel ? ` · son tam senkron ${d.last_full ? fmt.date(d.last_full) : 'yok'}` : '') : 'Henüz çalışmadı', d.channel && (!d.last_full || (Date.now() - new Date(d.last_full).getTime()) / 864e5 > d.full_sync_days + 1) ? 'warn' : '', () => Router.go('r/cmdb_sync_runs'))),
@@ -1233,10 +1241,17 @@ DETAILS.cmdb_cis = async function ciDetail(id) {
   const reload = () => { refreshList('cmdb_cis'); DETAILS.cmdb_cis(id); };
   const synced = ['servicenow', 'mcp'].includes(c.source);
   const eos = (label, d) => d ? h('span', {}, fmt.date(d), ' ', d < today() ? pill('Destek bitti', 'bad') : pill(dueText(d), 'neutral')) : null;
+  // SDV-AN-33 (K-070): kaynaktan gelen ilişki salt okunur ve tam senkronda görülmezse "eski"; elle ilişki pasifleştirilerek kaldırılır
+  const canRel = canWrite('cmdb_relations');
+  const relChips = x => [x.relation_stale ? pill('Kaynakta görülmedi', 'warn') : null, x.relation_source === 'manual' ? pill('Elle', 'neutral') : null];
+  const removeRelation = x => transition('İlişkiyi kaldır: ' + x.rel_type, 'Elle girilen ilişki silinmez, pasifleştirilir; kayıt ve gerekçe saklanır.', 'Gerekçe', 'Kaldır',
+    note => api(`cmdb_relations/${x.relation_id}`, {method: 'PATCH', body: {active: 0, note}}).then(() => { toast('İlişki kaldırıldı'); reload(); }));
+  const relActions = canRel ? x => (x.relation_source === 'manual' ? [btn('Kaldır', () => removeRelation(x), 'ghost small')] : []) : null;
   const body = h('div', {}, h('div', {class: 'chips'}, display('cmdb_cis', 'ci_class', c.ci_class), c.environment ? display('cmdb_cis', 'environment', c.environment) : null,
     c.business_criticality ? display('cmdb_cis', 'business_criticality', c.business_criticality) : null, display('cmdb_cis', 'operational_status', c.operational_status),
     c.stale ? pill('Kaynakta bulunamadı', 'warn') : null, pill(META.option('cmdb_cis', 'source', c.source), 'purple')), h('br'),
     c.exposures.filter(x => x.status === 'open').length ? h('div', {class: 'notice bad'}, c.exposures.filter(x => x.status === 'open').map(x => h('div', {text: `${META.option('ci_exposures', 'rule', x.rule)}: ${x.detail}`}))) : null,
+    (c.data_gaps || []).length ? h('div', {class: 'notice warn', text: `Kural verisi eksik: ${c.data_gaps.map(g => g.label).join(', ')}. Bu öğe ${c.data_gaps.map(g => META.option('ci_exposures', 'rule', g.rule)).join(', ')} kuralı için değerlendirilemiyor ve uyumlu görünür; alanı kaynakta (ServiceNow) doldurun veya eşlemeyi düzeltin.`}) : null,
     section('Kimlik', kv([['Şirket', display('cmdb_cis', 'company_id', c.company_id)], ['Sahip', c.owner], ['Destek grubu', c.support_group], ['Tedarikçi', display('cmdb_cis', 'supplier_id', c.supplier_id)],
       ['FQDN / IP', [c.fqdn, c.ip_address].filter(Boolean).join(' · ')], ['Lokasyon', c.location], ['ServiceNow sys_id', c.sys_id ? h('span', {class: 'mono', text: c.sys_id}) : null], ['Açıklama', c.description]])),
     section('Yaşam döngüsü ve bakım', kv([['İşletim sistemi', [c.os, c.os_version].filter(Boolean).join(' ')], ['İS destek bitişi', eos('İS', c.os_eos_date)],
@@ -1244,8 +1259,9 @@ DETAILS.cmdb_cis = async function ciDetail(id) {
       ['Son yama', c.last_patch_date ? `${fmt.date(c.last_patch_date)} (${-Math.round((parseDay(c.last_patch_date) - parseDay(today())) / 86400000)} gün önce)` : null],
       ['Eksik kritik yama', c.missing_critical_patches], ['Son açılış', c.last_boot_at ? `${fmt.datetime(c.last_boot_at)} (${Math.round((Date.now() - new Date(c.last_boot_at)) / 86400000)} gün)` : null],
       ['Son görülme', fmt.datetime(c.last_seen_at)], ['Yedekleme aralığı', c.backup_interval_hours !== null && c.backup_interval_hours !== undefined ? hours(c.backup_interval_hours) : null]])),
-    section(`Bağımlılıklar`, h('div', {}, c.parents.length ? h('div', {class: 'small muted', text: 'Bu öğeyi kullananlar'}) : null, recordList('cmdb_cis', c.parents, {sub: x => x.rel_type, none: ''}),
-      c.children.length ? h('div', {class: 'small muted', text: 'Bu öğenin bağımlı olduğu öğeler'}) : null, recordList('cmdb_cis', c.children, {sub: x => x.rel_type, none: c.parents.length ? '' : 'İlişki kaydı yok'}))),
+    section(`Bağımlılıklar`, h('div', {}, c.parents.length ? h('div', {class: 'small muted', text: 'Bu öğeyi kullananlar'}) : null, recordList('cmdb_cis', c.parents, {sub: x => [x.rel_type, x.relation_note].filter(Boolean).join(' · '), chips: relChips, actions: relActions, none: ''}),
+      c.children.length ? h('div', {class: 'small muted', text: 'Bu öğenin bağımlı olduğu öğeler'}) : null, recordList('cmdb_cis', c.children, {sub: x => [x.rel_type, x.relation_note].filter(Boolean).join(' · '), chips: relChips, actions: relActions, none: c.parents.length ? '' : 'İlişki kaydı yok'})),
+      canRel ? btn('+ Elle ilişki', () => ciRelationDialog(c, reload), 'ghost small') : null),
     section(`Riskler (${c.risks.length})`, recordList('supplier_risks', c.risks, {chips: r => [levelPill(r.risk_level), pill(r.link_source === 'rule' ? 'CMDB kuralı' : 'Elle', r.link_source === 'rule' ? 'purple' : 'neutral')], none: 'Bağlı risk yok'})),
     section(`Bu uygulamaya bağımlı BİA'lar (${c.bias.length})`, recordList('bias', c.bias, {sub: b => [b.rto_hours !== null ? 'RTO ' + hours(b.rto_hours) : null, b.rpo_hours !== null ? 'RPO ' + hours(b.rpo_hours) : null].filter(Boolean).join(' · '),
       chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, b.rpo_hours !== null && (c.backup_interval_hours === null || Number(c.backup_interval_hours) > Number(b.rpo_hours)) ? pill('Yedekleme RPO\'yu karşılamıyor', 'warn') : null],
@@ -1255,6 +1271,28 @@ DETAILS.cmdb_cis = async function ciDetail(id) {
   Drawer.open(c.code + ' · ' + c.name, body, [canWrite('cmdb_cis') ? btn('Düzenle', () => recordForm('cmdb_cis', c, {only: synced ? ['company_id', 'supplier_id', 'backup_interval_hours', 'description'] : undefined, onsaved: reload,
     extra: synced ? h('div', {class: 'notice wide', text: 'Kaynaktan gelen alanlar senkronla güncellenir; burada yalnızca yerel alanlar (şirket, tedarikçi, yedekleme aralığı, açıklama) değişir.'}) : null}), 'secondary') : null], 'Konfigürasyon öğesi');
 };
+
+/** SDV-AN-33 (K-070): elle ilişki. En az bir ucu elle açılmış CI olmalı; iki ucu kaynaktan gelen ilişki ServiceNow'da girilir. */
+async function ciRelationDialog(c, reload) {
+  const all = (await list('cmdb_cis', true)).filter(x => x.id !== c.id && !x.stale).sort((a, b) => String(a.name).localeCompare(String(b.name), TR));
+  const dir = h('select', {id: 'relDir'}, h('option', {value: 'child', text: `${c.name} şu öğeye bağımlı (çalışır, kullanır)`}), h('option', {value: 'parent', text: `Şu öğe ${c.name} öğesine bağımlı`}));
+  const other = h('select', {id: 'relOther'}, h('option', {value: '', text: '— CI seçin —'}),
+    all.map(x => h('option', {value: x.id, text: `${x.code} · ${x.name}${x.source === 'manual' ? '' : ' (' + META.option('cmdb_cis', 'source', x.source) + ')'}`})));
+  const type = h('input', {type: 'text', id: 'relType', list: 'relTypes', placeholder: 'Ör. Depends on::Used by'});
+  const types = h('datalist', {id: 'relTypes'}, ['Depends on::Used by', 'Runs on::Runs', 'Hosted on::Hosts', 'Uses::Used by', 'Connects to::Connected by'].map(t => h('option', {value: t})));
+  const note = h('textarea', {id: 'relNote', rows: 2, placeholder: 'Ör. ServiceNow dışında izlenen bulut hizmeti; uygulama ekibinin beyanı'});
+  const field = (label, control, id, req) => h('label', {class: 'field', for: id}, h('span', {}, label, req ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, control));
+  Modal.open('Elle ilişki ekle: ' + c.name, h('div', {},
+    h('p', {class: 'intro', text: 'Kaynak sistemde (ServiceNow) bulunmayan bağımlılığı kaydedin. En az bir ucu elle açılmış CI olmalı; iki ucu kaynaktan gelen ilişki ServiceNow\'da girilir ve senkronla gelir. Yanlış ilişki silinmez, kaldırılınca pasifleşir.'}),
+    field('Yön', dir, 'relDir', true), field('Öbür öğe', other, 'relOther', true), field('İlişki türü', type, 'relType', true), types, field('Not', note, 'relNote')), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Ekle', async () => {
+      if (!other.value) { other.focus(); throw new Error('Öbür öğeyi seçin'); }
+      const ends = dir.value === 'child' ? {parent_id: c.id, child_id: Number(other.value)} : {parent_id: Number(other.value), child_id: c.id};
+      await api('cmdb_relations', {method: 'POST', body: {...ends, rel_type: type.value.trim(), note: note.value.trim() || null}});
+      Modal.close(); toast('İlişki eklendi'); reload();
+    })]);
+}
 
 // ------------------------------------------------------------------ süreç haritası (ISO 9001 4.4), süreç ilişkileri ve kategoriler (K-039)
 const BANDS = [['management', 'Yönetim süreçleri', 'Yön verir, izler ve iyileştirir'], ['core', 'Ana (değer) süreçler', 'Müşteriye değer üretir'], ['support', 'Destek süreçleri', 'Kaynak ve altyapı sağlar']];
@@ -1269,14 +1307,40 @@ function categoryTree(categories, id) {
 function cut(text, n) { text = text || ''; return text.length > n ? text.slice(0, n - 1) + '…' : text; }
 function flowEnd(f, side) {
   const id = side === 'source' ? f.source_id : f.target_id;
-  return id ? (side === 'source' ? f.source_name : f.target_name) || '#' + id : `${side === 'source' ? f.source_party : f.target_party} (dış taraf)`;
+  if (id) return (side === 'source' ? f.source_name : f.target_name) || '#' + id;
+  const kind = f[side + '_party_kind'];
+  return `${f[side + '_firm_name'] || f[side + '_party']} (${kind ? META.option('process_flows', side + '_party_kind', kind).toLocaleLowerCase(TR) : 'dış taraf'})`;
 }
-function flowForm(defaults = {}, after) {
-  return recordForm('process_flows', null, {defaults: {kind: 'information', ...defaults}, title: 'Yeni süreç girdi/çıktısı',
-    extra: h('div', {class: 'notice wide', text: 'Bir uç süreç olmalıdır. Öbür uç kurum dışındaysa süreç seçmeden dış tarafı yazın (ör. Müşteri, Tedarikçi, Düzenleyici kurum). Ad, akan şeydir: ör. "Değişiklik talebi (RFC)".'}),
+/** Girdi / çıktı formu. SDV-AN-07/08 (K-070): dış taraf isteğe bağlı firma ve ilişki türüyle; "doküman / rapor" bağı form veya kayıt dokümanına bağlanır. */
+async function flowForm(defaults = {}, after, record = null) {
+  const withDocs = hasModule('documents') && !!META.def('documents');
+  const current = record ? record.document_id : defaults.document_id;
+  const docs = withDocs ? (await list('documents').catch(() => [])).filter(d => !['archived', 'obsolete', 'retired', 'disposed'].includes(d.status) || d.id === current)
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), TR)) : [];
+  const sel = withDocs ? h('select', {id: 'pfDocument'}, h('option', {value: '', text: '— Bağlanmadı —'}), docs.map(d => h('option', {value: d.id, text: `${d.code} · ${d.title}`, selected: d.id === current}))) : null;
+  const extra = h('div', {class: 'wide'}, h('div', {class: 'notice', text: 'Bir uç süreç olmalıdır. Öbür uç kurum dışındaysa süreç seçmeden dış tarafı yazın (ör. Müşteri, Tedarikçi, Düzenleyici kurum); taraf kayıtlı bir firmaysa firmayı ve ilişki türünü seçin, ad firmadan gelir. Ad, akan şeydir: ör. "Değişiklik talebi (RFC)".'}),
+    sel ? h('label', {class: 'field', for: 'pfDocument'}, h('span', {text: 'Bağlı doküman (form, kayıt veya rapor)'}), h('div', {class: 'control'}, sel)) : null);
+  return recordForm('process_flows', record, {defaults: {kind: 'information', ...defaults}, skip: ['document_id'], title: record ? 'Girdi/çıktı: ' + record.name : 'Yeni süreç girdi/çıktısı', extra,
+    collect: () => (sel ? {document_id: sel.value ? Number(sel.value) : null} : {}),
     onsaved: async r => { if (after) await after(r); else openRecord('process_flows', r.id); }});
 }
 CREATE.process_flows = defaults => flowForm(defaults, r => { refreshList('process_flows'); openRecord('process_flows', r.id); });
+DETAILS.process_flows = async function flowDetail(id) {
+  await loadRefs('process_flows');
+  let f; try { f = await api(`process_flows/${id}`); } catch (e) { toast(e.message, false); return; }
+  const doc = f.document_id && hasModule('documents') ? await api(`documents/${f.document_id}`).catch(() => null) : null;
+  const reload = () => { refreshList('process_flows'); DETAILS.process_flows(id); };
+  const end = side => {
+    if (f[side + '_id']) return h('a', {href: '#/r/processes/' + f[side + '_id'], text: titleOf(refRecord('processes', f[side + '_id'])) || '#' + f[side + '_id']});
+    const kind = f[side + '_party_kind'];
+    return h('span', {}, f[side + '_firm_id'] ? h('a', {href: '#/r/suppliers/' + f[side + '_firm_id'], text: f[side + '_party'] || display('process_flows', side + '_firm_id', f[side + '_firm_id'])}) : f[side + '_party'] || '—',
+      ' ', pill(kind ? META.option('process_flows', side + '_party_kind', kind) : 'Dış taraf', 'neutral'));
+  };
+  const body = h('div', {}, h('div', {class: 'chips'}, display('process_flows', 'kind', f.kind), f.active ? null : pill('Pasif', 'neutral')), h('br'),
+    section('Girdi / çıktı', kv([['Kaynak', end('source')], ['Hedef', end('target')], ['Akan', f.name], ['Açıklama', f.description],
+      ['Bağlı doküman', doc ? h('a', {href: '#/r/documents/' + doc.id, text: `${doc.code} · ${doc.title}`}) : f.document_id ? '#' + f.document_id : null]])));
+  Drawer.open((f.code ? f.code + ' · ' : '') + f.name, body, [canWrite('process_flows') ? btn('Düzenle', () => flowForm({}, reload, f), 'secondary') : null], 'Süreç girdi/çıktısı');
+};
 
 PAGES['process-map'] = async function processMap(parts, params) {
   const d = await api('processes-map');
@@ -1614,7 +1678,13 @@ DETAILS.processes = async function processDetail(id) {
   const reload = () => { refreshList('processes'); DETAILS.processes(id); };
   const canFlow = canWrite('process_flows');
   const flowLi = (f, side) => h('li', {class: 'link', onclick: () => openRecord('process_flows', f.id)}, h('strong', {text: f.name}),
-    h('span', {class: 'cell-sub', text: `${side === 'source' ? 'kaynak' : 'hedef'}: ${flowEnd(f, side)} · ${META.option('process_flows', 'kind', f.kind)}`}));
+    h('span', {class: 'cell-sub', text: `${side === 'source' ? 'kaynak' : 'hedef'}: ${flowEnd(f, side)} · ${META.option('process_flows', 'kind', f.kind)}`}),
+    f.document ? h('span', {class: 'cell-sub', text: `Doküman: ${f.document.code} · ${f.document.title}`}) : null);
+  // SDV-AN-05 (K-070): süreç sahibi (veya Yönetici) dönemsel olarak gözden geçirir; not zorunlu, geçmiş değiştirilemez
+  const reviewLate = !!p.review_date && p.review_date < today();
+  const canReview = !!p.active && META.can('write') && (p.owner === S.me.username || META.can('admin'));
+  const review = () => transition('Gözden geçirildi: ' + p.name, 'Süreç tanımının (amaç, sahip, girdi / çıktılar, kategori, dokümanlar) hâlâ doğru olduğunu kaydedin. Not gözden geçirme geçmişine yazılır; sonraki tarih Politika Parametreleri\'ndeki sıklığa (process.review_months) göre ileri alınır. Değişiklik gerekiyorsa önce Düzenle ile süreci güncelleyin.',
+    'Gözden geçirme notu (en az 10 karakter)', 'Kaydet', note => api(`processes/${id}/review`, {method: 'POST', body: {note}}).then(r => { toast('Kaydedildi; sonraki gözden geçirme ' + fmt.date(r.review_date)); reload(); }));
   const sipoc = h('div', {class: 'pf-sipoc'},
     h('div', {}, h('div', {class: 'small muted', text: 'Girdiler: nereden, ne geliyor'}),
       p.flows_in.length ? h('ul', {class: 'mini'}, p.flows_in.map(f => flowLi(f, 'source'))) : h('div', {class: 'muted small', text: 'Tanımlı girdi yok'}),
@@ -1623,12 +1693,18 @@ DETAILS.processes = async function processDetail(id) {
       p.flows_out.length ? h('ul', {class: 'mini'}, p.flows_out.map(f => flowLi(f, 'target'))) : h('div', {class: 'muted small', text: 'Tanımlı çıktı yok'}),
       p.outputs ? h('div', {class: 'small'}, h('span', {class: 'muted', text: 'Diğer çıktılar: '}), p.outputs) : null));
   const parentCat = p.category && p.category.parent_name ? ` (${categoryLabel({clause: p.category.parent_clause, name: p.category.parent_name})})` : '';
-  const body = h('div', {}, h('div', {class: 'chips'}, display('processes', 'process_type', p.process_type), p.category ? pill(categoryLabel(p.category), 'purple') : pill('Kategori atanmadı', 'warn'), p.active ? null : pill('Pasif', 'neutral')), h('br'),
+  const body = h('div', {}, h('div', {class: 'chips'}, display('processes', 'process_type', p.process_type), p.category ? pill(categoryLabel(p.category), 'purple') : pill('Kategori atanmadı', 'warn'), p.active ? null : pill('Pasif', 'neutral'),
+      p.active && reviewLate ? pill('Gözden geçirme gecikti', 'bad') : null), h('br'),
     statStrip([['Risk', p.risks.length, p.risks.some(r => ['high', 'critical'].includes(r.risk_level)) ? 'bad' : ''], ['Kontrol', p.controls.length], ['Doküman', p.documents.length],
       ['BİA', p.bias.length, !p.bias.length && p.process_type === 'core' ? 'warn' : '']]),
     section('Süreç', kv([['Sahip', p.owner], ['Birim', display('processes', 'org_unit_id', p.org_unit_id)],
       ['Kategori', p.category ? h('a', {href: '#/r/process_categories/' + p.category.id, text: categoryLabel(p.category) + parentCat}) : null],
-      ['Üst süreç', p.parent ? h('a', {href: '#/r/processes/' + p.parent.id, text: p.parent.name}) : null], ['Açıklama', p.description]])),
+      ['Üst süreç', p.parent ? h('a', {href: '#/r/processes/' + p.parent.id, text: p.parent.name}) : null], ['Açıklama', p.description],
+      ['Gözden geçirme', p.review_date ? h('span', {}, fmt.date(p.review_date), ' ', pill(dueText(p.review_date), reviewLate ? 'bad' : 'neutral')) : null],
+      ['Son gözden geçirme', p.last_reviewed_at ? `${fmt.date(p.last_reviewed_at)} · ${personName(p.last_reviewed_by)}` : 'Yapılmadı']])),
+    (p.reviews || []).length ? section(`Gözden geçirme geçmişi (${p.reviews.length})`, h('ul', {class: 'timeline'}, p.reviews.map(r => h('li', {},
+      h('strong', {text: `${fmt.date(r.reviewed_at)} · ${personName(r.reviewed_by)}`}), h('div', {text: r.note}),
+      h('div', {class: 'muted small', text: `Sonraki gözden geçirme ${fmt.date(r.next_review_date)}${r.previous_review_date ? ' (önceki hedef ' + fmt.date(r.previous_review_date) + ')' : ''}`}))))) : null,
     section(`Girdiler ve çıktılar (${p.flows_in.length + p.flows_out.length})`, sipoc, h('span', {class: 'section-actions'},
       btn('Diyagramda göster', () => { Drawer.close(); Router.go('process-map?v=diagram&p=' + id); }, 'ghost small'),
       canFlow ? btn('+ Girdi', () => flowForm({target_id: id}, reload), 'ghost small') : null, canFlow ? btn('+ Çıktı', () => flowForm({source_id: id}, reload), 'ghost small') : null)),
@@ -1639,14 +1715,15 @@ DETAILS.processes = async function processDetail(id) {
       canWrite('supplier_risks') ? btn('+ Risk', () => createRecord('supplier_risks', {process_id: id, entity_name: p.name}), 'ghost small') : null),
     hasModule('continuity') ? section(`İş etki analizleri (${p.bias.length})`, recordList('bias', p.bias, {chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, display('bias', 'status', b.status)],
       none: p.process_type === 'core' ? 'Ana süreç için BİA yapılmadı (ISO 22301 8.2.2)' : 'BİA yok'}), canWrite('bias') ? btn('+ BİA', () => createRecord('bias', {process_id: id, title: p.name + ' BİA'}), 'ghost small') : null) : null,
-    section(`Dokümanlar (${p.documents.filter(d => !['archived', 'obsolete', 'retired'].includes(d.status)).length})`, processDocTree(p.documents), h('span', {class: 'section-actions'},
+    section(`Dokümanlar (${p.documents.filter(d => !['archived', 'obsolete', 'retired', 'disposed'].includes(d.status)).length})`, processDocTree(p.documents), h('span', {class: 'section-actions'},
       btn('Kütüphanede göster', () => { Drawer.close(); Router.go('document-library?v=process&q=' + encodeURIComponent(p.name)); }, 'ghost small'),
       canWrite('documents') ? btn('+ Doküman', () => newDocument({process_id: id}), 'ghost small') : null)),
     hasModule('grc') ? section(`Denetimler (${p.audits.length})`, recordList('audits', p.audits, {sub: a => fmt.date(a.planned_start), chips: a => [display('audits', 'status', a.status)],
       open: a => Router.go('audit/' + a.id), none: p.process_type === 'core' ? 'Bu ana süreç henüz bir denetimin kapsamında değil (ISO 9001 9.2)' : 'Denetim yok'})) : null,
     p.findings.length ? section(`Bulgular (${p.findings.length})`, recordList('findings', p.findings, {chips: f => [display('findings', 'severity', f.severity), display('findings', 'status', f.status)]})) : null,
     p.engagements.length ? section(`Tedarikçi angajmanları (${p.engagements.length})`, recordList('engagements', p.engagements)) : null);
-  Drawer.open(p.code + ' · ' + p.name, body, [canWrite('processes') ? btn('Düzenle', () => recordForm('processes', p, {onsaved: reload}), 'secondary') : null], 'Süreç');
+  Drawer.open(p.code + ' · ' + p.name, body, [canReview ? btn('Gözden geçirildi', review, reviewLate ? '' : 'ghost') : null,
+    canWrite('processes') ? btn('Düzenle', () => recordForm('processes', p, {onsaved: reload}), 'secondary') : null], 'Süreç');
 };
 DETAILS.objectives = async function objectiveDetail(id) {
   await list('processes');

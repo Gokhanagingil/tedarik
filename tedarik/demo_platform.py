@@ -911,7 +911,7 @@ class PlatformSections:
             company_id = lookup.get(company.lower()) if company else None
             C.upsert_ci(db, sys_id, item, "mcp", company_id, now, counts)
         for parent, child in CI_RELATIONS:
-            C._relation(db, sys_ids[parent], sys_ids[child], "Depends on::Used by", "%032x" % r.getrandbits(128), now)
+            C._relation(db, sys_ids[parent], sys_ids[child], "Depends on::Used by", "%032x" % r.getrandbits(128), now, "mcp")
             counts["relations"] += 1
         db.execute("UPDATE tdr_cmdb_cis SET description=? WHERE source='mcp' AND description IS NULL", (TAG,))
         # tedarikçi bağlantıları (yerel alan): veritabanı lisansı ve sunucu bakım hizmetleri

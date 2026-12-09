@@ -126,7 +126,7 @@ const META = {
   option: (res, name, value) => (META.field(res, name)?.options || []).find(o => o.value === value)?.label ?? value,
   can: need => !!S.meta.permissions[need],
 };
-const FLAGS = new Set(['active', 'required', 'is_primary', 'anonymous', 'met', 'old_met', 'new_met', 'selected', 'disabled', 'certified', 'is_critical', 'is_primary_key', 'nullable',
+const FLAGS = new Set(['active', 'external', 'required', 'is_primary', 'anonymous', 'met', 'old_met', 'new_met', 'selected', 'disabled', 'certified', 'is_critical', 'is_primary_key', 'nullable',
   'special', 'foreign_transfer', 'profiling', 'large_scale', 'new_technology', 'identity_verified', 'dpa_signed',
   'gpai_based', 'uses_personal_data', 'uses_special_data', 'automated_decision', 'transparency_notice', 'cde', 'dq_required']);
 // Kişi alanları (K-050): değer kullanıcı adıdır; ekranda görünen ad gösterilir, devre dışı hesap "pasif" işaretlenir.
@@ -2480,6 +2480,7 @@ function closeFinding(f, patch) {
 DETAILS.findings = async function findingDetail(id) {
   await Promise.all(['controls', 'audits', 'suppliers', 'processes', 'supplier_risks', 'companies'].map(r => list(r).catch(() => [])));
   let f; try { f = await api(`findings/${id}/context`); } catch (e) { toast(e.message, false); return; }
+  const revised = hasModule('documents') ? await api(`documents-linked?ref_type=findings&ref_id=${id}`).catch(() => []) : [];
   const can = META.def('findings').can_write; const reload = () => { refreshList('findings'); DETAILS.findings(id); };
   const open = ['open', 'in_progress'].includes(f.status);
   const patch = body => api(`findings/${id}`, {method: 'PATCH', body}).then(() => { toast('Kaydedildi'); reload(); });
@@ -2509,7 +2510,8 @@ DETAILS.findings = async function findingDetail(id) {
     section(`Düzeltici faaliyetler (${f.actions.length})`, f.actions.length ? h('ul', {class: 'mini'}, f.actions.map(a => h('li', {class: 'link', onclick: () => openRecord('grc_actions', a.id)},
       h('strong', {text: a.code + ' · ' + a.title}), h('span', {class: 'cell-sub', text: `${personName(a.owner)} · ${fmt.date(a.due_date)}`}), h('div', {class: 'chips'}, display('grc_actions', 'priority', a.priority), display('grc_actions', 'status', a.status)))))
       : h('div', {class: 'muted small', text: open ? 'Henüz faaliyet yok. Bulguyu gidermek için DÖF açın.' : 'Faaliyet yok'}),
-      open && META.def('grc_actions')?.can_write ? btn('+ DÖF', () => createRecord('grc_actions', {finding_id: id, owner: f.owner || '', due_date: f.due_date || today(30)}), 'ghost small') : null));
+      open && META.def('grc_actions')?.can_write ? btn('+ DÖF', () => createRecord('grc_actions', {finding_id: id, owner: f.owner || '', due_date: f.due_date || today(30)}), 'ghost small') : null),
+    typeof docLinkedSection === 'function' ? docLinkedSection(revised) : null);
   const buttons = !can ? [] : open ? [
     btn('Düzenle', () => recordForm('findings', f, {skip: ['code', 'status', 'closure_note', 'no_action_reason', 'reopen_reason'], onsaved: reload}), 'secondary'),
     f.status === 'open' ? btn('Çalışmaya başla', () => patch({status: 'in_progress'}), 'secondary') : null,
@@ -2529,6 +2531,7 @@ CREATE.grc_actions = defaults => recordForm('grc_actions', null, {skip: ['code',
 DETAILS.grc_actions = async function actionDetail(id) {
   await Promise.all([list('findings'), list('controls'), list('org_units')]);
   let a; try { a = await api(`grc_actions/${id}`); } catch (e) { toast(e.message, false); return; }
+  const revised = hasModule('documents') ? await api(`documents-linked?ref_type=grc_actions&ref_id=${id}`).catch(() => []) : [];
   const can = META.def('grc_actions').can_write; const assurance = ['ADMIN', 'AUDITOR'].includes(S.me.role);
   const reload = () => { refreshList('grc_actions'); DETAILS.grc_actions(id); };
   const patch = body => api(`grc_actions/${id}`, {method: 'PATCH', body}).then(() => { toast('Kaydedildi'); reload(); });
@@ -2547,7 +2550,8 @@ DETAILS.grc_actions = async function actionDetail(id) {
       ['Kontrol', a.control_id ? h('a', {href: '#/r/controls/' + a.control_id, text: titleOf(refRecord('controls', a.control_id))}) : null]])),
     section('Sonuç ve doğrulama', kv([['Yapılanlar', a.resolution], ['Doğrulayan', a.verified_by], ['Doğrulama notu', a.verification_note], ['Kapanış', fmt.datetime(a.closed_at)]])),
     !done && !mover && ['open', 'in_progress'].includes(a.status) ? h('p', {class: 'muted small', text: `Faaliyeti sahibi (${personName(a.owner)}), Yönetici veya Denetçi başlatır ve doğrulamaya gönderir.`}) : null,
-    typeof serviceNowSection === 'function' ? serviceNowSection(a, reload) : null);
+    typeof serviceNowSection === 'function' ? serviceNowSection(a, reload) : null,
+    typeof docLinkedSection === 'function' ? docLinkedSection(revised) : null);
   const buttons = done ? [] : [
     can ? btn('Düzenle', () => recordForm('grc_actions', a, {skip: ['code', 'status', 'verification_note'], onsaved: reload}), 'secondary') : null,
     a.status === 'open' && mover ? btn('Başla', () => progress({status: 'in_progress'}), 'secondary') : null,

@@ -142,11 +142,15 @@ def process_context(c):
         WHERE k.id=?""", (item["category_id"],)) if item.get("category_id") else None
     flow_sql = """SELECT f.id, f.code, f.name, f.kind, f.description, f.source_id, f.target_id, f.source_party,
         f.target_party, s.code AS source_code, s.name AS source_name, t.code AS target_code, t.name AS target_name,
-        s.owner AS source_owner, t.owner AS target_owner FROM tdr_process_flows f
+        s.owner AS source_owner, t.owner AS target_owner, f.source_party_kind, f.target_party_kind, f.source_firm_id,
+        f.target_firm_id, f.document_id FROM tdr_process_flows f
         LEFT JOIN tdr_processes s ON s.id=f.source_id LEFT JOIN tdr_processes t ON t.id=f.target_id
         WHERE f.active=1 AND f.{0}=? ORDER BY f.name"""
     item["flows_in"] = rows(c.db, flow_sql.format("target_id"), (pid,))
     item["flows_out"] = rows(c.db, flow_sql.format("source_id"), (pid,))
+    _flow_links(c, item["flows_in"] + item["flows_out"])                     # SDV-AN-07/08 (K-070)
+    item["reviews"] = rows(c.db, "SELECT reviewed_by, reviewed_at, note, previous_review_date, next_review_date FROM "
+                                 "tdr_process_reviews WHERE process_id=? ORDER BY id DESC LIMIT 10", (pid,))   # SDV-AN-05
     vis, vp = _vis(c, "id")                                                    # RSK-AN-56 (K-075)
     item["risks"] = rows(c.db, f"SELECT id, code, title, risk_level, status FROM tdr_supplier_risks WHERE process_id=?{vis} "
                                "ORDER BY code", (pid, *vp))
@@ -170,6 +174,22 @@ def process_context(c):
                                   "FROM tdr_bias WHERE process_id=? ORDER BY CASE status WHEN 'approved' THEN 0 WHEN "
                                   "'superseded' THEN 2 WHEN 'archived' THEN 3 ELSE 1 END, code", (pid,))
     return item
+
+
+def _flow_links(c, flows):
+    """K-070: dış tarafın firma adı (SDV-AN-07) ve bağın dokümanı (SDV-AN-08)."""
+    firms = {f[k] for f in flows for k in ("source_firm_id", "target_firm_id") if f.get(k)}
+    names = {r["id"]: r["name"] for r in rows(c.db, f"SELECT id, name FROM tdr_suppliers WHERE id IN "
+                                                    f"({','.join('?' * len(firms))})", tuple(firms))} if firms else {}
+    docs = {f["document_id"] for f in flows if f.get("document_id")}
+    found = {r["id"]: r for r in rows(c.db, f"SELECT id, code, title, status, category FROM tdr_documents WHERE id IN "
+                                            f"({','.join('?' * len(docs))})", tuple(docs))} \
+        if docs and _enabled(c, "documents") else {}
+    for f in flows:
+        f["source_firm_name"] = names.get(f.get("source_firm_id"))
+        f["target_firm_name"] = names.get(f.get("target_firm_id"))
+        f["document"] = found.get(f.get("document_id"))
+    return flows
 
 
 def process_map(c):
@@ -204,8 +224,10 @@ def process_map(c):
                             "tdr_process_categories WHERE active=1 ORDER BY COALESCE(position, 9999), name")
     active = {p["id"] for p in processes}
     flows = [f for f in rows(c.db, """SELECT id, code, name, kind, description, source_id, target_id, source_party,
-        target_party FROM tdr_process_flows WHERE active=1 ORDER BY id""")
+        target_party, source_party_kind, target_party_kind, source_firm_id, target_firm_id, document_id
+        FROM tdr_process_flows WHERE active=1 ORDER BY id""")
              if (f["source_id"] is None or f["source_id"] in active) and (f["target_id"] is None or f["target_id"] in active)]
+    _flow_links(c, flows)
     return {"processes": processes, "categories": categories, "flows": flows,
             "can_edit": authz.can_write(c.principal, RESOURCES["process_flows"])}
 
@@ -441,11 +463,21 @@ def my_work(c):
             WHERE status='validation' AND owner NOT IN ({marks}) ORDER BY due_date""", names)
     take("findings", "findings", f"""SELECT id, code, title, status, severity, due_date FROM tdr_findings WHERE owner IN
         ({marks}) AND status IN ('open','in_progress') ORDER BY due_date""", names)
-    take("documents_to_check", "documents", f"""SELECT id, code, title, prepared_by FROM tdr_documents WHERE
+    take("documents_to_check", "documents", f"""SELECT id, code, title, prepared_by, status, flow_since, updated_at,
+        created_at FROM tdr_documents WHERE
         status='in_check' AND reviewer IN ({marks}) AND COALESCE(prepared_by,'') NOT IN ({marks})""", (*names, *names))
-    take("documents_to_approve", "documents", f"""SELECT id, code, title, prepared_by, checked_by FROM tdr_documents WHERE
+    take("documents_to_approve", "documents", f"""SELECT id, code, title, prepared_by, checked_by, status, flow_since,
+        updated_at, created_at FROM tdr_documents WHERE
         status='in_review' AND (approver IN ({marks}) OR (approver IS NULL AND ?)) AND COALESCE(prepared_by,'') NOT IN
         ({marks}) AND COALESCE(checked_by,'') NOT IN ({marks})""", (*names, c.principal.can("manage"), *names, *names))
+    if _readable(c, "documents") and c.app.enabled("documents"):          # K-070: akış hedef tarihi, imha kararı
+        from .documents import add_flow_due, my_work_items as document_items
+        for key in ("documents_to_check", "documents_to_approve"):
+            add_flow_due(db, out.get(key, []))
+        out.update(document_items(db, c.principal, names))
+    if _readable(c, "processes"):                                          # SDV-AN-05 (K-070)
+        from .core import processes_to_review
+        out["processes_to_review"] = processes_to_review(db, names, soon)
     take("documents_to_review", "documents", f"""SELECT id, code, title, review_date FROM tdr_documents WHERE owner IN
         ({marks}) AND status IN ('published','active') AND review_date <= ? ORDER BY review_date""", (*names, soon))
     if c.principal.can("manage"):
@@ -550,7 +582,8 @@ def my_work(c):
             AND c.status='open' AND (c.closes_on IS NULL OR c.closes_on >= ?)""", (c.principal.username, today))
     out["overdue"] = sum(1 for key in ("risk_actions", "risk_actions_to_verify", "kris_overdue", "capa", "findings",
                                        "evidence_requests", "finding_responses",
-                                       "control_tasks", "engagements", "reviews_due", "contracts")
+                                       "control_tasks", "engagements", "reviews_due", "contracts",
+                                       "documents_to_check", "documents_to_approve", "processes_to_review")
                          for r in out.get(key, [])
                          if r.get("due_date") and str(r["due_date"]) < today)
     out["total"] = sum(len(v) for k, v in out.items() if isinstance(v, list) and k != "controls")
@@ -832,6 +865,14 @@ def evaluate_health(c):
                              "ISO 9001 4.4: süreçleri destekleyen dokümanlar süreçle ilişkilendirilmeli.", "low",
                              rows(db, """SELECT id, code, title FROM tdr_documents WHERE status IN ('published','active') AND
                              process_id IS NULL ORDER BY code"""), "documents", population=_n(db, PUBLISHED_DOCS)))
+    if c.app.enabled("documents"):                                         # K-070 (Bölüm 08)
+        from .documents import health_checks as document_checks
+        checks += document_checks(db, _check, _n)
+    if c.app.enabled("cmdb"):
+        from .cmdb import health_checks as cmdb_checks
+        checks += cmdb_checks(db, c.app, _check, _n)
+    from .core import process_health_checks
+    checks += process_health_checks(db, _check, _n)
     checks.append(_check("processes_no_owner", "Sahibi olmayan süreçler",
                          "Sahibi olmayan süreçte risk, kontrol ve BİA sorumluluğu belirsiz kalır.", "medium",
                          rows(db, """SELECT id, code, name AS title FROM tdr_processes WHERE active=1 AND (owner IS NULL OR

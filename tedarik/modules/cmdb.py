@@ -34,6 +34,7 @@ from urllib.parse import urlparse
 from ..mcp_client import DEFAULT_SETTINGS as MCP_DEFAULTS
 from ..servicenow import Client, ServiceNowError, display, value
 from .. import people
+from . import reminder
 from .core import POLICY_DB_RULES, POLICY_RULES, policy
 
 M = "cmdb"
@@ -61,10 +62,17 @@ CIS = Resource("cmdb_cis", "Konfigürasyon Öğeleri", {
            "business_criticality": ("critical", "high", "medium", "low"),
            "source": ("servicenow", "mcp", "manual")})
 
+# SDV-AN-33 (K-070): ilişkinin kaynağı (servicenow, mcp, manual) tutulur. Tam senkronda (veya tam küme MCP itmesinde)
+# görülmeyen kaynak ilişkisi silinmez, "eski" işaretlenir; yeniden görülünce canlanır. Elle ilişki en az bir ucu elle
+# açılmış CI olan öğeler için Yönetici tarafından girilir; kaldırma pasifleştirmedir (silme yok).
 RELATIONS = Resource("cmdb_relations", "CI İlişkileri", {
     "parent_id": fk("cmdb_cis", cascade=True), "child_id": fk("cmdb_cis", cascade=True), "rel_type": "TEXT NOT NULL",
-    "sys_id": "TEXT UNIQUE", "last_seen_at": "TIMESTAMP"},
-    module=M, unique=(("parent_id", "child_id", "rel_type"),), api=("list",), search=("rel_type",), machine="r")
+    "sys_id": "TEXT UNIQUE", "last_seen_at": "TIMESTAMP", "source": "TEXT", "stale": "INTEGER NOT NULL DEFAULT 0",
+    "active": "INTEGER NOT NULL DEFAULT 1", "note": "TEXT", "created_by": "TEXT", "created_at": "TIMESTAMP",
+    "updated_at": "TIMESTAMP"},
+    module=M, unique=(("parent_id", "child_id", "rel_type"),), api=("list", "get", "create", "update"), write="admin",
+    search=("rel_type", "note"), machine="r", readonly=("sys_id", "last_seen_at", "source", "stale", "created_by"),
+    enums={"source": ("servicenow", "mcp", "manual")})
 
 RUNS = Resource("cmdb_sync_runs", "CMDB Senkron Çalıştırmaları", {
     "started_at": "TIMESTAMP NOT NULL", "finished_at": "TIMESTAMP NOT NULL", "status": "TEXT NOT NULL",
@@ -114,8 +122,8 @@ DEFAULT_MAPPING = {
 }
 DEFAULT_RULES = {
     "environments": ["production"],
-    "os_eos": {"enabled": True, "classes": ["server"], "warning_days": 0, "likelihood": 4},
-    "app_eos": {"enabled": True, "classes": ["business_app", "application", "database"], "warning_days": 0,
+    "os_eos": {"enabled": True, "classes": ["server"], "warning_days": 90, "likelihood": 4},     # SDV-AN-42: 90 gün
+    "app_eos": {"enabled": True, "classes": ["business_app", "application", "database"], "warning_days": 90,
                 "likelihood": 3},
     "patch": {"enabled": True, "classes": ["server", "database"], "max_days": 35, "likelihood": 4},
     "uptime": {"enabled": True, "classes": ["server"], "max_days": 100, "likelihood": 3},
@@ -153,6 +161,42 @@ def _ci_rules(db, data, current, principal):
 
 
 CIS.before_save = _ci_rules
+
+
+def _relation_rules(db, data, current, principal):
+    """SDV-AN-33 (K-070): elle ilişki. Kaynaktan gelen ilişki portalda değişmez; elle ilişkinin uçları değişmez (yanlış
+    ilişki pasifleştirilip yenisi açılır)."""
+    if isinstance(data.get("rel_type"), str):
+        data["rel_type"] = data["rel_type"].strip()[:120]
+    if current is not None:
+        if current["source"] != "manual":
+            raise crud.Conflict("Bu ilişki kaynak sistemden (ServiceNow / MCP) gelir; portalda değiştirilmez")
+        if {"parent_id", "child_id"} & set(data) and (data.get("parent_id", current["parent_id"]) != current["parent_id"]
+                                                      or data.get("child_id", current["child_id"]) != current["child_id"]):
+            raise crud.Invalid("İlişkinin uçları değiştirilmez; ilişkiyi pasifleştirip yenisini açın")
+        if "rel_type" in data and not data["rel_type"]:
+            raise crud.Invalid("rel_type: İlişki türünü yazın (ör. Depends on::Used by)")
+        return
+    if not data.get("rel_type"):
+        raise crud.Invalid("rel_type: İlişki türünü yazın (ör. Depends on::Used by, Runs on::Runs)")
+    if data["parent_id"] == data["child_id"]:
+        raise crud.Invalid("Bir CI kendisiyle ilişkilendirilmez")
+    ends = {r["id"]: r for r in rows(db, "SELECT id, code, source FROM tdr_cmdb_cis WHERE id IN (?,?)",
+                                     (data["parent_id"], data["child_id"]))}
+    if len(ends) != 2:
+        raise crud.Invalid("İlişkinin iki ucu da var olan CI olmalı")
+    if all(e["source"] != "manual" for e in ends.values()):
+        raise crud.Invalid("İki ucu da ServiceNow / MCP kaynaklı CI'lar arasındaki ilişki kaynak sistemden gelir; elle "
+                           "ilişki en az bir ucu elle açılmış CI için girilir")
+    dup = one(db, "SELECT id, active, source FROM tdr_cmdb_relations WHERE parent_id=? AND child_id=? AND rel_type=?",
+              (data["parent_id"], data["child_id"], data["rel_type"]))
+    if dup:
+        raise crud.Invalid("Bu ilişki zaten kayıtlı" + (" (pasif; kaydı açıp yeniden etkinleştirin)" if not dup["active"]
+                                                         else ""))
+    data.update({"source": "manual", "stale": 0, "created_by": principal.username if principal else "system"})
+
+
+RELATIONS.before_save = _relation_rules
 
 
 # ------------------------------------------------------------------ yazma (senkron ve itme ortak)
@@ -240,15 +284,27 @@ def _company_lookup(db):
     return lookup
 
 
-def _relation(db, parent_sys, child_sys, rel_type, sys_id, seen_at):
+def _relation(db, parent_sys, child_sys, rel_type, sys_id, seen_at, source="servicenow"):
+    """İlişkiyi ekler veya tazeler; kaydın kimliğini (iki ucu bilinmiyorsa None) döndürür."""
     ids = {r["sys_id"]: r["id"] for r in rows(db, "SELECT id, sys_id FROM tdr_cmdb_cis WHERE sys_id IN (?,?)",
                                                 (parent_sys, child_sys))}
     if parent_sys not in ids or child_sys not in ids:
-        return False
-    db.execute("""INSERT INTO tdr_cmdb_relations (parent_id, child_id, rel_type, sys_id, last_seen_at) VALUES (?,?,?,?,?)
-        ON CONFLICT(parent_id, child_id, rel_type) DO UPDATE SET last_seen_at=excluded.last_seen_at""",
-               (ids[parent_sys], ids[child_sys], rel_type[:120], sys_id, seen_at))
-    return True
+        return None
+    key = (ids[parent_sys], ids[child_sys], rel_type[:120])
+    db.execute("""INSERT INTO tdr_cmdb_relations (parent_id, child_id, rel_type, sys_id, last_seen_at, source, stale,
+        created_at) VALUES (?,?,?,?,?,?,0,?) ON CONFLICT(parent_id, child_id, rel_type) DO UPDATE SET
+        last_seen_at=excluded.last_seen_at, source=excluded.source, stale=0""", (*key, sys_id, seen_at, source, seen_at))
+    return one(db, "SELECT id FROM tdr_cmdb_relations WHERE parent_id=? AND child_id=? AND rel_type=?", key)["id"]
+
+
+def _stale_relations(db, source, seen):
+    """SDV-AN-33 (K-070): bu kaynaktan gelen ve bu tam çalıştırmada görülmeyen ilişkiler "eski" işaretlenir
+    (silinmez); yeniden görülen ilişki `_relation` içinde canlanır."""
+    gone = [r["id"] for r in rows(db, "SELECT id FROM tdr_cmdb_relations WHERE source=? AND stale=0", (source,))
+            if r["id"] not in seen]
+    for rel_id in gone:
+        db.execute("UPDATE tdr_cmdb_relations SET stale=1 WHERE id=?", (rel_id,))
+    return len(gone)
 
 
 def _record_run(db, started, status, mode, source, who, counts, errors, watermark):
@@ -364,15 +420,19 @@ def sync_servicenow(db, app, principal, full=False, client=None, channel="servic
         except ServiceNowError as exc:
             errors.append({"table": table["table"], "error": str(exc)})
     relations = mapping.get("relations")
+    relations_read, seen_relations = False, set()
     if relations and not any("error" in e and "sys_id" not in e for e in errors):
         query = "type.nameIN" + ",".join(relations.get("types", [])) if relations.get("types") else ""
         try:
             for record in client.table(relations.get("table", "cmdb_rel_ci"), ["sys_id", "parent", "child", "type",
                                                                                 "sys_updated_on"],
                                        query, watermark, int(mapping.get("page_size", 500))):
-                if _relation(db, value(record, "parent"), value(record, "child"), display(record, "type") or "İlişki",
-                             value(record, "sys_id"), started):
+                rel_id = _relation(db, value(record, "parent"), value(record, "child"),
+                                   display(record, "type") or "İlişki", value(record, "sys_id"), started, channel)
+                if rel_id:
+                    seen_relations.add(rel_id)
                     counts["relations"] += 1
+            relations_read = True
         except ServiceNowError as exc:
             errors.append({"table": relations.get("table", "cmdb_rel_ci"), "error": str(exc)})
     table_failed = any("sys_id" not in e for e in errors)
@@ -382,6 +442,8 @@ def sync_servicenow(db, app, principal, full=False, client=None, channel="servic
         for ci_id in stale:
             db.execute("UPDATE tdr_cmdb_cis SET stale=1 WHERE id=?", (ci_id,))
         counts["stale"] = len(stale)
+        if relations_read:
+            _stale_relations(db, channel, seen_relations)
     counts["requests"] = client.requests
     status = "failed" if table_failed and not seen else "partial" if errors else "success"
     run_id = _record_run(db, started, status, mode, channel, principal.username, counts, errors,
@@ -476,9 +538,12 @@ def push_route(c):
                 upsert_ci(db, item["sys_id"].strip(), item, "mcp", company, started, counts)
         except (crud.Invalid, ValueError) as exc:
             errors.append({"index": index, "sys_id": item["sys_id"], "error": str(exc)[:200]})
+    seen_relations = set()
     for rel in relations:
-        if isinstance(rel, dict) and _relation(db, rel.get("parent"), rel.get("child"), str(rel.get("type") or "İlişki"),
-                                               rel.get("sys_id"), started):
+        rel_id = isinstance(rel, dict) and _relation(db, rel.get("parent"), rel.get("child"),
+                                                     str(rel.get("type") or "İlişki"), rel.get("sys_id"), started, "mcp")
+        if rel_id:
+            seen_relations.add(rel_id)
             counts["relations"] += 1
     # K-057 (SDV-AN-32): kaldırılan CI silinmez, "eski" işaretlenir; yalnızca MCP ile gelmiş CI'lar etkilenir.
     pushed = {str(i["sys_id"]).strip() for i in items if isinstance(i, dict) and isinstance(i.get("sys_id"), str)}
@@ -495,6 +560,8 @@ def push_route(c):
     for ci_id in gone:
         db.execute("UPDATE tdr_cmdb_cis SET stale=1 WHERE id=?", (ci_id,))
     counts["stale"] = len(gone)
+    if complete and not errors:                                  # SDV-AN-33 (K-070): tam kümede görülmeyen ilişki
+        _stale_relations(db, "mcp", seen_relations)
     status = "partial" if errors else "success"
     run_id = _record_run(db, started, status, "push", "mcp", c.principal.username, counts, errors, None)
     audit.log(db, c.principal, "SYNC", RUNS.name, run_id, {k: counts[k] for k in ("created", "updated", "stale")})
@@ -534,6 +601,37 @@ def _hits(ci, rules, today):
         if days > int(cfg.get("max_days", 100)):
             found["uptime"] = f"{days} gündür yeniden başlatılmadı"
     return found
+
+
+RULE_DATA = {"os_eos": (("os_eos_date",), "işletim sistemi destek bitişi"),
+             "app_eos": (("eos_date",), "ürün destek bitişi"),
+             "patch": (("last_patch_date", "missing_critical_patches"), "son yama tarihi / eksik kritik yama"),
+             "uptime": (("last_boot_at",), "son açılış")}
+
+
+def data_gaps(ci, rules):
+    """SDV-AN-39 (K-070): kural kapsamındaki CI'ın (ortam, çalışır durum, eski değil, sınıf) değerlendirilemeyen
+    kuralları: gereken alan boşsa CI o kural için uyumlu sayılmaz, "veri eksik" sayılır. Dönüş: [(kural, açıklama)]."""
+    if ci["environment"] not in rules.get("environments", ["production"]) or ci["operational_status"] != "operational" \
+            or ci["stale"]:
+        return []
+    gaps = []
+    for rule, (fields, label) in RULE_DATA.items():
+        cfg = rules.get(rule, {})
+        if cfg.get("enabled") and ci["ci_class"] in cfg.get("classes", []) and all(ci[f] in (None, "") for f in fields):
+            gaps.append((rule, label))
+    return gaps
+
+
+def gap_items(db, rules=None):
+    rules = rules or effective_rules(db)
+    out = []
+    for ci in rows(db, "SELECT * FROM tdr_cmdb_cis WHERE stale=0 AND operational_status='operational' ORDER BY name"):
+        gaps = data_gaps(ci, rules)
+        if gaps:
+            out.append({"id": ci["id"], "code": ci["code"], "title": ci["name"],
+                        "detail": "Eksik: " + ", ".join(label for _, label in gaps)})
+    return out
 
 
 def rule_risk_owner(db, rules):
@@ -689,10 +787,18 @@ def evaluate_rules(db, principal):
             audit.log(db, principal, "CREATE", risks_res.name, risk_id, {"origin_ref": ref})
             if closed:
                 signal_recurred(db, closed, risk_id, principal, "CMDB kuralı kapanıştan sonra yeniden tetiklendi.")
+            _exposure_notice(db, risk_id, rule, cis, new=True)
             risk = {"id": risk_id}
             created += 1
+            fresh_risk = True
+        else:
+            fresh_risk = False
         linked = {r["ci_id"] for r in rows(db, "SELECT ci_id FROM tdr_risk_cis WHERE risk_id=? AND link_source='rule'",
                                            (risk["id"],))}
+        added = [ci for ci in cis if ci["id"] not in linked]
+        if added and not fresh_risk:
+            _exposure_notice(db, risk["id"], rule, added, new=False)
+            _criticality_check(db, risk["id"], rule, added, linked, principal)
         for ci_id in ids - linked:
             db.execute("INSERT INTO tdr_risk_cis (risk_id, ci_id, link_source) VALUES (?,?,'rule') ON CONFLICT DO NOTHING",
                        (risk["id"], ci_id))
@@ -709,6 +815,42 @@ def evaluate_rules(db, principal):
             "open": one(db, "SELECT COUNT(*) AS n FROM tdr_ci_exposures WHERE status='open'")["n"]}
 
 
+def _exposure_notice(db, risk_id, rule, cis, new):
+    """SDV-AN-41 (K-070): kural yeni risk açtığında veya açık kural riskine yeni CI eklendiğinde risk sahibine bildirim
+    (günde bir kez; risk sahibi cmdb.rules risk_owner kullanıcısıdır, K-050)."""
+    from .. import notify
+    risk = one(db, "SELECT id, code, title, owner, status FROM tdr_supplier_risks WHERE id=?", (risk_id,))
+    if not risk or not risk["owner"] or risk["status"] == "closed":
+        return 0
+    names = ", ".join(f"{c['code']} {c['name']}" for c in cis[:10]) + (f" ve {len(cis) - 10} CI daha" if len(cis) > 10 else "")
+    label = RULE_TEXT[rule][0]
+    subject = f"CMDB kuralı yeni risk açtı: {risk['code']}" if new else f"Riske yeni etkilenen CI eklendi: {risk['code']}"
+    body = (f"{risk['code']} ({risk['title']}) — kural: {label}. " + ("Risk açıldı; olasılık ve etkiyi değerlendirin. "
+            if new else "Yeni maruziyet riske bağlandı; değerlendirmeyi gözden geçirin. ") + f"Etkilenen CI: {names}.")
+    return notify.enqueue(db, "cmdb.exposure", subject, body, users=[risk["owner"]],
+                          link=f"#/r/supplier_risks/{risk_id}", object_type="supplier_risks", object_id=risk_id,
+                          dedupe=f"cmdb.exposure:{risk_id}:{'new' if new else 'add'}:{date.today().isoformat()}")
+
+
+def _criticality_check(db, risk_id, rule, added, linked, principal):
+    """SDV-AN-43 (K-070): riske eklenen CI'ın kritikliği önceki etkilenen CI'lardan ve riskin kayıtlı etkisinden yüksekse
+    risk "yeniden değerlendirilmeli" işaretlenir (etki önerisi güncellenir, puan değişmez; değerlendirme sahibindedir)."""
+    from .risks import flag_reassessment
+    risk = one(db, "SELECT id, impact FROM tdr_supplier_risks WHERE id=?", (risk_id,))
+    before = [IMPACT_BY_CRITICALITY.get(r["business_criticality"], 3) for r in rows(
+        db, f"SELECT business_criticality FROM tdr_cmdb_cis WHERE id IN ({','.join('?' * len(linked))})", tuple(linked))] \
+        if linked else []
+    top = max(added, key=lambda ci: IMPACT_BY_CRITICALITY.get(ci["business_criticality"], 3))
+    suggested = IMPACT_BY_CRITICALITY.get(top["business_criticality"], 3)
+    if suggested <= max(before or [0]) or suggested <= (risk["impact"] or 0):
+        return False
+    from ..labels import choice
+    reason = (f"Etkilenen CI kritikliği arttı: {top['code']} {top['name']} "
+              f"({choice('cmdb_cis', 'business_criticality', top['business_criticality'])}) riske eklendi; önerilen etki "
+              f"{suggested}, kayıtlı etki {risk['impact']}")
+    return flag_reassessment(db, risk_id, reason, principal, dedupe=f"cmdb.criticality:{risk_id}:{top['id']}")
+
+
 def evaluate_route(c):
     authz.require_human(c.principal)
     authz.require(c.principal, "admin")
@@ -722,10 +864,14 @@ def evaluate_route(c):
 def ci_context(c):
     authz.check(c.principal, CIS, "read")
     ci = crud.get(c.db, CIS, c.params["id"])
-    ci["parents"] = rows(c.db, """SELECT r.rel_type, p.id, p.code, p.name, p.ci_class FROM tdr_cmdb_relations r
-        JOIN tdr_cmdb_cis p ON p.id=r.parent_id WHERE r.child_id=? ORDER BY p.name""", (ci["id"],))
-    ci["children"] = rows(c.db, """SELECT r.rel_type, ch.id, ch.code, ch.name, ch.ci_class FROM tdr_cmdb_relations r
-        JOIN tdr_cmdb_cis ch ON ch.id=r.child_id WHERE r.parent_id=? ORDER BY ch.name""", (ci["id"],))
+    ci["parents"] = rows(c.db, """SELECT r.rel_type, r.id AS relation_id, r.source AS relation_source, r.stale AS
+        relation_stale, r.note AS relation_note, p.id, p.code, p.name, p.ci_class FROM tdr_cmdb_relations r
+        JOIN tdr_cmdb_cis p ON p.id=r.parent_id WHERE r.child_id=? AND r.active=1 ORDER BY r.stale, p.name""", (ci["id"],))
+    ci["children"] = rows(c.db, """SELECT r.rel_type, r.id AS relation_id, r.source AS relation_source, r.stale AS
+        relation_stale, r.note AS relation_note, ch.id, ch.code, ch.name, ch.ci_class FROM tdr_cmdb_relations r
+        JOIN tdr_cmdb_cis ch ON ch.id=r.child_id WHERE r.parent_id=? AND r.active=1 ORDER BY r.stale, ch.name""",
+                         (ci["id"],))
+    ci["data_gaps"] = [{"rule": rule, "label": label} for rule, label in data_gaps(ci, effective_rules(c.db))]
     ci["exposures"] = rows(c.db, "SELECT * FROM tdr_ci_exposures WHERE ci_id=? ORDER BY status, rule", (ci["id"],))
     from .risks import visible_sql                         # RSK-AN-56 (K-075): gizli müşteri riski
     vis, vp = visible_sql(c.db, c.principal)
@@ -790,7 +936,86 @@ def status(c):
         "full_sync_days": int(policy(c.db, "cmdb.full_sync_days", 7)),
         "last_full": one(c.db, "SELECT MAX(started_at) AS at FROM tdr_cmdb_sync_runs WHERE source=? AND mode='full' "
                                "AND status='success'", (default_channel(cfg),))["at"] if default_channel(cfg) else None,
+        "data_gaps": len(gap_items(c.db)),                                     # SDV-AN-39 (K-070)
+        "freshness": sync_freshness(c.db, c.app),                              # SDV-AN-37 (K-070)
+        "stale_relations": one(c.db, "SELECT COUNT(*) AS n FROM tdr_cmdb_relations WHERE stale=1 AND active=1")["n"],
     }
+
+
+def sync_freshness(db, app):
+    """SDV-AN-37 (K-070): CMDB verisinin tazeliği. Kanal yapılandırılmışsa (Table API / MCP) veya hiç senkron / itme
+    çalıştıysa izlenir: son başarılı çalıştırma cmdb.sync_max_age_days günden eskiyse veya son çalıştırma kısmen
+    başarılı / başarısızsa sorun döner. Zamanlanmış işin izlenmesi (jobs.max_age_hours) ayrıca sürer; bu madde MCP
+    itmesi gibi işe bağlı olmayan kanalı ve "kısmen başarılı" sonucu da kapsar."""
+    days = int(policy(db, "cmdb.sync_max_age_days", 3))
+    channel = default_channel(effective(db, app))
+    last = one(db, "SELECT id, started_at, status, source, mode FROM tdr_cmdb_sync_runs ORDER BY id DESC LIMIT 1")
+    if not channel and not last:
+        return {"watched": False, "max_age_days": days, "problem": None}
+    ok = one(db, "SELECT MAX(started_at) AS at FROM tdr_cmdb_sync_runs WHERE status='success'")["at"]
+    problem = None
+    if not ok:
+        problem = "Hiç başarılı senkron yok"
+    else:
+        at = datetime.fromisoformat(str(ok).replace("Z", "+00:00"))
+        at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - at).days
+        if age >= days:
+            problem = f"Son başarılı senkron {age} gün önce ({str(ok)[:10]}); sınır {days} gün"
+    if last and last["status"] != "success" and not problem:
+        problem = f"Son çalıştırma {'kısmen başarılı' if last['status'] == 'partial' else 'başarısız'} ({str(last['started_at'])[:16]})"
+    return {"watched": True, "max_age_days": days, "last_success": ok, "last_status": last["status"] if last else None,
+            "last_run_id": last["id"] if last else None, "problem": problem}
+
+
+def health_checks(db, app, check, count):
+    """K-070 (Bölüm 08) CMDB sağlık kontrolü maddeleri: senkron tazeliği (SDV-AN-37), kural verisi eksik CI
+    (SDV-AN-39), eski işaretlenmiş ilişki (SDV-AN-33)."""
+    fresh = sync_freshness(db, app)
+    items = [{"id": fresh.get("last_run_id") or 0, "code": "CMDB", "title": "CMDB senkronu", "detail": fresh["problem"]}] \
+        if fresh["problem"] else []
+    out = [check("cmdb_sync_stale", "CMDB senkronu gecikti veya son çalıştırma sorunlu",
+                 "CMDB verisi eskirse destek bitişi, yama ve açılış kuralları güncel olmayan veriyle çalışır; kaynakta "
+                 "değişen risk görülmez. Sınır cmdb.sync_max_age_days parametresindedir; Yöneticiye günlük bildirim "
+                 "gider (SDV-AN-37).", "high", items, "cmdb_sync_runs", link="cmdb",
+                 population=1 if fresh["watched"] else 0)]
+    rules = effective_rules(db)
+    scope = [ci for ci in rows(db, "SELECT * FROM tdr_cmdb_cis WHERE stale=0 AND operational_status='operational'")
+             if ci["environment"] in rules.get("environments", ["production"])]
+    out.append(check("cis_rule_data_missing", "Kural verisi eksik CI'lar",
+                     "Destek bitişi, yama veya son açılış alanı boş olan CI kural dışında kalır ve uyumlu görünür. "
+                     "Alanı kaynakta (ServiceNow) doldurun veya eşlemeyi (cmdb.servicenow) düzeltin (SDV-AN-39).",
+                     "medium", gap_items(db, rules), "cmdb_cis", population=len(scope)))
+    stale = rows(db, """SELECT p.id, p.code, p.name AS title, r.rel_type, ch.code AS child_code FROM tdr_cmdb_relations r
+        JOIN tdr_cmdb_cis p ON p.id=r.parent_id JOIN tdr_cmdb_cis ch ON ch.id=r.child_id WHERE r.stale=1 AND r.active=1
+        ORDER BY p.name""")
+    out.append(check("cmdb_relations_stale", "Kaynakta artık görülmeyen CI ilişkileri",
+                     "Tam senkronda kaynakta görülmeyen ilişki silinmez, eski işaretlenir; bağımlılık ve BİA analizinde "
+                     "yanıltmaması için ServiceNow'daki durumu doğrulayın (SDV-AN-33).", "low",
+                     [{"id": r["id"], "code": r["code"], "title": r["title"], "detail": f"{r['rel_type']} → {r['child_code']}"}
+                      for r in stale], "cmdb_cis",
+                     population=count(db, "SELECT COUNT(*) AS n FROM tdr_cmdb_relations WHERE active=1 AND source<>'manual'")))
+    return out
+
+
+@reminder
+def sync_reminders(db, app):
+    """SDV-AN-37 (K-070): CMDB senkronu gecikti veya son çalıştırma sorunlu: Yöneticilere günde bir bildirim."""
+    from .. import notify
+    from .operations import admins
+    if not app.enabled(M):
+        return 0
+    fresh = sync_freshness(db, app)
+    if not fresh["problem"]:
+        return 0
+    users = admins(db)
+    if not users:
+        return 0
+    return notify.enqueue(db, "cmdb.sync_stale", "CMDB senkronu gecikti veya sorunlu",
+                          f"{fresh['problem']}. CMDB Panosu'ndan son çalıştırmaların hatalarına bakın; bağlantı ve kimlik "
+                          "bilgisini sınayın. Veri eskidikçe CI risk kuralları güncel olmayan veriyle çalışır.",
+                          users=users, link="#/cmdb", object_type="cmdb_sync_runs",
+                          dedupe=f"cmdb.sync_stale:{date.today().isoformat()}")
 
 
 def register(app):
@@ -811,6 +1036,9 @@ DEFAULT_POLICIES = (
     ("cmdb.full_sync_days", 7, "Gece CMDB senkronu artımlıdır; son başarılı tam senkron bu kadar günden eskiyse tam "
                                "senkron yapılır ve ServiceNow'da görülmeyen (emekliye ayrılan) CI'lar \"eski\" "
                                "işaretlenir (1–90 gün)."),
+    ("cmdb.sync_max_age_days", 3, "Son başarılı CMDB senkronu (Table API, MCP aracı veya MCP itmesi) bu kadar günden "
+                                  "eskiyse ya da son çalıştırma kısmen başarılı / başarısızsa sağlık kontrolünde görünür ve "
+                                  "Yöneticilere günde bir bildirim gider (1–30 gün; SDV-AN-37)."),
     ("cmdb.mcp", MCP_DEFAULTS, "ServiceNow MCP sunucusu (K-021): CMDB tablosu okuyan aracın adı (tool), argüman şablonu "
                        "({table}, {query}, {fields}, {fields_list}, {limit}, {offset}), kayıt yolu (records_path) ve sayfa "
                        "boyutu (page_size). Boşsa varsayılan: query_table aracı. CMDB Panosu'ndaki 'MCP bağlantısını sına' "
@@ -818,10 +1046,26 @@ DEFAULT_POLICIES = (
 )
 
 
+LEGACY_WARNING_DAYS = 0       # SDV-AN-42 öncesi varsayılan
+
+
 def seed(db):
     for code, value_, description in DEFAULT_POLICIES:
         db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                    (code, json.dumps(value_, ensure_ascii=False), description))
+    # SDV-AN-42 (K-070): kurulumda yazılmış ve hiç değiştirilmemiş kural politikasında destek bitişi uyarısı 0 → 90 gün.
+    # Yöneticinin kaydettiği değere (updated_at dolu) dokunulmaz.
+    stored = one(db, "SELECT id, value_json FROM tdr_policies WHERE code='cmdb.rules' AND updated_at IS NULL")
+    if stored:
+        value_ = json.loads(stored["value_json"])
+        legacy = {**DEFAULT_RULES, "os_eos": {**DEFAULT_RULES["os_eos"], "warning_days": LEGACY_WARNING_DAYS},
+                  "app_eos": {**DEFAULT_RULES["app_eos"], "warning_days": LEGACY_WARNING_DAYS}}
+        if value_ == legacy:
+            db.execute("UPDATE tdr_policies SET value_json=? WHERE id=?",
+                       (json.dumps(DEFAULT_RULES, ensure_ascii=False), stored["id"]))
+    # SDV-AN-33 (K-070): kaynağı tutulmadan önce gelmiş ilişkiler CI'ın kaynağını alır
+    db.execute("UPDATE tdr_cmdb_relations SET source=(SELECT c.source FROM tdr_cmdb_cis c WHERE c.id=parent_id) "
+               "WHERE source IS NULL")
 
 
 def _mapping_rule(value):
@@ -875,4 +1119,9 @@ def _mcp_rule(value):
         raise crud.Invalid("page_size 1–1000 arasında tamsayı olmalı")
 
 
-POLICY_RULES.update({"cmdb.servicenow": _mapping_rule, "cmdb.mcp": _mcp_rule})
+def _sync_age_rule(value):
+    if type(value) is not int or not 1 <= value <= 30:
+        raise crud.Invalid("CMDB senkron tazelik sınırı 1–30 gün arasında tamsayı olmalı")
+
+
+POLICY_RULES.update({"cmdb.servicenow": _mapping_rule, "cmdb.mcp": _mcp_rule, "cmdb.sync_max_age_days": _sync_age_rule})

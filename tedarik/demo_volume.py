@@ -3503,6 +3503,141 @@ class VolumeSections:
         R.seal_report(ctx(admin, None, {"title": "Yönetim Kurulu risk raporu — 4. çeyrek (sentetik)",
                                         "note": "Risk Komitesi toplantısına sunulan tarihli rapor."}))
 
+    def volume_k070_process_docs(self):
+        """K-070 (Bölüm 08 süreç, doküman, CMDB), uygulamanın kendi kuralları ve işlevleriyle:
+        - Süreçlerin dönemsel gözden geçirmesi (SDV-AN-05): geçmiş gözden geçirme notları; "Olay Yönetimi" ve "Kapasite
+          Yönetimi" süreçlerinin gözden geçirme tarihi geçti (sahiplerinin İşlerim'i ve sağlık kontrolü).
+        - Dış taraf türü ve firması (SDV-AN-07): müşteri, tedarikçi ve düzenleyici kurum uçları; düzenleyici bağlar kayıtlı
+          düzenleyici firmaya bağlı. "Doküman / rapor" bağları form dokümanlarına bağlı (SDV-AN-08).
+        - Dış kaynaklı doküman (SDV-AN-10): ISO/IEC 27001:2022 yayımlayan, sürüm ve yayım tarihiyle.
+        - Akış süresi (SDV-AN-19): kontrolde bekleyen form hedef süreyi aştı; onaydaki prosedür süresi içinde.
+        - Revizyon nedeni kaydı (SDV-AN-20): Değişiklik Yönetimi Prosedürü bir denetim bulgusu nedeniyle revize ediliyor.
+        - İmha kararı (SDV-AN-21): saklama süresi dolan geçici form için imha önerisi ikinci yöneticinin kararını bekliyor.
+        - Elle CMDB ilişkisi (SDV-AN-33): ServiceNow dışında izlenen bulut e-posta hizmeti elle CI ve elle ilişkiyle."""
+        from types import SimpleNamespace
+        from . import audit as audit_log, crud
+        from .demo_platform import TAG, day, stamp
+        from .schema import RESOURCES
+        db, r = self.db, random.Random(20261209 + 70)
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+
+        def ctx(principal, record_id=None, body=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={})
+
+        def process(name):
+            row = one(db, "SELECT id, owner FROM tdr_processes WHERE name=? AND active=1 ORDER BY id LIMIT 1", (name,))
+            return row
+
+        # 1) süreç gözden geçirmesi: (sonraki tarih gün farkı, son gözden geçirme kaç gün önce, not)
+        if not one(db, "SELECT id FROM tdr_process_reviews LIMIT 1"):
+            reviews = {
+                "Olay Yönetimi": (-12, 377, "Olay kayıt formu, öncelik matrisi ve eskalasyon süreleri gözden geçirildi; "
+                                            "değişiklik gerekmedi."),
+                "Kapasite Yönetimi": (-3, 368, "Kapasite eşikleri ve aylık rapor akışı doğru; izleme aracı değişikliği "
+                                               "sonraki gözden geçirmede ele alınacak."),
+                "Değişiklik Yönetimi": (95, 270, "CAB toplantı sıklığı, acil değişiklik adımı ve RFC şablonu güncel; "
+                                                 "girdi / çıktılar haritayla uyumlu."),
+                "Bilgi Güvenliği": (150, 215, "Süreç amacı, sahibi ve SOC'tan gelen girdiler doğru; Zafiyet Yönetimi alt "
+                                              "süreci eklendi."),
+                "Satış ve Sipariş Yönetimi": (40, 325, "Teklif ve sözleşme akışı doğru; müşteri talep kanalı olarak portal "
+                                                       "eklendi."),
+                "Kurumsal Risk Yönetimi": (200, 165, "ISO 31000 çerçevesi, iştah beyanı ve KRİ girdileri güncel."),
+            }
+            for name, (next_in, ago, note) in reviews.items():
+                row = process(name)
+                if not row or not row["owner"] or not one(db, "SELECT id FROM users WHERE username=?", (row["owner"],)):
+                    continue
+                previous = day(-ago + 3)
+                db.execute("INSERT INTO tdr_process_reviews (process_id, reviewed_by, reviewed_at, note, previous_review_date, "
+                           "next_review_date) VALUES (?,?,?,?,?,?)", (row["id"], row["owner"], stamp(ago), note, previous,
+                                                                      day(next_in)))
+                db.execute("UPDATE tdr_processes SET review_date=?, last_reviewed_at=?, last_reviewed_by=? WHERE id=?",
+                           (day(next_in), stamp(ago), row["owner"], row["id"]))
+            for row in rows(db, "SELECT id FROM tdr_processes WHERE active=1 AND last_reviewed_at IS NULL ORDER BY id"):
+                db.execute("UPDATE tdr_processes SET review_date=? WHERE id=?", (day(r.randint(30, 330)), row["id"]))
+
+        # 2) dış taraf türü ve firması; bağın dokümanı
+        flows = RESOURCES["process_flows"]
+        kinds = {"Müşteri": "customer", "Tedarikçi": "supplier", "Düzenleyici kurum (BDDK, TCMB)": "regulator"}
+        for side in ("source", "target"):
+            for party, kind in kinds.items():
+                db.execute(f"UPDATE tdr_process_flows SET {side}_party_kind=? WHERE {side}_party=? AND {side}_id IS NULL "
+                           f"AND {side}_party_kind IS NULL", (kind, party))
+        regulator = one(db, """SELECT s.id, s.name FROM tdr_suppliers s JOIN tdr_firm_relations f ON f.supplier_id=s.id
+            WHERE f.relation='regulator' AND f.status='active' ORDER BY s.id LIMIT 1""")
+        if regulator:
+            for name, side in (("Mevzuat değişiklikleri ve düzenleyici talepler", "source"), ("Düzenleyici raporlama", "target")):
+                flow = one(db, f"SELECT id, {side}_firm_id AS firm FROM tdr_process_flows WHERE name=? AND {side}_id IS NULL",
+                           (name,))
+                if flow and not flow["firm"]:
+                    change = {f"{side}_firm_id": regulator["id"], f"{side}_party_kind": "regulator",
+                              f"{side}_party": regulator["name"]}
+                    crud.update(db, flows, flow["id"], change, admin)
+                    audit_log.log(db, admin, "UPDATE", flows.name, flow["id"], change)
+        if self.enabled("documents"):
+            for name, title in (("Olay sonrası rapor", "Olay Sonrası Değerlendirme Formu"),
+                                ("Erişim gözden geçirme sonuçları", "Erişim Gözden Geçirme Formu")):
+                flow = one(db, "SELECT id, document_id FROM tdr_process_flows WHERE name=?", (name,))
+                doc = one(db, "SELECT id FROM tdr_documents WHERE title=? AND status NOT IN "
+                              "('archived','obsolete','retired','disposed')", (title,))
+                if flow and doc and not flow["document_id"]:
+                    crud.update(db, flows, flow["id"], {"document_id": doc["id"]}, admin)
+                    audit_log.log(db, admin, "UPDATE", flows.name, flow["id"], {"document_id": doc["id"]})
+
+        if self.enabled("documents"):
+            from .modules import documents as D
+            # 3) dış kaynaklı doküman
+            title = "ISO/IEC 27001:2022 Bilgi Güvenliği Yönetim Sistemleri — Şartlar"
+            security = process("Bilgi Güvenliği")
+            if not one(db, "SELECT id FROM tdr_documents WHERE title=?", (title,)):
+                doc_id = self.add("documents", {
+                    "title": title, "category": "standard", "external": 1, "issuer": "ISO / TSE", "source_version": "2022",
+                    "source_date": "2022-10-25", "process_id": security["id"] if security else None,
+                    "owner": "okan.yildiz", "approver": "selin.aydin", "confidentiality": "internal",
+                    "review_period_months": 36,
+                    "description": "Dış kaynaklı doküman: kurum içinde değiştirilmez, yeni sürüm yayımlanınca yeni revizyon "
+                                   "olarak alınır. " + TAG}, created_days_ago=100)
+                self._publish(doc_id, [("Kurum kütüphanesine alındı (ISO/IEC 27001:2022)", "okan.yildiz", "selin.aydin", 90)], 36)
+            # 4) akış süresi: kontrolde bekleyen form hedefi aştı, onaydaki prosedür süresi içinde
+            for doc_title, status, ago in (("Olay Sonrası Değerlendirme Formu", "in_check", 8), ("Yama Yönetimi Prosedürü", "in_review", 2)):
+                db.execute("UPDATE tdr_documents SET flow_since=? WHERE title=? AND status=? AND flow_since IS NULL",
+                           (stamp(ago, 9), doc_title, status))
+            # 5) revizyon nedeni kaydı: denetim bulgusu
+            if "id" in db.columns("tdr_findings"):
+                finding = one(db, "SELECT id FROM tdr_findings WHERE title LIKE ? ORDER BY id LIMIT 1",
+                              ("Değişiklikte uygulama öncesi onay%",))
+                if finding:
+                    db.execute("UPDATE tdr_documents SET revision_ref_type='findings', revision_ref_id=? WHERE title=? AND "
+                               "status='draft' AND revision_reason='audit_finding' AND revision_ref_id IS NULL",
+                               (finding["id"], "Değişiklik Yönetimi Prosedürü"))
+            # 6) saklama süresi dolan geçici form: imha önerisi ikinci yöneticinin kararını bekliyor
+            temp = one(db, "SELECT * FROM tdr_documents WHERE title=? AND status='archived'",
+                       ("Yıl Sonu Kampanyası Duyuru Formu (geçici)",))
+            if temp and not temp["disposal_action"] and D._disposal_due(temp):
+                D.transition(ctx(manager, temp["id"], {"action": "propose_disposal", "decision": "dispose",
+                                                       "note": "Kampanya dönemi bitti; doldurulmuş form tutulmuyor, saklama "
+                                                               "yükümlülüğü yok."}))
+
+        if self.enabled("cmdb"):
+            from .modules import cmdb as C
+            # 7) ServiceNow dışında izlenen bulut hizmeti: elle CI ve elle ilişki
+            name = "Bulut E-posta Hizmeti (SaaS)"
+            itsm = one(db, "SELECT id FROM tdr_cmdb_cis WHERE name=? AND stale=0 ORDER BY id LIMIT 1", ("ITSM Platformu",))
+            if itsm and not one(db, "SELECT id FROM tdr_cmdb_cis WHERE name=?", (name,)):
+                company = one(db, "SELECT company_id FROM tdr_cmdb_cis WHERE id=?", (itsm["id"],))["company_id"]
+                ci_id = crud.insert(db, C.CIS, {
+                    "name": name, "ci_class": "business_app", "environment": "production", "business_criticality": "high",
+                    "operational_status": "operational", "company_id": company, "owner": "Okan Yıldız",
+                    "vendor": "Örnek Bulut Hizmetleri", "description": "ServiceNow CMDB'de izlenmeyen SaaS hizmeti; kayıt "
+                                                                      "elle tutulur. " + TAG}, admin)
+                audit_log.log(db, admin, "CREATE", C.CIS.name, ci_id, {"name": name})
+                relation = {"parent_id": itsm["id"], "child_id": ci_id, "rel_type": "Depends on::Used by",
+                            "note": "Bildirim e-postaları bu hizmet üzerinden gönderilir (uygulama ekibinin beyanı)."}
+                rel_id = crud.insert(db, C.RELATIONS, relation, admin)
+                audit_log.log(db, admin, "CREATE", C.RELATIONS.name, rel_id, relation)
+
 
 # K-050: ekip ve eski görünen ad metinlerinin kullanıcı karşılığı (iki ekip adı sağlık kontrolünü göstermek için kalır)
 PEOPLE_REMAP = {
@@ -3530,4 +3665,4 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"),
                    ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"),
                    ("volume_health_history", "insights"), ("volume_risk_governance", "risks"),
-                   ("volume_bcm_k069", "continuity"))
+                   ("volume_bcm_k069", "continuity"), ("volume_k070_process_docs", "core"))

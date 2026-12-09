@@ -1384,6 +1384,87 @@ BCM-AN-26 (kriz görevlerinin ServiceNow'da izlenmesi) bu kararın dışındadı
 - Kriz görevleri ServiceNow'a yazılmaz; ITSM kaydı numarası yalnızca başvurudur.
 - Kurallar `tests/test_bolum07_eksik.py` ile denetlenir. Kullanım kılavuzu (`23-is-surekliligi.md` ve rol kılavuzları) ve demo verisi bu kararla birlikte güncellendi.
 
+## K-070 Süreç, doküman ve CMDB yönetiminin eksik işlevleri (Bölüm 08 [Eksik])
+
+**Bağlam.** Analiz Bölüm 08'de 22 [Eksik] madde açıktı; bir madde (SDV-AN-36) kısmen giderilmişti. Açık konular:
+- süreç sahibinin kullanıcıya bağlanması, kategori pasifleştirme, süreç tanımının dönemsel gözden geçirilmesi;
+- girdi/çıktı bağlarının pasif süreç, dış taraf firması ve dokümanla tutarlılığı;
+- dış kaynaklı doküman, klasör ağacı ve kategori klasörleri;
+- onay akışında kişi kuralları ve hedef süre; revizyon nedeninin kayda bağlanması; okundu beyanının yenilenmesi;
+- saklama süresi dolan arşiv dokümanı için imha kararı; doküman hiyerarşisinin sağlık kontrolü;
+- CMDB ilişkilerinin kaldırılması ve elle ilişki; senkron tazeliği; kural verisi eksik CI; kural riski bildirimi, kritiklik artışı ve destek bitişi uyarı süresi.
+
+Kurum seçimi gerektiren noktalar, kurumun değiştirebileceği politika parametrelerine bağlandı.
+
+**Karar.**
+1. **Süreç sahibi (SDV-AN-02).** Kod değişikliği gerekmedi. Süreç sahibi K-050'den beri kullanıcı listesinden seçilen kişi alanıdır: platform kullanıcısı olmayan veya devre dışı kişi kaydedilmez, görünen ad kullanıcı adına çevrilir. Sonradan devre dışı kalan sahip "Devre dışı veya erişim süresi dolmuş kullanıcıya atanmış açık kayıt" sağlık maddesinde görünür. Davranış testle sabitlendi.
+2. **Kategori pasifleştirme (SDV-AN-03).**
+   - Kendisinde veya alt kategorilerinde aktif süreç olan kategori pasifleşmez (400; ileti süreçleri sayar).
+   - Boş kategori pasifleşince alt kategorileri de pasifleşir; her biri denetim izine yazılır.
+   - Pasif kategori sürece seçilmez; pasif üst kategorinin altında kategori açılmaz veya etkinleştirilmez.
+3. **Süreç tanımının gözden geçirilmesi (SDV-AN-05).**
+   - Süreçte `review_date` (sonraki gözden geçirme), `last_reviewed_at`, `last_reviewed_by` alanları; değiştirilemez yeni tablo `tdr_process_reviews` (kim, ne zaman, not, önceki ve sonraki tarih).
+   - Yeni politika `process.review_months` (1–60 ay, varsayılan 12). Yeni sürecin ilk tarihi buradan gelir; alan eklenmeden önce açılmış aktif süreçlere başlangıçta bir kez tarih yazılır.
+   - `POST /api/tdr/processes/{id}/review`: süreç sahibi (en az yazma seviyesi) veya Yönetici, en az 10 karakterlik notla. Sonraki tarih ileri alınır, denetim izine `REVIEW` yazılır.
+   - Tarihi yaklaşan veya geçen süreç sahibin İşlerim'inde (`processes_to_review`) ve günlük özette; tarihi geçen süreç "Gözden geçirme tarihi geçmiş süreçler" sağlık maddesinde. Süreç kartında "Gözden geçirildi" düğmesi ve "Gözden geçirme geçmişi" bölümü bulunur.
+4. **Girdi/çıktı bağının uçları (SDV-AN-06, 07, 08).**
+   - Yeni bağda ve pasif bağın yeniden etkinleştirilmesinde uçtaki süreç aktif olmalıdır.
+   - Dış uç isteğe bağlı olarak firma ilişki türüne (`source_party_kind`, `target_party_kind`: müşteri, tedarikçi, düzenleyici vb.) ve firmaya (`source_firm_id`, `target_firm_id`) bağlanır. Firmanın o türde etkin ilişkisi olmalıdır; dış taraf adı boşsa firmanın adı yazılır. Süreç seçilen uçta bu alanlar temizlenir.
+   - Bağ isteğe bağlı olarak bir dokümana (`document_id`, form veya kayıt) bağlanır. Doküman modülü kapalı olabileceği için alan düz tamsayıdır; varlığı ve arşivde olmadığı kayıtta denetlenir. Süreç kartında bağın dokümanı ve firması görünür.
+5. **Dış kaynaklı doküman (SDV-AN-10).**
+   - Dokümanda `external` işareti, `issuer` (yayımlayan kuruluş, işaretliyse zorunlu), `source_version`, `source_date` (ileri tarih olamaz).
+   - Klasörde `external` işareti; kurulumdaki "Dış kaynaklı dokümanlar" klasörü bir kez işaretlenir. Dış kaynaklı doküman bu klasöre önerilir (kod önizlemesi `external=1` alır).
+   - Kaynak bilgisi yayımlanmış dokümanda künye düzenlemesiyle değişmez; yeni revizyonla değişir.
+6. **Klasör ağacı ve kategori klasörü (SDV-AN-11, 12).**
+   - Klasör pasifleştirme denetimi alt klasörlerdeki dokümanları da sayar. Boş klasör pasifleşince alt klasörleri de pasifleşir; pasif üst klasörün altında klasör açılmaz.
+   - Kurum klasörleri süreç kategorilerine bağlıyorsa, etkin klasörü olmayan etkin ana kategoriler Klasörler sekmesinde ("Klasör aç" düğmesiyle, Yönetici) ve "Doküman klasörü olmayan ana süreç kategorileri" sağlık maddesinde listelenir. Klasör kendiliğinden açılmaz.
+7. **Kontrol eden ve onaylayan (SDV-AN-16).**
+   - Kişi K-050 kişi alanıdır (etkin kullanıcı). Ek olarak yerel veya kurumsal oturumda en az yazma seviyesinde rol (Birim Kullanıcısı, Tedarikçi Yöneticisi, Yönetici) taşımalıdır.
+   - Kontrolde veya Onayda olan dokümanda kişi değişirse dört göz kuralları yeniden uygulanır, Kontrolde iken kontrol eden boşaltılamaz ve yeni kişiye bildirim gider.
+8. **Akış hedef süresi (SDV-AN-19).**
+   - Yeni politika `documents.flow_days` (`in_check`, `in_review`; 1–90 gün, varsayılan 5 ve 5). Bekleme başlangıcı `flow_since` adıma geçişte yazılır.
+   - Hedef tarih İşlerim'deki kontrol ve onay maddelerinin tarihidir; Onay akışı sekmesi ve doküman kartı gecikmeyi gösterir.
+   - Günlük hatırlatma, hedefi aşan dokümanda bekleyen kişiye ve hazırlayana adım başına bir kez bildirim gönderir (yeni olay `document.overdue`). Sağlık maddesi: "Onay akışında hedef süreyi aşan dokümanlar".
+9. **Revizyon nedeni kaydı (SDV-AN-20).**
+   - Yeni revizyonda isteğe bağlı `ref_type` (bulgu, DÖF, risk, kayıp olayı, kişisel veri ihlali, kriz, yükümlülük) ve `ref_id`. Dokümanda `revision_ref_type`/`revision_ref_id`, değiştirilemez revizyon kaydında `reason_ref_type`/`reason_ref_id` olarak durur. Modülü kapalı tür seçilmez; kaydın varlığı denetlenir.
+   - `GET /api/tdr/documents-linked?ref_type=&ref_id=`: bir kayda bağlı hazırlanan ve yayımlanan revizyonlar. Bulgu ve DÖF kartında "Bu kayıt nedeniyle revize edilen dokümanlar" bölümü bulunur (Bölüm 06 izlenebilirliği).
+10. **İmha veya süre uzatma kararı (SDV-AN-21).**
+    - Yeni politika `documents.retention_start` (`archive` varsayılan: arşiv günü; `effective`: son revizyonun yürürlük tarihi).
+    - Saklama süresi dolan arşiv dokümanında yönetim seviyesi `propose_disposal` ile imha veya 1–100 yıl uzatma önerir (gerekçe en az 10 karakter). Başka bir yönetim seviyesi kullanıcısı `decide_disposal` ile onaylar veya gerekçeyle reddeder; öneren karar veremez.
+    - İmha onayında doküman yeni son durum `disposed` (İmha edildi) olur; dosyaları açılmaz, künye, revizyonlar ve karar (öneren, onaylayan, gerekçe) geçmişte kalır. Dosya içeriği değiştirilemez kayıt olduğundan fiziksel olarak silinmez. Uzatmada saklama sonu ileri alınır.
+    - Olaylar Doküman Geçmişi'ne yazılır (`disposal_proposed`, `disposal_rejected`, `retention_extended`, `disposed`). Karar bekleyen öneri İşlerim'de (`documents_to_dispose`); yeni olay `document.disposal`. Sağlık maddesi: "Saklama süresi dolmuş, imha kararı verilmemiş arşiv dokümanları".
+11. **Doküman hiyerarşisi sağlığı (SDV-AN-23, 30).** İki sağlık maddesi: "Üst dokümanı arşivde olan yürürlükteki dokümanlar" ve "Hiyerarşi kuralına aykırı doküman bağları" (`documents.types` değiştikten sonra kurala aykırı kalan bağ).
+12. **Okundu beyanının yenilenmesi (SDV-AN-29).**
+    - Yeni politika `documents.attestation_renewal`: `ask` (varsayılan; onay penceresinde varsayılan işaretli "Okundu beyanını yenile" kutusu), `auto`, `off`.
+    - Önceki bir revizyonu için kampanya yürütülmüş doküman yayımlanınca son kampanyanın beyan metni, kitlesi ve birimleriyle taslak kampanya açılır; bekleyen taslak varsa ikincisi açılmaz. Yöneticilere bildirim gider (yeni olay `document.attestation_renewal`); kampanyayı Yönetici başlatır.
+13. **CI ilişkileri (SDV-AN-33).**
+    - `tdr_cmdb_relations`'a `source` (servicenow, mcp, manual), `stale`, `active`, `note`, `created_by` eklenir; mevcut ilişkiler kaynağını CI'dan alır.
+    - Tam senkronda (veya tam küme MCP itmesinde) görülmeyen kaynak ilişkisi silinmez, `stale` işaretlenir; yeniden görülünce işaret kalkar. Sağlık maddesi: "Kaynakta artık görülmeyen CI ilişkileri".
+    - Yönetici, en az bir ucu elle açılmış CI olan ilişkiyi `cmdb_relations` oluşturma ucuyla girer (CI kartında "+ Elle ilişki"). Kaynak ilişkisi portalda değişmez; elle ilişkinin uçları değişmez, kaldırma pasifleştirmedir.
+14. **CMDB politika doğrulayıcıları (SDV-AN-36).** `cmdb.servicenow` ve `cmdb.mcp` doğrulayıcıları K-062 (PLT-AN-20) ile eklenmişti; `cmdb.rules` doğrulayıcısı K-057'den gelir. Bu kararda yeni parametre `cmdb.sync_max_age_days`'e de doğrulayıcı eklendi; davranış testle sabitlendi.
+15. **Senkron tazeliği (SDV-AN-37).** Yeni politika `cmdb.sync_max_age_days` (1–30 gün, varsayılan 3). Kanal yapılandırılmışsa veya daha önce senkron yapıldıysa, son başarılı çalıştırma eskiyse ya da son çalıştırma kısmen başarılı veya başarısızsa:
+    - CMDB Panosu uyarı gösterir;
+    - "CMDB senkronu gecikti veya son çalıştırma sorunlu" sağlık maddesi yüksek önemle çıkar;
+    - Yöneticilere günde bir bildirim gider (yeni olay `cmdb.sync_stale`).
+16. **Kural verisi eksik CI (SDV-AN-39).** Kural kapsamındaki (sınıf, ortam, çalışır durum, eski değil) bir CI'da kuralın baktığı alan boşsa CI uyumlu sayılmaz, "veri eksik" sayılır. Panoda gösterge, CI kartında (`/cmdb_cis/{id}/context` → `data_gaps`) uyarı ve "Kural verisi eksik CI'lar" sağlık maddesi bulunur. Maruziyet açılmaz.
+17. **Kural riski bildirimi ve kritiklik artışı (SDV-AN-41, 43).**
+    - Risk sahibi K-050'den beri `cmdb.rules` → `risk_owner` kullanıcısıdır. Kural yeni risk açtığında veya açık kural riskine yeni CI eklendiğinde risk sahibine günde bir bildirim gider (yeni olay `cmdb.exposure`).
+    - Riske, önceki etkilenen CI'lardan ve kayıtlı etkiden daha kritik bir CI eklenince risk K-066 kuralıyla "yeniden değerlendirilmeli" işaretlenir; nedeni (CI, önerilen ve kayıtlı etki) yazılır. Puan kendiliğinden değişmez.
+18. **Destek bitişi uyarısı (SDV-AN-42).** `os_eos` ve `app_eos` kurallarında `warning_days` varsayılanı 90 gündür. Kurulumda yazılmış ve hiç değiştirilmemiş kural politikası bir kez güncellenir; Yöneticinin kaydettiği değer korunur.
+
+**Sonuç.**
+- Süreç tanımı, doküman yaşam döngüsü ve CMDB verisinin eksik adımları kayda geçer; hatırlatma, İşlerim ve sağlık kontrolüyle izlenir.
+- Yeni süreç seçimleri Politika Parametreleri'ndedir: `process.review_months`, `documents.flow_days`, `documents.retention_start`, `documents.attestation_renewal`, `cmdb.sync_max_age_days`. Her birinin doğrulayıcısı vardır.
+- Yeni bildirim olayları: `document.overdue`, `document.disposal`, `document.attestation_renewal`, `cmdb.exposure`, `cmdb.sync_stale`.
+- Değişen davranış nedeniyle yeni engeller var:
+  - aktif süreci olan kategori ve dokümanı olan klasör ağacı pasifleşmez;
+  - pasif sürece girdi/çıktı bağı tanımlanmaz;
+  - kontrol eden ve onaylayan yazma yetkili olmalıdır;
+  - dış kaynaklı dokümanda yayımlayan kuruluş zorunludur.
+
+  Mevcut kurulumlarda kurala aykırı eski kayıtlar engellenmez, sağlık kontrolünde görünür.
+- İmha edilen dokümanın dosya içeriği veritabanında kalır (değiştirilemez kayıt); fiziksel silme kurumun yedek ve saklama prosedürüne bırakıldı.
+
 ## K-071 Veri yönetişiminin eksik işlevleri (Bölüm 09 [Eksik])
 
 **Bağlam.** Analiz Bölüm 09'da 29 [Eksik] madde açıktı: yeniden adlandırılan tablonun iş tanımının kaybolması, kataloğun ve soy kütüğünün tazeliğinin ölçülmemesi, sahipliğin teyit edilmemesi, rol görevlerinin ekrana bağlanmaması, terim sürümü ve gözden geçirme izi, kullanım dışı terimin etkin bağları, kritiklik seçiminin gerekçesizliği, kayıt kümelerinin sayılmaması, etki bildiriminin izlenmemesi, toplayıcı anahtarı ve sunucusu, ölçüm kayıtlarının süresiz büyümesi, elle kalite sonucunun kanıtsızlığı, kural kapatma yetkisi ve göstergelerin veri alanı kırılımı ile uyarısı. VY-AN-39 (bulgu termini) [Karar bekliyor] olarak kalır; süreler politikaya taşındı, değerleri kurum seçer.

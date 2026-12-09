@@ -800,6 +800,43 @@ CHOICES.update({
     "firm_relations.status": {"prospect": "Aday", "active": "Sürüyor", "suspended": "Askıda", "ended": "Sona erdi"},
 })
 
+# K-070: süreç, doküman ve CMDB açık noktaları (Bölüm 08)
+FIELDS.update({
+    "processes.review_date": "Sonraki gözden geçirme", "processes.last_reviewed_by": "Son gözden geçiren",
+    "process_reviews.process_id": "Süreç", "process_reviews.reviewed_by": "Gözden geçiren",
+    "process_reviews.reviewed_at": "Gözden geçirme zamanı", "process_reviews.note": "Gözden geçirme notu",
+    "process_flows.source_party_kind": "Dış kaynağın türü (firma ilişkisi)",
+    "process_flows.target_party_kind": "Dış hedefin türü (firma ilişkisi)",
+    "process_flows.source_firm_id": "Dış kaynak firma", "process_flows.target_firm_id": "Dış hedef firma",
+    "source_party_kind": "Dış kaynağın türü", "target_party_kind": "Dış hedefin türü", "source_firm_id": "Dış kaynak firma",
+    "target_firm_id": "Dış hedef firma",
+    "process_flows.document_id": "İlgili doküman (form / kayıt)",
+    "documents.external": "Dış kaynaklı doküman", "document_folders.external": "Dış kaynaklı dokümanların klasörü",
+    "documents.issuer": "Yayımlayan kuruluş", "source_version": "Kaynaktaki sürüm", "source_date": "Kaynak yayın tarihi",
+    "flow_since": "Akışta bekleme başlangıcı", "revision_ref_type": "Revizyon nedeninin kayıt türü",
+    "revision_ref_id": "Revizyon nedeninin kaydı", "reason_ref_type": "Neden kaydının türü",
+    "reason_ref_id": "Neden kaydı", "disposal_action": "Önerilen karar (imha / uzatma)",
+    "disposal_years": "Önerilen uzatma (yıl)", "disposal_note": "Öneri gerekçesi", "disposal_proposed_by": "Öneren",
+    "disposal_proposed_at": "Öneri zamanı", "disposed_at": "İmha zamanı", "disposed_by": "İmhayı onaylayan",
+    "cmdb_relations.source": "İlişki kaynağı", "cmdb_relations.stale": "Kaynakta artık görülmüyor",
+    "cmdb_relations.active": "Etkin", "cmdb_relations.note": "Not", "cmdb_relations.created_by": "Girişi yapan",
+})
+CHOICES.update({
+    "process_flows.source_party_kind": CHOICES["firm_relations.relation"],
+    "process_flows.target_party_kind": CHOICES["firm_relations.relation"],
+    "documents.revision_ref_type": {"findings": "Bulgu", "grc_actions": "Düzeltici faaliyet (DÖF)",
+                                    "supplier_risks": "Risk", "loss_events": "Kayıp olayı",
+                                    "privacy_breaches": "Kişisel veri ihlali", "bc_incidents": "Kriz / olay",
+                                    "obligations": "Yükümlülük / mevzuat"},
+    "documents.disposal_action": {"dispose": "İmha", "extend": "Saklama süresini uzatma"},
+    "cmdb_relations.source": {"servicenow": "ServiceNow", "mcp": "MCP", "manual": "Elle"},
+})
+CHOICES["document_revisions.reason_ref_type"] = CHOICES["documents.revision_ref_type"]
+CHOICES["documents.status"]["disposed"] = "İmha edildi"
+CHOICES["document_events.event"].update({"disposal_proposed": "İmha / süre uzatma önerildi",
+                                         "disposal_rejected": "İmha / süre uzatma önerisi reddedildi",
+                                         "retention_extended": "Saklama süresi uzatıldı", "disposed": "İmha edildi"})
+
 # K-047: görev ayrılığı ve onay (analiz Ö2)
 FIELDS.update({
     "closure_reason": "Kapanış nedeni", "review_on_behalf": "Vekâleten onay (Yönetici)",

@@ -18,7 +18,8 @@ Okumak birim kapsamına bağlı değildir: kayıtlar kurum genelinde okunur. Baz
 - Sizden istenen kanıtlar (kanıt talepleri),
 - Yönetim yanıtı beklenen bulgular,
 - Öz değerlendirme (RCSA) yanıtları, erişim gözden geçirmeleri, okundu beyanı bekleyen politikalar,
-- Kontrolünüzü veya onayınızı bekleyen dokümanlar,
+- Kontrolünüzü veya onayınızı bekleyen dokümanlar (tarih, akışın hedef tarihidir),
+- Sahibi olduğunuz süreçlerin dönemsel gözden geçirmesi (süreç kartında **Gözden geçirildi**),
 - İş sahibi olduğunuz angajmanların dönemsel gözden geçirmesi ve bitiş tarihi yaklaşanlar,
 - Yanıt bekleyen anketler, gözden geçirme zamanı gelen kayıtlar.
 

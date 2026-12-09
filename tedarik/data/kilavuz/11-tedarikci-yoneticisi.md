@@ -46,6 +46,7 @@ Bu rol KVKK kayıtlarının tamamına yazabilir. Ayrıntı "KVKK ve kişisel ver
 - Onaylı BİA ve planların gözden geçirme tarihini sistem yazar; içerik değişmeden yeniden değerlendirilen kayıtta **Gözden geçirildi** deyip not yazarsınız.
 - **Süreklilik Panosu → Kriz el kitabı (çevrimdışı)** ile tüm onaylı planları tek dosyada indirir, platform dışında saklarsınız. Pano, kopya eskidiğinde veya sonrasında yeni plan onaylandığında "yenilenmeli" uyarısı verir.
 - Onaya gönderilen BİA ve planlar size bildirilir; planlar İşlerim'de **Onay bekleyen süreklilik planları** altında görünür. **Onayla** ya da **İade et** (gerekçeyle) dersiniz; hazırladığınız veya sahibi olduğunuz kaydı onaylayamaz, iade edemezsiniz.
+- Saklama süresi dolan arşiv dokümanı için **İmha / süre uzatma öner** dersiniz; öneriyi başka bir Tedarikçi Yöneticisi veya Yönetici onaylar ya da reddeder. Başkasının önerisi İşlerim'de **Kararımı bekleyen imha / süre uzatma önerileri** altında görünür.
 - **Tatbikat Programları**'nda yıllık programı açar, onaylı planların programdaki kapsamasını izlersiniz. Tatbikattan **+ Bulgu** açabilirsiniz (yetkili roller `bcm.exercise_finding_roles` politikasındadır).
 - Kriz ilan edebilir, kriz ekibi olarak durum geçişlerini ve görevleri yönetebilir, plan dışı görev ekleyip görevi yeniden atayabilirsiniz.
 
