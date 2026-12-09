@@ -285,12 +285,7 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
                     self.db.execute("UPDATE tdr_sla_measurements SET recorded_at=?, recorded_by=? WHERE id=?",
                                     (stamp((TODAY - month).days - 33), "mcp" if s["tier"] == "critical" else "demo-seed",
                                      measurement))
-                if miss:
-                    self.add("performance_events", {"supplier_id": s["id"], "engagement_id": e["id"],
-                                                    "event_type": "sla_breach", "severity": "high",
-                                                    "occurred_at": stamp((TODAY - month).days - r.randint(1, 25)),
-                                                    "description": f"Erişilebilirlik hedefi tutmadı (%{up})",
-                                                    "reference": f"INC{r.randint(100000, 999999)}", "source": "mcp"})
+                    # PRF-AN-05 (K-065): hedefi tutmayan ölçüm olay günlüğüne kendiliğinden "SLA ihlali" yazar
         kinds = [("incident", "medium", "Planlanmamış kesinti; servis 45 dakika erişilemedi"),
                  ("delivery_delay", "medium", "Teslimat taahhüt edilen tarihten 9 gün sonra yapıldı"),
                  ("escalation", "high", "Çözülmeyen talep yönetim seviyesine eskale edildi"),
@@ -299,9 +294,12 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
         for _ in range(60):
             s = r.choice([x for x in self.suppliers if x["status"] == "active"])
             kind, severity, text = r.choice(kinds)
+            reference = f"INC{100000 + len(self.ids.setdefault('incident_refs', []))}" if kind == "incident" else None
+            if reference:                         # PRF-AN-09: dış olay numarası tedarikçide tekildir
+                self.ids["incident_refs"].append(reference)
             self.add("performance_events", {"supplier_id": s["id"], "event_type": kind, "severity": severity,
                                             "occurred_at": stamp(r.randint(3, 360), r.randint(8, 18)),
-                                            "description": text, "source": "manual"})
+                                            "description": text, "reference": reference, "source": "manual"})
         # değerlendirmeler: kritikler 6 ayda bir (birkaçı gecikmiş), önemliler yılda bir
         reviewers = ["ayse.yilmaz", "mehmet.kaya", "okan.yildiz"]
         for idx, s in enumerate(self.suppliers):
@@ -314,11 +312,30 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
                                                           "period_end": day(-back), "comment": "Dönemsel değerlendirme. " + TAG},
                                   created_days_ago=back - 5)
                 self.db.execute("UPDATE tdr_performance_reviews SET reviewer=? WHERE id=?", (r.choice(reviewers), review))
-                for code, cid in criteria.items():
-                    self.add("review_scores", {"review_id": review, "criterion_id": cid,
-                                               "score": max(1, min(5, round(r.gauss(3.8, 0.8))))})
-                self.db.execute("UPDATE tdr_performance_reviews SET status='completed', completed_at=? WHERE id=?",
-                                (stamp(max(back - 6, 1), 16), review))     # PRF-AN-11: puanlar girildikten sonra tamamlanır
+                scores = [max(1, min(5, round(r.gauss(3.8, 0.8)))) for _ in criteria]
+                for cid, score in zip(criteria.values(), scores):
+                    self.add("review_scores", {"review_id": review, "criterion_id": cid, "score": score})
+                # PRF-AN-14 (K-065): sonuç kararı; Devam dışındaki karar başka bir Tedarikçi Yöneticisi / Yönetici onayıyla
+                weak = sum(scores) / len(scores) < 3.2
+                self.db.execute("UPDATE tdr_performance_reviews SET status='completed', completed_at=?, outcome=?, "
+                                "action_plan=?, submitted_at=?, approved_by=?, approved_at=? WHERE id=?",
+                                (stamp(max(back - 6, 1), 16), "improve" if weak else "continue",
+                                 "Tedarikçiden 30 gün içinde teslim ve iletişim için düzeltici plan istenecek; ilişki "
+                                 "sahibi aylık izleyecek." if weak else None,
+                                 stamp(max(back - 5, 1), 11) if weak else None, "selin.aydin" if weak else None,
+                                 stamp(max(back - 6, 1), 16) if weak else None, review))  # PRF-AN-11: puanlardan sonra
+        # onay bekleyen değerlendirme: Uyarı kararı, değerlendiren dışındaki Tedarikçi Yöneticisinin onayını bekler
+        pending = next((s for s in self.suppliers if s["status"] == "active" and s["tier"] == "critical"), None)
+        if pending:
+            review = self.add("performance_reviews", {"supplier_id": pending["id"], "period_start": day(-75),
+                                                      "period_end": day(-3), "comment": "Ara değerlendirme. " + TAG},
+                              created_days_ago=2)
+            for cid in criteria.values():
+                self.add("review_scores", {"review_id": review, "criterion_id": cid, "score": 2})
+            self.db.execute("UPDATE tdr_performance_reviews SET reviewer='mehmet.kaya', status='submitted', submitted_at=?, "
+                            "outcome='warning', action_plan=? WHERE id=?",
+                            (stamp(1, 15), "Tekrarlayan kesintiler için yazılı uyarı gönderilecek; tedarikçiden 15 gün "
+                             "içinde kök neden analizi ve iyileştirme planı istenecek.", review))
 
     # -------------------------------------------------------------- risk
     def risks(self):

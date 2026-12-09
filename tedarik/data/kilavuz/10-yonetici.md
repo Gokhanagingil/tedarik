@@ -183,6 +183,14 @@ Kişi alanlarının yalnızca platform kullanıcısı kabul etmesi `people.requi
 
 Tedarikçi değerlendirme ve anket sıklıkları `review.cadence_months` ve `survey.cadence_months` parametrelerindedir. Değer kritiklik seviyesi → ay eşlemesidir (ör. `{"critical": 6, "important": 12, "standard": 24}`): seviyeler `critical`, `important`, `standard`; ay 1–60 arası tamsayı. Yazılmayan seviye takvime girmez; boş eşleme, bilinmeyen seviye veya geçersiz ay kaydedilmez. Yaklaşan iş penceresi `schedule.warning_days` (1–365 gün) parametresindedir. Anket sonucunda bir tedarikçi için risk sinyali oluşması için gereken en az yanıt `survey.signal_min_responses` (1–100; varsayılan 3) parametresindedir.
 
+Performans ve anket süreci için kurumun seçebileceği diğer değerler:
+- `sla.missed_event` (varsayılan `true`): hedefi tutmayan SLA ölçümü Performans Olayları'na kendiliğinden "SLA ihlali" olayı yazar. `false` yapılırsa olay yazılmaz; iş sahibine ve ilişki sahibine bildirim yine gider.
+- `review.require_all_criteria` (varsayılan `true`): performans değerlendirmesi tüm etkin kriterler puanlanmadan tamamlanamaz. `false`: en az bir puan yeter.
+- `review.approval_outcomes` (varsayılan `["improve", "warning", "exit"]`): hangi sonuç kararında değerlendirmenin değerlendiren dışındaki bir Tedarikçi Yöneticisi veya Yönetici onayını bekleyeceği. Değerler `continue` (Devam), `improve` (Geliştirme planı), `warning` (Uyarı), `exit` (Çıkış önerisi); boş liste `[]` onay adımını kaldırır.
+- `survey.reminder_days` (0–30; varsayılan 3): açık anket kampanyasında yanıtlamamış davetliye kapanıştan kaç gün önce hatırlatma gideceği; 0 hatırlatmayı kapatır.
+
+Bu süreçlerin bildirim olayları (Yönetim → Bildirimler): `sla.missed`, `review.approval`, `survey.invited`, `survey.reminder`.
+
 Risk parametreleri:
 - `risk.levels`: seviye sınırları, ör. `{"low": 4, "medium": 9, "high": 16, "critical": 25}`. Dört anahtar da olmalı; değerler 1'den başlayıp kesin artmalı, kritik 25 olmalıdır. Kaydedince bütün risklerin seviyesi yeni sınırlarla yeniden hesaplanır ve denetim izine `RELEVEL` yazılır.
 - `risk.default_appetite`: iştah beyanı olmayan kategorideki yeni riskin iştah eşiği (1–25; varsayılan 9). Beyan değişikliğini mevcut risklere **İştah Beyanları → Risklere uygula** ile siz uygularsınız.

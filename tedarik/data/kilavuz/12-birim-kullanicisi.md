@@ -62,7 +62,7 @@ Kampanya açıldığında size düşen risk ve kontroller İşlerim'e gelir (öz
 
 ### Anket yanıtlamak
 
-**[Anketlerim](#/my-surveys)** ekranında anketi açın. Yanıtlarınız taslak olarak kendiliğinden kaydedilir; **Gönder** dedikten sonra değiştirilemez.
+**[Anketlerim](#/my-surveys)** ekranında anketi açın. Yanıtlarınız taslak olarak kendiliğinden kaydedilir; **Gönder** dedikten sonra değiştirilemez. Davet edildiğinizde bildirim alırsınız; yanıtlamadığınız anket kapanmak üzereyse (varsayılan son 3 gün) hatırlatma gelir.
 
 ### Dokümanı kontrol etmek veya onaylamak
 

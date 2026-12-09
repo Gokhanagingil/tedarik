@@ -48,8 +48,8 @@ Temel amaçların karşılığı:
 | `sla_definitions` | Angajman bazında hedef; `direction` ile yüksek mi düşük mü iyi |
 | `sla_measurements` | Dönemlik ölçüm; `met` sunucuda hesaplanır; (SLA, dönem) tekil |
 | `review_criteria` | Ağırlıklı değerlendirme kriterleri (yönetici tanımlar) |
-| `performance_reviews`, `review_scores` | Dönemlik değerlendirme, kriter başına 1-5 puan |
-| `performance_events` | Olay günlüğü: SLA ihlali, olay, gecikme, eskalasyon, takdir |
+| `performance_reviews`, `review_scores` | Dönemlik değerlendirme, kriter başına 1-5 puan. `status`: draft, submitted (onay bekliyor), completed; `outcome` (continue, improve, warning, exit) ve `action_plan`; dört göz onayı `submitted_at`, `approved_by`, `approved_at`, `return_note` (K-065) |
+| `performance_events` | Olay günlüğü: SLA ihlali, olay, gecikme, eskalasyon, takdir. `reference` tedarikçide tekil (harf farkı gözetilmez); hedefi tutmayan ölçüm `sla_breach` olayını `<SLA kodu>:<dönem>` referansıyla kendiliğinden yazar (K-065) |
 
 ## Anket motoru
 
@@ -61,12 +61,12 @@ Temel amaçların karşılığı:
 | `survey_sections` | Bölümler (sıra, başlık, açıklama) |
 | `survey_questions` | Soru: `kind` (scale_1_5, nps_0_10, yes_no, single_choice, multi_choice, text, number, date), `code` (S1, S2…), `required`, `weight`, `options_json` (`[{value, label, score}]`), `show_if_json` (`{"question": "S2", "equals" \| "in" \| "min" \| "max": ...}`), `risk_category`, `risk_threshold` (0–100) |
 | `survey_campaigns` | Uygulama: `subject` (none = bağımsız, supplier, engagement), `audience` (invited, all), `anonymous`, `min_responses`, dönem, açılış ve kapanış tarihi, sahip, `status` (draft, open, closed) |
-| `survey_targets` | Değerlendirilen tedarikçi veya angajman; toplu ekleme (`{"tier": "critical"}` dahil) |
-| `survey_invitations` | Kişi × hedef daveti; `pending`, `answered` |
+| `survey_targets` | Değerlendirilen tedarikçi veya angajman; toplu ekleme listeyle veya süzgeçle (`tier`, `segment`, `type_id`, `org_unit_id`, `criticality`, `due`; `preview`, K-065) |
+| `survey_invitations` | Kişi × hedef daveti; `pending`, `answered`. `respondent` etkin platform kullanıcısı; `org_unit_id` verilmezse kişinin tek birimi, sonuçta birim kırılımı (K-065) |
 | `survey_responses` | Yanıt: taslak veya gönderildi, 0–100 puan. Anonimde kişi ve davet bağlantısı tutulmaz; kişi anahtarı kampanyaya özgü tuzla özetlenir |
 | `survey_answers` | Soru yanıtı ve 0–100 puanı |
 
-Puan: 1–5 ölçek (v−1)×25, tavsiye v×10, seçimler seçenek puanıyla (olumsuz soruda "Evet" düşük puan alabilir), çoklu seçimde ortalama; yanıt puanı ağırlıklı ortalama. Sonuç: yanıt oranı, genel ve bölüm puanı, soru bazında dağılım, ortalama, NPS, metin yanıtları, tedarikçi bazında puan ve risk sinyali (risk kategorili sorunun hedef ortalaması eşiğin altında). Sinyalden `POST .../risk-signals` ile tedarikçi riski açılır; `supplier_risks.origin_ref` aynı sinyalin ikinci kez risk açmasını önler. Anonim kampanyada yanıt sayısı `min_responses` altındaysa ayrıntı gösterilmez. Başlangıçta iki örnek şablon taslak olarak gelir: "Tedarikçi Memnuniyet Anketi" ve "Tedarikçi Risk Değerlendirme Anketi".
+Puan: 1–5 ölçek (v−1)×25, tavsiye v×10, seçimler seçenek puanıyla (olumsuz soruda "Evet" düşük puan alabilir), çoklu seçimde ortalama; yanıt puanı ağırlıklı ortalama. Sonuç: yanıt oranı, genel ve bölüm puanı, soru bazında dağılım, ortalama, NPS, metin yanıtları, tedarikçi bazında puan ve risk sinyali (risk kategorili sorunun hedef ortalaması eşiğin altında). Sinyalden `POST .../risk-signals` ile tedarikçi riski açılır; `supplier_risks.origin_ref` aynı sinyalin ikinci kez risk açmasını önler. Angajman konulu kampanyada referansın sonuna `:e<angajman>` eklenir ve risk angajmana bağlanır; sinyal `POST .../risk-signals/link` ile var olan açık riske de bağlanabilir (`risk_signal_links`). Sonuç `GET .../results/export` ile Excel'e aktarılır; sonuçta önceki kampanyaya göre eğilim (`previous`) ve birim kırılımı (`units`) döner (K-065). Anonim kampanyada yanıt sayısı `min_responses` altındaysa ayrıntı gösterilmez. Başlangıçta iki örnek şablon taslak olarak gelir: "Tedarikçi Memnuniyet Anketi" ve "Tedarikçi Risk Değerlendirme Anketi".
 
 ## Risk
 
@@ -142,6 +142,7 @@ documents ── document_revisions (değişmez), document_files + document_blob
 | `supplier_risks` | Kurumsal risk kaydı (ISO 31000) | `company_id` (zorunlu; seçilmezse `core.default_company`), `process_id`, `org_unit_id`, `risk_type`: threat/opportunity, `source`, `impact_area`, `target_likelihood/impact`, `consulted`; özet: `inherent_score`, `residual_score`, `risk_level`, `last_assessed_at` |
 | `risk_criteria`, `risk_appetites`, `risk_cycles` | Risk kriterleri, kategori iştahı ve toleransı, değerlendirme dönemleri | Dönem ilerlemesi dönem içindeki değerlendirmelerden hesaplanır; beyan eşiği risklere Yönetici uygulamasıyla yansır (`/risk_appetites/{id}/apply`); değerlendirme şirkete özgü açık döneme, yoksa genel döneme bağlanır (K-053) |
 | `kris`, `kri_values` | Anahtar risk göstergeleri ve ölçümleri | Durum eşiklerle sunucuda hesaplanır; MCP ölçüm yazar |
+| `risk_signal_links` | Var olan riske kanıt olarak bağlanan anket sinyali (K-065) | Değişmez; `risk_id`, `origin_ref`, `source` (survey), `campaign_id`, `summary`, `linked_by`, `linked_at`; (risk, referans) tekil. Yalnızca `POST /survey_campaigns/{id}/risk-signals/link` yazar |
 | `cmdb_cis`, `cmdb_relations`, `cmdb_sync_runs` | Konfigürasyon öğeleri, bağımlılıklar, değişmez senkron kayıtları | Kaynaktan gelen alanlar senkronla güncellenir; `company_id`, `supplier_id`, `description` yereldir. Kaynakta kaldırılan CI silinmez, `stale=1` olur: ServiceNow CI'ı tam senkronda (gece görevi `cmdb.full_sync_days` günde bir), MCP CI'ı itmedeki `removed`/`complete` bilgisiyle (K-057). Çalıştırmanın `mode` alanı `full`, `delta` veya `push`tır |
 | `ci_exposures`, `risk_cis` | Kural maruziyetleri (os_eos, app_eos, patch, uptime) ve riskten etkilenen CI'lar | Kural riskleri (rule × şirket) `origin_ref = cmdb:{kural}:{şirket}` ile tekildir |
 | `bias`, `bia_impacts`, `bia_applications`, `bia_suppliers`, `bia_risks` | İş etki analizi (ISO 22301 8.2.2) | MTPD ve kritiklik etki matrisinden; RTO ≤ MTPD; onay dört göz (hazırlayan ve sahip, kullanıcı adı veya görünen adla); `review_date` sunucuda: onayda ve `POST /bias/{id}/transition` `action: review` (not ≥ 10 karakter) ile `bcm.review_months` eklenir, `last_reviewed_at`, `last_reviewed_by` (K-056) |

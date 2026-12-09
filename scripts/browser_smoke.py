@@ -180,11 +180,14 @@ def exercise(page, out, base, errors):
     supplier = next(s for s in call(base, "GET", "suppliers?limit=100") if s["name"] == "Örnek Bilişim A.Ş.")
     review = call(base, "POST", "performance_reviews", {"supplier_id": supplier["id"], "period_start": date.today().replace(day=1).isoformat(),
                                                          "period_end": date.today().isoformat(), "comment": "Arayüz denemesi"})["id"]
-    criterion = call(base, "GET", "review_criteria?limit=1")[0]["id"]
-    call(base, "POST", "review_scores", {"review_id": review, "criterion_id": criterion, "score": 4})
+    criteria = [c["id"] for c in call(base, "GET", "review_criteria?limit=100") if c["active"]]
+    for criterion in criteria:              # K-065: tüm etkin kriterler puanlanmadan tamamlanmaz
+        call(base, "POST", "review_scores", {"review_id": review, "criterion_id": criterion, "score": 4})
     page.goto(base + f"/#/r/performance_reviews/{review}")
     expect(page.locator("#detail")).to_contain_text("Taslak")
     page.locator("#detailFooter button", has_text="Tamamla").click()
+    expect(page.locator("#rvOutcome")).to_have_value("continue")           # Devam kararında eylem planı istenmez
+    expect(page.locator("#rvPlan")).to_be_hidden()
     page.locator("#modalFooter button", has_text="Tamamla").click()
     expect(page.locator("#toast")).to_contain_text("Değerlendirme tamamlandı")
     expect(page.locator("#detail .notice")).to_contain_text("Tamamlanmış değerlendirme ve puanları değiştirilemez")
@@ -193,6 +196,23 @@ def exercise(page, out, base, errors):
     page.screenshot(path=str(out / "03b-degerlendirme-kilidi.png"), full_page=True)
     page.keyboard.press("Escape")
     checks.append("degerlendirme_tamamla_kilit")
+    # uyarı kararı eylem planıyla onaya gider; değerlendiren kendi kararını onaylayamaz (K-065, dört göz)
+    other = call(base, "POST", "suppliers", {"name": "Onay Deneme A.Ş.", "tier": "important"})["id"]
+    review = call(base, "POST", "performance_reviews", {"supplier_id": other, "period_start": date.today().replace(day=1).isoformat(),
+                                                         "period_end": date.today().isoformat()})["id"]
+    for criterion in criteria:
+        call(base, "POST", "review_scores", {"review_id": review, "criterion_id": criterion, "score": 2})
+    page.goto(base + f"/#/r/performance_reviews/{review}")
+    page.locator("#detailFooter button", has_text="Tamamla").click()
+    page.locator("#rvOutcome").select_option("warning")
+    expect(page.locator("#rvPlan")).to_be_visible()
+    page.locator("#rvPlan").fill("Teslim gecikmeleri için 30 gün içinde düzeltici plan istenecek; sorumlu ilişki sahibi.")
+    page.locator("#modalFooter button", has_text="Tamamla").click()
+    expect(page.locator("#toast")).to_contain_text("Değerlendirme onaya gönderildi")
+    expect(page.locator("#detail .notice")).to_contain_text("Değerlendirme onay bekliyor")
+    expect(page.locator("#detailFooter button", has_text="Onayla")).to_have_count(0)
+    page.keyboard.press("Escape")
+    checks.append("degerlendirme_onaya_gonder")
     # uyum (GRC): manuel kontrol, eşleme, test sonucu -> bulgu -> DÖF -> doğrulama; otomatik kontrol; denetim; pano
     go(page, "r/controls", "Kontroller")
     page.locator("#topActions button", has_text="Yeni").click()
@@ -335,7 +355,8 @@ def exercise(page, out, base, errors):
     checks.append("angajman_gozden_gecirme")
     page.keyboard.press("Control+k")
     page.locator("#palette .pal-input").fill("örnek")
-    expect(page.locator(".pal-list li[role=option]", has_text="Örnek Bilişim")).to_be_visible()
+    # firma kaydı (aynı adı geçen SLA bildirimi de listelenebilir, K-065)
+    expect(page.locator(".pal-list li[role=option]", has_text=re.compile(r"FRM-\d+ · Örnek Bilişim"))).to_be_visible()
     page.keyboard.press("Escape")
     checks.append("grc_platform_ekranlari")
     go(page, "archive", "Denetim Arşivi")                       # madde koduyla geçmiş denetim ve kanıt araması
@@ -736,6 +757,11 @@ def exercise(page, out, base, errors):
     expect(page.locator("#pageTitle")).to_have_text("4. çeyrek memnuniyet")
     page.locator("button", has_text="Tüm kritik tedarikçiler").click()
     expect(page.locator("#toast")).to_contain_text("eklendi")
+    page.locator("button", has_text="+ Süzgeçle ekle").click()          # K-065: süzgeçle hedefleme ön izlemesi
+    page.locator('#modal input[name="tier"][value="critical"]').check()
+    page.locator("#modalFooter button", has_text="Eşleşenleri göster").click()
+    expect(page.locator("#modal")).to_contain_text("eşleşme")
+    page.locator("#modalFooter button", has_text="Vazgeç").click()
     page.locator(".tab", has_text="Davetliler").click()
     page.locator("button", has_text="+ Davet et").click()
     page.locator("#modal textarea").fill("dev")
@@ -767,6 +793,8 @@ def exercise(page, out, base, errors):
     page.locator("[data-row]", has_text="4. çeyrek memnuniyet").click()
     expect(page.locator("#content")).to_contain_text("Genel puan")
     expect(page.locator("#content")).to_contain_text("Tedarikçi bazında")
+    expect(page.locator("#content")).to_contain_text("Birim bazında")
+    expect(page.locator("#content button", has_text="Excel'e aktar")).to_be_visible()
     page.screenshot(path=str(out / "06-anket-sonuc.png"), full_page=True)
     checks.append("anket_sonuc")
     # aktarım

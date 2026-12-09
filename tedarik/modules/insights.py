@@ -439,12 +439,28 @@ def my_work(c):
     if c.app.enabled("datagov") and _readable(c, "glossary_terms"):
         from .datagov import my_work_items
         out.update(my_work_items(db, c.principal))
+    if c.principal.can("manage"):                        # PRF-AN-14 (K-065): dört göz onayı
+        take("reviews_to_approve", "performance_reviews", f"""SELECT r.id, s.name AS title, r.outcome, r.reviewer,
+            r.period_end, r.submitted_at FROM tdr_performance_reviews r JOIN tdr_suppliers s ON s.id=r.supplier_id
+            WHERE r.status='submitted' AND r.reviewer NOT IN ({marks}) ORDER BY r.submitted_at""", names)
+    take("reviews_draft", "performance_reviews", f"""SELECT r.id, s.name AS title, r.outcome, r.return_note,
+        r.period_end FROM tdr_performance_reviews r JOIN tdr_suppliers s ON s.id=r.supplier_id
+        WHERE r.status='draft' AND r.reviewer IN ({marks}) ORDER BY r.id""", names)
+    if _readable(c, "performance_reviews") and c.principal.can("write"):   # sorumlu olduğu tedarikçinin değerlendirme vadesi
+        from .dashboard import cadence_items
+        warn = int(policy(db, "schedule.warning_days", 30))
+        drafted = {r["supplier_id"] for r in rows(db, "SELECT supplier_id FROM tdr_performance_reviews WHERE status IN "
+                                                      "('draft','submitted')")}
+        out["reviews_due"] = [{"id": i["supplier_id"], "code": i["code"], "title": i["name"], "tier": i["tier"],
+                               "due_date": i["due"], "state": i["state"], "never": i["never"]}
+                              for i in cadence_items(db, ("review",), warn, owner=c.principal.username)
+                              if i["state"] != "ok" and i["supplier_id"] not in drafted]
     if c.app.enabled("surveys"):
         out["surveys"] = rows(db, """SELECT c.id, c.code, c.name, c.closes_on FROM tdr_survey_invitations i
             JOIN tdr_survey_campaigns c ON c.id=i.campaign_id WHERE i.respondent=? AND i.status='pending'
             AND c.status='open' AND (c.closes_on IS NULL OR c.closes_on >= ?)""", (c.principal.username, today))
     out["overdue"] = sum(1 for key in ("risk_actions", "capa", "findings", "evidence_requests", "finding_responses",
-                                       "control_tasks", "engagements")
+                                       "control_tasks", "engagements", "reviews_due")
                          for r in out.get(key, [])
                          if r.get("due_date") and str(r["due_date"]) < today)
     out["total"] = sum(len(v) for k, v in out.items() if isinstance(v, list) and k != "controls")

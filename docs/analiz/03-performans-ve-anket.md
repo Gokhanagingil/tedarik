@@ -94,7 +94,7 @@ flowchart TD
   B --> C{"Ölçüm nasıl gelir?"}
   C -->|Elle| D["Birim Kullanıcısı: dönem başlangıcını ve gerçekleşen değeri girer"]
   C -->|MCP| E["MCP uygulaması: değeri kaynakta hesaplar ve MCP kaynağıyla yazar"]
-  D --> F["Sistem: birim kapsamını ve SLA-dönem tekilliğini denetler"]
+  D --> F["Sistem: birim kapsamını, SLA-dönem tekilliğini, etkin SLA, dönem hizası ve değer aralığını denetler"]
   E --> G["Sistem: kaynak beyanını ve tekrar korumasını denetler"]
   G --> F
   F --> H{"Yön Yüksek daha iyi mi?"}
@@ -102,7 +102,10 @@ flowchart TD
   H -->|Hayır| J["Sistem: gerçekleşen hedefe eşit veya küçükse Hedef tuttu"]
   I --> K["Sistem: kaydedeni, kayıt zamanını ve denetim izini yazar"]
   J --> K
-  K --> L["Sistem: skor kartı, pano ve otomatik kontrolde kullanır"]
+  K --> M{"Hedef tuttu mu?"}
+  M -->|Hayır| N["Sistem: olay günlüğüne SLA ihlali yazar, iş sahibine ve ilişki sahibine bildirir"]
+  M -->|Evet| L["Sistem: skor kartı, pano ve otomatik kontrolde kullanır"]
+  N --> L
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
@@ -110,9 +113,10 @@ flowchart TD
 | 1 | Tedarikçi Yöneticisi / Yönetici | Firmalar ve tedarikçiler → SLA Tanımları → + Yeni: Angajman, Ad, Birim (ölçü), Hedef değer, Yön, Dönem | Kodu `SLA-nnnn` olarak üretir; seçim listelerini ve zorunlu alanları denetler; denetim izine `CREATE` yazar |
 | 1a | Tedarikçi Yöneticisi / Yönetici | (Alternatif) Yönetim → Aktarım → SLA Tanımları şablonunu doldurup önce deneme, sonra uygulama | Doğal anahtar (Angajman, Ad) ile eşleştirir; var olan kayıtta yalnızca boş alanları doldurur; satır sonuçlarını İçe Aktarım Kayıtları'nda saklar |
 | 2 | MCP uygulaması | Ölçülecek SLA'ları okur (`active=1` süzgeciyle) | MCP anahtarına yalnızca okuma izni verir |
-| 3a | Birim Kullanıcısı / Tedarikçi Yöneticisi / Yönetici | SLA Ölçümleri → + Yeni: SLA, Dönem başlangıcı, Gerçekleşen değer, Not | Birim kapsamını, tarih biçimini ve (SLA, dönem) tekilliğini denetler |
+| 3a | Birim Kullanıcısı / Tedarikçi Yöneticisi / Yönetici | SLA Ölçümleri → + Yeni: SLA, Dönem başlangıcı, Gerçekleşen değer, Not | Birim kapsamını, tarih biçimini ve (SLA, dönem) tekilliğini denetler; SLA etkin, dönem başlangıcı SLA dönemine hizalı ve başlamış, değer birimin aralığında olmalı (PRF-İK-12) |
 | 3b | MCP uygulaması | Ölçümü `source=mcp` ve işlem anahtarıyla gönderir | Kaynak beyanını denetler; aynı anahtar ve içerikle tekrar edilen istek ikinci kayıt üretmez |
 | 4 | Sistem | — | "Hedef tuttu" alanını hesaplar; Kaydeden ve Kayıt zamanı alanlarını yazar; denetim izine yazar |
+| 4a | Sistem | — | Hedef tutmadıysa olay günlüğüne "SLA ihlali" olayı yazar ve angajmanın iş sahibine ve tedarikçinin ilişki sahibine `sla.missed` bildirimi gönderir; düzeltmeyle hedefin altına düşen ölçümde de aynısı olur (PRF-İK-12a) |
 | 5 | Kaydı yazabilen kullanıcı | Hatalı ölçümü düzenler | Hesabı SLA'nın o anki hedef ve yönüyle yeniler; Kaydeden'i güncelleyen kişi yapar |
 | 6 | Tedarikçi Yöneticisi | Artık izlenmeyen SLA'da Aktif alanını kapatır | Kayıt silinmez; MCP listesinde (`active=1`) ve otomatik kontrolde dışarıda kalır; geçmiş ölçümler skor kartında sayılmaya devam eder |
 | 7 | Sistem | — | Firma 360 "Son 12 ay" SLA başarısı, Genel Bakış "SLA başarısı (son 3 ay)", otomatik kontrol "SLA hedefleri art arda kaçırılmıyor" |
@@ -132,7 +136,8 @@ flowchart TD
 | PRF-İK-09 | MCP anahtarı ölçümü yalnızca `source=mcp` beyanıyla ekler veya günceller; aksi 403. SLA tanımını yazamaz. | Sistem engeller (K-008) |
 | PRF-İK-10 | Birim Kullanıcısı yalnızca SLA'nın bağlı olduğu angajmanın satın alan birimi kendi birimlerinden biriyse ölçüm yazar. Angajmanı kullanan diğer birimler bu kapsama girmez. | Sistem engeller |
 | PRF-İK-11 | SLA tanımları Aktarım ile XLSX/CSV dosyasından içe alınır (en çok 5000 satır; veri yazmayan deneme çalıştırması seçeneğiyle). Var olan kayıtta portalda girilmiş değer ezilmez. SLA ölçümü için içe aktarım yoktur. | Sistem otomatik yapar (K-007) |
-| PRF-İK-12 | Ölçümün dönem başlangıcının SLA dönemine (ay, çeyrek, yıl başı) hizalanması, ölçümün pasif SLA'ya girilmemesi ve gelecekteki döneme girilmemesi kullanıcıya bırakılmıştır. | Prosedürel |
+| PRF-İK-12 | Ölçümün dönem başlangıcı SLA dönemine hizalıdır: Aylık SLA'da ayın, Üç aylık SLA'da çeyreğin (1 Ocak, 1 Nisan, 1 Temmuz, 1 Ekim), Yıllık SLA'da yılın ilk günü. Henüz başlamamış döneme ve pasif SLA'ya ölçüm girilmez. Değer eksi olamaz; Yüzde biriminde 0–100 aralığındadır. Değer aralığı SLA hedef değerine ve ölçüm düzeltmesine de uygulanır. | Sistem engeller (K-065) |
+| PRF-İK-12a | Hedefi tutmayan ölçüm (yeni kayıtta veya düzeltmeyle hedefin altına düştüğünde) `sla.missed_event` açıksa (varsayılan) olay günlüğüne tür SLA ihlali, Önem Orta, referans `<SLA kodu>:<dönem başlangıcı>` olan bir olay yazar; aynı referansla ikinci olay açılmaz. Angajmanın iş sahibine ve tedarikçinin ilişki sahibine `sla.missed` bildirimi gider (işlemi yapan kişi hariç). Sistem yolu (demo yüklemesi, geçmiş veri) olayı yazar, bildirim göndermez. | Sistem otomatik yapar / Politika parametresi (K-065) |
 | PRF-İK-13 | SLA ve ölçüm silinmez; SLA Aktif alanıyla pasifleştirilir. | Sistem engeller (silme uç noktası yok, K-009) |
 | PRF-İK-14 | Etkin bir SLA'nın dönem başlangıcına göre son iki ölçümünün ikisi de hedefi tutmamışsa "SLA hedefleri art arda kaçırılmıyor" otomatik kontrolü başarısız olur. | Sistem uyarır / işaretler (kontrol çalıştırıldığında, K-015) |
 | PRF-İK-15 | SLA başarı oranı = hedef tutan ölçüm / toplam ölçüm × 100 (bir basamak). Skor kartında dönem başlangıcı son 12 ay içinde olan, Genel Bakış'ta son 3 ay içinde olan ölçümler sayılır; pasif SLA'ların ölçümleri dahildir. | Sistem otomatik yapar |
@@ -153,6 +158,7 @@ flowchart TD
   için ikinci değer gönderdiğinde 409 alır; düzeltme insan müdahalesi ister ve portaldaki değer kaynakla uyuşmaz.
 - `PRF-V-02` Elle ölçüm girenler dönem başlangıcını SLA dönemine uygun (ayın, çeyreğin veya yılın ilk günü) girer.
   Geçersizse: aynı dönem farklı tarihlerle iki kez girilebilir, tekillik kuralı devreye girmez ve başarı oranı bozulur.
+  K-065 ile sistem hizalamayı denetler (PRF-İK-12).
 - `PRF-V-03` Her hizmet hedefi tek bir sayı ve yönle ifade edilebilir. Geçersizse: aralık hedefi (ör. "2 ile 4 saat
   arası") veya çok bileşenli hedef bugünkü modelle tanımlanamaz.
 
@@ -164,6 +170,7 @@ flowchart TD
 - Aynı SLA ve dönem için ikinci ölçüm: "Kayıt çakışması veya geçersiz ilişki" (409). Geri dönüş: var olan ölçümü açıp
   düzenlemek.
 - Tarih biçimi hatası: "period_start: tarih YYYY-AA-GG biçiminde olmalı".
+- Dönem hizası: "period_start: Aylık SLA'da dönem başlangıcı ayın ilk günü olmalı (ör. 2026-10-01)" (Üç aylık ve Yıllık için çeyreğin veya yılın ilk günü); gelecek dönem: "period_start: Henüz başlamamış döneme ölçüm girilmez"; pasif SLA: "sla_id: SLA-0001 pasif; pasif SLA'ya ölçüm girilmez …"; aralık dışı değer: "actual_value: Yüzde biriminde değer 0–100 arasında olmalı" veya "actual_value: değer eksi olamaz" (400).
 - Birim Kullanıcısı başka birimin SLA'sına ölçüm girerse "Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz"
   (403); SLA tanımı yazmaya çalışırsa "Bu işlem için yetkiniz yok".
 - MCP anahtarı `source=mcp` olmadan yazarsa "MCP anahtarı yalnızca source=mcp ile kayıt yazabilir"; SLA tanımı yazarsa
@@ -179,6 +186,7 @@ flowchart TD
 | SLA Tanımları (`tdr_sla_definitions`) | Angajman bazında hizmet seviyesi hedefi | `engagement_id`, `name`, `unit`, `target_value`, `direction`, `period`, `active`; (angajman, kod) tekil | Değiştirilebilir / `SLA-` |
 | SLA Ölçümleri (`tdr_sla_measurements`) | Dönemlik gerçekleşen değer ve sonuç | `sla_id`, `period_start`, `actual_value`, `met` (sunucu), `source` (Elle, İçe aktarım, MCP), `note`, `recorded_by`, `recorded_at`; (SLA, dönem) tekil | Değiştirilebilir, silinemez / kodsuz |
 | İçe Aktarım Kayıtları ve Satırları (`tdr_import_batches`, `tdr_import_rows`) | SLA tanımı aktarımının sonucu | tür, dosya, özet, satır sonucu | Satırlar değişmez (bkz. Bölüm 01) |
+| Politika Parametreleri (`tdr_policies`) | Hedef tutmayan ölçümde olay | `sla.missed_event` (varsayılan açık) | Yönetici değiştirir (bkz. Bölüm 01) |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
@@ -190,7 +198,7 @@ flowchart TD
 - Liste süzgeçleri: SLA Tanımları'nda Angajman; SLA Ölçümleri'nde SLA ve Hedef tuttu.
 - Otomatik kontrol: "SLA hedefleri art arda kaçırılmıyor" (`supplier.sla`, PRF-İK-14); sonuç, sorgu özetiyle kanıt
   olarak kaydedilir (bkz. Bölüm 05).
-- Hedef tutmayan ölçüm bildirim, İşlerim kaydı veya performans olayı üretmez.
+- Hedef tutmayan ölçüm olay günlüğüne "SLA ihlali" olayı yazar ve `sla.missed` bildirimi üretir (PRF-İK-12a); İşlerim kaydı üretmez.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -200,6 +208,7 @@ flowchart TD
   sağlanır.
 - Aktarım (K-007): yalnızca SLA tanımı içe alınır; SLA tanımı ve ölçümleri dışa aktarım listesindedir.
 - Skor kartı (3.3) ve otomatik kontroller (Bölüm 05) ölçümleri okur.
+- Performans olay günlüğü (3.2): hedefi tutmayan ölçüm "SLA ihlali" olayını kendiliğinden yazar.
 
 ### Açık noktalar ve öneriler
 
@@ -213,10 +222,10 @@ flowchart TD
 - `PRF-AN-03` **[Risk]** Kaynak (Elle, İçe aktarım, MCP) insan kullanıcı için doğrulanmaz; kullanıcı formda "MCP"
   seçebilir ve kaynak izi güvenilmez olur. Öneri: kullanıcı oturumundaki kayıtta kaynağı sunucuda "Elle" yazın. **Giderildi (2026-12-07):** Kaynak sunucuda yazılır (K-052). Kullanıcı oturumundaki yeni ölçüm ve olayda kaynak Elle olur; kullanıcı MCP veya İçe aktarım gönderirse kayıt reddedilir. Arayüz kaynak alanını formda göstermez. MCP anahtarı yalnızca `source=mcp` ile yazar ve yalnızca kendi yazdığı kaydı değiştirir. Var olan kaydın kaynağı değiştirilemez.
 - `PRF-AN-04` **[Eksik]** Dönem başlangıcının SLA dönemine hizalanması, gelecekteki dönem, pasif SLA'ya ölçüm ve Yüzde
-  biriminde 0–100 aralığı denetlenmez. Öneri: `before_save` kancasında bu dört kuralı uygulayın.
+  biriminde 0–100 aralığı denetlenmez. Öneri: `before_save` kancasında bu dört kuralı uygulayın. **Giderildi (2026-12-09):** Pasif SLA'ya ve henüz başlamamış döneme ölçüm girilmez; dönem başlangıcı SLA dönemine hizalı olmalıdır (ayın, çeyreğin veya yılın ilk günü). Değer eksi olamaz, Yüzde biriminde 0–100 arasındadır; aynı aralık SLA hedef değerine ve ölçüm düzeltmesine de uygulanır (K-065 md. 1).
 - `PRF-AN-05` **[Eksik]** Hedef tutmayan ölçüm yalnızca otomatik kontrol çalıştırıldığında görünür; olay günlüğüne
   "SLA ihlali" düşmez, angajmanın iş sahibine bildirim gitmez. Öneri: hedef tutmayan ölçümde olay kaydı önerisi ve
-  bildirim olayı (ör. `sla.missed`) ekleyin.
+  bildirim olayı (ör. `sla.missed`) ekleyin. **Giderildi (2026-12-09):** Hedefi tutmayan ölçüm (düzeltmeyle hedefin altına düşen dahil) olay günlüğüne kendiliğinden "SLA ihlali" olayı yazar; referans SLA kodu ve dönemdir, aynı dönem için ikinci olay açılmaz. Angajmanın iş sahibine ve tedarikçinin ilişki sahibine yeni `sla.missed` bildirimi gider. Kurum olay yazmayı `sla.missed_event` parametresiyle kapatabilir; bildirim yine gider (K-065 md. 2).
 - `PRF-AN-06` **[Karar bekliyor]** SLA başarı göstergesinin renk eşikleri (%95, %85) arayüz kodunda sabittir; proje
   kuralı süreç eşiklerinin `policies` tablosunda tutulmasını ister. Öneri: `sla.rate_thresholds` politika parametresi.
 
@@ -258,7 +267,8 @@ flowchart TD
   B -->|Evet| C["MCP uygulaması: tedarikçiyi kaynak sistem kimliğiyle eşler"]
   C --> D["MCP uygulaması: olayı MCP kaynağı ve işlem anahtarıyla yazar"]
   B -->|Hayır| E["Birim Kullanıcısı: Performans Olayları ekranında olay açar"]
-  D --> F["Sistem: tür, önem, saat dilimli zaman ve kaynak beyanını denetler"]
+  D --> F["Sistem: tür, önem, saat dilimli zaman, kaynak beyanını ve referans tekilliğini denetler"]
+  S["Sistem: hedefi tutmayan SLA ölçümünden SLA ihlali olayı - 3.1"] --> F
   E --> G["Sistem: birim kapsamını denetler"]
   G --> F
   F --> H["Sistem: Kaydeden alanını yazar ve denetim izine kaydeder"]
@@ -268,11 +278,12 @@ flowchart TD
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
 | 1 | MCP uygulaması | Kaynak sistemdeki tedarikçi numarasıyla Kaynak sistem kimlikleri (`source_refs`) kaydından portal tedarikçisini bulur | MCP'ye okuma izni |
-| 2 | MCP uygulaması | `performance_events` kaydını `source=mcp` ve işlem anahtarıyla yazar | Kaynak beyanı, tekrar koruması, alan denetimi |
+| 2 | MCP uygulaması | `performance_events` kaydını `source=mcp` ve işlem anahtarıyla yazar | Kaynak beyanı, tekrar koruması, alan denetimi; aynı tedarikçide aynı referanslı olay varsa 409 ve var olan olayın numarası (PRF-İK-22a) |
 | 3 | Birim Kullanıcısı / Tedarikçi Yöneticisi / Yönetici | Firmalar ve tedarikçiler → Performans Olayları → + Yeni: Tedarikçi, Angajman, Olay türü, Önem, Olay zamanı, Açıklama, Referans | Tedarikçi seçicisinde yalnızca tedarikçi ilişkisi olan firmalar listelenir (arayüz); sunucu birim kapsamını denetler |
 | 4 | Sistem | — | Zamanı UTC'ye çevirir; Kaydeden'i yazar; denetim izine `CREATE` yazar |
 | 5 | Kaydı yazabilen kullanıcı | Gerekirse olayı düzenler | Kaydeden değişmez; değişiklik `UPDATE` olarak izlenir |
-| 6 | Sistem | — | Skor kartı son 12 ay olay sayılarını, pano yanıtı son 90 gün olay sayılarını türe göre döndürür |
+| 6 | Sistem | — | Skor kartı son 12 ay olay sayılarını türe ve öneme göre, pano yanıtı son 90 gün olay sayılarını türe göre döndürür; Firma 360 "Son 12 ay" bölümü olay özetini gösterir |
+| 7 | Sistem | — | Hedefi tutmayan SLA ölçümünden "SLA ihlali" olayını kendiliğinden yazar (Kaydeden `system`, kaynak ölçümün kaynağı; PRF-İK-22) |
 
 ### İş kuralları
 
@@ -284,7 +295,8 @@ flowchart TD
 | PRF-İK-19 | Kaydeden ilk kayıtta oturumdaki kullanıcıdır (MCP'de `mcp`), sonradan değiştirilemez. | Sistem otomatik yapar |
 | PRF-İK-20 | MCP anahtarı olayı yalnızca `source=mcp` beyanıyla ekler veya günceller. | Sistem engeller (K-008) |
 | PRF-İK-21 | Birim Kullanıcısı kapsamı: angajman seçiliyse angajmanın satın alan birimi, seçilmemişse tedarikçinin angajmanlarının satın alan birimleri. Angajmanı olmayan tedarikçiye Birim Kullanıcısı olay giremez. | Sistem engeller |
-| PRF-İK-22 | Hedef tutmayan SLA ölçümü için "SLA ihlali" olayının ayrıca açılması kullanıcıya bırakılmıştır. | Prosedürel |
+| PRF-İK-22 | Hedefi tutmayan SLA ölçümü "SLA ihlali" olayını kendiliğinden yazar (referans `<SLA kodu>:<dönem başlangıcı>`, Önem Orta, Kaydeden `system`); `sla.missed_event` kapalıysa olayı açmak kullanıcıya kalır (bkz. PRF-İK-12a). | Sistem otomatik yapar / Politika parametresi (K-065) |
+| PRF-İK-22a | Dış referans (ör. ITSM olay numarası) aynı tedarikçide tekildir; büyük/küçük harf ve Türkçe karakter farkı gözetilmez. Kaynağı ne olursa olsun (Elle, MCP) aynı referansla ikinci olay kaydedilmez; yanıt var olan olayın numarasını verir. Referanssız olay ve başka tedarikçideki aynı referans serbesttir. | Sistem engeller (409, K-065) |
 | PRF-İK-23 | Olay silinmez. | Sistem engeller (K-009) |
 
 ### Kabuller
@@ -297,7 +309,8 @@ flowchart TD
 ### Varsayımlar
 
 - `PRF-V-04` Tedarikçi kaynaklı olayların çoğu ITSM'den MCP ile gelir ve elle girenler aynı olayı ikinci kez girmez.
-  Geçersizse: aynı referans iki kez sayılır, skor kartındaki olay sayıları şişer.
+  Geçersizse: aynı referans iki kez sayılır, skor kartındaki olay sayıları şişer. K-065 ile aynı referans ikinci kez
+  kaydedilmez (PRF-İK-22a).
 - `PRF-V-05` Kaynak sistemdeki tedarikçi kimlikleri Kaynak sistem kimlikleri kaydında eşlenmiştir. Geçersizse: MCP
   olayı tedarikçiye bağlayamaz ve yazamaz; olay portalda görünmez.
 
@@ -308,6 +321,7 @@ flowchart TD
 - Birim dışı kayıt: "Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz" (403).
 - Kaydeden gönderilirse: "Bu alanlar sunucu tarafından yazılır: recorded_by".
 - MCP kaynak beyanı eksik: "MCP anahtarı yalnızca source=mcp ile kayıt yazabilir" (403).
+- Aynı referans: "Bu tedarikçide INC0042 referanslı olay zaten var (olay #12); aynı olayı ikinci kez kaydetmeyin, var olan kaydı güncelleyin" (409). Geri dönüş: iletideki olayı açıp güncellemek.
 
 ### Veri
 
@@ -319,8 +333,9 @@ flowchart TD
 
 - Denetim izi: `CREATE` / `UPDATE`; kaynak (`source`) ve dış referans (`reference`) alanları.
 - Liste süzgeçleri: Tedarikçi, Olay türü, Önem; angajman ayrıntısında ilişkili liste.
-- Skor kartı API'si son 12 ay, pano yanıtı son 90 gün olay sayılarını türe göre döndürür; Firma 360 ve Genel Bakış
-  bu sayıları göstermez.
+- Skor kartı API'si son 12 ay olay sayılarını türe ve öneme göre (`events`, `events_by_severity`, `events_total`),
+  pano yanıtı son 90 gün olay sayılarını türe göre döndürür. Firma 360 → Özet → "Son 12 ay" bölümü olay toplamını,
+  önem ve tür kırılımını ve "Olayları listele" bağlantısını gösterir; Genel Bakış göstermez.
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -338,9 +353,9 @@ flowchart TD
   süzme yalnızca arayüz seçicisindedir (K-044). Öneri: üç kaynakta `is_supplier` denetimi. **Giderildi (2026-12-07):**
   üç kaynak da sunucuda tedarikçi ilişkisi ister (`firms.require_supplier`).
 - `PRF-AN-09` **[Eksik]** Aynı dış referansla (ör. aynı olay numarası) ikinci olay engellenmez. Öneri: (kaynak,
-  referans) tekilliği veya MCP için `reference` ile eşleştirip güncelleme.
+  referans) tekilliği veya MCP için `reference` ile eşleştirip güncelleme. **Giderildi (2026-12-09):** Dış referans aynı tedarikçide tekildir (büyük/küçük harf farkı gözetilmez); elle veya MCP ile aynı referansla ikinci olay 409 alır ve ileti var olan olayın numarasını verir. MCP bu numarayla var olan olayı günceller; referanssız olaylar ve başka tedarikçideki aynı referans etkilenmez (K-065 md. 3).
 - `PRF-AN-10` **[Eksik]** Olay sayıları skor kartı ve pano yanıtında hesaplanır ama ekranda gösterilmez. Öneri: Firma 360
-  "Son 12 ay" bölümüne önem ve türe göre olay özeti ekleyin.
+  "Son 12 ay" bölümüne önem ve türe göre olay özeti ekleyin. **Giderildi (2026-12-09):** Firma 360 → Özet → "Son 12 ay" bölümü son 12 ayın olay toplamını, öneme ve türe göre sayılarını ve olay listesine bağlantıyı gösterir. Skor kartı yanıtına `events_by_severity` ve `events_total` eklendi (K-065 md. 4).
 
 ---
 
@@ -363,7 +378,8 @@ K-044.
 
 **Girdiler / çıktılar.**
 - Girdi: kriterler ve ağırlıklar, tedarikçi, isteğe bağlı angajman, dönem başı ve sonu, kriter başına puan ve not,
-  yorum; `review.cadence_months`, `schedule.warning_days`.
+  yorum, sonuç kararı ve eylem; `review.cadence_months`, `schedule.warning_days`, `review.require_all_criteria`,
+  `review.approval_outcomes`.
 - Çıktı: değerlendirme kaydı, ağırlıklı değerlendirme puanı (skor kartı), takvim satırı (Gecikti / Yaklaşıyor /
   Zamanında), GRC Takvimi'nde "Tedarikçi değerlendirmesi" olayı, otomatik kontrol sonucu.
 
@@ -371,13 +387,14 @@ K-044.
 
 | Rol | Bu süreçteki sorumluluğu | Sistem yetkisi |
 |---|---|---|
-| Yönetici | Kriterleri ve ağırlıkları tanımlar; sıklık politikasını belirler; değerlendirme yapar | Kriter yazma (`admin`), politika yazma, değerlendirme ve puan yazma |
-| Tedarikçi Yöneticisi | Takvimi izler, değerlendirme girer | Değerlendirme ve puan yazma; kriter ve politika okuma |
+| Yönetici | Kriterleri ve ağırlıkları tanımlar; sıklık, tamamlama ve onay politikasını belirler; değerlendirme yapar; başkasının onaya gönderdiği değerlendirmeyi onaylar veya iade eder | Kriter yazma (`admin`), politika yazma, değerlendirme ve puan yazma |
+| Tedarikçi Yöneticisi | Takvimi izler, değerlendirme girer; başkasının onaya gönderdiği değerlendirmeyi onaylar veya iade eder | Değerlendirme ve puan yazma; onay ve iade (`manage`, kendi değerlendirmesi hariç); kriter ve politika okuma |
 | Birim Kullanıcısı | Kendi biriminin tedarikçisini değerlendirir | Değerlendirme ve puan yazma; kapsam angajmanın veya tedarikçinin angajmanlarının satın alan birimi |
 | Denetçi, Görüntüleyici | Değerlendirmeleri ve takvimi inceler | Salt okuma |
 | MCP anahtarı | Takvimi okur | Takvim (`/schedule`) ve skor kartı okuma; değerlendirme kaynaklarına erişimi yok |
 | Değerlendiren (kayıt görevi, `reviewer`) | Değerlendirmeyi açan kişi | Sunucu ilk kayıtta yazar, değişmez; yetki vermez |
-| İlişki sahibi (firma kaydı görevi, `owner`) | Takvimde tedarikçinin sorumlusu olarak görünür | Yetki vermez; değerlendirmeyi kimin yapacağı sistemce atanmaz |
+| İlişki sahibi (firma kaydı görevi, `owner`) | Takvimde tedarikçinin sorumlusu olarak görünür; vadesi gelen değerlendirme İşlerim'ine ve günlük özetine düşer | Yetki vermez; değerlendirmeyi yazma yetkisi olan herkes açabilir |
+| Onaylayan (kayıt görevi, `approved_by`) | Onay bekleyen değerlendirmeyi onaylayan Tedarikçi Yöneticisi veya Yönetici | Sunucu yazar; değerlendirenden farklı olmalı (dört göz) |
 
 ### Süreç akışı
 
@@ -394,17 +411,27 @@ flowchart TD
   H --> I{"Puan 1-5 tamsayı ve kriter tekil mi?"}
   I -->|Hayır| H
   I -->|Evet| J["Sistem: puanı kaydeder ve denetim izine yazar"]
-  J --> K["Sistem: skor kartında ağırlıklı puanı, takvimde yeni vadeyi hesaplar"]
+  J --> T["Değerlendiren: sonuç kararını seçer, gerekirse eylemi yazar ve Tamamla der"]
+  T --> U{"Tüm etkin kriterler puanlı mı?"}
+  U -->|Hayır| H
+  U -->|Evet| V{"Karar onay istiyor mu?"}
+  V -->|Hayır| K["Sistem: tamamlar; skor kartında ağırlıklı puanı, takvimde yeni vadeyi hesaplar"]
+  V -->|Evet| W["Başka bir Tedarikçi Yöneticisi veya Yönetici: onaylar ya da gerekçeyle iade eder"]
+  W -->|Onay| K
+  W -->|İade| H
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
-| 1 | Yönetici | Yönetim → Değerlendirme Kriterleri: Ad, Ağırlık, Aktif | Kodu `KRT-nnnn` olarak üretir; yalnızca Yönetici yazar. Kurulumda beş öneri kriter gelir |
+| 1 | Yönetici | Yönetim → Değerlendirme Kriterleri: Ad, Ağırlık, Aktif | Kodu `KRT-nnnn` olarak üretir; yalnızca Yönetici yazar; ağırlık 1–100 tamsayı. Kurulumda beş öneri kriter gelir |
 | 2 | Yönetici | Yönetim → Politika Parametreleri → `review.cadence_months` ve `schedule.warning_days` | JSON biçimini denetler |
 | 3 | Tedarikçi Yöneticisi | Firmalar ve tedarikçiler → Değerlendirme takvimi; varsayılan görünüm yalnızca geciken ve yaklaşanlar, "Tüm tedarikçiler" ile hepsi | Vade, kalan gün, durum, "Hiç yapılmadı" işareti, ilişki sahibi |
-| 4 | Tedarikçi Yöneticisi / Birim Kullanıcısı / Yönetici | Satırdaki "Değerlendirme gir" veya Performans Değerlendirmeleri → + Yeni: Tedarikçi, Angajman, Dönem başlangıcı, Dönem bitişi, Yorum | Değerlendiren'i yazar; birim kapsamını denetler; tedarikçi seçicisi yalnızca tedarikçileri listeler (arayüz) |
-| 5 | Değerlendiren | Değerlendirme ayrıntısındaki Değerlendirme Puanları listesine kriter başına Puan ve Not ekler | 1–5 tamsayı; (değerlendirme, kriter) tekil; kapsam değerlendirme üzerinden |
-| 6 | Sistem | — | Firma 360 "Son 12 ay" Değerlendirme puanı göstergesi; takvimde vade son dönem bitişinden yeniden hesaplanır |
+| 3a | İlişki sahibi | İşlerim → "Değerlendirme vadesi gelen tedarikçilerim" | Sorumlu olduğu tedarikçilerde vadesi geçmiş veya yaklaşan, taslağı ya da onay bekleyeni olmayan satırlar; günlük iş özetine de girer (PRF-İK-28c) |
+| 4 | Tedarikçi Yöneticisi / Birim Kullanıcısı / Yönetici | Satırdaki "Değerlendirme gir" veya Performans Değerlendirmeleri → + Yeni: Tedarikçi, Angajman, Dönem başlangıcı, Dönem bitişi, Yorum | Değerlendiren'i yazar; birim kapsamını denetler; dönem bitişi başlangıçtan önce ve bugünden sonra olamaz; tedarikçi seçicisi yalnızca tedarikçileri listeler (arayüz) |
+| 5 | Değerlendiren | Değerlendirme ayrıntısındaki Değerlendirme Puanları listesine kriter başına Puan ve Not ekler | 1–5 tamsayı; (değerlendirme, kriter) tekil; pasif kritere puan girilmez; kapsam değerlendirme üzerinden |
+| 5a | Değerlendiren | **Tamamla**: Sonuç kararı (Devam, Geliştirme planı, Uyarı, Çıkış önerisi), Devam dışındaki kararda Eylem planı | Tüm etkin kriterler puanlı olmalı (`review.require_all_criteria`). Karar `review.approval_outcomes` listesindeyse durum Onay bekliyor olur, Tedarikçi Yöneticileri ve Yöneticilere `review.approval` bildirimi gider (`SUBMIT` izi); değilse tamamlanır (`COMPLETE` izi) |
+| 5b | Başka bir Tedarikçi Yöneticisi / Yönetici | İşlerim → "Onayımı bekleyen performans değerlendirmeleri" → değerlendirmede **Onayla** veya **İade et** (iade gerekçesi en az 10 karakter) | Değerlendiren kendi değerlendirmesine karar veremez. Onayla tamamlanır, Onaylayan ve zamanı yazılır (`APPROVE`); iade ile taslağa döner, not değerlendirenin İşlerim'inde görünür (`RETURN`). Değerlendirene ve ilişki sahibine `review.approval` bildirimi gider |
+| 6 | Sistem | — | Firma 360 "Son 12 ay" Değerlendirme puanı göstergesi; takvimde vade son tamamlanmış değerlendirmenin dönem bitişinden yeniden hesaplanır |
 | 7 | Sistem (otomatik kontrol) | — | Kritik tedarikçide son değerlendirme politikadaki süreden eskiyse "Kritik tedarikçi değerlendirmeleri zamanında" başarısız (bkz. Bölüm 05) |
 
 ### İş kuralları
@@ -412,10 +439,14 @@ flowchart TD
 | No | Kural | Uygulama |
 |---|---|---|
 | PRF-İK-24 | Kriterleri ve ağırlıklarını yalnızca Yönetici tanımlar; kod `KRT-0001` biçiminde sunucuda üretilir. Kurulumda adla tekil beş öneri kriter eklenir: Hizmet ve Ürün Kalitesi (3), Zamanında Teslim (3), İletişim ve Çözüm Hızı (2), Ticari Uyum (1), Güvenlik ve Uyum (2). | Yöneticinin tanımladığı veri (K-017) |
-| PRF-İK-25 | Değerlendirme bir tedarikçiye bağlıdır; Tedarikçi, Dönem başlangıcı ve Dönem bitişi zorunlu, Angajman isteğe bağlıdır. | Sistem engeller |
+| PRF-İK-24a | Kriter ağırlığı 1–100 aralığında tamsayıdır. Pasif kritere yeni puan girilmez; pasif kriter tamamlamada zorunlu sayılmaz, geçmiş puanlar korunur. | Sistem engeller (K-065) |
+| PRF-İK-25 | Değerlendirme bir tedarikçiye bağlıdır; Tedarikçi, Dönem başlangıcı ve Dönem bitişi zorunlu, Angajman isteğe bağlıdır. Dönem bitişi başlangıçtan önce ve bugünden sonra olamaz (ileri tarihli bitiş vadeyi ötelerdi). | Sistem engeller (K-065) |
 | PRF-İK-26 | Değerlendiren, kaydı açan oturum kullanıcısıdır; istemciden yazılamaz ve sonradan değişmez. | Sistem otomatik yapar |
 | PRF-İK-27 | Puan 1–5 aralığında tamsayıdır. | Sistem engeller |
 | PRF-İK-28 | Bir değerlendirmede her kriter en çok bir kez puanlanır. | Sistem engeller (409) |
+| PRF-İK-28a | Tamamlama için sonuç kararı (Devam, Geliştirme planı, Uyarı, Çıkış önerisi) zorunludur; Devam dışındaki kararda en az 10 karakterlik eylem planı yazılır. `review.require_all_criteria` açıksa (varsayılan) tüm etkin kriterler puanlanmış olmalıdır; kapalıysa en az bir puan yeter. | Sistem engeller / Politika parametresi (K-065) |
+| PRF-İK-28b | Karar `review.approval_outcomes` listesindeyse (varsayılan Geliştirme planı, Uyarı, Çıkış önerisi) değerlendirme Onay bekliyor olur; puanlar ve karar değişmez. Değerlendiren dışındaki bir Tedarikçi Yöneticisi veya Yönetici onaylar (tamamlanır) ya da en az 10 karakter gerekçeyle iade eder (taslağa döner). Takvim, skor kartı ve otomatik kontrol onay bekleyeni saymaz. Kurum listeyi değiştirebilir; boş liste onay adımını kaldırır. | Sistem engeller / Politika parametresi (K-065) |
+| PRF-İK-28c | İşlerim ve günlük özet: ilişki sahibine sorumlu olduğu tedarikçilerin vadesi geçmiş veya yaklaşan değerlendirmeleri (taslağı ya da onay bekleyeni olmayanlar; vadesi geçenler gecikmiş sayısına girer), değerlendirene taslak ve iade edilen değerlendirmeleri, onaylayabilenlere başkasının onay bekleyen değerlendirmeleri. Bildirim `review.approval`: onaya gönderimde onaylayabilenlere, onay ve iadede değerlendirene ve ilişki sahibine. | Sistem otomatik yapar (K-065) |
 | PRF-İK-29 | Birim Kullanıcısı kapsamı: değerlendirmede angajman seçiliyse angajmanın satın alan birimi, değilse tedarikçinin angajmanlarının satın alan birimleri; puanın kapsamı bağlı olduğu değerlendirmeden gelir. | Sistem engeller |
 | PRF-İK-30 | Skor kartı değerlendirme puanı = dönem bitişi son 12 ay içinde olan tüm değerlendirmelerin tüm puanları üzerinden Σ(puan × kriter ağırlığı) / Σ(kriter ağırlığı), iki basamak. Puanı olmayan değerlendirme sayılmaz. Firma 360 bu puanı 0–100 göstergeye (puan − 1) × 25 ile çevirir. | Sistem otomatik yapar |
 | PRF-İK-31 | Değerlendirme sıklığı kritikliğe göre `review.cadence_months` politikasındadır: Kritik 6, Önemli 12, Standart 24 ay. Yönetici değiştirir; değer 0 veya boşsa o seviye takvime girmez. | Politika parametresi (K-006) |
@@ -427,12 +458,12 @@ flowchart TD
 ### Kabuller
 
 - `PRF-KB-07` Kriterler kurum genelinde tek listedir; tedarikçi tipine, kritikliğe veya hizmet türüne göre ayrı kriter
-  seti yoktur. Pasif kriter yeni puanlamada engellenmez; yalnızca kullanıcı seçmemekle yükümlüdür.
+  seti yoktur. Pasif kritere yeni puan girilmez (K-065).
 - `PRF-KB-08` Değerlendirme ve anket sıklığı kodda değil politikadadır; kural değişikliği kod değişikliği istemez
   (K-006).
 - `PRF-KB-09` Tedarikçiye özgü takvim ve sayımlar yalnızca tedarikçi ilişkisi olan firmaları kapsar (K-044).
-- `PRF-KB-10` Değerlendirme ve puan kayıtları değiştirilebilir; değerlendirmenin "taslak / tamamlandı" durumu veya
-  onay adımı yoktur.
+- `PRF-KB-10` Değerlendirme taslak açılır; tamamlanan değerlendirme ve puanları değişmez (K-048). Sonuç kararına göre
+  dört göz onayı vardır; onay bekleyen değerlendirme de değişmez (PRF-İK-28b, K-065).
 
 ### Varsayımlar
 
@@ -447,6 +478,9 @@ flowchart TD
 ### İstisnalar ve hata durumları
 
 - Geçersiz puan: "Puan 1-5 aralığında tamsayı olmalı" (400).
+- Tamamlama: "outcome: Sonuç kararını seçin: …", "action_plan: Uyarı kararında yapılacak eylemi yazın (en az 10 karakter) …", "Tamamlamadan önce tüm etkin kriterleri puanlayın; eksik: …" (400).
+- Onay: onay bekleyen değerlendirmede değişiklik "Onay bekleyen değerlendirme ve puanları değiştirilemez …" (409); değerlendiren kendi değerlendirmesine karar verirse "… onaylayamaz veya iade edemez (dört göz) …" (403); iade notu kısa ise "note: İade gerekçesini yazın (en az 10 karakter) …" (400); onay beklemeyen değerlendirmeye karar 409.
+- Kriter ve dönem: "weight: Ağırlık 1–100 arasında tamsayı olmalı", "criterion_id: «…» kriteri pasif; pasif kritere puan girilmez", "period_end: Dönem bitişi dönem başlangıcından önce olamaz", "period_end: Dönem bitişi bugünden sonra olamaz …" (400).
 - Aynı kriter ikinci kez: "Kayıt çakışması veya geçersiz ilişki" (409); geri dönüş var olan puanı düzenlemek.
 - Tedarikçi Yöneticisi kriter yazarsa "Bu işlem için yetkiniz yok" (403).
 - Birim Kullanıcısı, angajmanı olmayan veya başka birimin tedarikçisini değerlendirirse "Yalnızca kendi biriminizin
@@ -458,20 +492,24 @@ flowchart TD
 | Kayıt (ekrandaki ad, `tdr_tablo`) | Amaç | Önemli alanlar | Değişmez mi / kod öneki |
 |---|---|---|---|
 | Değerlendirme Kriterleri (`tdr_review_criteria`) | Ağırlıklı kriter listesi | `name`, `weight` (tamsayı, varsayılan 1), `active` | Değiştirilebilir / `KRT-` |
-| Performans Değerlendirmeleri (`tdr_performance_reviews`) | Dönemlik değerlendirme | `supplier_id`, `engagement_id`, `period_start`, `period_end`, `comment`, `reviewer`, `created_at` | Değiştirilebilir, silinemez / kodsuz |
+| Performans Değerlendirmeleri (`tdr_performance_reviews`) | Dönemlik değerlendirme | `supplier_id`, `engagement_id`, `period_start`, `period_end`, `comment`, `reviewer`, `status` (Taslak, Onay bekliyor, Tamamlandı), `outcome` (Devam, Geliştirme planı, Uyarı, Çıkış önerisi), `action_plan`, `submitted_at`, `approved_by`, `approved_at`, `return_note`, `completed_at`, `created_at` | Taslakta değişir; onay bekleyen ve tamamlanan değişmez, silinemez / kodsuz |
 | Değerlendirme Puanları (`tdr_review_scores`) | Kriter başına puan | `review_id`, `criterion_id`, `score` (1–5), `note`; (değerlendirme, kriter) tekil | Değiştirilebilir / kodsuz |
-| Politika Parametreleri (`tdr_policies`) | Sıklık ve uyarı süresi | `review.cadence_months`, `schedule.warning_days` | Yönetici değiştirir (bkz. Bölüm 01) |
+| Politika Parametreleri (`tdr_policies`) | Sıklık, uyarı süresi, tamamlama ve onay | `review.cadence_months`, `schedule.warning_days`, `review.require_all_criteria` (açık), `review.approval_outcomes` (`["improve","warning","exit"]`) | Yönetici değiştirir (bkz. Bölüm 01) |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
-- Denetim izi: değerlendirme ve puan için `CREATE` / `UPDATE`.
+- Denetim izi: değerlendirme ve puan için `CREATE` / `UPDATE`; tamamlama `COMPLETE` veya onaya gönderme `SUBMIT`
+  (karar ve eylemle), `APPROVE`, `RETURN` (notla).
 - Skor kartı (`GET /suppliers/{id}/scorecard`): son 12 ay SLA başarısı, ağırlıklı değerlendirme puanı ve değerlendirme
-  sayısı, olay sayıları. Firma 360 → Özet → "Son 12 ay" bölümü yalnızca tedarikçi ilişkisi olan firmada görünür.
+  sayısı, türe ve öneme göre olay sayıları, son anket kampanyası puanı (3.6). Firma 360 → Özet → "Son 12 ay" bölümü
+  yalnızca tedarikçi ilişkisi olan firmada görünür.
 - Değerlendirme takvimi (`GET /schedule`): üst kartlar "Geciken değerlendirme", "Geciken anket", "Gözden geçirmesi geçen
   risk"; tabloda Tedarikçi, Kritiklik, İş ("… ayda bir"), Son yapılan, Vade, Durum. Takvim MCP anahtarına da açıktır.
 - GRC Takvimi: değerlendirme vadeleri "Tedarikçi değerlendirmesi" türüyle görünür (anket vadeleri görünmez).
 - Otomatik kontrol: `supplier.reviews` (PRF-İK-34), sonuç ve sorgu özeti kanıt olarak (bkz. Bölüm 05).
-- İşlerim'de veya bildirimde değerlendirme işi yoktur; değerlendirme kimseye atanmaz.
+- İşlerim: "Onayımı bekleyen performans değerlendirmeleri", "Taslak performans değerlendirmelerim" (iade notuyla),
+  "Değerlendirme vadesi gelen tedarikçilerim" (ilişki sahibine); günlük iş özetinde aynı üç bölüm. Bildirim olayı
+  `review.approval` (PRF-İK-28c).
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -489,12 +527,12 @@ flowchart TD
 - `PRF-AN-12` **[Eksik]** Tamamlanma denetimi yok: puansız değerlendirme takvimdeki vadeyi sıfırlar; etkin kriterlerin
   tümünün puanlanması zorunlu değildir; dönem bitişinin başlangıçtan sonra olması ve gelecekte olmaması denetlenmez
   (ileri tarihli dönem bitişi vadeyi öteler). Öneri: takvim ve kontrol yalnızca tüm etkin kriterleri puanlanmış
-  değerlendirmeyi saysın; tarih kuralları `before_save` kancasına eklensin.
+  değerlendirmeyi saysın; tarih kuralları `before_save` kancasına eklensin. **Giderildi (2026-12-09):** Değerlendirme yalnızca tüm etkin kriterler puanlanınca tamamlanır; takvim, skor kartı ve kontrol yalnızca tamamlanmış değerlendirmeyi saydığından puansız veya eksik değerlendirme vadeyi sıfırlamaz. Dönem bitişi başlangıçtan önce ve bugünden sonra olamaz. Kurum `review.require_all_criteria` parametresini kapatırsa en az bir puan yeter (K-065 md. 5).
 - `PRF-AN-13` **[Eksik]** Kriter ağırlığına alt sınır yoktur (0 veya eksi girilebilir) ve pasif kritere puan girilebilir.
-  Öneri: ağırlık ≥ 1; pasif kriter yeni puanda reddedilsin.
+  Öneri: ağırlık ≥ 1; pasif kriter yeni puanda reddedilsin. **Giderildi (2026-12-09):** Kriter ağırlığı 1–100 arasında tamsayı olmalıdır. Pasif kritere yeni puan girilmez; pasif kriter tamamlamada zorunlu sayılmaz, geçmiş puanlar korunur (K-065 md. 6).
 - `PRF-AN-14` **[Eksik]** Değerlendirmede dört göz, onay veya sonuç kararı (ör. geliştirme planı, uyarı, çıkış önerisi)
   yoktur; değerlendirme kimseye atanmaz ve İşlerim'e düşmez. Öneri: ISO 9001 md. 8.4 gereği değerlendirme sonucuna göre
-  eylem alanı, ilişki sahibine atama ve Tedarikçi Yöneticisi onayı.
+  eylem alanı, ilişki sahibine atama ve Tedarikçi Yöneticisi onayı. **Giderildi (2026-12-09):** Tamamlamada sonuç kararı (Devam, Geliştirme planı, Uyarı, Çıkış önerisi) zorunludur; Devam dışındaki kararda eylem planı yazılır. `review.approval_outcomes` listesindeki kararlar (varsayılan: Devam dışındakiler; kurum değiştirebilir) değerlendiren dışındaki bir Tedarikçi Yöneticisi veya Yöneticinin onayını bekler, iade gerekçeyle taslağa döner ve `review.approval` bildirimi gider. İlişki sahibinin İşlerim'inde sorumlu olduğu tedarikçilerin vadesi gelen değerlendirmeleri, onaylayabilenlerin İşlerim'inde onay bekleyenler görünür (K-065 md. 7).
 - `PRF-AN-15` **[Risk]** `review.cadence_months`, `survey.cadence_months` ve `schedule.warning_days` için politika
   doğrulayıcısı yoktur; geçersiz biçim takvimi sessizce boşaltır veya hataya düşürür. Öneri: `POLICY_RULES` içine
   seviye anahtarlı, 1–60 ay tamsayı doğrulayıcısı. **Giderildi (2026-12-07):** `review.cadence_months` ve `survey.cadence_months` için doğrulayıcı eklendi: boş olmayan eşleme, anahtarlar `critical`, `important`, `standard`, değerler 1–60 tamsayı (K-052). `schedule.warning_days` 1–365 tamsayı olmalıdır. Geçersiz değer kaydedilmez; Yönetici kılavuzu biçimi anlatır.
@@ -566,7 +604,7 @@ flowchart TD
 | 4 | Tedarikçi Yöneticisi | Soruyu ↑ / ↓ ile taşır, bölümler arası taşır | Sıralama tek istekte; yalnızca bu şablonun etkin soruları |
 | 5 | Tedarikçi Yöneticisi | "Kaldır" / "Geri al" | Soru silinmez; Kaldırıldı işaretlenir; kaldırılan soru yanıta, sonuca ve kopyaya girmez |
 | 6 | Tedarikçi Yöneticisi | "Önizle" | Kaydetmeyen form; koşullar canlı uygulanır |
-| 7 | Tedarikçi Yöneticisi | "Yayımla" (onay iletisiyle) veya "Kampanya başlat" | Yayımlama: yalnızca taslak ve en az bir etkin soru; `PUBLISH` izi. Kampanya açılışı da yayımlar (3.5) |
+| 7 | Tedarikçi Yöneticisi | "Yayımla" (onay iletisiyle) veya "Kampanya başlat" | Yayımlama: yalnızca taslak ve en az bir etkin soru; `PUBLISH` izi. Aynı kodun yayımda önceki sürümü varsa pencerede "Önceki yayımlanmış sürümü kullanımdan kaldır" seçeneği çıkar (işaretli gelir; PRF-İK-49a). Kampanya açılışı da yayımlar (3.5) |
 | 8 | Tedarikçi Yöneticisi | Yayımlanmış şablonda "Yeni sürüm oluştur" | Aynı kod, sürüm = en büyük + 1, Önceki sürüm bağı; bölümler, etkin sorular, koşullar ve risk ayarları kopyalanır; `COPY` izi |
 | 9 | Tedarikçi Yöneticisi (yalnızca API) | Şablonu kullanımdan kaldırır | Durum Kullanımdan kalktı; `RETIRE` izi |
 
@@ -580,14 +618,14 @@ stateDiagram-v2
   [*] --> draft : Yeni şablon veya yeni sürüm
   draft --> published : Yayımla veya kampanya açılışı
   draft --> retired : Kullanımdan kaldır
-  published --> retired : Kullanımdan kaldır
+  published --> retired : Kullanımdan kaldır veya yeni sürüm yayımında seçenek
 ```
 
 | Durum (ekrandaki ad) | Anlamı | Kim geçirir | Koşul / kural |
 |---|---|---|---|
 | Taslak | Şablon, bölüm ve sorular düzenlenebilir | Oluşturan (Tedarikçi Yöneticisi, Yönetici) | Yeni şablon ve her yeni sürüm taslak başlar |
 | Yayında | Soru seti donmuştur; kampanyada kullanılır | Tedarikçi Yöneticisi, Yönetici ("Yayımla"); sistem (kampanya açılışı) | En az bir etkin (kaldırılmamış) soru |
-| Kullanımdan kalktı | Yeni kampanyada kullanılamaz | Tedarikçi Yöneticisi, Yönetici (yalnızca API) | Her durumdan geçilir; geri dönüş yolu yoktur |
+| Kullanımdan kalktı | Yeni kampanyada kullanılamaz | Tedarikçi Yöneticisi, Yönetici (kurucudaki **Kullanımdan kaldır** düğmesi veya yeni sürümü yayımlarken "önceki sürümü kaldır" seçeneği) | Her durumdan geçilir; geri dönüş yolu yoktur |
 
 ### İş kuralları
 
@@ -607,6 +645,7 @@ stateDiagram-v2
 | PRF-İK-47 | Yayımlama yalnızca Taslak şablonda ve en az bir etkin soru varken yapılır. | Sistem engeller |
 | PRF-İK-48 | Kampanya açılışı, bağlı taslak şablonu kendiliğinden yayımlar (dondurur). | Sistem otomatik yapar |
 | PRF-İK-49 | Yeni sürüm aynı kodu, en büyük sürüm + 1 numarasını ve önceki sürüm bağını alır; içerik kopyalanır, yeni sürüm Taslak açılır. Önceki sürüm Yayında kalır. "Farklı şablon olarak kopyala" (`as_new`) sunucuda üretilen yeni kodla sürüm 1 açar; istekte kod gönderilirse reddedilir (K-017, K-060). | Sistem otomatik yapar |
+| PRF-İK-49a | Yeni sürüm yayımlanırken "önceki sürümü kullanımdan kaldır" seçilirse (`retire_previous: true`) aynı kodun daha küçük numaralı yayımda sürümleri Kullanımdan kalktı olur; her birine yerine geçen sürümle `RETIRE` izi yazılır, açık kampanyaları sürer (PRF-İK-50). Seçilmezse önceki sürüm Yayında kalır; pencerede seçenek işaretli gelir. | Sistem otomatik yapar (K-065) |
 | PRF-İK-50 | Kullanımdan kalkmış şablonla kampanya oluşturulamaz ve bu şablona bağlı kampanya kaydedilemez (açık kampanyanın düzenlenmesi dahil). | Sistem engeller |
 | PRF-İK-51 | Yayımlama, yeni sürüm, sıralama ve kullanımdan kaldırma yalnızca kullanıcı oturumuyla ve Tedarikçi Yöneticisi / Yönetici yetkisiyle yapılır. | Sistem engeller |
 | PRF-İK-52 | Kurulumda iki başlangıç şablonu adla tekil olarak Taslak eklenir: "Tedarikçi Memnuniyet Anketi" (Memnuniyet; 2 bölüm, 6 soru; "Taahhüt edilen sürelere uyum" Performans < 50 risk eşikli, bir tavsiye ve bir isteğe bağlı metin sorusu) ve "Tedarikçi Risk Değerlendirme Anketi" (Risk değerlendirme; 2 bölüm, 5 soru; tümü Süreklilik, Yoğunlaşma, Bilgi güvenliği veya Uyum kategorili, eşik 50; biri olumsuz soru). | Sistem otomatik yapar (öneri; düzenlenebilir) |
@@ -654,7 +693,7 @@ stateDiagram-v2
 ### Kontroller, izlenebilirlik ve raporlama
 
 - Denetim izi: şablon, bölüm, soru ekleme ve güncellemesi `CREATE` / `UPDATE`; özel işlemler `PUBLISH`, `COPY`
-  (kaynak ve sürüm bilgisiyle), `REORDER`, `RETIRE`.
+  (kaynak ve sürüm bilgisiyle), `REORDER`, `RETIRE` (yeni sürümle kaldırmada yerine geçen şablonla).
 - Sürüm izi: Önceki sürüm (`parent_id`) bağı ve kurucudaki "Önceki sürüm" bağlantısı.
 - Kurucu göstergeleri: durum, amaç, etkin soru sayısı; soru kartında tür, Zorunlu / İsteğe bağlı, Ağırlık, Koşul,
   "Risk: «kategori» < «eşik»", Kaldırıldı rozetleri.
@@ -675,7 +714,7 @@ stateDiagram-v2
   salt okunur yapın. **Giderildi (2026-12-07):** Koşulun kaynağı aynı şablonda etkin ve yanıtlayana daha önce gösterilen soru olmalıdır (bölüm sırası, bölümsüz sorular en sonda, sonra soru sırası); kaynak hep önce geldiği için döngü oluşamaz (K-052). Başka bir sorunun koşulunda kullanılan soru kaldırılamaz; soru kodu ilk kayıttan sonra değişmez. Sıralama yeni koşul hatası doğuramaz. Yayımlama ve taslak şablonla kampanya açılışı koşulları yeniden denetler ve sorunlu soruyu iletide gösterir.
 - `PRF-AN-21` **[Eksik]** Yeni sürüm yayımlanınca önceki sürüm kendiliğinden kullanımdan kalkmaz; aynı kodun birden çok
   yayımda sürümü kampanya seçicisinde yan yana görünür. Öneri: yeni sürüm yayımlanırken öncekini kullanımdan kaldırma
-  seçeneği.
+  seçeneği. **Giderildi (2026-12-09):** Aynı kodun yayımda olan önceki sürümü varsa Yayımla penceresi "önceki yayımlanmış sürümü kullanımdan kaldır" seçeneğini işaretli gösterir; seçilirse önceki sürümler Kullanımdan kalktı olur ve denetim izine yerine geçen sürümle yazılır. Seçenek kaldırılırsa (API'de `retire_previous` verilmezse) önceki sürüm Yayında kalır; açık kampanyalar her durumda sürer (K-065 md. 8).
 - `PRF-AN-22` **[Risk]** Kullanımdan kaldırma arayüzde yoktur (yalnızca API). Kaldırılan şablona bağlı açık kampanya
   düzenlenemez (ör. kapanış tarihi uzatılamaz), buna karşılık taslak kampanya kaldırılmış şablonla açılabilir; durum
   kontrolü yapılmadan kaldırılmış şablon yeniden "kaldırılır". Öneri: kural tutarlı olsun (kaldırma yalnızca yeni
@@ -725,7 +764,7 @@ flowchart TD
   A["Tedarikçi Yöneticisi: takvimde vadesi gelen tedarikçileri görür"] --> B["Tedarikçi Yöneticisi: şablondan kampanya oluşturur"]
   B --> C["Sistem: KMP kodu, sahip, anonimlik tuzu, Taslak durumu"]
   C --> D{"Değerlendirilen Yok mu?"}
-  D -->|Hayır| E["Tedarikçi Yöneticisi: tedarikçi veya angajman hedeflerini seçer ya da kritikliğe göre toplu ekler"]
+  D -->|Hayır| E["Tedarikçi Yöneticisi: tedarikçi veya angajman hedeflerini seçer ya da süzgeçle toplu ekler"]
   D -->|Evet| F{"Katılım davetli mi?"}
   E --> F
   F -->|Evet| G["Tedarikçi Yöneticisi: kullanıcıları hedeflere davet eder"]
@@ -734,7 +773,7 @@ flowchart TD
   H --> I{"Şablonda soru, gereken hedef ve davet var mı?"}
   I -->|Hayır| E
   I -->|Evet| J["Sistem: taslak şablonu yayımlar, kampanyayı Açık yapar"]
-  J --> K["Sistem: davetlilere Anketlerim, İşlerim ve günlük özette gösterir"]
+  J --> K["Sistem: davetlilere davet bildirimi gönderir; Anketlerim, İşlerim ve günlük özette gösterir; kapanıştan önce hatırlatır"]
   K --> L["Tedarikçi Yöneticisi: süre bitince Kampanyayı kapat"]
   L --> M["Sistem: Kapalı yapar, yanıt kabul etmez, sonuçları korur"]
 ```
@@ -743,10 +782,10 @@ flowchart TD
 |---|---|---|---|
 | 1 | Tedarikçi Yöneticisi | Değerlendirme takviminde "Memnuniyet anketi" satırlarını görür ("Kampanyalar" bağlantısı) | Vade: son gönderilmiş anket yanıtı (yoksa kayıt tarihi) + `survey.cadence_months` |
 | 2 | Tedarikçi Yöneticisi / Yönetici | Anket Kampanyaları → + Yeni veya şablonda "Kampanya başlat": Ad, Şablon, Değerlendirilen, Katılım, Anonim, Sonuç için en az yanıt, Açılış ve Kapanış tarihi, Dönem başı ve sonu, Sahip, Açıklama | Kullanımdan kalkmış şablonu listelemez ve reddeder; tarih ve eşik kuralları; `KMP-nnnn`, gizli tuz |
-| 3 | Tedarikçi Yöneticisi | Değerlendirilenler sekmesi: "+ Seçerek ekle" veya "Tüm kritik tedarikçiler" / "Tüm önemli tedarikçiler" | Seçicide yalnızca aktif tedarikçiler (arayüz); kritiklikle eklemede sunucu tedarikçi ilişkisini ve Aktif durumu süzer; var olan hedef atlanır, "n eklendi, m zaten vardı" |
-| 4 | Tedarikçi Yöneticisi | Davetliler sekmesi → "+ Davet et": kişi dizininden seçim ve/veya elle kullanıcı adları; değerlendirecekleri tedarikçiler (seçilmezse tümü) | Kişi × hedef başına davet; yinelenen atlanır; `INVITE` izi |
-| 5 | Tedarikçi Yöneticisi | "Kampanyayı aç" (onay iletisi: şablon dondurulur) | Açılış koşulları (PRF-İK-61); taslak şablonu yayımlar; `OPEN` izi |
-| 6 | Sistem | — | Davetliye Anketlerim'de "Yeni" kartı, İşlerim'de "Yanıt bekleyen anketler", günlük iş özetinde "Anketler" bölümü |
+| 3 | Tedarikçi Yöneticisi | Değerlendirilenler sekmesi: "+ Seçerek ekle", "+ Süzgeçle ekle" (tedarikçi kritikliği, segment, tedarikçi tipi, satın alan / kullanan birim, angajman kritikliği, anket vadesi; "Eşleşenleri göster" ile ön izleme), "Tüm kritik tedarikçiler" / "Tüm önemli tedarikçiler" veya "Anket vadesi gelenler" | Seçicide yalnızca aktif tedarikçiler (arayüz); süzgeçle eklemede sunucu tedarikçi ilişkisini ve Aktif durumu süzer (PRF-İK-57); var olan hedef atlanır, "n eklendi, m zaten vardı" |
+| 4 | Tedarikçi Yöneticisi | Davetliler sekmesi → "+ Davet et": kişi dizininden seçim ve/veya elle kullanıcı adları; değerlendirecekleri tedarikçiler (seçilmezse tümü) | Davetli etkin platform kullanıcısı olmalı, biri bile eşleşmezse hiçbir davet eklenmez (PRF-İK-59); kişi × hedef başına davet; birim verilmezse kişinin tek birimi; yinelenen atlanır; `INVITE` izi; kampanya açıksa yeni davetliye `survey.invited` |
+| 5 | Tedarikçi Yöneticisi | "Kampanyayı aç" (onay iletisi: şablon dondurulur) | Açılış koşulları (PRF-İK-61); taslak şablonu yayımlar; `OPEN` izi; bekleyen davetlilere `survey.invited` bildirimi (PRF-İK-65a) |
+| 6 | Sistem | — | Davetliye Anketlerim'de "Yeni" kartı, İşlerim'de "Yanıt bekleyen anketler", günlük iş özetinde "Anketler" bölümü; kapanışa `survey.reminder_days` gün kala yanıtlamamış davetliye `survey.reminder` |
 | 7 | Tedarikçi Yöneticisi | Açıkken Ayarlar → Düzenle: yalnızca Ad, Açıklama, Kapanış tarihi, Sahip, Sonuç için en az yanıt; gerekirse yeni hedef ve davet ekler | Diğer alanlar 409 ile reddedilir |
 | 8 | Tedarikçi Yöneticisi | "Kampanyayı kapat" (onay iletisi) | Yalnızca Açık kampanya; `CLOSE` izi; yanıtlar ve sonuçlar korunur |
 
@@ -776,18 +815,19 @@ Geçişi yalnızca sistem yapar.
 | No | Kural | Uygulama |
 |---|---|---|
 | PRF-İK-53 | Kampanya kodu `KMP-0001` biçiminde sunucuda üretilir; sahip verilmezse oluşturan yazılır; her kampanyaya özgü gizli anonimlik tuzu sunucuda üretilir. Durum, açılış ve kapanış zamanı ve tuz istemciden yazılamaz. | Sistem otomatik yapar (K-017) |
-| PRF-İK-54 | Değerlendirilen: Yok (bağımsız anket), Tedarikçi, Angajman (sunucu varsayılanı Yok, arayüz varsayılanı Tedarikçi). Katılım: Yalnızca davetliler, Tüm kullanıcılar. Anonim 0 veya 1. Sonuç için en az yanıt 1–100 (varsayılan 3). Kapanış tarihi açılıştan önce olamaz. | Sistem engeller |
+| PRF-İK-54 | Değerlendirilen: Yok (bağımsız anket), Tedarikçi, Angajman (sunucu varsayılanı Yok, arayüz varsayılanı Tedarikçi). Katılım: Yalnızca davetliler, Tüm kullanıcılar. Anonim 0 veya 1. Sonuç için en az yanıt 1–100 (varsayılan 3). Kapanış tarihi açılıştan önce, dönem sonu dönem başından önce olamaz. | Sistem engeller (dönem: K-065) |
 | PRF-İK-55 | Açılmış kampanyada yalnızca Ad, Açıklama, Kapanış tarihi, Sahip ve Sonuç için en az yanıt değişir; Kapalı kampanya arayüzde düzenlenemez. | Sistem engeller |
 | PRF-İK-56 | Hedef kuralları: Kapalı kampanyaya hedef eklenmez; bağımsız ankette hedef olmaz; Angajman konulu kampanyada angajman zorunludur ve tedarikçi angajmandan alınır; Tedarikçi konulu kampanyada angajman seçilmez; aynı hedef ikinci kez eklenmez. | Sistem engeller |
-| PRF-İK-57 | Toplu hedefleme: seçili tedarikçi veya angajman listesi ve/veya kritiklik seviyesi. Kritiklikle eklemede Tedarikçi konusunda tedarikçi ilişkisi olan ve tedarikçi durumu Aktif firmalar, Angajman konusunda bu kritiklikteki tedarikçilerin Aktif angajmanları alınır. Var olan hedef atlanır ve sayısı döner. | Sistem otomatik yapar (K-044) |
+| PRF-İK-57 | Toplu hedefleme: seçili tedarikçi veya angajman listesi ve/veya süzgeç. Süzgeçler birlikte (VE) uygulanır: tedarikçi kritikliği (`tier`), segment, tedarikçi tipi (`type_id`), satın alan veya kullanan birim (`org_unit_id`: angajmanın birimi ya da angajmanı kullanan birim), angajman kritikliği (`criticality`) ve `due` (değerlendirme takviminde anket vadesi geçmiş veya `schedule.warning_days` içinde). Tedarikçi konusunda tedarikçi ilişkisi olan ve tedarikçi durumu Aktif firmalar alınır; birim ve angajman kritikliği tedarikçinin bitmemiş bir angajmanında aranır. Angajman konusunda eşleşen tedarikçilerin Aktif angajmanları alınır. `preview: true` eklemeden eşleşenleri döner. Var olan hedef atlanır ve sayısı döner. | Sistem otomatik yapar (K-044, K-065) |
 | PRF-İK-58 | Davet: kullanıcı adı listesi × hedefler (hedef seçilmezse kampanyanın tüm hedefleri); konu varsa hedefsiz davet olmaz, bağımsız ankette hedefli davet olmaz; hedef kampanyaya ait olmalıdır; Kapalı kampanyaya davet eklenmez; aynı kişi aynı hedef için ikinci kez davet edilmez (toplu davette atlanır). | Sistem engeller / otomatik yapar |
-| PRF-İK-59 | Davetin kullanıcı adının platformda var ve etkin olduğu denetlenmez; davetteki birim alanı yalnızca saklanır. | Prosedürel |
+| PRF-İK-59 | Davetli etkin bir platform kullanıcısı olmalıdır; görünen ad veya e-posta kullanıcı adına çevrilir. Listede bir kişi bile eşleşmezse (yok, devre dışı, birden çok eşleşme) hiçbir davet eklenmez ve ileti kişileri sayar. Davette birim verilmezse kişinin tek birimi yazılır (birden çok birimi varsa boş kalır); birim, sonuçtaki birim kırılımında kullanılır (3.6). | Sistem engeller / otomatik yapar (K-065) |
 | PRF-İK-60 | Hedef ve davet, kampanya Taslak veya Açık iken eklenebilir. | Sistem otomatik yapar |
 | PRF-İK-61 | Açılış yalnızca Taslak kampanyada; şablonda etkin soru, konu varsa en az bir hedef, davetli katılımda en az bir davet gerekir. | Sistem engeller |
 | PRF-İK-62 | Kampanya Açık durumda ve bugün açılış tarihi ile kapanış tarihi (dahil) arasındaysa yanıtlanabilir; tarih verilmemişse sınır yoktur. Kapanış tarihi geçince durum Açık kalır ama yanıt kabul edilmez. | Sistem engeller |
 | PRF-İK-63 | Kapatma elle yapılır ve yalnızca Açık kampanyada geçerlidir. | Sistem engeller |
 | PRF-İK-64 | Anonim kampanyada yanıt kişiyle ve davetle bağlanmaz; davet durumu (kim yanıtladı) görünür. Kişi anahtarı kampanya tuzu, kullanıcı adı ve hedeften SHA-256 ile üretilir. | Sistem otomatik yapar |
-| PRF-İK-65 | Davetli katılımda, Açık kampanyadaki bekleyen davetler davetlinin İşlerim listesinde ve günlük iş özetinde ("Anketler") görünür; ayrı davet veya hatırlatma iletisi gönderilmez. Tüm kullanıcılar katılımlı kampanya İşlerim'e girmez, yalnızca Anketlerim'de ve menü sayacında görünür. | Sistem otomatik yapar (K-024) |
+| PRF-İK-65 | Davetli katılımda, Açık kampanyadaki bekleyen davetler davetlinin İşlerim listesinde ve günlük iş özetinde ("Anketler") görünür. Tüm kullanıcılar katılımlı kampanya İşlerim'e girmez, yalnızca Anketlerim'de ve menü sayacında görünür. | Sistem otomatik yapar (K-024) |
+| PRF-İK-65a | Davet bildirimi `survey.invited`: kampanya açılınca bekleyen davetlilere, açık kampanyaya sonradan eklenen davetliye; kişi başına bir ileti (birden çok hedef olsa da), açılış ileride ise başlama tarihiyle. Taslak kampanyada ileti gitmez. Hatırlatma `survey.reminder`: davetli katılımlı açık kampanyada kapanışa `survey.reminder_days` gün (varsayılan 3; 0 kapatır) veya daha az kala, yanıtlamamış davetliye sabah işinde; kişi ve kapanış tarihi başına bir kez, kapanış uzatılırsa yeniden. | Sistem otomatik yapar / Politika parametresi (K-065) |
 | PRF-İK-66 | Anket sıklığı kritikliğe göre `survey.cadence_months` politikasındadır: Kritik 12, Önemli 12, Standart 24 ay. Vade, tedarikçiyi hedef alan son gönderilmiş yanıttan (amaçtan bağımsız: memnuniyet, risk değerlendirme veya başka amaçlı her anket sayılır; yoksa ilişkinin başlangıcından) hesaplanır; durum kuralları PRF-İK-32 ile aynıdır. Takvimde iş "Tedarikçi anketi", parametre açıklaması "tedarikçi anketi sıklığı" adını taşır (K-060). | Politika parametresi (K-006) |
 | PRF-İK-67 | "Kritik tedarikçiler periyodik ankete konu" kontrolü: aktif ve kritik her tedarikçide son `survey.cadence_months.critical` × 30,44 gün içinde gönderilmiş anket yanıtı yoksa başarısız. | Sistem uyarır / işaretler (K-015) |
 
@@ -797,8 +837,8 @@ Geçişi yalnızca sistem yapar.
   şablonu dondurur.
 - `PRF-KB-16` Anketi tedarikçi değil, tedarikçiyle çalışan iç kullanıcılar yanıtlar; "değerlendirilen" tedarikçi veya
   angajmandır, yanıtlayan kurum çalışanıdır.
-- `PRF-KB-17` Hedefleme kritiklik seviyesi ve elle seçimle yapılır; anket takvimi ile kampanya arasında otomatik bağ
-  yoktur, kampanya kullanıcı kararıyla açılır.
+- `PRF-KB-17` Hedefleme elle seçimle veya süzgeçle (kritiklik, segment, tip, birim, angajman kritikliği, anket vadesi)
+  yapılır; anket takvimi kampanyayı kendiliğinden açmaz, "Anket vadesi gelenler" yalnızca hedef ekler.
 - `PRF-KB-18` Anonimlik yanıt içeriğinin kişiyle eşleşmemesidir; katılım (kimin yanıtladığı) yanıt oranı ve takip için
   görünür kalır (arayüz bunu Davetliler sekmesinde belirtir).
 
@@ -808,7 +848,8 @@ Geçişi yalnızca sistem yapar.
   kendisinden öz değerlendirme veya soru formu toplamak için dış kullanıcı, bağlantıyla yanıt ve kimlik doğrulama
   gerekir; bugünkü model bunu desteklemez.
 - `PRF-V-12` Davet edilen kullanıcı adları platform kullanıcı adlarıyla birebir aynıdır (Entra'da dizinden seçilen ad).
-  Geçersizse: davetli anketi Anketlerim'de göremez, yanıt oranı yapay olarak düşer ve hata iletisi üretilmez.
+  Geçersizse: davetli anketi Anketlerim'de göremez, yanıt oranı yapay olarak düşer ve hata iletisi üretilmez. K-065
+  ile davette doğrulanır (PRF-İK-59).
 - `PRF-V-13` Kampanya sahibi süreyi izler ve kampanyayı kapatır. Geçersizse: kampanyalar Açık kalır, bekleyen davetler
   kapanış tarihinden sonra da İşlerim'de ve günlük özette görünür.
 
@@ -823,7 +864,11 @@ Geçişi yalnızca sistem yapar.
   eklemede 409, toplu eklemede atlanır).
 - Davet: "respondents kullanıcı adları listesi olmalı", "Önce değerlendirilecek tedarikçileri ekleyin", "Kapalı
   kampanyaya davet eklenemez", "Tedarikçi anketinde davet bir hedefe bağlanır (target_id)", "Bağımsız ankette hedef
-  olmaz", "Hedef bu kampanyaya ait değil", "Bu kişi bu hedef için zaten davetli".
+  olmaz", "Hedef bu kampanyaya ait değil", "Bu kişi bu hedef için zaten davetli", "respondents: Davet edilemeyen
+  kişiler: …; hiçbir davet eklenmedi." (400).
+- Süzgeç: "segment şunlardan biri olmalı: …" (aynı biçim `tier`, `criticality`), "type_id kayıt numarası olmalı",
+  "Hedef seçin: tedarikçi / angajman listesi veya süzgeç …" (400). Dönem: "period_end: Değerlendirilen dönemin sonu
+  başından önce olamaz".
 - Açma: "Kampanya '«durum»' durumunda; açılamaz", "Şablonda soru yok", "Değerlendirilecek en az bir tedarikçi ekleyin",
   "Davetli katılımda en az bir kişiyi davet edin". Arayüz taslak kampanyada eksikleri "Açmadan önce: …" notuyla
   listeler.
@@ -836,7 +881,7 @@ Geçişi yalnızca sistem yapar.
 | Anket Kampanyaları (`tdr_survey_campaigns`) | Şablonun uygulanması | `template_id`, `subject`, `audience`, `anonymous`, `min_responses`, `opens_on`, `closes_on`, `period_start`, `period_end`, `owner`, `status`, `opened_at`, `closed_at`, `salt` | Açıldıktan sonra sınırlı değişir / `KMP-` |
 | Değerlendirilen Tedarikçiler (`tdr_survey_targets`) | Kampanyanın değerlendirdiği tedarikçi veya angajman | `campaign_id`, `supplier_id`, `engagement_id` | Güncelleme uç noktası yok / kodsuz |
 | Anket Davetleri (`tdr_survey_invitations`) | Kişi × hedef daveti | `campaign_id`, `respondent`, `target_id`, `org_unit_id`, `status` (Bekliyor, Yanıtlandı), `answered_at` | Güncelleme uç noktası yok; durumu sistem değiştirir / kodsuz |
-| Politika Parametreleri (`tdr_policies`) | Anket sıklığı | `survey.cadence_months`, `schedule.warning_days` | Yönetici değiştirir |
+| Politika Parametreleri (`tdr_policies`) | Anket sıklığı ve hatırlatma | `survey.cadence_months`, `schedule.warning_days`, `survey.reminder_days` (3) | Yönetici değiştirir |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
@@ -856,22 +901,23 @@ Geçişi yalnızca sistem yapar.
 
 - Firma kritikliği, tedarikçi durumu ve tedarikçi ilişkisi (Bölüm 02) hedeflemeyi belirler.
 - Kişi dizini (`/directory`, bkz. Bölüm 01) davet penceresine kullanıcı listesini sağlar.
-- Bildirim yalnızca günlük iş özetiyle (kanal Bölüm 01); ankete özgü bildirim olayı yoktur. MCP yalnızca takvimi okur.
+- Bildirim (kanal Bölüm 01): `survey.invited`, `survey.reminder` (PRF-İK-65a), `survey.closed` ve günlük iş özeti.
+  MCP yalnızca takvimi okur.
 
 ### Açık noktalar ve öneriler
 
 - `PRF-AN-23` **[Eksik]** Hedefleme yalnızca kritiklik ve elle seçimle yapılır; tedarikçi tipi, segment, satın alan
   birim, angajman kritikliği veya "anket vadesi gelenler" ile hedefleme yoktur; arayüz yalnızca kritik ve önemli
-  kısayolunu sunar. Öneri: takvimden "vadesi gelenleri hedefle" ve tip/segment/birim süzgeçli toplu ekleme.
+  kısayolunu sunar. Öneri: takvimden "vadesi gelenleri hedefle" ve tip/segment/birim süzgeçli toplu ekleme. **Giderildi (2026-12-09):** Değerlendirilenler sekmesindeki **+ Süzgeçle ekle** penceresi tedarikçi kritikliği, segment, tedarikçi tipi, satın alan veya kullanan birim, angajman kritikliği ve anket vadesiyle (birlikte uygulanır) toplu ekler; "Eşleşenleri göster" eklemeden önce listeyi gösterir. **Anket vadesi gelenler** düğmesi takvimde anket vadesi geçmiş veya yaklaşan tedarikçileri ekler; angajman konulu kampanyada toplu ekleme de düzeltildi (K-065 md. 9).
 - `PRF-AN-24` **[Eksik]** Kampanya açıldığında davetliye ileti gitmez; kapanıştan önce hatırlatma yoktur; yanıt yalnızca
   günlük özette dolaylı hatırlatılır. Öneri: `survey.invited` ve `survey.reminder` bildirim olayları; hatırlatma
-  günü politika parametresi (ör. kapanıştan 3 gün önce).
+  günü politika parametresi (ör. kapanıştan 3 gün önce). **Giderildi (2026-12-09):** Kampanya açılınca bekleyen davetlilere, açık kampanyaya sonradan eklenen davetliye `survey.invited` bildirimi gider (kişi başına bir kez). Kapanışa `survey.reminder_days` gün (varsayılan 3; 0 kapatır, kurum değiştirebilir) kala yanıtlamamış davetliye sabah işinde `survey.reminder` hatırlatması gider; kapanış uzatılırsa yeniden hatırlatılır (K-065 md. 10).
 - `PRF-AN-25` **[Risk]** Kapanış tarihi geçen kampanya Açık kalır; bekleyen davetler İşlerim'de ve günlük özette görünmeye
   devam eder, kullanıcı açınca "Anket şu anda yanıtlamaya açık değil" alır. Öneri: zamanlanmış görevde kapanış
   tarihinde otomatik kapatma veya İşlerim sorgusuna kapanış tarihi koşulu. **Giderildi (2026-12-07):** Kapanış tarihi geçen açık kampanya sabah hatırlatmalarında (günlük özetten önce) kendiliğinden kapanır (K-052). Denetim izine sistem adına "kendiliğinden kapandı" kaydı yazılır: kapanış tarihi, gönderilen yanıt, davet ve bekleyen davet sayısı. Kampanya sahibine `survey.closed` bildirimi gider. Kapanana kadar İşlerim kapanış tarihi geçmiş daveti göstermez; kampanya ekranı uyarır.
 - `PRF-AN-26` **[Eksik]** Davet edilen kullanıcı adının varlığı ve etkinliği denetlenmez; davetteki birim alanı
   hiçbir sonuçta kullanılmaz; kampanyanın dönem başı ve sonu doğrulanmaz ve yalnızca Firma 360 verisinde döner.
-  Öneri: davette kullanıcı doğrulaması; birim bazlı sonuç kırılımı veya alanın kaldırılması.
+  Öneri: davette kullanıcı doğrulaması; birim bazlı sonuç kırılımı veya alanın kaldırılması. **Giderildi (2026-12-09):** Davetli etkin bir platform kullanıcısı olmalıdır; eşleşmeyen veya devre dışı kişi varsa hiçbir davet eklenmez ve ileti kişileri sayar. Birim verilmezse kişinin tek birimi yazılır; Sonuçlar sekmesi birim bazında davet, yanıt oranı ve (anonim olmayan kampanyada) ortalama puan gösterir. Kampanyanın dönem sonu başından önce olamaz (K-065 md. 11).
 - `PRF-AN-27` **[Çelişki]** Takvim ve otomatik kontrol amaçtan bağımsız her gönderilmiş yanıtı "anket yapıldı" sayar
   (risk değerlendirme anketi memnuniyet vadesini de sıfırlar); takvim bu işi "Memnuniyet anketi" olarak adlandırır,
   politika açıklaması da "memnuniyet anketi sıklığı" der. Öneri: amaca göre ayrı sıklık veya etiketi "Tedarikçi anketi"
@@ -938,18 +984,21 @@ flowchart TD
   M --> N{"Risk sinyali var mı?"}
   N -->|Evet| O["Tedarikçi Yöneticisi: sinyalleri seçip Seçilenler için risk aç"]
   O --> P["Sistem: her sinyal için tek risk kaydı açar - Bölüm 04"]
+  N -->|Evet| Q["Tedarikçi Yöneticisi: sinyali aynı tedarikçi ve kategorideki açık riske kanıt olarak bağlar"]
+  Q --> R["Sistem: değişmez bağlantı kaydı yazar, değerlendirilmiş riski yeniden değerlendirmeye işaretler"]
 ```
 
 | Adım | Kim | Ne yapar | Sistem ne yapar / denetler |
 |---|---|---|---|
 | 1 | Yanıtlayan | Genel → Anketlerim: "Yanıt bekleyen" ve "Diğer" kartları; "Başla" / "Devam et" / "Görüntüle" | Açık ve kapalı kampanyalarda kişinin davetlerini veya herkese açık hedefleri listeler; kapalı kampanyada yalnızca yanıtı olanları |
-| 2 | Yanıtlayan | Anketi başlatır | Yanıta açıklık, hedef seçimi, davet varlığı; kişi anahtarı üzerinde kilit; tek taslak |
-| 3 | Yanıtlayan | Soruları yanıtlar | Arayüz değişiklikleri yaklaşık 0,7 saniye sonra toplu kaydeder ("Kaydedildi hh:mm"); sunucu her değeri tür kuralıyla denetler; boş değer yanıtı siler |
+| 2 | Yanıtlayan | Anketi başlatır | Yanıta açıklık, hedef seçimi, davet varlığı; kişi anahtarı üzerinde kilit; tek taslak; `START` izi (PRF-İK-86f) |
+| 3 | Yanıtlayan | Soruları yanıtlar | Arayüz değişiklikleri yaklaşık 0,7 saniye sonra toplu kaydeder ("Kaydedildi hh:mm"); sunucu her değeri tür kuralıyla denetler; boş değer yanıtı siler; taslak kaydı `DRAFT` izi |
 | 4 | Yanıtlayan | "Yanıtı gönder" | Görünen zorunlu sorular yanıtlı olmalı; arayüz eksik soruları işaretler |
 | 5 | Sistem | — | Koşulu sağlanmayan soruların yanıtını siler; yanıt puanını hesaplar; durumu Gönderildi yapar; davet Yanıtlandı; `ANSWER` izi (anonim işaretiyle); "Teşekkürler" ve kapanış metni |
-| 6 | Tedarikçi Yöneticisi / Yönetici / Denetçi / kampanya sahibi | Kampanya → Sonuçlar | Göstergeler: Genel puan (0–100), Yanıt oranı, Tavsiye (NPS); Bölüm puanları, Tedarikçi bazında grafik; soru bazında dağılım, ortalama, metin yanıtları |
-| 7 | Tedarikçi Yöneticisi | "Risk sinyalleri" tablosunda risk kaydı olmayan sinyalleri seçer, "Seçilenler için risk aç" | Risk modülü açık, kullanıcı oturumu, risk yazma ve sonuç görme yetkisi; sinyali yeniden hesaplar; her referans için en çok bir risk |
-| 8 | Tüm roller | Firma 360 → Anketler sekmesi | Tedarikçinin hedef olduğu kampanyalar, amaç, durum, yanıt sayısı, puan; anonim ve eşik altında puan "gizli" |
+| 6 | Tedarikçi Yöneticisi / Yönetici / Denetçi / kampanya sahibi | Kampanya → Sonuçlar | Göstergeler: Genel puan (0–100), Yanıt oranı, Tavsiye (NPS); önceki kampanyaya göre değişim; Bölüm puanları, Tedarikçi bazında grafik ve önceki puan; Birim bazında tablo; soru bazında dağılım, ortalama, metin yanıtları; **Excel'e aktar** |
+| 7 | Tedarikçi Yöneticisi | "Risk sinyalleri" tablosunda risk kaydı olmayan sinyalleri seçer, "Seçilenler için risk aç" | Risk modülü açık, kullanıcı oturumu, risk yazma ve sonuç görme yetkisi; sinyali yeniden hesaplar; her referans için en çok bir risk; angajman sinyalinde risk angajmana bağlanır |
+| 7a | Tedarikçi Yöneticisi | Riski olmayan sinyalde **Mevcut riske bağla**: aynı tedarikçi ve kategorideki açık risklerden birini seçer | Aynı yetkiler; değişmez bağlantı kaydı; değerlendirilmiş risk yeniden değerlendirilmeli olur; risk ayrıntısında "Anket sinyalleri" sekmesi (PRF-İK-86a) |
+| 8 | Tüm roller | Firma 360 → Anketler sekmesi | Tedarikçinin hedef olduğu kampanyalar, amaç, dönem, durum, yanıt sayısı, puan; anonim ve eşik altında puan "gizli". Özet → "Son 12 ay" bölümünde son kampanyanın "Anket puanı" göstergesi ve önceki kampanyaya göre değişim |
 
 ### Durumlar ve geçişler
 
@@ -986,10 +1035,16 @@ stateDiagram-v2
 | PRF-İK-80 | Anonim kampanyada gönderilmiş yanıt sayısı "Sonuç için en az yanıt" değerinin altındaysa yalnızca davet ve yanıt sayıları ile oran gösterilir, ayrıntı gizlenir. Eşik kampanya toplamına uygulanır. Firma 360 Anketler sekmesinde aynı eşik hedef bazında uygulanır. Anonim kampanyada yanıt kimlikleri sonuçta dönmez. | Sistem otomatik yapar |
 | PRF-İK-81 | Sonuç ölçüleri: Yanıt oranı = Yanıtlandı davet / toplam davet × 100; Genel puan = gönderilmiş yanıt puanlarının ortalaması; Bölüm puanı = bölümdeki soru ortalama puanlarının ağırlıksız ortalaması; Tedarikçi bazında puan = hedefin yanıt puanlarının ortalaması; soru başına yanıt sayısı, ortalama, dağılım (sayı sorusunda en düşük ve en yüksek), metin ve tarih yanıtları (en çok 200). | Sistem otomatik yapar |
 | PRF-İK-82 | NPS (Tavsiye sorusunda): 9–10 destekçi, 0–6 eleştirmen, 7–8 pasif; NPS = (destekçi − eleştirmen) / yanıt × 100, tamsayı. | Sistem otomatik yapar |
-| PRF-İK-83 | Risk sinyali: risk kategorisi ve eşiği olan her soruda, her hedefin o sorudaki ortalama puanı eşiğin altındaysa sinyal oluşur. Sinyal referansı `survey:<kampanya kodu>:<soru kodu>:<tedarikçi kimliği>` biçimindedir; o referansla açılmış risk varsa sinyalde gösterilir. Bağımsız ankette hedef olmadığı için sinyal oluşmaz. | Sistem otomatik yapar |
+| PRF-İK-83 | Risk sinyali: risk kategorisi ve eşiği olan her soruda, her hedefin o sorudaki ortalama puanı eşiğin altındaysa sinyal oluşur. Sinyal referansı `survey:<kampanya kodu>:<soru kodu>:<tedarikçi kimliği>` biçimindedir; angajman konulu kampanyada sonuna `:e<angajman kimliği>` eklenir, aynı tedarikçinin iki angajmanı ayrı sinyaldir (K-065). O referansla açılmış ya da sinyalin kanıt olarak bağlandığı risk varsa sinyalde gösterilir. Bağımsız ankette hedef olmadığı için sinyal oluşmaz. | Sistem otomatik yapar |
 | PRF-İK-84 | Sinyalden risk açma: risk modülü açık, kullanıcı oturumu, Risk Kaydı yazma yetkisi ve sonuç görme yetkisi gerekir. Aynı referansla ikinci risk açılmaz (zaten riski olan sinyal atlanır). | Sistem engeller |
-| PRF-İK-85 | Açılan risk: Başlık "Anket sinyali: «soru»", tedarikçi, kategori sorudaki risk kategorisi, sahip işlemi yapan kullanıcı, risk iştahı istekte verilmezse 9, açıklama kampanya adı, ortalama ve eşik; neden, olay ve etki metinleri hazır yazılır; kaynak Anket; şirket verilmediği için `core.default_company` politikasındaki kendi şirketimiz. | Sistem otomatik yapar (K-015, K-018) |
+| PRF-İK-85 | Açılan risk: Başlık "Anket sinyali: «soru»", tedarikçi, kategori sorudaki risk kategorisi, sahip işlemi yapan kullanıcı, risk iştahı istekte verilmezse 9, açıklama kampanya adı, ortalama ve eşik; neden, olay ve etki metinleri hazır yazılır; kaynak Anket; şirket verilmediği için `core.default_company` politikasındaki kendi şirketimiz; angajman konulu kampanyada sinyalin angajmanı (K-065). | Sistem otomatik yapar (K-015, K-018) |
 | PRF-İK-86 | Risk açma isteği tümüyle değerlendirilir: seçilen referanslardan biri artık sinyal değilse (ör. yeni yanıtla ortalama eşiği geçtiyse) istek reddedilir ve hiçbir risk açılmaz. | Sistem engeller |
+| PRF-İK-86a | Riski olmayan sinyal, aynı tedarikçi ve kategorideki açık bir riske kanıt olarak bağlanabilir (angajman sinyalinde riskin angajmanı boş veya aynı olmalı); sonuç ekranı bu riskleri önerir. Bağlantı değişmez kayıttır (`tdr_risk_signal_links`: özet, kampanya, bağlayan, zaman); değerlendirilmiş risk "yeniden değerlendirilmeli" işaretlenir. Bağlı sinyalden yeni risk açılmaz, aynı sinyal ikinci kez bağlanmaz, kapatılmış riske bağlanmaz. Yetki risk açmayla aynıdır; riskin birim kapsamı denetlenir. | Sistem engeller / otomatik yapar (K-065) |
+| PRF-İK-86b | Sonuçlar Excel'e aktarılır (Özet, Sorular, Tedarikçiler, Birimler, Risk sinyalleri sayfaları). Yetki ve anonimlik kuralı sonuç ekranıyla aynıdır: gizli puan dökümde de gizlidir, sonuç gizliyse yalnızca Özet sayfası gelir; metin yanıtları ve kişi bilgisi yer almaz; `EXPORT` izi. | Sistem engeller / otomatik yapar (K-065) |
+| PRF-İK-86c | Eğilim: aynı şablon kodunun (sürümden bağımsız) aynı konudaki bir önceki açılmış kampanyasının genel ve hedef bazında görünür puanı ile değişim gösterilir; anonim kampanyada eşik altı puan karşılaştırmaya girmez. | Sistem otomatik yapar (K-065) |
+| PRF-İK-86d | Skor kartı (`/suppliers/{id}/scorecard`) tedarikçinin son 12 ayda yanıt almış en son kampanyasının puanını, yanıt sayısını ve aynı şablonun önceki kampanyasındaki puanını döner; kampanya okuma izni ister (MCP anahtarına dönmez); anonim kampanyada eşik altı puan gizlidir. | Sistem otomatik yapar (K-065) |
+| PRF-İK-86e | Birim kırılımı: davetteki birime göre davet, yanıtlanan ve yanıt oranı; anonim olmayan kampanyada ayrıca birimin yanıt sayısı ve ortalama puanı. Anonim kampanyada yanıt davetle eşleşmediği için yalnızca katılım gösterilir. | Sistem otomatik yapar (K-065) |
+| PRF-İK-86f | Yanıt başlatma `START` (yanıt ve hedef numarasıyla) ve gönderilmeden kaydedilen taslak `DRAFT` (yanıtlı soru sayısıyla) kampanya üzerine denetim izine yazılır. Anonim kampanyada iz kişi, yanıt ve hedef bilgisi taşımaz; işlemi yapan "anonim" görünür. | Sistem otomatik yapar (K-065) |
 
 ### Kabuller
 
@@ -997,7 +1052,8 @@ stateDiagram-v2
   sahibi açar.
 - `PRF-KB-20` Risk sinyali risk kaydını kendiliğinden açmaz; yetkili kişi sinyali seçer. Açılan kayıt ayrı bir
   "tedarikçi riski" değil, tedarikçi bağı olan kurumsal risktir (K-015, K-018).
-- `PRF-KB-21` Sinyal kampanya, soru ve tedarikçi düzeyindedir; aynı üçlü için en çok bir risk açılır.
+- `PRF-KB-21` Sinyal kampanya, soru ve tedarikçi (angajman konulu kampanyada angajman) düzeyindedir; aynı sinyal için
+  en çok bir risk açılır veya bir riske bağlanır.
 - `PRF-KB-22` Sonuçlar ve sinyaller kampanya Açık iken de hesaplanır; ara sonuçtan risk açılabilir.
 
 ### Varsayımlar
@@ -1032,17 +1088,23 @@ stateDiagram-v2
 |---|---|---|---|
 | Anket Yanıtları (`tdr_survey_responses`) | Kişi × kampanya × hedef yanıtı | `campaign_id`, `target_id`, `invitation_id` (anonimde boş), `respondent` (anonimde boş), `respondent_key`, `status` (Taslak, Gönderildi), `score`, `started_at`, `submitted_at`; (kampanya, kişi anahtarı) tekil | Gönderilince uygulama kuralıyla değişmez; genel API'si yok / kodsuz |
 | Yanıt Ayrıntıları (`tdr_survey_answers`) | Soru yanıtı ve puanı | `response_id`, `question_id`, `value_text`, `value_number`, `values_json`, `score`; (yanıt, soru) tekil | Gönderilince değişmez; genel API'si yok / kodsuz |
-| Risk Kaydı (`tdr_supplier_risks`) | Sinyalden açılan risk | `origin_ref`, `source` = Anket, `category`, `supplier_id`, `owner`, `appetite` | Bölüm 04 / `RSK-` |
+| Risk Kaydı (`tdr_supplier_risks`) | Sinyalden açılan risk | `origin_ref`, `source` = Anket, `category`, `supplier_id`, `engagement_id` (angajman sinyalinde), `owner`, `appetite`, `needs_reassessment` | Bölüm 04 / `RSK-` |
+| Riske Bağlanan Sinyaller (`tdr_risk_signal_links`) | Var olan riske kanıt olarak bağlanan anket sinyali | `risk_id`, `origin_ref`, `source` (Anket), `campaign_id`, `summary`, `linked_by`, `linked_at`; (risk, referans) tekil | Değişmez / kodsuz |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
-- Denetim izi: gönderim `ANSWER` (kampanya ve anonim işaretiyle); sinyalden risk `CREATE` (referansla). Yanıt başlatma
-  ve taslak kaydı denetim izine yazılmaz.
+- Denetim izi: başlatma `START`, taslak `DRAFT` (anonimde kişisiz, PRF-İK-86f), gönderim `ANSWER` (kampanya ve anonim
+  işaretiyle); sinyalden risk `CREATE` (referansla); riske bağlama `CREATE` (bağlantı) ve riskte `LINK_SIGNAL`;
+  dışa aktarım `EXPORT`.
 - İzlenebilirlik: risk kaydındaki "Kaynak (anket sinyali)" (`origin_ref`) kampanya, soru ve tedarikçiyi gösterir; sinyal
   tablosu riskin koduna bağlantı verir.
 - Sonuç ekranı: Genel puan, Yanıt oranı (≥ %70 iyi, ≥ %40 orta), Tavsiye (NPS) göstergeleri; Tedarikçi bazında grafik
-  (50 ve 75 puan eşikleriyle renklendirilir); "Risk sinyalleri (n)" tablosu (Tedarikçi, Soru, Kategori, Puan / eşik, Risk).
-- Firma 360 → Anketler sekmesi (`/suppliers/{id}/surveys`): Kampanya, Amaç, Durum, Yanıt, Puan.
+  (50 ve 75 puan eşikleriyle renklendirilir); önceki kampanyayla eğilim; "Birim bazında" tablosu; "Risk sinyalleri
+  (n)" tablosu (Tedarikçi, Soru, Kategori, Puan / eşik, Risk; "Kanıt olarak bağlı" işareti, "Mevcut riske bağla");
+  "Excel'e aktar".
+- Firma 360 → Anketler sekmesi (`/suppliers/{id}/surveys`): Kampanya, Amaç, Dönem, Durum, Yanıt, Puan; Özet → "Son 12
+  ay" bölümünde "Anket puanı" göstergesi (skor kartı, PRF-İK-86d).
+- Risk ayrıntısı → "Anket sinyalleri" sekmesi: riske kanıt olarak bağlanan sinyaller (özet, bağlayan, zaman).
 
 ### Diğer süreçlerle bağ ve entegrasyon
 
@@ -1070,7 +1132,7 @@ stateDiagram-v2
   yeni risk açabilir; var olan açık riske bağlama önerilmez. Angajman konulu kampanyada riskin angajman bağı kurulmaz
   ve aynı tedarikçinin iki angajmanı aynı referansı üretir (ikinci sinyal birincinin riskini gösterir). Öneri:
   referansa hedef kimliğini ekleyin; aynı tedarikçi ve kategoride açık risk varsa "mevcut riske kanıt olarak bağla"
-  seçeneği sunun; angajmanı riske taşıyın.
+  seçeneği sunun; angajmanı riske taşıyın. **Giderildi (2026-12-09):** Angajman konulu kampanyada sinyal referansı angajmanı da içerir; aynı tedarikçinin iki angajmanı ayrı sinyal ve ayrı risk üretir, açılan risk angajmana bağlanır. Riski olmayan sinyal, aynı tedarikçi ve kategorideki açık bir riske **Mevcut riske bağla** ile değişmez bağlantı kaydıyla kanıt olarak bağlanır; değerlendirilmiş risk yeniden değerlendirmeye düşer ve bağlı sinyal yeni risk açmaz (K-065 md. 12).
 - `PRF-AN-33` **[Çelişki]** MCP sözleşmesi "anket sonuçları"nın MCP'ye kapalı olduğunu söyler; MCP anahtarı tedarikçi
   okuma iznine dayanarak `/suppliers/{id}/surveys` ile kampanya bazında tedarikçi puanlarını okuyabilir. Öneri: bu uç
   noktada makine kimliğini reddedin veya sözleşmeyi güncelleyin. **Giderildi (2026-12-08):** `/suppliers/{id}/surveys` tedarikçi okumanın yanında kampanya okuma iznini de ister; MCP anahtarı 403 alır, MCP sözleşmesiyle uyumludur (PRF-İK-79, K-060 md. 10). Test: `tests/test_bolum01_05_celiski.py` (SablonKopyasi.test_anket_sonucu_mcp_ile_okunmaz).
@@ -1078,10 +1140,10 @@ stateDiagram-v2
   der; kodda sinyal amaçtan bağımsızdır, risk eşiği olan her soru (memnuniyet başlangıç şablonundaki "Taahhüt edilen
   sürelere uyum" dahil) sinyal üretir. Öneri: kılavuzu "risk kategorisi ve eşiği olan sorularda" diye düzeltin. **Giderildi (2026-12-08):** Kılavuz "risk kategorisi ve eşiği olan her soru, anketin amacından bağımsız olarak sinyal üretir" der (K-060 md. 20). Metin düzeltmesi; davranış değişmedi.
 - `PRF-AN-35` **[Eksik]** Yanıt başlatma ve taslak kaydı denetim izine yazılmaz; proje kuralı her yazma işleminde iz
-  ister. Öneri: anonimliği bozmayacak biçimde (kişi bilgisi olmadan, kampanya düzeyinde) iz.
+  ister. Öneri: anonimliği bozmayacak biçimde (kişi bilgisi olmadan, kampanya düzeyinde) iz. **Giderildi (2026-12-09):** Yanıt başlatma `START`, gönderilmeden taslak kaydı `DRAFT` olarak kampanya üzerine denetim izine yazılır. Anonim kampanyada iz kişi, yanıt ve hedef bilgisi taşımaz; işlemi yapan "anonim" görünür (K-065 md. 13).
 - `PRF-AN-36` **[Eksik]** Sonuç dışa aktarımı (Excel), önceki kampanyayla karşılaştırma (eğilim) ve skor kartında anket
   puanı yoktur; Firma 360 "Son 12 ay" bölümü yalnızca SLA ve değerlendirme puanını gösterir. Öneri: sonuç dışa
-  aktarımı ve skor kartına son kampanya puanı.
+  aktarımı ve skor kartına son kampanya puanı. **Giderildi (2026-12-09):** Sonuçlar sekmesindeki **Excel'e aktar** sonuçları sonuç ekranıyla aynı yetki ve anonimlik kuralıyla dışa aktarır. Sonuç ekranı aynı şablonun önceki kampanyasına göre genel ve tedarikçi bazında değişimi gösterir. Firma 360 "Son 12 ay" bölümüne ve skor kartı yanıtına son kampanyanın anket puanı eklendi (K-065 md. 14).
 - `PRF-AN-37` **[Risk]** Sinyal ve risk açma en az yanıt şartı olmadan çalışır (anonim olmayan kampanyada tek yanıt
   yeter) ve kampanya Açık iken ara sonuçtan risk açılabilir. Öneri: sinyal için en az yanıt sayısı politika parametresi
   (ör. `survey.signal_min_responses`). **Giderildi (2026-12-07):** Risk sinyali için tedarikçi başına en az `survey.signal_min_responses` yanıt gerekir (varsayılan 3, 1–100; K-052). Anonim kampanyada kampanyanın en az yanıt eşiği daha büyükse o geçerlidir. Sonuç ekranı eşiğin altında kalan tedarikçi sayısını ve ara sonuç olduğunu gösterir. Açık kampanyadan açılan riskin açıklamasına "Ara sonuç: kampanya açıkken N yanıtla açıldı" yazılır; ara sonuçtan risk açmak yasaklanmaz, iz bırakır.
@@ -1092,9 +1154,9 @@ stateDiagram-v2
 
 | Alt süreç | Kod (modül / kaynak) | Kararlar | Kılavuz |
 |---|---|---|---|
-| 3.1 SLA tanımı ve ölçümü | `tedarik/modules/performance.py` (`sla_definitions`, `sla_measurements`, `_measurement`, `_machine_source`, `scorecard`); `tedarik/modules/transfer.py` (`IMPORTABLE`); `tedarik/modules/grc.py` (`_rule_sla`); `tedarik/modules/dashboard.py` (`summary`); `docs/MCP_SOZLESMESI.md` Akış 1 | K-002, K-007, K-008, K-009, K-015, K-017 | `20-tedarikci-yonetimi.md` Hizmet seviyesi (SLA); `11-tedarikci-yoneticisi.md` Tedarikçi yaşam döngüsü; `12-birim-kullanicisi.md` Biriminizde açabileceğiniz kayıtlar |
-| 3.2 Performans olay günlüğü | `tedarik/modules/performance.py` (`performance_events`, `_event`, `scorecard`); `tedarik/modules/dashboard.py` (`summary`); `docs/MCP_SOZLESMESI.md` Akış 2–3 | K-008, K-009 | `20-tedarikci-yonetimi.md` Performans |
-| 3.3 Dönemsel performans değerlendirmesi | `tedarik/modules/performance.py` (`review_criteria`, `performance_reviews`, `review_scores`, `_score`, `scorecard`, `seed`); `tedarik/modules/dashboard.py` (`schedule`); `tedarik/modules/core.py` (`DEFAULT_POLICIES`, `engagement_or_supplier`); `tedarik/modules/grc.py` (`_rule_reviews`); `tedarik/modules/firms.py` (`supplier_only`); `tedarik/modules/insights.py` (GRC Takvimi `supplier_review`) | K-006, K-015, K-044 | `20-tedarikci-yonetimi.md` Performans, Firma 360; `11-tedarikci-yoneticisi.md` Günlük işler |
-| 3.4 Anket şablonu tasarımı | `tedarik/modules/surveys.py` (`survey_templates`, `survey_sections`, `survey_questions`, `_options`, `_question_rules`, `publish`, `retire`, `copy_template`, `reorder`, `STARTERS`); `tedarik/static/app.js` (`templateBuilder`, `questionEditor`, `previewTemplate`) | K-004, K-009, K-017 | `20-tedarikci-yonetimi.md` Anketler |
-| 3.5 Anket kampanyası ve dağıtım | `tedarik/modules/surveys.py` (`survey_campaigns`, `survey_targets`, `survey_invitations`, `_campaign_rules`, `_target_rules`, `_invite_rules`, `add_targets`, `invite`, `open_campaign`, `close_campaign`); `tedarik/modules/dashboard.py` (`schedule`); `tedarik/modules/grc.py` (`_rule_surveys`); `tedarik/modules/insights.py` (İşlerim `surveys`, GRC Takvimi `survey`); `tedarik/notify.py` (`digest`); `tedarik/static/app.js` (`campaignPage`, `campaignTargets`, `campaignInvites`) | K-006, K-015, K-017, K-024, K-044 | `20-tedarikci-yonetimi.md` Anketler; `12-birim-kullanicisi.md` İşlerim |
-| 3.6 Yanıt toplama, sonuç analizi ve risk sinyali | `tedarik/modules/surveys.py` (`my_surveys`, `start_response`, `save_answers`, `check_value`, `visible`, `results`, `_question_stats`, `apply_signals`, `supplier_surveys`); `tedarik/modules/risks.py` (`_risk_fields`: kaynak Anket, varsayılan şirket); `tedarik/static/app.js` (`mySurveys`, `respond`, `surveyForm`, `campaignResults`) | K-009, K-015, K-018 | `20-tedarikci-yonetimi.md` Anketler, Tedarikçi riski; `12-birim-kullanicisi.md` Anket yanıtlamak |
+| 3.1 SLA tanımı ve ölçümü | `tedarik/modules/performance.py` (`sla_definitions`, `sla_measurements`, `_measurement`, `missed`, `value_problem`, `_machine_source`, `scorecard`); `tedarik/modules/transfer.py` (`IMPORTABLE`); `tedarik/modules/grc.py` (`_rule_sla`); `tedarik/modules/dashboard.py` (`summary`); `docs/MCP_SOZLESMESI.md` Akış 1 | K-002, K-007, K-008, K-009, K-015, K-017, K-065 | `20-tedarikci-yonetimi.md` Hizmet seviyesi (SLA); `11-tedarikci-yoneticisi.md` Tedarikçi yaşam döngüsü; `12-birim-kullanicisi.md` Biriminizde açabileceğiniz kayıtlar |
+| 3.2 Performans olay günlüğü | `tedarik/modules/performance.py` (`performance_events`, `_event`, `_same_reference`, `scorecard`); `tedarik/modules/dashboard.py` (`summary`); `docs/MCP_SOZLESMESI.md` Akış 2–3 | K-008, K-009, K-065 | `20-tedarikci-yonetimi.md` Performans |
+| 3.3 Dönemsel performans değerlendirmesi | `tedarik/modules/performance.py` (`review_criteria`, `performance_reviews`, `review_scores`, `_score`, `_criterion`, `complete_review`, `approve_review`, `return_review`, `scorecard`, `seed`); `tedarik/modules/dashboard.py` (`schedule`); `tedarik/modules/core.py` (`DEFAULT_POLICIES`, `engagement_or_supplier`); `tedarik/modules/grc.py` (`_rule_reviews`); `tedarik/modules/firms.py` (`supplier_only`); `tedarik/modules/insights.py` (GRC Takvimi `supplier_review`) | K-006, K-015, K-044, K-065 | `20-tedarikci-yonetimi.md` Performans, Firma 360; `11-tedarikci-yoneticisi.md` Günlük işler |
+| 3.4 Anket şablonu tasarımı | `tedarik/modules/surveys.py` (`survey_templates`, `survey_sections`, `survey_questions`, `_options`, `_question_rules`, `publish` (`retire_previous`), `retire`, `copy_template`, `reorder`, `STARTERS`); `tedarik/static/app.js` (`templateBuilder`, `questionEditor`, `previewTemplate`) | K-004, K-009, K-017, K-065 | `20-tedarikci-yonetimi.md` Anketler |
+| 3.5 Anket kampanyası ve dağıtım | `tedarik/modules/surveys.py` (`survey_campaigns`, `survey_targets`, `survey_invitations`, `_campaign_rules`, `_target_rules`, `_invite_rules`, `add_targets`, `target_candidates`, `remind_pending_invitations`, `invite`, `open_campaign`, `close_campaign`); `tedarik/modules/dashboard.py` (`schedule`); `tedarik/modules/grc.py` (`_rule_surveys`); `tedarik/modules/insights.py` (İşlerim `surveys`, GRC Takvimi `survey`); `tedarik/notify.py` (`digest`); `tedarik/static/app.js` (`campaignPage`, `campaignTargets`, `campaignInvites`) | K-006, K-015, K-017, K-024, K-044, K-065 | `20-tedarikci-yonetimi.md` Anketler; `12-birim-kullanicisi.md` İşlerim |
+| 3.6 Yanıt toplama, sonuç analizi ve risk sinyali | `tedarik/modules/surveys.py` (`my_surveys`, `start_response`, `save_answers`, `check_value`, `visible`, `results`, `_question_stats`, `apply_signals`, `link_signal`, `export_results`, `latest_supplier_score`, `_trail`, `supplier_surveys`); `tedarik/modules/risks.py` (`_risk_fields`: kaynak Anket, varsayılan şirket); `tedarik/static/app.js` (`mySurveys`, `respond`, `surveyForm`, `campaignResults`) | K-009, K-015, K-018, K-065 | `20-tedarikci-yonetimi.md` Anketler, Tedarikçi riski; `12-birim-kullanicisi.md` Anket yanıtlamak |

@@ -1001,9 +1001,10 @@ DETAILS.suppliers = async function supplierDetail(id) {
       ['İlişki sahibi', ctx.owner], supplier ? ['Tedarikçi durumu', display('suppliers', 'status', ctx.status)] : null, ['Açıklama', ctx.description]])),
     section('Kaynak sistem kimlikleri', ctx.source_refs.length ? h('ul', {class: 'mini'}, ctx.source_refs.map(r => h('li', {}, h('strong', {text: META.option('source_refs', 'source_system', r.source_system)}), ' · ', r.external_id, r.external_name ? ' · ' + r.external_name : '')))
       : h('div', {class: 'muted small', text: 'Kaynak sistem eşlemesi yok'})),
-    card && supplier ? section('Son 12 ay', h('div', {class: 'grid two'},
+    card && supplier ? section('Son 12 ay', h('div', {}, h('div', {class: 'grid two'},
       gauge(card.sla.rate, 'SLA başarısı', {suffix: '%', good: 95, mid: 85, sub: `${card.sla.met}/${card.sla.total} ölçüm`}),
-      gauge(card.review.score === null ? null : (card.review.score - 1) * 25, 'Değerlendirme puanı', {sub: card.review.score === null ? 'Değerlendirme yok' : `${fmt.num(card.review.score, 2)} / 5 · ${card.review.reviews} değerlendirme`}))) : null);
+      gauge(card.review.score === null ? null : (card.review.score - 1) * 25, 'Değerlendirme puanı', {sub: card.review.score === null ? 'Değerlendirme yok' : `${fmt.num(card.review.score, 2)} / 5 · ${card.review.reviews} değerlendirme`}),
+      'survey' in card ? surveyGauge(card.survey) : null), eventSummary(card, id))) : null);
   const engagementsTab = () => h('div', {}, ctx.engagements.length ? h('ul', {class: 'mini'}, ctx.engagements.map(e => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord('engagements', e.id)},
     h('strong', {text: e.code + ' · ' + e.item_name}), h('span', {class: 'cell-sub', text: `${e.unit_name} · ${META.option('engagements', 'beneficiary', e.beneficiary)}${e.customer_name ? ' (' + e.customer_name + ')' : ''} · ${e.business_owner ? personName(e.business_owner) : 'iş sahibi yok'}`}),
     h('div', {class: 'chips'}, display('engagements', 'criticality', e.criticality), display('engagements', 'status', e.status)))))
@@ -1013,9 +1014,11 @@ DETAILS.suppliers = async function supplierDetail(id) {
     h('strong', {text: r.code + ' · ' + r.title}), h('div', {class: 'chips'}, display('supplier_risks', 'category', r.category), display('supplier_risks', 'status', r.status),
       r.review_date ? h('span', {class: 'chip', text: 'Gözden geçirme ' + fmt.date(r.review_date)}) : null))))
     : empty('Risk kaydı yok', ''), META.def('supplier_risks')?.can_write ? h('p', {}, btn('+ Risk aç', () => createRecord('supplier_risks', {supplier_id: id}), 'secondary small')) : null);
-  const surveyTab = () => surveys.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kampanya', 'Amaç', 'Durum', 'Yanıt', 'Puan'].map((t, i) => h('th', {class: i > 2 ? 'num' : '', text: t})))),
+  const surveyTab = () => surveys.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kampanya', 'Amaç', 'Dönem', 'Durum', 'Yanıt', 'Puan'].map((t, i) => h('th', {class: i > 3 ? 'num' : '', text: t})))),
     h('tbody', {}, surveys.map(x => h('tr', {class: 'clickable', onclick: () => Router.go('surveys/' + x.campaign_id)}, h('td', {class: 'cell-primary', text: x.name}),
-      h('td', {}, META.option('survey_templates', 'purpose', x.purpose)), h('td', {}, display('survey_campaigns', 'status', x.status)),
+      h('td', {}, META.option('survey_templates', 'purpose', x.purpose)),
+      h('td', {text: x.period_start || x.period_end ? `${x.period_start ? fmt.date(x.period_start) : '?'} – ${x.period_end ? fmt.date(x.period_end) : '?'}` : '—'}),
+      h('td', {}, display('survey_campaigns', 'status', x.status)),
       h('td', {class: 'num', text: x.responses}), h('td', {class: 'num'}, x.score === null ? h('span', {class: 'muted', text: x.anonymous && x.responses ? 'gizli' : '—'}) : fmt.num(x.score))))))) :
     empty('Anket yok', 'Bu tedarikçi henüz bir ankette değerlendirilmedi.');
   const contractTab = () => h('div', {}, ctx.contracts.length ? h('ul', {class: 'mini'}, ctx.contracts.map(k => h('li', {class: 'link', onclick: () => openRecord('contracts', k.id)},
@@ -1038,6 +1041,25 @@ DETAILS.suppliers = async function supplierDetail(id) {
     can ? btn('Düzenle', () => recordForm('suppliers', ctx, {skip: ['relation_kinds', ...(supplier ? [] : SUPPLIER_ONLY)], oncancel: () => DETAILS.suppliers(id),
       onsaved: () => { refreshList('suppliers'); DETAILS.suppliers(id); }})) : null], 'Firma 360 · ' + ctx.code);
 };
+// PRF-AN-36 (K-065): son anket kampanyasının puanı (0–100) ve önceki kampanyaya göre değişim
+function surveyGauge(x) {
+  if (!x) return gauge(null, 'Anket puanı', {sub: 'Son 12 ayda anket yanıtı yok'});
+  const change = x.score !== null && x.previous_score !== null ? x.score - x.previous_score : null;
+  const sub = x.hidden ? `${x.code} · ${x.responses} yanıt · anonimlik eşiği altında, puan gizli`
+    : `${x.code} · ${x.responses} yanıt` + (change === null ? '' : ` · öncekine göre ${change > 0 ? '+' : ''}${fmt.num(change, 1)}`);
+  return gauge(x.hidden ? null : x.score, 'Anket puanı', {sub});
+}
+// PRF-AN-10 (K-065): son 12 ayın performans olayları önem ve türe göre
+function eventSummary(card, id) {
+  if (!card.events_total) return h('p', {class: 'event-summary muted small', text: 'Son 12 ayda performans olayı yok.'});
+  const order = ['critical', 'high', 'medium', 'low'];
+  const bySeverity = [...card.events_by_severity].sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity));
+  return h('div', {class: 'event-summary'},
+    h('div', {class: 'metric-label', text: `Performans olayları: ${card.events_total}`}),
+    h('div', {class: 'chips'}, bySeverity.map(x => h('span', {class: 'chip', text: `${META.option('performance_events', 'severity', x.severity)}: ${x.count}`}))),
+    h('div', {class: 'chips'}, card.events.map(x => h('span', {class: 'chip', text: `${META.option('performance_events', 'event_type', x.event_type)}: ${x.count}`}))),
+    h('div', {}, btn('Olayları listele', () => Router.go(`r/performance_events?supplier_id=${id}`), 'ghost small')));
+}
 function firmRelations(ctx) {
   const can = META.def('firm_relations')?.can_write; const reopen = () => { refreshList('suppliers'); DETAILS.suppliers(ctx.id); };
   const company = kind => ctx.companies.find(c => c.kind === kind);
@@ -1313,6 +1335,20 @@ DETAILS.survey_templates = id => Router.go('templates/' + id);
 DETAILS.survey_campaigns = id => Router.go('surveys/' + id);
 CREATE.survey_templates = defaults => recordForm('survey_templates', null, {defaults: {purpose: 'satisfaction', ...defaults}, only: ['code', 'name', 'purpose', 'description', 'intro', 'outro'],
   title: 'Yeni anket şablonu', onsaved: r => { Drawer.close(); Router.go('templates/' + r.id); }});
+// PRF-AN-21 (K-065): aynı kodun yayımda olan önceki sürümü varsa yayımlarken kullanımdan kaldırılabilir
+function publishTemplate(t) {
+  const older = t.other_published || [];
+  const retire = h('input', {type: 'checkbox', id: 'tpRetire', checked: true});
+  Modal.open('Şablonu yayımla', h('div', {},
+    h('p', {class: 'intro', text: 'Yayımlanan şablon dondurulur; soru eklenemez ve değiştirilemez. Değişiklik için yeni sürüm oluşturulur.'}),
+    older.length ? h('label', {class: 'toggle', for: 'tpRetire'}, retire,
+      `Önceki yayımlanmış ${older.length > 1 ? 'sürümleri' : 'sürümü'} (${older.map(v => 'sürüm ' + v).join(', ')}) kullanımdan kaldır: kampanya açılırken yalnızca bu sürüm seçilebilir; açık kampanyalar sürer.`) : null), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Yayımla', async () => {
+      const r = await api(`survey_templates/${t.id}/publish`, {method: 'POST', body: older.length && retire.checked ? {retire_previous: true} : {}});
+      Modal.close(); toast('Şablon yayımlandı' + (r.retired_versions?.length ? `; ${r.retired_versions.map(v => 'sürüm ' + v).join(', ')} kullanımdan kaldırıldı` : '')); templateBuilder(t.id);
+    })]);
+}
 async function templateBuilder(id) {
   const t = await api(`survey_templates/${id}/structure?all=1`);
   const draft = t.status === 'draft'; const can = META.def('survey_templates').can_write;
@@ -1320,10 +1356,7 @@ async function templateBuilder(id) {
     btn('Önizle', () => previewTemplate(t), 'secondary'),
     can && draft ? btn('Ayarlar', () => recordForm('survey_templates', t, {only: ['name', 'purpose', 'description', 'intro', 'outro'], onsaved: () => { Drawer.close(); templateBuilder(id); }}), 'secondary') : null,
     can && !draft ? btn('Yeni sürüm oluştur', async () => { const copy = await api(`survey_templates/${id}/copy`, {method: 'POST', body: {}}); toast(`Sürüm ${copy.version} taslak olarak açıldı`); Router.go('templates/' + copy.id); }, 'secondary') : null,
-    can && draft ? btn('Yayımla', async () => {
-      if (!await confirmDialog('Şablonu yayımla', 'Yayımlanan şablon dondurulur; soru eklenemez ve değiştirilemez. Değişiklik için yeni sürüm oluşturulur.', 'Yayımla')) return;
-      await api(`survey_templates/${id}/publish`, {method: 'POST', body: {}}); toast('Şablon yayımlandı'); templateBuilder(id);
-    }, 'secondary') : null,
+    can && draft ? btn('Yayımla', () => publishTemplate(t), 'secondary') : null,
     can && t.status !== 'retired' ? btn('Kampanya başlat', () => createRecord('survey_campaigns', {template_id: id})) : null,
     can && t.status !== 'retired' ? btn('Kullanımdan kaldır', async () => {   // PRF-AN-22: yalnızca yeni veri toplamayı durdurur
       if (!await confirmDialog('Şablonu kullanımdan kaldır', 'Bu şablonla yeni kampanya açılamaz ve taslak kampanyalar başlatılamaz. Açık kampanyalar kapanış tarihine kadar sürer ve düzenlenebilir; geçmiş sonuçlar korunur. Gerekirse "Yeni sürüm oluştur" ile devam edilir.', 'Kullanımdan kaldır', 'danger')) return;
@@ -1531,12 +1564,42 @@ async function campaignTargets(k) {
       Modal.close(); await add(k.subject === 'engagement' ? {engagement_ids: ids} : {supplier_ids: ids});
     })]);
   };
-  return h('div', {}, can ? h('div', {class: 'filters'}, btn('+ Seçerek ekle', picker, 'secondary small'),
-    ['critical', 'important'].map(tier => btn(`Tüm ${META.option('suppliers', 'tier', tier).toLocaleLowerCase(TR)} tedarikçiler`, () => add({tier}), 'ghost small'))) : null, h('br'),
+  return h('div', {}, can ? h('div', {class: 'filters'}, btn('+ Seçerek ekle', picker, 'secondary small'), btn('+ Süzgeçle ekle', () => targetFilter(k, add), 'secondary small'),
+    ['critical', 'important'].map(tier => btn(`Tüm ${META.option('suppliers', 'tier', tier).toLocaleLowerCase(TR)} tedarikçiler`, () => add({tier}), 'ghost small')),
+    btn('Anket vadesi gelenler', () => add({due: true}), 'ghost small')) : null, h('br'),
   k.targets.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Tedarikçi', 'Kritiklik', k.subject === 'engagement' ? 'Angajman' : null].filter(Boolean).map(t => h('th', {text: t})))),
     h('tbody', {}, k.targets.map(t => h('tr', {class: 'clickable', onclick: () => openRecord('suppliers', t.supplier_id)}, h('td', {class: 'cell-primary', text: `${t.supplier_code} · ${t.supplier_name}`}),
       h('td', {}, display('suppliers', 'tier', t.tier)), k.subject === 'engagement' ? h('td', {text: t.engagement_code || ''}) : null)))))
     : empty('Değerlendirilecek tedarikçi yok', 'Kritiklik seviyesine göre toplu ekleyebilir veya tek tek seçebilirsiniz.'));
+}
+// PRF-AN-23 (K-065): kritiklik, segment, tip, birim, angajman kritikliği ve anket vadesiyle toplu hedefleme
+async function targetFilter(k, add) {
+  const [types, units] = await Promise.all([list('supplier_types'), list('org_units')]);
+  const checks = (name, values, label) => h('div', {class: 'field wide', role: 'group', 'aria-label': label}, h('span', {text: label}), h('div', {class: 'choices row'},
+    values.map(v => h('label', {}, h('input', {type: 'checkbox', name, value: v}), META.option(name === 'criticality' ? 'engagements' : 'suppliers', name, v)))));
+  const select = (id, label, items) => h('label', {class: 'field wide', for: id}, label, h('div', {class: 'control'},
+    h('select', {id}, h('option', {value: '', text: '— tümü —'}), items.map(x => h('option', {value: x.id, text: x.name})))));
+  const due = h('input', {type: 'checkbox', id: 'tfDue'});
+  const result = h('p', {class: 'muted small', text: 'Süzgeçler birlikte uygulanır. Ekle demeden önce "Eşleşenleri göster" ile kontrol edebilirsiniz.'});
+  const body = h('div', {},
+    checks('tier', ['critical', 'important', 'standard'], 'Tedarikçi kritikliği'), checks('segment', ['strategic', 'leverage', 'bottleneck', 'routine'], 'Segment'),
+    select('tfType', 'Tedarikçi tipi', types.filter(t => t.active !== 0)), select('tfUnit', 'Satın alan / kullanan birim', units),
+    checks('criticality', ['critical', 'high', 'medium', 'low'], 'Angajman kritikliği'),
+    h('label', {class: 'toggle', for: 'tfDue'}, due, 'Yalnızca anket vadesi geçmiş veya yaklaşan tedarikçiler (değerlendirme takvimi)'), result);
+  const query = () => {
+    const pick = name => [...body.querySelectorAll(`input[name=${name}]:checked`)].map(i => i.value);
+    const q = {}; for (const name of ['tier', 'segment', 'criticality']) { const v = pick(name); if (v.length) q[name] = v; }
+    const type = body.querySelector('#tfType').value; const unit = body.querySelector('#tfUnit').value;
+    if (type) q.type_id = Number(type); if (unit) q.org_unit_id = Number(unit); if (due.checked) q.due = true;
+    if (!Object.keys(q).length) throw new Error('En az bir süzgeç seçin'); return q;
+  };
+  Modal.open('Süzgeçle değerlendirilecek ekle', body, [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Eşleşenleri göster', async () => {
+      const r = await api(`survey_campaigns/${k.id}/targets`, {method: 'POST', body: {...query(), preview: true}});
+      result.replaceChildren(h('strong', {text: `${r.matched} eşleşme`}), r.items.length ? ': ' + r.items.slice(0, 12).map(x => x.name + (k.subject === 'engagement' ? ' · ' + x.code : '')).join(', ') + (r.matched > 12 ? ' …' : '') : '');
+    }, 'secondary'),
+    btn('Ekle', async () => { const q = query(); Modal.close(); await add(q); })]);
 }
 async function campaignInvites(k) {
   const can = META.def('survey_campaigns').can_write && k.status !== 'closed';
@@ -1575,15 +1638,29 @@ async function campaignResults(k) {
     gauge(r.average_score ?? null, 'Genel puan (0–100)', {sub: `${r.submitted} yanıt`}),
     gauge(r.response_rate, 'Yanıt oranı', {suffix: '%', good: 70, mid: 40, sub: r.invited ? `${r.invited} davet` : 'Herkese açık'}),
     r.questions?.find(q => q.nps) ? (n => gauge((n.score + 100) / 2, 'Tavsiye (NPS, −100…+100)', {text: (n.score > 0 ? '+' : '') + n.score, good: 60, mid: 50, sub: `${n.promoters} destekçi · ${n.passives} pasif · ${n.detractors} eleştirmen`}))(r.questions.find(q => q.nps).nps) : h('div'));
-  if (r.hidden) return h('div', {}, top, h('br'), h('div', {class: 'notice', text: r.message}));
+  const exportBtn = h('div', {class: 'filters'}, btn("Excel'e aktar", () => download(`survey_campaigns/${k.id}/results/export`, `anket-sonuclari-${k.code}.xlsx`), 'secondary small'));
+  if (r.hidden) return h('div', {}, exportBtn, top, h('br'), h('div', {class: 'notice', text: r.message}));
   if (!r.submitted) return h('div', {}, top, h('br'), empty('Henüz gönderilmiş yanıt yok', ''));
-  const parts = [top, h('br')];
+  const parts = [exportBtn, top];
+  if (r.previous) parts.push(h('p', {class: 'muted small trend', text: `Önceki kampanya ${r.previous.code} (${r.previous.name}): genel puan ${r.previous.average_score === null ? 'gizli veya yok' : fmt.num(r.previous.average_score)}`
+    + (r.previous.change === null ? '' : ` · değişim ${r.previous.change > 0 ? '+' : ''}${fmt.num(r.previous.change)}`)}));
+  parts.push(h('br'));
   if (r.sections.some(x => x.average_score !== null)) parts.push(section('Bölüm puanları', barChart(r.sections.map(x => ({label: x.title, value: x.average_score})), {max: 100})));
   const masked = r.targets.filter(t => t.hidden).length;
   if (r.targets.length) parts.push(section('Tedarikçi bazında', h('div', {}, barChart(r.targets.filter(t => t.average_score !== null).sort((a, b) => a.average_score - b.average_score)
     .map(t => ({label: t.supplier_name + (t.engagement_code ? ' · ' + t.engagement_code : ''), value: t.average_score, color: t.average_score < 50 ? 3 : t.average_score < 75 ? 2 : 1, id: t.supplier_id})),
   {max: 100, onclick: item => openRecord('suppliers', item.id)}),
-  masked ? h('p', {class: 'muted small', text: `${masked} tedarikçinin puanı gizli: anonimliği korumak için her tedarikçide en az ${k.min_responses} yanıt gerekir.`}) : null)));
+  masked ? h('p', {class: 'muted small', text: `${masked} tedarikçinin puanı gizli: anonimliği korumak için her tedarikçide en az ${k.min_responses} yanıt gerekir.`}) : null,
+  r.previous ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Tedarikçi', 'Puan', 'Önceki kampanya', 'Değişim'].map((t, i) => h('th', {class: i ? 'num' : '', text: t})))),
+    h('tbody', {}, r.targets.map(t => h('tr', {}, h('td', {class: 'cell-primary', text: t.supplier_name + (t.engagement_code ? ' · ' + t.engagement_code : '')}),
+      h('td', {class: 'num', text: t.average_score === null ? '—' : fmt.num(t.average_score)}), h('td', {class: 'num', text: t.previous_score === null || t.previous_score === undefined ? '—' : fmt.num(t.previous_score)}),
+      h('td', {class: 'num'}, t.change === null || t.change === undefined ? '—' : pill((t.change > 0 ? '+' : '') + fmt.num(t.change), t.change < 0 ? 'bad' : 'good'))))))) : null)));
+  if (r.units?.length) parts.push(section('Birim bazında', h('div', {}, h('div', {class: 'tablewrap'}, h('table', {},
+    h('thead', {}, h('tr', {}, ['Birim', 'Davet', 'Yanıtlanan', 'Yanıt oranı', k.anonymous ? null : 'Gönderilen yanıt', k.anonymous ? null : 'Puan'].filter(Boolean).map((t, i) => h('th', {class: i ? 'num' : '', text: t})))),
+    h('tbody', {}, r.units.map(u => h('tr', {}, h('td', {class: 'cell-primary', text: u.name}), h('td', {class: 'num', text: u.invited}), h('td', {class: 'num', text: u.answered}),
+      h('td', {class: 'num', text: '%' + fmt.num(u.response_rate)}), k.anonymous ? null : h('td', {class: 'num', text: u.responses ?? 0}),
+      k.anonymous ? null : h('td', {class: 'num', text: u.average_score === null ? '—' : fmt.num(u.average_score)})))))),
+    k.anonymous ? h('p', {class: 'muted small', text: 'Anonim kampanyada yanıt davetle eşleşmediği için birim bazında yalnızca katılım gösterilir.'}) : null)));
   const signalNotes = [r.interim ? 'Kampanya açık: sinyaller ara sonuçtur; yeni yanıtlarla değişebilir. Ara sonuçtan açılan riskin açıklamasına bu not düşülür.' : null,
     r.signal_short_targets ? `${r.signal_short_targets} tedarikçide yanıt sayısı risk sinyali için gereken ${r.signal_min_responses} yanıtın altında; bu tedarikçilerde sinyal oluşmaz (survey.signal_min_responses).` : null].filter(Boolean);
   if (signalNotes.length && (r.risk_signals.length || r.signal_short_targets)) parts.push(h('div', {class: 'notice'}, signalNotes.join(' ')));
@@ -1594,7 +1671,8 @@ async function campaignResults(k) {
       h('td', {class: 'cell-primary', text: sig.supplier_name}), h('td', {text: sig.question}), h('td', {}, display('supplier_risks', 'category', sig.category)),
       h('td', {class: 'num', text: `${fmt.num(sig.average_score)} < ${sig.threshold}`, title: `${sig.responses} yanıt`}),
       h('td', {}, sig.risk ? [h('a', {href: '#/r/supplier_risks', text: sig.risk.code, onclick: e => { e.preventDefault(); openRecord('supplier_risks', sig.risk.id); }}),
-        sig.risk.status === 'closed' ? [' ', pill('Kapatıldı', 'neutral')] : null] : pill('Risk kaydı yok', 'warn'))));
+        sig.risk.linked ? [' ', pill('Kanıt olarak bağlı', 'neutral')] : null, sig.risk.status === 'closed' ? [' ', pill('Kapatıldı', 'neutral')] : null] : pill('Risk kaydı yok', 'warn'),
+        canRisk && reopenable(sig) && sig.open_risks?.length ? [' ', btn('Mevcut riske bağla', () => linkSignal(k, sig), 'ghost small')] : null)));
     const table = h('table', {}, h('thead', {}, h('tr', {}, ['', 'Tedarikçi', 'Soru', 'Kategori', 'Puan / eşik', 'Risk'].map(t => h('th', {text: t})))), h('tbody', {}, rows));
     parts.push(section(`Risk sinyalleri (${r.risk_signals.length})`, h('div', {}, h('p', {class: 'intro', text: 'Risk kategorili sorularda ortalaması eşiğin altında kalan tedarikçiler. Seçip tek adımda risk kaydı açabilirsiniz; açık riski olan sinyal ikinci kez risk açmaz. Riski kapatılmış sinyal seçilirse yeni risk açılır ve eski riskin sahibine bildirilir.'}),
       h('div', {class: 'tablewrap'}, table)), canRisk && r.risk_signals.some(reopenable) ? btn('Seçilenler için risk aç', async () => {
@@ -1614,6 +1692,19 @@ async function campaignResults(k) {
     parts.push(section(`${q.code} · ${q.text}`, h('div', {}, h('div', {class: 'muted small', text: stats}), viz), q.risk_category ? display('supplier_risks', 'category', q.risk_category) : null));
   }
   return h('div', {}, parts);
+}
+
+// PRF-AN-32 (K-065): sinyali yeni risk açmadan aynı tedarikçi ve kategorideki açık riske kanıt olarak bağlar
+function linkSignal(k, sig) {
+  const pick = h('select', {id: 'slRisk'}, sig.open_risks.map(x => h('option', {value: x.id, text: `${x.code} · ${x.title} (${META.option('supplier_risks', 'status', x.status)})`})));
+  Modal.open('Mevcut riske bağla', h('div', {},
+    h('p', {class: 'intro', text: `${sig.supplier_name}${sig.engagement_code ? ' · ' + sig.engagement_code : ''}: "${sig.question}" ortalaması ${fmt.num(sig.average_score)} (eşik ${sig.threshold}, ${sig.responses} yanıt). Sinyal seçtiğiniz riske kanıt olarak bağlanır; yeni risk açılmaz. Değerlendirilmiş risk "yeniden değerlendirilmeli" işaretlenir.`}),
+    h('label', {class: 'field wide', for: 'slRisk'}, 'Açık risk (aynı tedarikçi ve kategori)', h('div', {class: 'control'}, pick))), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Bağla', async () => {
+      const r = await api(`survey_campaigns/${k.id}/risk-signals/link`, {method: 'POST', body: {origin_ref: sig.origin_ref, risk_id: Number(pick.value)}});
+      Modal.close(); toast(`Sinyal ${r.risk_code} riskine bağlandı` + (r.needs_reassessment ? '; risk yeniden değerlendirilmeli' : '')); campaignPage(k.id, 'results');
+    })]);
 }
 
 // ------------------------------------------------------------------ anket: yanıtlayan
@@ -1988,14 +2079,22 @@ EXTRA_ACTIONS.policies = p => {
 };
 
 // PRF-AN-11: değerlendirme taslakta puanlanır, "Tamamla" ile kapanır; düzeltme yerine geçen yeni değerlendirmedir
-FORM_SKIP.performance_reviews = ['supersedes_id', 'correction_reason'];
+// PRF-AN-14 (K-065): tamamlarken sonuç kararı ve eylem; onay isteyen kararda başka bir Tedarikçi Yöneticisi onaylar/iade eder
+FORM_SKIP.performance_reviews = ['supersedes_id', 'correction_reason', 'outcome', 'action_plan'];
 LOCKED.performance_reviews = r => r.status === 'completed'
   ? 'Tamamlanmış değerlendirme ve puanları değiştirilemez. Hata varsa "Düzeltme değerlendirmesi" ile gerekçeli yeni değerlendirme açın; tamamlandığında karnede eskisinin yerine geçer.'
+  : r.status === 'submitted' ? 'Değerlendirme onay bekliyor; puanlar ve karar değiştirilemez. Onaylayan iade ederse değerlendiren yeniden düzenler.'
   : (r.reviewer !== S.me.username && S.me.role !== 'ADMIN' ? 'Taslağı yalnızca değerlendiren kişi (' + r.reviewer + ') puanlayıp tamamlayabilir.' : null);
 LOCKED.review_scores = async s => { const r = await api('performance_reviews/' + s.review_id).catch(() => null); return r ? LOCKED.performance_reviews(r) : null; };
 EXTRA_ACTIONS.performance_reviews = r => {
   if (!META.def('performance_reviews')?.can_write) return [];
   if (r.status === 'draft') return r.reviewer === S.me.username || S.me.role === 'ADMIN' ? [btn('Tamamla', () => completeReview(r))] : [];
+  const reopen = () => { invalidate('performance_reviews'); refreshList('performance_reviews'); openRecord('performance_reviews', r.id); };
+  if (r.status === 'submitted') return META.can('manage') && r.reviewer !== S.me.username ? [
+    btn('İade et', () => transition('Değerlendirmeyi iade et', `${personName(r.reviewer)} değerlendirmeyi "${META.option('performance_reviews', 'outcome', r.outcome)}" kararıyla onaya gönderdi. İade edilen değerlendirme taslağa döner; değerlendiren notunuzu görür, puanları veya kararı düzeltip yeniden gönderir.`,
+      'İade gerekçesi (en az 10 karakter)', 'İade et', async note => { await api(`performance_reviews/${r.id}/return`, {method: 'POST', body: {note}}); toast('Değerlendirme iade edildi'); reopen(); }), 'secondary'),
+    btn('Onayla', () => transition('Değerlendirmeyi onayla', `Karar: ${META.option('performance_reviews', 'outcome', r.outcome)}. Eylem: ${r.action_plan || '—'}. Onaylanan değerlendirme tamamlanır, karnede ve takvimde sayılır; bir daha değiştirilemez.`,
+      'Not (isteğe bağlı)', 'Onayla', async note => { await api(`performance_reviews/${r.id}/approve`, {method: 'POST', body: {note}}); toast('Değerlendirme onaylandı ve tamamlandı'); reopen(); }, {required: false}))] : [];
   return [btn('Düzeltme değerlendirmesi', () => recordForm('performance_reviews', null, {title: 'Düzeltme değerlendirmesi', skip: ['supersedes_id'],
     defaults: {supplier_id: r.supplier_id, engagement_id: r.engagement_id, period_start: r.period_start, period_end: r.period_end, comment: r.comment, supersedes_id: r.id},
     extra: h('div', {class: 'notice wide', text: 'Yeni değerlendirme taslak açılır; puanları girip tamamladığınızda karnede ' + (r.code || '#' + r.id) + ' yerine bu sayılır. Eski kayıt ve puanları iz için saklanır.'}),
@@ -2042,11 +2141,23 @@ function reviewEngagement(r, owner) {
     })]);
 }
 function completeReview(r) {
-  Modal.open('Değerlendirmeyi tamamla', h('p', {class: 'intro', text: 'Tamamlanan değerlendirme ve puanları bir daha değiştirilemez; karnede ve değerlendirme takviminde sayılır. Devam edilsin mi?'}), [
+  const outcome = h('select', {id: 'rvOutcome'}, ...['continue', 'improve', 'warning', 'exit'].map(v => h('option', {value: v, text: META.option('performance_reviews', 'outcome', v)})));
+  outcome.value = r.outcome || 'continue';
+  const plan = h('textarea', {id: 'rvPlan', rows: 3, placeholder: 'Ne yapılacak, kim, ne zamana kadar? (ör. teslim sürelerine ilişkin düzeltici plan 30 gün içinde istenecek)'});
+  plan.value = r.action_plan || '';
+  const field = (id, label, control, req) => h('label', {class: 'field wide', for: id}, h('span', {}, label, req ? h('span', {class: 'req', text: ' *'}) : null), h('div', {class: 'control'}, control));
+  const planField = field('rvPlan', 'Eylem planı', plan, true);
+  const sync = () => planField.classList.toggle('hidden', outcome.value === 'continue');
+  outcome.addEventListener('change', sync); sync();
+  Modal.open('Değerlendirmeyi tamamla', h('div', {},
+    r.return_note ? h('div', {class: 'notice warn', text: 'İade notu: ' + r.return_note}) : null,
+    h('p', {class: 'intro', text: 'Tüm etkin kriterler puanlanmış olmalı. Sonuç kararını seçin; Devam dışındaki kararda yapılacak eylemi yazın. Kurumun onay istediği kararlar (varsayılan: Geliştirme planı, Uyarı, Çıkış önerisi) başka bir Tedarikçi Yöneticisinin onayına gider; onaylanınca tamamlanır. Tamamlanan değerlendirme ve puanları bir daha değiştirilemez.'}),
+    field('rvOutcome', 'Sonuç kararı', outcome, true), planField), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Tamamla', async () => {
-      try { await api(`performance_reviews/${r.id}/complete`, {method: 'POST', body: {}}); } catch (e) { toast(e.message, false); return; }
-      Modal.close(); invalidate('performance_reviews'); toast('Değerlendirme tamamlandı'); refreshList('performance_reviews'); openRecord('performance_reviews', r.id);
+      const body = {outcome: outcome.value, action_plan: outcome.value === 'continue' ? (plan.value.trim() || null) : plan.value.trim()};
+      let x; try { x = await api(`performance_reviews/${r.id}/complete`, {method: 'POST', body}); } catch (e) { toast(e.message, false); return; }
+      Modal.close(); invalidate('performance_reviews'); toast(x.status === 'submitted' ? 'Değerlendirme onaya gönderildi' : 'Değerlendirme tamamlandı'); refreshList('performance_reviews'); openRecord('performance_reviews', r.id);
     })]);
 }
 DETAILS.executions = id => showExecution(id);

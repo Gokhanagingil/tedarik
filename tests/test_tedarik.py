@@ -371,9 +371,10 @@ class Takvim(Base):
         critical = self.ok("POST", "/suppliers", {"name": "Kritik A.Ş.", "tier": "critical"})["id"]
         standard = self.ok("POST", "/suppliers", {"name": "Standart Ltd.", "tier": "standard"})["id"]
         review = self.ok("POST", "/performance_reviews", {"supplier_id": critical, "period_start": old, "period_end": old})["id"]
-        criterion = self.ok("GET", "/review_criteria")[0]["id"]
-        self.ok("POST", "/review_scores", {"review_id": review, "criterion_id": criterion, "score": 4})
-        self.ok("POST", f"/performance_reviews/{review}/complete", {})      # takvim tamamlanmış değerlendirmeyi sayar
+        for criterion in self.ok("GET", "/review_criteria"):     # tüm etkin kriterler puanlanır (PRF-AN-12, K-065)
+            self.ok("POST", "/review_scores", {"review_id": review, "criterion_id": criterion["id"], "score": 4})
+        self.ok("POST", f"/performance_reviews/{review}/complete",
+                {"outcome": "continue"})      # takvim tamamlanmış değerlendirmeyi sayar
         long_ago = (date.today() - timedelta(days=800)).isoformat()
         with self.db() as db:          # standart tedarikçi ilişkisi 2 yıl önce başlamış olsun (takvim ilişki başlangıcından sayar)
             db.execute("UPDATE tdr_suppliers SET created_at=? WHERE id=?", (long_ago + "T00:00:00+00:00", standard))
@@ -455,7 +456,9 @@ class Performans(Base):
         card = self.ok("GET", f"/suppliers/{supplier}/scorecard")
         self.assertEqual(card["sla"], {"total": 2, "met": 1, "rate": 50.0})
         self.assertEqual(card["review"], {"reviews": 0, "score": None})   # taslak karnede sayılmaz (PRF-AN-11)
-        self.ok("POST", f"/performance_reviews/{review}/complete", {})
+        with self.db() as db:          # kurum kısmi puanlamaya izin verebilir (review.require_all_criteria, K-065)
+            db.execute("UPDATE tdr_policies SET value_json='false' WHERE code='review.require_all_criteria'")
+        self.ok("POST", f"/performance_reviews/{review}/complete", {"outcome": "continue"})
         self.assertEqual(self.ok("GET", f"/suppliers/{supplier}/scorecard")["review"]["score"], 4.0)   # (5*3 + 1*1) / 4
 
     def test_tamamlanan_degerlendirme_kilitlenir_duzeltme_yerine_gecer(self):
@@ -466,6 +469,8 @@ class Performans(Base):
         mine = self.make("SUPPLIER_MANAGER", "ayse")
         other = self.make("SUPPLIER_MANAGER", "mehmet")
         period = {"supplier_id": supplier, "period_start": "2026-01-01", "period_end": "2026-06-30"}
+        with self.db() as db:          # kısmi puanlama (review.require_all_criteria kapalı, K-065)
+            db.execute("UPDATE tdr_policies SET value_json='false' WHERE code='review.require_all_criteria'")
         self.assertEqual(self.call("POST", "/performance_reviews", {**period, "status": "completed"}, app=mine)[0], 400)
         rid = self.ok("POST", "/performance_reviews", period, app=mine)["id"]
         review = self.ok("GET", f"/performance_reviews/{rid}")
@@ -479,7 +484,7 @@ class Performans(Base):
         self.assertEqual(self.call("POST", f"/performance_reviews/{rid}/complete", {}, app=other)[0], 403)
         self.assertEqual(self.call("PATCH", f"/performance_reviews/{rid}", {"status": "completed"}, app=mine)[0], 400)
         self.ok("PATCH", f"/review_scores/{score}", {"score": 3}, app=mine)
-        done = self.ok("POST", f"/performance_reviews/{rid}/complete", {}, app=mine)
+        done = self.ok("POST", f"/performance_reviews/{rid}/complete", {"outcome": "continue"}, app=mine)
         self.assertEqual(done["status"], "completed")
         self.assertTrue(done["completed_at"])
         # tamamlandıktan sonra değerlendirme de puanlar da değişmez (API ve veritabanı)
@@ -505,7 +510,7 @@ class Performans(Base):
                                    app=other)[0], 409)
         self.assertEqual(self.ok("GET", f"/suppliers/{supplier}/scorecard")["review"]["score"], 3.0)   # düzeltme taslakken eskisi sayılır
         self.ok("POST", "/review_scores", {"review_id": fix, "criterion_id": quality, "score": 4}, app=other)
-        self.ok("POST", f"/performance_reviews/{fix}/complete", {}, app=other)
+        self.ok("POST", f"/performance_reviews/{fix}/complete", {"outcome": "continue"}, app=other)
         self.assertEqual(self.ok("GET", f"/suppliers/{supplier}/scorecard")["review"], {"reviews": 1, "score": 4.0})
         self.assertEqual(self.ok("GET", f"/review_scores/{score}")["score"], 3)       # eski kayıt iz için durur
         actions = [e["method"] for e in self.ok("GET", f"/audit_log?object_type=performance_reviews&object_id={rid}")]

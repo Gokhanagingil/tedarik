@@ -140,6 +140,15 @@ KRI_VALUES = Resource("kri_values", "KRİ Ölçümleri", {
     unique=(("kri_id", "period"),), readonly=("status", "recorded_by", "recorded_at"),
     enums={"status": ("green", "amber", "red"), "source": ("manual", "mcp")})
 
+# PRF-AN-32 (K-065): anket sinyali yeni risk açmadan var olan açık riske kanıt olarak bağlanır. Bağlantı değişmez
+# kayıttır; yalnızca anket sonuç ekranındaki "Mevcut riske bağla" işlemi yazar (surveys.link_signal).
+SIGNAL_LINKS = Resource("risk_signal_links", "Riske Bağlanan Sinyaller", {
+    "risk_id": fk("supplier_risks"), "origin_ref": "TEXT NOT NULL", "source": "TEXT NOT NULL DEFAULT 'survey'",
+    "campaign_id": "INTEGER", "summary": "TEXT NOT NULL", "linked_by": "TEXT NOT NULL",
+    "linked_at": "TIMESTAMP NOT NULL"},
+    module=M, write="write", api=("list", "get"), search=("origin_ref", "summary"), immutable=True,
+    unique=(("risk_id", "origin_ref"),), readonly=("linked_by", "linked_at"), enums={"source": ("survey",)})
+
 
 def _text(value, message):
     if not isinstance(value, str) or not value.strip() or len(value) > TEXT_LIMIT:
@@ -627,6 +636,7 @@ def _action_rules(db, data, current, principal):
 ACTIONS.before_save = _action_rules
 RISKS.scope = lambda db, record: engagement_or_supplier(db, record) | {record.get("org_unit_id")}
 ACTIONS.scope = via("supplier_risks", "risk_id")
+SIGNAL_LINKS.scope = via("supplier_risks", "risk_id")
 
 
 def risk_context(c):
@@ -662,6 +672,9 @@ def risk_context(c):
         risk["exceptions"] = rows(c.db, """SELECT id, code, title, status, risk_level, start_date, end_date, owner
             FROM tdr_policy_exceptions WHERE risk_id=? ORDER BY CASE WHEN status='approved' THEN 0 ELSE 1 END, end_date DESC""",
                                   (risk["id"],))
+    # PRF-AN-32 (K-065): bu riske kanıt olarak bağlanan anket sinyalleri
+    risk["signal_links"] = rows(c.db, "SELECT * FROM tdr_risk_signal_links WHERE risk_id=? ORDER BY linked_at DESC, id DESC",
+                                (risk["id"],))
     return risk
 
 

@@ -145,6 +145,8 @@ button.chip.link{text-align:left}
 .choices label:hover{background:var(--hover)}.choices label.on{border-color:var(--accent);background:var(--accent-soft)}
 .choices.tall{max-height:46vh;overflow:auto;padding-right:4px}.choices .choice-group{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin-top:8px}
 .choices.tall label{padding:7px 10px;font-weight:450;font-size:13px}
+.choices.row{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin-top:4px}.choices.row label{padding:7px 10px}
+.event-summary{display:grid;gap:8px;justify-items:start;margin-top:14px;padding-top:12px;border-top:1px solid var(--stroke)}
 /* ---------- detay paneli ve pencere */
 #detail{position:fixed;z-index:50;right:0;top:0;bottom:0;width:var(--detail-width);background:#fff;border-left:1px solid var(--stroke);
 box-shadow:-12px 0 32px #0000000f;transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column}

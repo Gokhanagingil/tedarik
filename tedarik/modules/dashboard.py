@@ -73,15 +73,17 @@ CADENCE = {   # periyodik iş -> (sıklık parametresi, son kaydın tarihi)
                "ON t.id=r.target_id WHERE t.supplier_id=? AND r.status='submitted'")}
 
 
-def cadence_items(db, kinds, warn, tiers=None):
+def cadence_items(db, kinds, warn, tiers=None, owner=None):
     """Kritiklik seviyesine göre periyodik işlerin vadesi. Takvim ve otomatik kontroller aynı işlevi kullanır
-    (PRF-AN-16, K-060): vade = son kayıt (yoksa tedarikçi ilişkisinin başlangıcı) + takvim ayı (gün 28'e kırpılır)."""
+    (PRF-AN-16, K-060): vade = son kayıt (yoksa tedarikçi ilişkisinin başlangıcı) + takvim ayı (gün 28'e kırpılır).
+    owner: yalnızca bu kişinin sorumlu olduğu tedarikçiler (İşlerim, PRF-AN-14)."""
     today_, items = date.today(), []
     cadences = {kind: policy(db, CADENCE[kind][1], {}) for kind in kinds}
     # Taban: son kayıt; yoksa tedarikçi ilişkisinin başlangıcı (sonradan tedarikçi olan firma hemen gecikmiş görünmez)
     for supplier in rows(db, """SELECT s.id, s.code, s.name, s.tier, s.owner, s.created_at, r.start_date AS since
             FROM tdr_suppliers s JOIN tdr_firm_relations r ON r.supplier_id=s.id AND r.relation='supplier'
-            WHERE s.status='active' ORDER BY s.code"""):
+            WHERE s.status='active'""" + (" AND s.owner=?" if owner else "") + " ORDER BY s.code",
+                         (owner,) if owner else ()):
         if tiers and supplier["tier"] not in tiers:
             continue
         for kind in kinds:

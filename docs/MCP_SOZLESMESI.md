@@ -33,6 +33,8 @@ Listeler süzülebilir (`?supplier_id=3`, `?status=active`, `?end_date__lte=2026
 ```
 
    `met` (hedef tuttu mu) sunucuda hesaplanır. (SLA, dönem) tekildir; aynı dönem ikinci kez 409 döner.
+   Kurallar (K-065): `period_start` SLA dönemine hizalı olmalıdır (aylıkta ayın, üç aylıkta çeyreğin, yıllıkta yılın ilk günü) ve başlamış bir dönem olmalıdır; pasif SLA'ya ölçüm yazılmaz; değer eksi olamaz, `percent` biriminde 0–100 arasındadır. Aykırı istek 400 döner.
+   Hedefi tutmayan ölçüm (`sla.missed_event` açıksa) olay günlüğüne kendiliğinden `sla_breach` olayı yazar; referansı `<SLA kodu>:<dönem başlangıcı>` (ör. `SLA-0004:2026-10-01`), kaynağı ölçümün kaynağıdır. Bu ihlal için ayrıca olay yazmayın; Akış 2 kaynak sistemdeki olaylar içindir.
 4. Yeniden deneme: aynı `idempotency_key` ve aynı içerik 200 + `"replayed": true` döner; farklı içerik 409. Anahtar biçimi `[A-Za-z0-9_.:-]{8,160}` (KS GRC ile aynı).
 5. Düzeltme (K-052): ölçüm `PATCH` ile değiştirilemez. Kaynak sistemdeki değer sonradan düzeldiyse:
 
@@ -60,6 +62,7 @@ POST /api/tdr/sla_measurements/{id}/correct
 `event_type`: `sla_breach`, `incident`, `delivery_delay`, `escalation`, `praise`, `other`. Zaman saat dilimli ISO 8601 olmalı; UTC'ye çevrilerek saklanır.
 
 - `engagement_id` verilirse angajman aynı `supplier_id` tedarikçisine ait olmalıdır; değilse 400 döner (K-052).
+- `reference` aynı tedarikçide tekildir (harf farkı gözetilmez; K-065). Aynı referansla ikinci olay 409 döner ve ileti var olan olayın numarasını verir (`olay #12`). Olay kaynak sistemde değiştiyse o kaydı `PATCH /api/tdr/performance_events/{id}` ile güncelleyin (yalnızca MCP'nin yazdığı olay).
 - MCP yalnızca kendi yazdığı olayı `PATCH` ile günceller; her istekte `"source": "mcp"` gönderir. Kaynak sonradan değişmez.
 
 ## Akış 3: Tedarikçi eşleme (okuma)

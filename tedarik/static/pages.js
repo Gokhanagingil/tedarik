@@ -217,6 +217,10 @@ const WORK_GROUPS = [
   ['ai_classifications_to_review', 'Onayımı bekleyen yapay zekâ sınıflandırmaları', 'ai_systems', r => [display('ai_systems', 'risk_class', r.risk_class), h('span', {class: 'chip', text: 'Sınıflandıran: ' + personName((r.classified_by || '—'))})], null],
   ['exercises', 'Yöneteceğim tatbikatlar', 'bc_exercises', () => [], 'planned_date'],
   ['surveys', 'Yanıt bekleyen anketler', 'survey_campaigns', () => [], 'closes_on'],
+  // PRF-AN-14 (K-065): performans değerlendirmesinde onay, taslak/iade ve sorumlu olunan tedarikçinin değerlendirme vadesi
+  ['reviews_to_approve', 'Onayımı bekleyen performans değerlendirmeleri', 'performance_reviews', r => [display('performance_reviews', 'outcome', r.outcome), h('span', {class: 'chip', text: 'Değerlendiren: ' + personName(r.reviewer)})], null],
+  ['reviews_draft', 'Taslak performans değerlendirmelerim', 'performance_reviews', r => [r.return_note ? pill('İade edildi', 'warn') : pill('Taslak', 'neutral'), r.return_note ? h('span', {class: 'chip', text: String(r.return_note).slice(0, 80)}) : null], null],
+  ['reviews_due', 'Değerlendirme vadesi gelen tedarikçilerim', 'suppliers', r => [display('suppliers', 'tier', r.tier), r.never ? pill('Hiç değerlendirilmedi', 'warn') : null], 'due_date'],
   ['engagements', 'Gözden geçirmem gereken angajmanlar', 'engagements', r => [display('engagements', 'criticality', r.criticality), r.end_date && r.due_date === r.end_date ? pill('Bitiş yaklaşıyor', 'warn') : pill('Dönemsel gözden geçirme', 'neutral')], 'due_date'],
   ['controls', 'Sahibi olduğum kontroller', 'controls', () => [], null],
 ];
@@ -225,8 +229,8 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
-    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length + (w.activity_reviews || []).length, 0)]]);
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
     const d = dateKey ? r[dateKey] : null;
@@ -475,6 +479,11 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
     recordList('policy_exceptions', r.exceptions, {sub: e => `${e.owner} · ${fmt.date(e.start_date)} – ${fmt.date(e.end_date)}`,
       chips: e => [display('policy_exceptions', 'status', e.status), display('policy_exceptions', 'risk_level', e.risk_level)]}))});
   if (hasModule('cmdb')) items.push({key: 'cis', label: 'Varlıklar', count: r.cis.length, render: cis});
+  // PRF-AN-32 (K-065): anket sonuç ekranından bu riske kanıt olarak bağlanan sinyaller (değiştirilemez)
+  if (r.signal_links?.length) items.push({key: 'signals', label: 'Anket sinyalleri', count: r.signal_links.length, render: () => h('div', {},
+    h('p', {class: 'small muted', text: 'Anket sonuçlarında bu tedarikçi ve kategoride eşiğin altında kalan ve yeni risk açmak yerine bu riske kanıt olarak bağlanan sinyaller. Bağlantı değiştirilemez; riski bu kanıtla yeniden değerlendirin.'}),
+    h('ul', {class: 'mini'}, r.signal_links.map(x => h('li', {class: x.campaign_id ? 'link' : '', tabindex: x.campaign_id ? '0' : null, onclick: x.campaign_id ? () => { Drawer.close(); Router.go('surveys/' + x.campaign_id); } : null},
+      h('span', {text: x.summary}), h('span', {class: 'cell-sub', text: `${personName(x.linked_by)} · ${fmt.datetime(x.linked_at)}`})))))});
   for (const t of (typeof RISK_TABS === 'undefined' ? [] : RISK_TABS)) items.push({key: t.key, label: t.label, render: () => t.render(r, reload)});
   const body = h('div', {}, h('div', {class: 'chips'}, levelPill(r.risk_level), display('supplier_risks', 'status', r.status), display('supplier_risks', 'category', r.category),
     r.risk_type === 'opportunity' ? pill('Fırsat', 'good') : null, r.source && r.source !== 'manual' ? pill(META.option('supplier_risks', 'source', r.source), 'purple') : null), h('br'), tabs(items, tab));

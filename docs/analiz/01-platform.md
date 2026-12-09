@@ -541,7 +541,7 @@ flowchart TD
 | PLT-İK-52 | Parametre kaydı yoksa modül koddaki varsayılanı kullanır | Sistem otomatik yapar |
 | PLT-İK-53 | Bildirim olay–kanal eşlemesi (`notify.events`) açılışta yazılmaz; Bildirimler ekranında ilk kayıtta oluşur | Sistem otomatik yapar |
 
-Parametre kodları (76): açılışta etkin modüllerin varsayılanları yazılır; `notify.events` Bildirimler ekranında ilk kayıtta oluşur. Her kodun doğrulayıcısı vardır (PLT-İK-51); "Doğrulama" sütunu doğrulayıcının kabul ettiği yapıyı özetler.
+Parametre kodları (80): açılışta etkin modüllerin varsayılanları yazılır; `notify.events` Bildirimler ekranında ilk kayıtta oluşur. Her kodun doğrulayıcısı vardır (PLT-İK-51); "Doğrulama" sütunu doğrulayıcının kabul ettiği yapıyı özetler.
 
 | Kod | Anlamı | Varsayılan | Doğrulama | Kullanan |
 | --- | --- | --- | --- | --- |
@@ -609,7 +609,9 @@ Parametre kodları (76): açılışta etkin modüllerin varsayılanları yazıl�
 | `quant.iterations` | Nicel risk benzetim sayısı | `10000` | 1.000–50.000 tamsayı | Bölüm 04 |
 | `quant.portfolio_max` | Risk Panosu portföy benzetimine giren en çok risk (beklenen yıllık kayba göre en yüksekler, 1–100); dışarıda kalan risk sayısı ve kaybı panoda gösteri… | `25` | 1–100 tamsayı | Bölüm 04, 10 |
 | `regulation.reassess_months` | Mevzuat maddesi değerlendirmesinin geçerlilik süresi (ay, 1–60); süre geçince 'yeniden değerlendirme gerekli' işareti çıkar | `12` | 1–60 tamsayı | Bölüm 05 |
+| `review.approval_outcomes` | Hangi sonuç kararında tamamlanan performans değerlendirmesi dört göz onayı bekler (continue, improve, warning, exit); boş liste onay adımını kaldırır | `["improve","warning","exit"]` | İzinli değerlerden liste | Bölüm 03 |
 | `review.cadence_months` | Kritikliğe göre performans değerlendirme sıklığı (ay) | `{"critical":6,"important":12,"standard":24}` | Kritiklik seviyesi → 1–60 ay | Bölüm 03 |
+| `review.require_all_criteria` | Performans değerlendirmesi tüm etkin kriterler puanlanmadan tamamlanamaz; false: en az bir puan yeter | `true` | Mantıksal | Bölüm 03 |
 | `risk.default_appetite` | İştah beyanı olmayan kategoride iştah eşiği | `9` | 1–25 tamsayı | Bölüm 04 |
 | `risk.levels` | Risk seviyesi üst sınırları (olasılık × etki) | `{"low":4,"medium":9,"high":15,"critical":25}` | Dört seviyenin artan üst sınırı (1–25) | Bölüm 04 |
 | `risk.max_mitigation_pct` | Değerlendirmede azaltıcı önlemlerin toplam katkısının üst sınırı (%, 1–100): artık risk önlem beyanıyla bu orandan fazla düşürülemez | `80` | 1–100 tamsayı | Bölüm 04 |
@@ -618,8 +620,10 @@ Parametre kodları (76): açılışta etkin modüllerin varsayılanları yazıl�
 | `servicenow.tasks` | DÖF'ün ServiceNow görevi olarak açılması | `{"enabled":false,"table":"task","assignment_group":"","short_description_prefix":"[GRC]"}` | Yapı denetimli sözlük | Bölüm 06, 1.5 |
 | `session.idle_minutes` | Hareketsiz oturumun kapanacağı süre (dakika, 5–480) | `30` | 5–480 tamsayı | 1.1 |
 | `session.max_hours` | Oturumun en uzun süresi (saat, 1–12) | `12` | 1–12 tamsayı | 1.1 |
+| `sla.missed_event` | Hedefi tutmayan SLA ölçümü olay günlüğüne kendiliğinden "SLA ihlali" olayı yazar; false: yalnızca bildirim gider | `true` | Mantıksal | Bölüm 03 |
 | `sourcing.min_quotes` | En az teklif sayısı (kaynak bulma modülü kapalı) | `3` | 1–10 tamsayı | Bölüm 02 |
 | `survey.cadence_months` | Kritikliğe göre anket sıklığı (ay) | `{"critical":12,"important":12,"standard":24}` | Kritiklik seviyesi → 1–60 ay | Bölüm 03 |
+| `survey.reminder_days` | Açık anket kampanyasında yanıtlamamış davetliye kapanıştan kaç gün önce hatırlatma gideceği (0 hatırlatmayı kapatır) | `3` | 0–30 tamsayı | Bölüm 03 |
 | `survey.signal_min_responses` | Bir tedarikçide risk sinyali oluşması ve sinyalden risk açılabilmesi için gereken en az gönderilmiş yanıt sayısı (1–100); anonim kampanyada kampanyanı… | `3` | 1–100 tamsayı | Bölüm 03 |
 
 ### Kabuller
@@ -744,7 +748,7 @@ stateDiagram-v2
 | PLT-İK-64 | Platform MCP sunucusu değildir. Dış MCP uygulaması REST API'ye MCP anahtarıyla yazar (K-008). Platform yalnızca ServiceNow MCP sunucusuna istemci olarak bağlanır (K-021) | Sistem otomatik yapar |
 | PLT-İK-65 | ServiceNow'a yazma tek durumda yapılır: `servicenow.tasks` etkinse DÖF görev olarak açılır (K-027) | Politika parametresi (`servicenow.tasks`, kapalı; Yönetici açar) |
 
-Bildirim olayları (44): sabah özeti; kanıt talebi; kontrol görevi; doküman gözden geçirme; bulgu ve DÖF (sahibi atandı / değişti, yönetim yanıtı verildi, doğrulama); çalışma kâğıdı; istisna; okundu beyanı; erişim gözden geçirme; platform erişim gözden geçirmesi ve erişim sonu yaklaşan hesap; parametre değişikliği onayı; RCSA; sertifika; kişisel veri ihlali; kriz; sözlük; veri talebi; ilgili kişi başvurusu; katalog değişikliği ve etkisi; toplayıcı; veri kalitesi. Olayların iş kuralı ilgili bölümdedir.
+Bildirim olayları (48): sabah özeti; kanıt talebi; kontrol görevi; doküman gözden geçirme; bulgu ve DÖF (sahibi atandı / değişti, yönetim yanıtı verildi, doğrulama); çalışma kâğıdı; istisna; okundu beyanı; erişim gözden geçirme; platform erişim gözden geçirmesi ve erişim sonu yaklaşan hesap; parametre değişikliği onayı; RCSA; sertifika; kişisel veri ihlali; kriz; sözlük; veri talebi; ilgili kişi başvurusu; katalog değişikliği ve etkisi; toplayıcı; veri kalitesi; SLA hedefi tutmadı ve performans değerlendirmesi onayı; anket daveti, hatırlatması ve kendiliğinden kapanma. Olayların iş kuralı ilgili bölümdedir.
 
 ### Kabuller
 - `PLT-KB-21` Bildirimler kuyrukla gider; dış sistem yavaşlığı kullanıcı isteğini bekletmez (K-024).

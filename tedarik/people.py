@@ -24,7 +24,7 @@ FIELDS = {
     # çekirdek ve firma
     "suppliers": ("owner",), "firm_relations": ("owner",), "processes": ("owner",), "org_units": ("manager",),
     "engagements": ("business_owner",), "responsibilities": ("person",), "platform_access_reviews": ("reviewer",),
-    "survey_campaigns": ("owner",),
+    "survey_campaigns": ("owner",), "survey_invitations": ("respondent",),       # davetli doğrulaması (PRF-AN-26)
     # risk
     "supplier_risks": ("owner",), "risk_actions": ("owner",), "risk_cycles": ("owner",), "kris": ("owner",),
     "privacy_breaches": ("owner",), "rcsa_items": ("respondent",),
@@ -48,7 +48,6 @@ FIELDS = {
 EXCLUDED = {
     "cmdb_cis.owner": "ServiceNow'dan gelir; CMDB'deki sahip bilgisidir",
     "access_review_items.person": "gözden geçirilen dış sistemdeki hesap sahibi; platform kullanıcısı olmayabilir",
-    "survey_invitations.respondent": "anket yanıtlayıcısı (tedarikçi tarafı dahil)",
     "bc_plan_steps.responsible": "süreklilik planında adım sorumlusu bir roldür (ör. Kriz yöneticisi)",
     "bc_incident_tasks.responsible": "plandan kopyalanan rol",
     "audits.lead_auditor": "dış denetimde baş denetçi kurum dışından olabilir",

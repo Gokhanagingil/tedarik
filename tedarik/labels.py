@@ -825,3 +825,17 @@ FIELDS.update({
 CHOICES.update({
     "import_batches.status": {"dry_run": "Deneme (yazılmadı)", "applied": "Uygulandı"},
 })
+# K-065: performans ve anket açık noktaları (Bölüm 03)
+FIELDS.update({
+    "performance_reviews.outcome": "Sonuç kararı", "action_plan": "Eylem planı",
+    "performance_reviews.submitted_at": "Onaya gönderilme", "performance_reviews.approved_by": "Onaylayan",
+    "performance_reviews.approved_at": "Onay zamanı", "return_note": "İade notu",
+    "risk_signal_links.summary": "Sinyal özeti", "risk_signal_links.source": "Kaynak",
+    "risk_signal_links.origin_ref": "Sinyal başvurusu", "linked_by": "Bağlayan", "linked_at": "Bağlanma zamanı",
+})
+CHOICES.update({
+    "performance_reviews.status": {"draft": "Taslak", "submitted": "Onay bekliyor", "completed": "Tamamlandı"},
+    "performance_reviews.outcome": {"continue": "Devam", "improve": "Geliştirme planı", "warning": "Uyarı",
+                                    "exit": "Çıkış önerisi"},
+    "risk_signal_links.source": {"survey": "Anket sinyali"},
+})

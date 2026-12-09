@@ -67,6 +67,10 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "job.failed": ("Zamanlanmış iş hata verdi (Yöneticilere)", True, True),
     "risk.signal_recurred": ("Kapatılmış riskin sinyali yeniden oluştu, yeni risk açıldı (eski riskin sahibine)", True, False),
     "survey.closed": ("Anket kampanyası kapanış tarihi geçtiği için kendiliğinden kapandı (sahibine)", True, False),
+    "survey.invited": ("Anket davetiniz var (kampanya açıldığında veya açık kampanyaya eklendiğinizde)", True, False),
+    "survey.reminder": ("Yanıtlamadığınız anket kapanmak üzere (kapanıştan önce hatırlatma)", True, False),
+    "sla.missed": ("SLA ölçümü hedefi tutmadı (iş sahibine ve tedarikçi sorumlusuna)", True, False),
+    "review.approval": ("Performans değerlendirmesi onay bekliyor / onaylandı / iade edildi", True, False),
     "kri.red": ("KRİ kırmızı eşiği aştı; risk yeniden değerlendirilmeli (risk ve gösterge sahibine)", True, False),
     "risk.appetite_applied": ("Kategori iştah beyanı riske uygulandı; risk yeniden değerlendirilmeli (sahibine)", True, False),
 }
@@ -269,7 +273,10 @@ DIGEST_SECTIONS = (("control_tasks", "Kontrol görevleriniz (icra)"),
                    ("exercises", "Tatbikatlar"), ("attestations", "Okundu beyanları"),
                    ("access_reviews", "Erişim gözden geçirmeleri"), ("rcsa", "Öz değerlendirmeler"),
                    ("workpapers_to_review", "Gözden geçirilecek çalışma kâğıtları"),
-                   ("exceptions_to_approve", "Onay bekleyen istisnalar"), ("surveys", "Anketler"))
+                   ("exceptions_to_approve", "Onay bekleyen istisnalar"), ("surveys", "Anketler"),
+                   ("reviews_to_approve", "Onayınızı bekleyen performans değerlendirmeleri"),
+                   ("reviews_draft", "Taslak veya iade edilen performans değerlendirmeleriniz"),
+                   ("reviews_due", "Vadesi gelen performans değerlendirmeleri (sorumlu olduğunuz tedarikçiler)"))
 
 
 def digest(db, app, day=None):

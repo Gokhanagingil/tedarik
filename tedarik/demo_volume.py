@@ -1630,6 +1630,11 @@ class VolumeSections:
             picked = [s["origin_ref"] for s in signals if s["category"] == "security" and not s["risk"]][:1]
             if picked:
                 SV.apply_signals(ctx(camp_id, {"origin_refs": picked}))
+            # PRF-AN-32 (K-065): başka bir sinyal yeni risk açmadan tedarikçinin aynı kategorideki açık riskine bağlanır
+            linkable = [s for s in SV.results(ctx(camp_id)).get("risk_signals", []) if not s["risk"] and s["open_risks"]]
+            if linkable:
+                SV.link_signal(ctx(camp_id, {"origin_ref": linkable[0]["origin_ref"],
+                                             "risk_id": linkable[0]["open_risks"][0]["id"]}))
 
     # -------------------------------------------------------------- firmalar ve çoklu ilişki türü (K-044)
     def volume_firms(self):
@@ -1905,8 +1910,8 @@ class VolumeSections:
                 db.execute("UPDATE tdr_performance_reviews SET reviewer='mehmet.kaya' WHERE id=?", (fix,))
                 for cid in criteria:
                     self.add("review_scores", {"review_id": fix, "criterion_id": cid, "score": 4 if cid == criteria[1] else 3})
-                db.execute("UPDATE tdr_performance_reviews SET status='completed', completed_at=? WHERE id=?",
-                           (stamp(5, 16), fix))
+                db.execute("UPDATE tdr_performance_reviews SET status='completed', completed_at=?, outcome='continue' "
+                           "WHERE id=?", (stamp(5, 16), fix))
 
         # 6) KVKK: gerekçeli başvuru tarihi ve tespit zamanı düzeltmesi (açık kayıtlarda)
         req = one(db, "SELECT id FROM tdr_subject_requests WHERE status NOT IN ('answered','rejected') "

@@ -6,7 +6,7 @@ Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, 
 
 ## Günlük işler
 
-1. **[İşlerim](#/my-work)**: onay bekleyen VKED ve veri talepleri, ilgili kişi başvurularının süreleri, kişisel veri ihlalleri, gecikmiş değerlendirmeler.
+1. **[İşlerim](#/my-work)**: onayınızı bekleyen performans değerlendirmeleri, onay bekleyen VKED ve veri talepleri, ilgili kişi başvurularının süreleri, kişisel veri ihlalleri, gecikmiş değerlendirmeler.
 2. **[Değerlendirme takvimi](#/schedule)**: kritiklik seviyesine göre zamanı gelen tedarikçi değerlendirmeleri ve anketler.
 3. Kırmızı bantta **KVKK ihlali** görünüyorsa 72 saatlik süre işliyordur; ihlal kaydını hemen açın (aşağıda).
 
@@ -17,8 +17,8 @@ Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, 
 | Kayıt | Firmalar ve tedarikçiler → Firmalar → **+ Yeni Firma** (ilişki türü: Tedarikçi) | Firma bir kez kaydedilir; aynı firma müşteri veya iş ortağıysa ilişki olarak eklenir. Vergi numarası tekildir. **Kritiklik** (kritik, önemli, standart) performans değerlendirmesi ve anket sıklığını belirler. |
 | Kullanım | Angajmanlar | Hangi birim, hangi ürün/hizmeti, kimin için (iç birim veya müşteri) ve kimin sahipliğinde alıyor. |
 | Sözleşme | Sözleşme Referansları | Asıl sözleşme kaynak sistemdedir; burada referans ve tarihler tutulur. Sözleşmenin ayrı sorumlu alanı yoktur: sorumlusu Sorumluluklar'daki **Sözleşme sahibi**, yoksa angajmanın iş sahibi, o da yoksa firmanın ilişki sahibidir. |
-| Hizmet seviyesi | SLA Tanımları, SLA Ölçümleri | Hedef ve dönem (aylık/çeyreklik/yıllık); ölçüm girildiğinde "karşılandı" sistemce hesaplanır. |
-| Performans | Performans Olayları, Performans Değerlendirmeleri | İhlal, kesinti, eskalasyon ve takdir olayları; kriter bazında puanlı dönemsel değerlendirme. |
+| Hizmet seviyesi | SLA Tanımları, SLA Ölçümleri | Hedef ve dönem (aylık/çeyreklik/yıllık); ölçüm girildiğinde "karşılandı" sistemce hesaplanır. Hedefi tutmayan ölçüm kendiliğinden "SLA ihlali" olayı açar ve iş sahibine bildirilir. |
+| Performans | Performans Olayları, Performans Değerlendirmeleri | İhlal, kesinti, eskalasyon ve takdir olayları (referans tedarikçide tekil); kriter bazında puanlı dönemsel değerlendirme ve sonuç kararı. Geliştirme planı, uyarı ve çıkış önerisi kararlarını değerlendiren dışındaki bir Tedarikçi Yöneticisi **Onayla** / **İade et** ile karara bağlar. |
 | Memnuniyet | Anket Şablonları, Anket Kampanyaları | Ayrıntı "Tedarikçi yönetimi" kılavuzunda. |
 | Çıkış | Tedarikçi durumu: askıda, çıkış sürecinde, sona erdi | Kayıt silinmez; geçmiş korunur. |
 
