@@ -1014,7 +1014,7 @@ class PlatformSections:
              ["Olay yönetimi ve servis masası"], ["Kimlik Yönetimi (IAM)", "ITSM Platformu", "Müşteri Portalı", "Yedekleme Yönetimi"]),
             ("Ödeme Hizmetleri Süreklilik Planı", "bcp", pay, "ayse.yilmaz", "approved", "1.2", 200,
              ["Ödeme işlemleri"], ["Ödeme Ağ Geçidi", "Dolandırıcılık İzleme"]),
-            ("Kriz İletişim Planı", "communication", tech, "kerem.aksoy", "draft", "0.9", 60, [], []),
+            ("Kriz İletişim Planı", "communication", tech, "kerem.aksoy", "approved", "1.0", 60, [], []),
         ]
         steps = {
             "activation": [("Olayın değerlendirilmesi ve kriz ekibinin çağrılması", "Kriz yöneticisi", 15),
@@ -1052,8 +1052,10 @@ class PlatformSections:
                     self.add("bc_plan_steps", {"plan_id": plan_id, "phase": phase, "position": position, "action": action,
                                                "responsible": responsible, "target_minutes": minutes})
             if status == "approved":
+                # K-069: DR planı kısmen başarılı tatbikattan önce onaylandı; plan geri beslemesi bekliyor (BCM-AN-24)
+                approved_ago = 120 if kind == "drp" else 300 if kind == "communication" else r.randint(30, 120)
                 db.execute("UPDATE tdr_bc_plans SET status='approved', prepared_by=?, approved_by='selin.aydin', approved_at=? WHERE id=?",
-                           (owner, stamp(r.randint(30, 120)), plan_id))
+                           (owner, stamp(approved_ago), plan_id))
             else:
                 db.execute("UPDATE tdr_bc_plans SET prepared_by=? WHERE id=?", (owner, plan_id))
         # tatbikatlar
@@ -1107,6 +1109,7 @@ class PlatformSections:
                        (risk["likelihood"] * risk["impact"], residual, risk["assessed"], R.level_of(db, score), risk["id"]))
         db.execute("""UPDATE tdr_supplier_risks SET source=CASE WHEN origin_ref LIKE 'survey:%' THEN 'survey'
             WHEN origin_ref LIKE 'cmdb:%' THEN 'cmdb_rule' WHEN origin_ref LIKE 'exception:%' THEN 'exception'
+            WHEN origin_ref LIKE 'bia:%' THEN 'bia'
             WHEN supplier_id IS NOT NULL THEN 'supplier' ELSE 'manual' END""")
 
     # -------------------------------------------------------------- süreç kategorileri ve girdi/çıktılar (K-039)

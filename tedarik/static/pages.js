@@ -29,11 +29,13 @@ function openAny(resource, id) {
   return openRecord(resource, id);
 }
 /** Kayıt listesi (detay panellerinde): her satır kaydı açar. */
-function recordList(res, items, {sub, chips, none = 'Kayıt yok', open} = {}) {
+function recordList(res, items, {sub, chips, none = 'Kayıt yok', open, actions} = {}) {
   if (!items || !items.length) return h('div', {class: 'muted small', text: none});
   return h('ul', {class: 'mini'}, items.map(it => {
+    // satır düğmeleri (ör. Kaldır, Düzenle) satırı açmaz
+    const bar = actions ? h('div', {class: 'row-buttons', onclick: e => e.stopPropagation(), onkeydown: e => e.stopPropagation()}, actions(it)) : null;
     const li = h('li', {class: 'link', tabindex: '0'}, h('strong', {text: [it.code, it.name || it.title].filter(Boolean).join(' · ')}),
-      sub ? h('span', {class: 'cell-sub', text: sub(it)}) : null, chips ? h('div', {class: 'chips'}, chips(it)) : null);
+      sub ? h('span', {class: 'cell-sub', text: sub(it)}) : null, chips ? h('div', {class: 'chips'}, chips(it)) : null, bar);
     const go = () => (open ? open(it) : it.resource === 'policies' ? Router.go('r/policies') : openRecord(it.resource || res, it.id));
     li.addEventListener('click', go); li.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     return li;
@@ -192,9 +194,12 @@ const WORK_GROUPS = [
   ['bias_to_approve', 'Onay bekleyen İş Etki Analizleri', 'bias', r => [h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], null],
   ['bias_to_review', 'Gözden geçirme zamanı gelen BİA\'larım', 'bias', () => [], 'review_date'],
   ['plans_to_review', 'Gözden geçirme zamanı gelen süreklilik planlarım', 'bc_plans', () => [], 'review_date'],
+  ['plans_to_approve', 'Onay bekleyen süreklilik planları', 'bc_plans', r => [display('bc_plans', 'plan_type', r.plan_type), h('span', {class: 'chip', text: 'Sahibi: ' + personName(r.owner)})], null],
+  ['plans_after_exercise', 'Tatbikat sonrası gözden geçirilecek planlarım', 'bc_plans', r => [pill(META.option('bc_exercises', 'outcome', r.outcome), 'warn'), h('span', {class: 'chip', text: 'Tatbikat: ' + r.exercise_code})], 'due_date'],
   ['evidence_requests', 'Benden istenen kanıtlar', 'evidence_requests', r => [display('evidence_requests', 'status', r.status)], 'due_date'],
   ['finding_responses', 'Yönetim yanıtı beklenen bulgularım', 'findings', r => [display('findings', 'severity', r.severity)], 'due_date'],
-  ['crisis_tasks', 'Kriz görevlerim', 'bc_incident_tasks', r => [pill(META.option('bc_incident_tasks', 'phase', r.phase), 'bad')], null],
+  ['crisis_tasks', 'Kriz görevlerim', 'bc_incident_tasks', r => [pill(META.option('bc_incident_tasks', 'phase', r.phase), 'bad'), r.due_at ? h('span', {class: 'chip', text: 'Hedef ' + fmt.datetime(r.due_at)}) : null,
+    r.due_at && new Date(r.due_at) < new Date() ? pill('Hedef zamanı geçti', 'bad') : null], null],
   ['breaches', 'Sorumlusu olduğum kişisel veri ihlalleri', 'privacy_breaches', () => [pill('72 saat', 'bad')], null],
   ['rcsa', 'Öz değerlendirme yanıtlarım', 'rcsa_items', r => [pill(META.option('rcsa_items', 'item_type', r.item_type), 'neutral')], 'due_date'],
   ['access_reviews', 'Erişim gözden geçirmelerim', 'access_reviews', r => [h('span', {class: 'chip', text: r.system})], 'due_date'],
@@ -238,8 +243,8 @@ PAGES['my-work'] = async function myWork() {
   const w = await api('my-work'); S.myWork = w.total; navigation();
   const groups = WORK_GROUPS.filter(([key]) => (w[key] || []).length);
   const strip = statStrip([['Açık iş', fmt.num(w.total, 0)], ['Tarihi geçen', fmt.num(w.overdue, 0), w.overdue ? 'bad' : 'good'],
-    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'risk_actions_to_verify', 'appetites_to_approve', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
-    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length, 0)]]);
+    ['Onay bekleyen', fmt.num(['control_tasks_to_review', 'risk_actions_to_verify', 'appetites_to_approve', 'documents_to_check', 'documents_to_approve', 'bias_to_approve', 'plans_to_approve', 'capa_validation', 'evidence_to_review', 'workpapers_to_review', 'exceptions_to_approve', 'glossary_to_approve', 'levels_to_approve', 'dq_to_confirm', 'data_requests_to_approve', 'dpias_to_approve', 'ai_classifications_to_review', 'reviews_to_approve'].reduce((n, k) => n + (w[k] || []).length, 0), 0)],
+    ['Gözden geçirme', fmt.num((w.risks || []).length + (w.documents_to_review || []).length + (w.bias_to_review || []).length + (w.plans_to_review || []).length + (w.plans_after_exercise || []).length + (w.engagements || []).length + (w.activity_reviews || []).length + (w.reviews_due || []).length, 0)]]);
   if (!groups.length) { content(strip, empty('Bekleyen işiniz yok', 'Size atanmış açık bir kayıt bulunmuyor.')); return; }
   content(strip, h('div', {class: 'work'}, groups.map(([key, title, res, chips, dateKey]) => panel(title, h('ul', {class: 'mini'}, w[key].map(r => {
     const d = dateKey ? r[dateKey] : null;
@@ -579,6 +584,8 @@ DETAILS.supplier_risks = async function riskDetail(id, tab) {
       ['Gözden geçirme', r.review_date ? h('span', {}, fmt.date(r.review_date), late(r.review_date) && r.status !== 'closed' ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null,
         h('span', {class: 'muted small', text: ` · bu seviyede en çok ${r.review_months} ay`})) : null],
       ['Son değerlendirme', fmt.datetime(r.last_assessed_at)], ['Kaynak', display('supplier_risks', 'source', r.source)], ['Açıklama', r.description]])),
+    r.bias && r.bias.length ? section(`İlgili BİA'lar (${r.bias.length})`, recordList('bias', r.bias, {sub: b => (b.rto_hours !== null ? 'RTO ' + hours(b.rto_hours) : ''),
+      chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, display('bias', 'status', b.status)]})) : null,
     r.appetite_statement ? section('İştah beyanı', h('div', {}, h('div', {class: 'notice', text: `${r.appetite_statement.code} · ${r.appetite_statement.statement} (iştah ${r.appetite_statement.appetite}, tolerans ${r.appetite_statement.tolerance})`}),
       Number(r.appetite) !== Number(r.appetite_statement.appetite) && !terminal ? h('div', {class: 'notice warn', text: `Bu riskin iştah eşiği (${r.appetite}) kategorinin güncel beyanından (${r.appetite_statement.appetite}) farklı. Yönetici, iştah beyanı kaydındaki "Risklere uygula" ile eşiği beyana çekebilir; değerlendirilmiş risk yeniden değerlendirilir.`}) : null)) : null);
   const assessments = () => r.assessments.length ? h('ul', {class: 'timeline'}, r.assessments.map(a => h('li', {},
@@ -712,6 +719,7 @@ function offlineCopyText(o) {
 PAGES.bcm = async function bcmBoard() {
   setPage('Süreklilik Panosu', 'ISO 22301: iş etki analizleri (BİA), süreklilik planları ve tatbikatlar. Kritik süreçlerin plan ve tatbikatla karşılanıp karşılanmadığını gösterir.', [
     canWrite('bias') ? btn('+ Yeni BİA', () => createRecord('bias')) : null, canWrite('bc_exercises') ? btn('+ Tatbikat', () => createRecord('bc_exercises'), 'secondary') : null,
+    canWrite('bc_exercise_programs') ? btn('+ Tatbikat programı', () => createRecord('bc_exercise_programs'), 'ghost') : null,
     META.can('manage') ? btn('Kriz el kitabı (çevrimdışı)', handbook, 'ghost') : null]);
   const d = await api('bcm/overview');
   const count = (arr, key) => (arr.find(x => x.key === key) || {}).count || 0;
@@ -721,7 +729,8 @@ PAGES.bcm = async function bcmBoard() {
       metric('Onaylı BİA', fmt.num(count(d.bias, 'approved'), 0), `${count(d.bias, 'in_review')} onayda · ${count(d.bias, 'draft')} taslak`, '', () => Router.go('r/bias')),
       metric('Gözden geçirmesi geciken', fmt.num(d.bia_review_overdue + d.plan_review_overdue, 0), `${d.bia_review_overdue} BİA · ${d.plan_review_overdue} plan`, d.bia_review_overdue + d.plan_review_overdue ? 'warn' : 'good',
         () => Router.go(`r/bias?status=approved&review_date__lte=${today(-1)}`)),
-      metric('Onaylı plan', fmt.num(d.plans_total, 0), 'Kriz anında devreye alınabilir', '', () => Router.go('r/bc_plans?status=approved')),
+      metric('Onaylı plan', fmt.num(d.plans_total, 0), d.plans_in_review ? `${d.plans_in_review} plan onay bekliyor` : 'Kriz anında devreye alınabilir', d.plans_in_review ? 'warn' : '',
+        () => Router.go(d.plans_in_review ? 'r/bc_plans?status=in_review' : 'r/bc_plans?status=approved')),
       metric('Bu yıl tatbikat', fmt.num(d.exercises_year, 0), `${d.exercises_planned.length} planlı tatbikat`, d.exercises_year ? 'good' : 'warn', () => Router.go('r/bc_exercises')),
       metric('Çevrimdışı kopya', d.offline_copy.last_at ? fmt.date(d.offline_copy.last_at) : 'Yok', offlineCopyText(d.offline_copy), d.offline_copy.stale ? 'warn' : 'good',
         META.can('manage') ? handbook : null)),
@@ -738,13 +747,18 @@ PAGES.bcm = async function bcmBoard() {
     h('div', {class: 'grid two'},
       panel('Planı olmayan kritik BİA\'lar', recordList('bias', d.critical_without_plan, {chips: b => [display('bias', 'criticality', b.criticality)], none: 'Kritik BİA\'ların hepsi bir planla karşılanıyor'})),
       panel('Destek dışı veya riskli uygulamaya bağımlı BİA\'lar', recordList('bias', d.eos_applications, {sub: b => `${b.ci_name} · ${META.option('ci_exposures', 'rule', b.rule)}`,
-        none: 'Bağımlı uygulamalarda açık CMDB maruziyeti yok'}), null, 'CMDB maruziyetleri')));
+        none: 'Bağımlı uygulamalarda açık CMDB maruziyeti yok'}), null, 'CMDB maruziyetleri')),
+    h('div', {class: 'grid two'},
+      panel('Tatbikat programları', recordList('bc_exercise_programs', d.programs, {sub: g => `${fmt.date(g.period_start)} – ${fmt.date(g.period_end)}`,
+        chips: g => [display('bc_exercise_programs', 'status', g.status)], none: 'Etkin veya taslak tatbikat programı yok'}), null, 'ISO 22301 8.5'),
+      panel('Bu yıl iptal edilen tatbikatlar', recordList('bc_exercises', d.exercises_cancelled, {sub: x => `${fmt.date(x.planned_date)} · ${x.cancel_reason || 'gerekçe girilmemiş'}`,
+        chips: () => [pill('İptal', 'warn')], none: 'Bu yıl iptal edilen tatbikat yok'}))));
 };
 
 // ------------------------------------------------------------------ BİA detayı
 const WINDOW_LABEL = {h1: '1 saat', h4: '4 saat', h8: '8 saat', d1: '1 gün', d3: '3 gün', w1: '1 hafta', w2: '2 hafta', m1: '1 ay'};
 const IMPACT_LEVELS = ['1 · Önemsiz', '2 · Düşük', '3 · Orta', '4 · Yüksek', '5 · Çok yüksek'];
-function hours(v) { if (v === null || v === undefined) return '—'; const n = Number(v); return n >= 24 && n % 24 === 0 ? `${n / 24} gün` : `${fmt.num(n, 1)} saat`; }
+function hours(v) { if (v === null || v === undefined) return '—'; const n = Number(v); return n >= 24 && n % 24 === 0 ? `${n / 24} gün` : `${fmt.num(n, n > 0 && n < 1 ? 2 : 1)} saat`; }
 // Gözden geçirildi (K-056): onaylı içerik hâlâ geçerli; sonraki tarih politikaya göre ileri alınır. İçerik değişecekse revizyon.
 function reviewDialog(res, id, record, done) {
   const note = h('textarea', {id: 'rvNote', name: 'note', placeholder: 'Neye bakıldı (kapsam, RTO/RPO, bağımlılıklar, ekip ve iletişim), içerik hâlâ geçerli mi?'});
@@ -759,6 +773,59 @@ function reviewDialog(res, id, record, done) {
       Modal.close(); toast('Gözden geçirme kaydedildi; sonraki tarih ' + fmt.date(r.review_date)); done();
     })]);
 }
+// K-069 (BCM-AN-07/17): bağ ve satırlar silinmez; "Kaldır" ile geçmişte kalır, "Geri al" ile döner.
+function linkStatus(res, linkId, status, done) {
+  return btn(status === 'removed' ? 'Kaldır' : 'Geri al', async () => {
+    await api(`${res}/${linkId}`, {method: 'PATCH', body: {status}}); invalidate(res);
+    toast(status === 'removed' ? 'Kaldırıldı; "Kaldırılanlar" listesinden geri alınabilir' : 'Geri alındı'); done();
+  }, 'ghost small');
+}
+function removedSection(groups, can, done) {
+  const filled = groups.filter(([, , items]) => items.length);
+  if (!filled.length) return null;
+  const n = filled.reduce((a, [, , items]) => a + items.length, 0);
+  return section(`Kaldırılanlar (${n})`, h('ul', {class: 'mini'}, filled.map(([label, res, items, name]) => items.map(it => h('li', {class: 'removed-row'},
+    h('div', {class: 'test-head'}, h('span', {}, h('span', {class: 'muted small', text: label + ': '}), h('s', {text: name(it)})), can ? linkStatus(res, it.link_id, 'active', done) : null))))));
+}
+// Onay görüntüleri (BCM-AN-02): her onayda içerik değiştirilemez sürüm olarak saklanır
+function versionsTab(res, record) {
+  return h('div', {}, h('p', {class: 'intro', text: 'Her onayda içeriğin değiştirilemez görüntüsü saklanır (ISO 22301 7.5.3). Bir sürümü açarak onay anındaki içeriği görün; revizyonda yapılan değişiklikler önceki sürümü değiştirmez.'}),
+    record.versions.length ? h('ul', {class: 'mini'}, record.versions.map(v => {
+      const li = h('li', {class: 'link', tabindex: '0'}, h('strong', {text: `Sürüm ${v.version}`}), h('span', {class: 'cell-sub', text: `${fmt.datetime(v.approved_at)} · onaylayan ${personName(v.approved_by)}`}));
+      const go = () => versionDialog(res, record, v);
+      li.addEventListener('click', go); li.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      return li;
+    })) : h('div', {class: 'muted small', text: 'Henüz onaylanmış sürüm yok'}));
+}
+async function versionDialog(res, record, v) {
+  const full = await api(`bcm_versions/${v.id}`); let c = {};
+  try { c = JSON.parse(full.content_json || '{}'); } catch (e) { c = {}; }
+  const r = c.record || {};
+  const items = (title, rows, text) => rows && rows.length ? section(`${title} (${rows.length})`, h('ul', {class: 'mini plain'}, rows.map(i => h('li', {text: text(i)})))) : null;
+  const body = res === 'bias' ? h('div', {},
+    statStrip([['MTPD', hours(r.mtpd_hours)], ['RTO', hours(r.rto_hours)], ['RPO', hours(r.rpo_hours)], ['Kritiklik', r.criticality ? META.option('bias', 'criticality', r.criticality) : '—']]),
+    section('Kapsam ve gereksinimler', kv([['Başlık', r.title], ['Sahip', personName(r.owner)], ['Asgari personel', r.min_staff], ['Asgari hizmet seviyesi (MBCO)', r.mbco],
+      ['Hayati kayıtlar', r.vital_records], ['Geçici çözüm', r.workaround]])),
+    items('Uygulamalar', c.applications, a => `${a.code} · ${a.name} — gerekli RTO ${hours(a.required_rto_hours)}`),
+    items('Tedarikçiler', c.suppliers, s => `${s.code} · ${s.name}` + (s.committed_rto_hours !== null && s.committed_rto_hours !== undefined ? ` — RTO taahhüdü ${hours(s.committed_rto_hours)}` : '')),
+    items('Riskler', c.risks, x => `${x.code} · ${x.title}`),
+    items('Kaynak gereksinimleri', c.resources, x => `${META.option('bia_resources', 'resource_type', x.resource_type)}: ${x.name}` + (x.quantity !== null && x.quantity !== undefined ? ` (${x.quantity})` : '')),
+    h('p', {class: 'muted small', text: `Etki matrisi: ${(c.impacts || []).length} hücre.`}))
+    : h('div', {},
+      section('Plan', kv([['Başlık', r.title], ['Tür', r.plan_type ? META.option('bc_plans', 'plan_type', r.plan_type) : null], ['Kapsam', r.scope], ['Devreye alma ölçütü', r.activation_criteria],
+        ['Strateji', r.strategy], ['Ekip', r.team], ['İletişim', r.communication]])),
+      items('Adımlar', c.steps, s => `${META.option('bc_plan_steps', 'phase', s.phase)} · ${s.position}. ${s.action}` + (s.responsible ? ` — ${s.responsible}` : '')),
+      items('Kurtarılacak uygulamalar', c.applications, a => `${a.recovery_order}. ${a.name} — hedef RTO ${hours(a.target_rto_hours)}`),
+      items("Kapsadığı BİA'lar", c.bias, b => `${b.code} · ${b.title} (RTO ${hours(b.rto_hours)})`),
+      items('Strateji seçenekleri', c.strategies, s => `${s.title} — ${META.option('bc_strategies', 'decision', s.decision)}`));
+  Modal.open(`${record.code} · sürüm ${v.version}`, h('div', {}, h('p', {class: 'intro', text: `${fmt.datetime(v.approved_at)} tarihinde ${personName(v.approved_by)} tarafından onaylanan içerik. Bu görüntü değiştirilemez.`}), body),
+    [btn('Kapat', () => Modal.close(), 'secondary')], true);
+}
+const MANAGERS = ['ADMIN', 'SUPPLIER_MANAGER'];
+FORM_SKIP.bia_applications = FORM_SKIP.bia_suppliers = FORM_SKIP.bia_risks = FORM_SKIP.bia_resources = ['status'];
+FORM_SKIP.bc_plan_steps = FORM_SKIP.bc_plan_applications = ['status'];
+FORM_SKIP.bc_exercises = ['status', 'cancel_reason', 'actual_date', 'achieved_recovery_minutes', 'outcome', 'lessons_learned', 'report'];
+
 DETAILS.bias = async function biaDetail(id, tab) {
   await Promise.all(['processes', 'companies', 'org_units'].map(r => list(r).catch(() => [])));
   let b; try { b = await api(`bias/${id}/context`); } catch (e) { toast(e.message, false); return; }
@@ -799,18 +866,80 @@ DETAILS.bias = async function biaDetail(id, tab) {
           await api(`bias/${id}/impacts`, {method: 'POST', body: {impacts}}); Modal.close(); toast('Etki matrisi kaydedildi'); reload('impacts');
         })], true);
     }, 'secondary small')) : b.status !== 'draft' && can ? h('div', {class: 'muted small', text: 'Onaya gönderilmiş veya onaylı BİA değiştirilmez; değişiklik için revizyona alın.'}) : null);
+  // bağ ve kaynak formları: BİA'ya geri döner; bağın BİA'sı değiştirilmez
+  const addLink = (res, defaults, t) => recordForm(res, null, {defaults: {bia_id: id, ...defaults}, skip: ['status', 'bia_id'], onsaved: () => reload(t)});
+  const editLink = (res, linkId, t) => async () => recordForm(res, await api(`${res}/${linkId}`), {skip: ['status', 'bia_id'], onsaved: () => reload(t)});
+  const rowActions = (res, t) => editable && META.def(res)?.can_write ? x => [btn('Düzenle', editLink(res, x.link_id, t), 'ghost small'), linkStatus(res, x.link_id, 'removed', () => reload(t))] : null;
+  const rpoGap = a => b.rpo_hours !== null && (a.backup_interval_hours === null || Number(a.backup_interval_hours) > Number(b.rpo_hours));
+  const openRisk = async () => {
+    await ensurePeople();
+    const names = ['title', 'category', 'cause', 'risk_event', 'consequence', 'likelihood', 'impact', 'owner'];
+    const fields = names.map(n => META.field('supplier_risks', n)).filter(Boolean);
+    const initial = {category: 'continuity', likelihood: 3, impact: 3, owner: b.owner};
+    const form = h('form', {class: 'formgrid', novalidate: true}, h('div', {class: 'notice bad wide form-error hidden', role: 'alert'}), fields.map(f => inputFor('supplier_risks', f, initial[f.name] ?? null)));
+    Modal.open('BİA\'dan risk aç: ' + b.code, h('div', {}, h('p', {class: 'intro', text: 'Risk kaydı "İş etki analizi" kaynağıyla açılır; süreç, şirket ve birim BİA\'dan gelir, etkilenen hizmet süreçtir ve risk bu BİA\'ya bağlanır. Değerlendirmeyi risk ekranından yapın.'}), form), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'),
+      btn('Risk aç', async () => {
+        const {data, errors} = readForm(form, 'supplier_risks', fields);
+        if (Object.keys(errors).length) { showErrors(form, errors, 'Eksik veya hatalı alanları düzeltin'); return; }
+        for (const k of Object.keys(data)) if (data[k] === null) delete data[k];
+        try { await api(`bias/${id}/risk`, {method: 'POST', body: data}); } catch (e) { showErrors(form, {}, e.message); throw e; }
+        Modal.close(); invalidate('supplier_risks'); toast('Risk açıldı ve BİA\'ya bağlandı'); reload('deps');
+      })], true);
+  };
   const deps = () => h('div', {},
-    section(`Uygulama bağımlılıkları (${b.applications.length})`, recordList('cmdb_cis', b.applications, {sub: a => `Gerekli RTO ${hours(a.required_rto_hours)} · ${META.option('cmdb_cis', 'ci_class', a.ci_class)}`,
-      chips: a => [a.business_criticality ? display('cmdb_cis', 'business_criticality', a.business_criticality) : null, ...(a.exposures || []).map(x => pill(META.option('ci_exposures', 'rule', x.rule || x), 'bad'))],
-      none: 'CMDB\'den uygulama bağlanmadı'}), editable && META.def('bia_applications')?.can_write ? btn('+ Uygulama', () => createRecord('bia_applications', {bia_id: id, required_rto_hours: b.rto_hours}), 'ghost small') : null),
-    section(`Tedarikçi bağımlılıkları (${b.suppliers.length})`, recordList('suppliers', b.suppliers, {sub: s => s.note || '', chips: s => [display('suppliers', 'tier', s.tier), s.open_risks ? pill(`${s.open_risks} açık risk`, 'warn') : null],
-      none: 'Tedarikçi bağımlılığı yok'}), editable && META.def('bia_suppliers')?.can_write ? btn('+ Tedarikçi', () => createRecord('bia_suppliers', {bia_id: id}), 'ghost small') : null),
-    section(`İlgili riskler (${b.risks.length})`, recordList('supplier_risks', b.risks, {chips: r => [levelPill(r.risk_level), display('supplier_risks', 'status', r.status)], none: 'Bağlı risk yok'}),
-      editable && META.def('bia_risks')?.can_write ? btn('+ Risk', () => createRecord('bia_risks', {bia_id: id}), 'ghost small') : null));
+    section(`Uygulama bağımlılıkları (${b.applications.length})`, recordList('cmdb_cis', b.applications, {
+      sub: a => [`Gerekli RTO ${hours(a.required_rto_hours)}`, `yedekleme aralığı ${a.backup_interval_hours !== null ? hours(a.backup_interval_hours) : 'tanımsız'}`, META.option('cmdb_cis', 'ci_class', a.ci_class)].join(' · '),
+      chips: a => [a.business_criticality ? display('cmdb_cis', 'business_criticality', a.business_criticality) : null, ...(a.exposures || []).map(x => pill(META.option('ci_exposures', 'rule', x.rule || x), 'bad')),
+        rpoGap(a) ? pill('RPO doğrulanamıyor', 'warn') : null],
+      actions: rowActions('bia_applications', 'deps'), none: 'CMDB\'den uygulama bağlanmadı'}),
+      editable && META.def('bia_applications')?.can_write ? btn('+ Uygulama', () => addLink('bia_applications', {required_rto_hours: b.rto_hours}, 'deps'), 'ghost small') : null),
+    section(`Tedarikçi bağımlılıkları (${b.suppliers.length})`, recordList('suppliers', b.suppliers, {
+      sub: s => [s.committed_rto_hours !== null ? `RTO taahhüdü ${hours(s.committed_rto_hours)}` : 'RTO taahhüdü girilmedi',
+        s.alternative ? 'alternatif: ' + META.option('bia_suppliers', 'alternative', s.alternative) : 'alternatif belirtilmedi', s.engagement_code, s.note].filter(Boolean).join(' · '),
+      chips: s => [display('suppliers', 'tier', s.tier), s.open_risks ? pill(`${s.open_risks} açık risk`, 'warn') : null,
+        b.rto_hours !== null && s.committed_rto_hours !== null && Number(s.committed_rto_hours) > Number(b.rto_hours) ? pill('Taahhüt RTO\'yu aşıyor', 'bad') : null],
+      actions: rowActions('bia_suppliers', 'deps'), none: 'Tedarikçi bağımlılığı yok'}),
+      editable && META.def('bia_suppliers')?.can_write ? btn('+ Tedarikçi', () => addLink('bia_suppliers', {}, 'deps'), 'ghost small') : null),
+    b.indirect_suppliers.length ? section(`Dolaylı tedarikçi bağımlılıkları (${b.indirect_suppliers.length})`, h('div', {},
+      h('p', {class: 'muted small', text: 'CMDB\'de bağımlı uygulamanın "Destek veren tedarikçi" alanından gelir; doğrudan bağımlılık olarak eklemek için "+ Tedarikçi" kullanın.'}),
+      recordList('suppliers', b.indirect_suppliers, {sub: s => 'Uygulama üzerinden: ' + s.via.join(', '), chips: s => [display('suppliers', 'tier', s.tier), s.open_risks ? pill(`${s.open_risks} açık risk`, 'warn') : null]}))) : null,
+    section(`İlgili riskler (${b.risks.length})`, recordList('supplier_risks', b.risks, {chips: r => [levelPill(r.risk_level), display('supplier_risks', 'status', r.status)],
+      actions: editable && META.def('bia_risks')?.can_write ? r => [linkStatus('bia_risks', r.link_id, 'removed', () => reload('deps'))] : null, none: 'Bağlı risk yok'}),
+      editable && META.def('bia_risks')?.can_write ? h('span', {class: 'toolbar'}, btn('+ Risk bağla', () => addLink('bia_risks', {}, 'deps'), 'ghost small'),
+        canWrite('supplier_risks') ? btn('Risk aç', openRisk, 'ghost small') : null) : null),
+    removedSection([['Uygulama', 'bia_applications', b.removed.applications, x => `${x.code} · ${x.name}`], ['Tedarikçi', 'bia_suppliers', b.removed.suppliers, x => `${x.code} · ${x.name}`],
+      ['Risk', 'bia_risks', b.removed.risks, x => `${x.code} · ${x.title}`]], editable, () => reload('deps')));
+  // kaynak gereksinimleri (BCM-AN-06): hayati kayıt veri kataloğundaki tabloya bağlanabilir
+  const resourceForm = async x => {
+    const catalog = hasModule('datagov');
+    const tables = catalog ? (await api('data_tables?limit=1000').catch(() => [])).filter(t => t.status !== 'removed').sort((p, q) => String(p.name).localeCompare(String(q.name), TR)) : [];
+    const sel = h('select', {id: 'brTable'}, h('option', {value: '', text: '— Bağlanmadı —'}),
+      tables.map(t => h('option', {value: t.id, text: (t.business_name ? `${t.business_name} — ` : '') + (t.schema_name ? `${t.schema_name}.` : '') + t.name, selected: x && x.data_table_id === t.id})));
+    const extra = catalog ? h('label', {class: 'field wide', for: 'brTable'}, 'Veri kataloğundaki tablo (hayati kayıt için)', h('div', {class: 'control'}, sel)) : null;
+    recordForm('bia_resources', x, {defaults: {bia_id: id, resource_type: 'staff'}, skip: ['status', 'bia_id', 'data_table_id'], extra, title: x ? 'Kaynak gereksinimi: ' + x.name : 'Yeni kaynak gereksinimi',
+      collect: () => (catalog ? {data_table_id: sel.value ? Number(sel.value) : null} : {}), onsaved: () => reload('resources')});
+  };
+  const resources = () => h('div', {}, h('p', {class: 'intro', text: 'Süreci MTPD içinde sürdürmek için gereken kaynaklar (ISO 22301 8.2.2): personel, çalışma yeri, ekipman ve hayati kayıtlar. Hayati kayıt veri kataloğundaki tabloya bağlanabilir.'}),
+    META.field('bia_resources', 'resource_type').options.map(o => {
+      const items = b.resources.filter(x => x.resource_type === o.value);
+      return items.length ? section(`${o.label} (${items.length})`, recordList('bia_resources', items, {
+        sub: x => [x.quantity !== null ? `miktar ${x.quantity}` : null, x.needed_within_hours !== null ? `${hours(x.needed_within_hours)} içinde` : null, x.data_table_name ? 'tablo: ' + x.data_table_name : null, x.note].filter(Boolean).join(' · '),
+        open: x => (editable ? resourceForm(x) : null),
+        actions: editable ? x => [linkStatus('bia_resources', x.id, 'removed', () => reload('resources'))] : null})) : null;
+    }),
+    !b.resources.length ? h('div', {class: 'muted small', text: 'Kaynak gereksinimi girilmedi'}) : null,
+    editable && META.def('bia_resources')?.can_write ? h('p', {}, btn('+ Kaynak', () => resourceForm(null), 'ghost small')) : null,
+    removedSection([['Kaynak', 'bia_resources', b.removed.resources, x => x.name]], editable, () => reload('resources')));
   const summary = () => h('div', {},
+    b.status === 'draft' && b.return_note ? h('div', {class: 'notice warn'}, h('strong', {text: 'İade edildi: '}), b.return_note) : null,
+    b.successor ? h('div', {class: 'notice'}, 'Bu BİA geçmiş kayıttır; yerini ', h('a', {href: '#/r/bias/' + b.successor.id, text: `${b.successor.code} · ${b.successor.title}`}),
+      ' aldı. Süreç haritası, planlar ve raporlar geçerli BİA\'yı kullanır.') : null,
     statStrip([['MTPD', hours(b.mtpd_hours), b.mtpd_hours === null ? 'warn' : ''], ['RTO', hours(b.rto_hours), b.rto_hours === null ? 'warn' : ''], ['RPO', hours(b.rpo_hours)],
-      ['Kritiklik', b.criticality ? META.option('bias', 'criticality', b.criticality) : '—', {critical: 'bad', high: 'warn'}[b.criticality] || '']]),
+      ['Kritiklik', b.criticality ? META.option('bias', 'criticality', b.criticality) : '—', {critical: 'bad', high: 'warn'}[b.criticality] || ''], ['Sürüm', b.version ? 'v' + b.version : '—']]),
     b.rto_hours !== null && b.mtpd_hours !== null && Number(b.rto_hours) > Number(b.mtpd_hours) ? h('div', {class: 'notice bad', text: 'RTO, MTPD\'den büyük olamaz.'}) : null,
+    section(`Açıklar (${b.gaps.length})`, b.gaps.length ? h('ul', {class: 'mini plain'}, b.gaps.map(g => h('li', {}, pill('Açık', 'warn'), ' ', g)))
+      : h('div', {class: 'muted small', text: 'Bağımlılıklarda açık bulunmadı'})),
     section('Kapsam', kv([['Süreç', b.process_id ? h('a', {href: '#/r/processes/' + b.process_id, text: titleOf(refRecord('processes', b.process_id))}) : null],
       ['Şirket', display('bias', 'company_id', b.company_id)], ['Birim', display('bias', 'org_unit_id', b.org_unit_id)], ['Sahip', personName(b.owner)],
       ['Yoğun dönemler', b.peak_periods], ['Asgari personel', b.min_staff], ['Lokasyonlar', b.locations]])),
@@ -818,18 +947,23 @@ DETAILS.bias = async function biaDetail(id, tab) {
     section('Onay ve gözden geçirme', kv([['Hazırlayan', personName(b.prepared_by)], ['Onaylayan', personName(b.approved_by)], ['Onay zamanı', fmt.datetime(b.approved_at)],
       ['Sonraki gözden geçirme', b.review_date ? h('span', {}, fmt.date(b.review_date), late(b.review_date) && b.status === 'approved' ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null],
       ['Son gözden geçirme', b.last_reviewed_at ? `${fmt.datetime(b.last_reviewed_at)} · ${personName(b.last_reviewed_by)}` : null]])),
+    b.predecessors.length ? section(`Önceki BİA'lar (${b.predecessors.length})`, recordList('bias', b.predecessors, {sub: p => p.approved_at ? 'Onay ' + fmt.date(p.approved_at) : ''})) : null,
     section(`Kapsayan planlar (${b.plans.length})`, recordList('bc_plans', b.plans, {chips: p => [display('bc_plans', 'status', p.status), display('bc_plans', 'plan_type', p.plan_type)],
       none: 'Bu BİA henüz bir süreklilik planında yer almıyor'})));
   const items = [{key: 'summary', label: 'Özet', render: summary}, {key: 'impacts', label: 'Etki matrisi', render: impacts},
-    {key: 'deps', label: 'Bağımlılıklar', count: b.applications.length + b.suppliers.length + b.risks.length, render: deps}];
-  const managers = ['ADMIN', 'SUPPLIER_MANAGER'].includes(S.me.role);
+    {key: 'deps', label: 'Bağımlılıklar', count: b.applications.length + b.suppliers.length + b.risks.length, render: deps},
+    {key: 'resources', label: 'Kaynaklar', count: b.resources.length, render: resources},
+    {key: 'versions', label: 'Sürümler', count: b.versions.length, render: () => versionsTab('bias', b)}];
+  const managers = MANAGERS.includes(S.me.role);
   Drawer.open(b.code + ' · ' + b.title, h('div', {}, h('div', {class: 'chips'}, display('bias', 'status', b.status), b.criticality ? display('bias', 'criticality', b.criticality) : null), h('br'), tabs(items, tab)), [
     editable ? btn('Düzenle', () => recordForm('bias', b, {onsaved: () => reload()}), 'secondary') : null,
     can && b.status === 'draft' ? btn('Onaya gönder', () => act('submit')) : null,
     managers && b.status === 'in_review' ? btn('Onayla', () => act('approve')) : null,
+    managers && b.status === 'in_review' ? btn('İade et', () => transition('BİA\'yı iade et: ' + b.code, 'BİA taslağa döner; gerekçe hazırlayana ve sahibine iletilir. Hazırlayan ve sahip kendi kaydını onaylayamaz veya iade edemez.',
+      'İade gerekçesi', 'İade et', note => act('return', note)), 'secondary') : null,
     b.status === 'approved' && (META.can('manage') || (b.owner === S.me.username && META.can('write'))) ? btn('Gözden geçirildi', () => reviewDialog('bias', id, b, reload), 'secondary') : null,
     can && b.status === 'approved' ? btn('Revizyona al', () => act('revise'), 'secondary') : null,
-    META.can('manage') && b.status !== 'archived' ? btn('Arşivle', () => confirmDialog('BİA arşivlensin mi?', 'Arşivlenen BİA kapsam ve raporlardan çıkar.', 'Arşivle', 'danger').then(ok => ok && act('archive')), 'ghost') : null],
+    META.can('manage') && !['archived', 'superseded'].includes(b.status) ? btn('Arşivle', () => confirmDialog('BİA arşivlensin mi?', 'Arşivlenen BİA kapsam ve raporlardan çıkar.', 'Arşivle', 'danger').then(ok => ok && act('archive')), 'ghost') : null],
   'İş etki analizi');
 };
 CREATE.bias = defaults => recordForm('bias', null, {defaults: {owner: S.me.username, ...defaults}, skip: ['mtpd_hours'],
@@ -841,29 +975,63 @@ const PHASES = [['activation', 'Devreye alma'], ['response', 'Müdahale'], ['rec
 DETAILS.bc_plans = async function planDetail(id, tab) {
   await list('companies');
   let p; try { p = await api(`bc_plans/${id}/context`); } catch (e) { toast(e.message, false); return; }
-  const can = canWrite('bc_plans'); const draft = p.status === 'draft'; const reload = t => { refreshList('bc_plans'); DETAILS.bc_plans(id, t); };
-  const act = action => api(`bc_plans/${id}/transition`, {method: 'POST', body: {action}}).then(() => { toast('Kaydedildi'); reload(); });
+  const can = canWrite('bc_plans'); const draft = p.status === 'draft'; const editable = draft && can;
+  const reload = t => { refreshList('bc_plans'); DETAILS.bc_plans(id, t); };
+  const act = (action, note) => api(`bc_plans/${id}/transition`, {method: 'POST', body: {action, note}}).then(() => { toast('Kaydedildi'); reload(); });
+  // sıralama (BCM-AN-17): yukarı / aşağı; sunucu etkin satırları 1'den numaralar
+  const move = async (kind, phase, rows, i, d) => {
+    const ids = rows.map(x => (kind === 'steps' ? x.id : x.link_id)); [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    await api(`bc_plans/${id}/order`, {method: 'POST', body: {kind, phase, ids}}); invalidate(kind === 'steps' ? 'bc_plan_steps' : 'bc_plan_applications');
+    reload(kind === 'steps' ? 'steps' : 'scope');
+  };
+  const rowTools = (kind, phase, rows, i, res, linkId, extra) => editable ? h('span', {class: 'toolbar', onclick: e => e.stopPropagation()},
+    btn('↑', () => move(kind, phase, rows, i, -1), 'ghost small', {disabled: i === 0, title: 'Yukarı taşı', 'aria-label': 'Yukarı taşı'}),
+    btn('↓', () => move(kind, phase, rows, i, 1), 'ghost small', {disabled: i === rows.length - 1, title: 'Aşağı taşı', 'aria-label': 'Aşağı taşı'}),
+    extra || null, linkStatus(res, linkId, 'removed', () => reload(kind === 'steps' ? 'steps' : 'scope'))) : null;
+  const stepForm = (x, defaults) => recordForm('bc_plan_steps', x, {defaults, skip: ['status', 'plan_id', 'position'], onsaved: () => reload('steps')});
   const steps = () => h('div', {}, PHASES.map(([phase, label]) => {
     const items = p.steps.filter(x => x.phase === phase);
-    return section(`${label} (${items.length})`, items.length ? h('ol', {class: 'steps-list'}, items.map(x => h('li', {class: draft && can ? 'link' : '', onclick: draft && can ? () => recordForm('bc_plan_steps', x, {onsaved: () => reload('steps')}) : null},
-      h('strong', {text: x.action}), h('span', {class: 'cell-sub', text: [x.responsible, x.target_minutes ? `hedef ${x.target_minutes} dk` : null].filter(Boolean).join(' · ')}))))
-      : h('div', {class: 'muted small', text: 'Adım yok'}), draft && can ? btn('+ Adım', () => createRecord('bc_plan_steps', {plan_id: id, phase, position: items.length + 1}), 'ghost small') : null);
-  }), !draft ? h('div', {class: 'muted small', text: 'Onaylı planın adımları değiştirilmez; değişiklik için revizyona alın.'}) : null);
+    return section(`${label} (${items.length})`, items.length ? h('ol', {class: 'steps-list'}, items.map((x, i) => h('li', {class: editable ? 'link' : '', onclick: editable ? () => stepForm(x) : null},
+      h('div', {class: 'test-head'}, h('strong', {text: x.action}), rowTools('steps', phase, items, i, 'bc_plan_steps', x.id)),
+      h('span', {class: 'cell-sub', text: [x.responsible, x.target_minutes ? `hedef ${x.target_minutes} dk` : null].filter(Boolean).join(' · ')}))))
+      : h('div', {class: 'muted small', text: 'Adım yok'}), editable ? btn('+ Adım', () => stepForm(null, {plan_id: id, phase, position: items.length + 1}), 'ghost small') : null);
+  }), removedSection([['Adım', 'bc_plan_steps', p.removed.steps.map(x => ({...x, link_id: x.id})), x => `${META.option('bc_plan_steps', 'phase', x.phase)} · ${x.action}`]], editable, () => reload('steps')),
+  !draft ? h('div', {class: 'muted small', text: 'Onaya gönderilmiş veya onaylı planın adımları değiştirilmez; değişiklik için revizyona alın.'}) : null);
+  const appForm = async linkId => recordForm('bc_plan_applications', await api(`bc_plan_applications/${linkId}`), {skip: ['status', 'plan_id', 'ci_id', 'recovery_order'], onsaved: () => reload('scope')});
   const scope = () => h('div', {},
-    section(`Kapsadığı BİA'lar (${p.bias.length})`, recordList('bias', p.bias, {sub: b => `RTO ${hours(b.rto_hours)} · MTPD ${hours(b.mtpd_hours)}`, chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, display('bias', 'status', b.status)],
-      none: 'BİA bağlanmadı'}), draft && can ? btn('BİA seç', async () => {
+    section(`Kapsadığı BİA'lar (${p.bias.length})`, recordList('bias', p.bias, {sub: b => `RTO ${hours(b.rto_hours)} · MTPD ${hours(b.mtpd_hours)}`,
+      chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, display('bias', 'status', b.status)], none: 'BİA bağlanmadı'}), editable ? btn('BİA seç', async () => {
       const all = await list('bias', true);
-      const ids = await pickMany('Planın kapsadığı BİA\'lar', all.filter(x => x.status !== 'archived'), p.bias.map(x => x.id), {label: x => `${x.code} · ${x.title}`});
+      const ids = await pickMany('Planın kapsadığı BİA\'lar', all.filter(x => !['archived', 'superseded'].includes(x.status) || p.bias.some(y => y.id === x.id)), p.bias.map(x => x.id),
+        {label: x => `${x.code} · ${x.title} (${META.option('bias', 'status', x.status)})`, intro: 'BCP, DRP ve pandemi planı onay için kapsamda en az bir onaylı BİA ister (bcm.plan_bia_required_types).'});
       if (ids) { await api(`bc_plans/${id}/bias`, {method: 'POST', body: {bia_ids: ids}}); toast('Kapsam kaydedildi'); reload('scope'); }
     }, 'ghost small') : null),
-    section(`Kurtarılacak uygulamalar (${p.applications.length})`, p.applications.length ? h('ol', {class: 'steps-list'}, p.applications.map(a => h('li', {class: 'link', onclick: () => openRecord('cmdb_cis', a.id)},
-      h('strong', {text: `${a.recovery_order}. ${a.name}`}), h('span', {class: 'cell-sub', text: `${a.code} · hedef RTO ${hours(a.target_rto_hours)}`})))) : h('div', {class: 'muted small', text: 'Uygulama yok'}),
-      draft && can && META.def('bc_plan_applications')?.can_write ? btn('+ Uygulama', () => createRecord('bc_plan_applications', {plan_id: id, recovery_order: p.applications.length + 1}), 'ghost small') : null));
-  const exercises = () => h('div', {}, recordList('bc_exercises', p.exercises, {sub: x => `${fmt.date(x.actual_date || x.planned_date)} · ${META.option('bc_exercises', 'exercise_type', x.exercise_type)}`,
+    section(`Kurtarılacak uygulamalar (${p.applications.length})`, p.applications.length ? h('ol', {class: 'steps-list'}, p.applications.map((a, i) => h('li', {class: 'link', onclick: () => openRecord('cmdb_cis', a.id)},
+      h('div', {class: 'test-head'}, h('strong', {text: `${a.recovery_order}. ${a.name}`}), rowTools('applications', null, p.applications, i, 'bc_plan_applications', a.link_id, btn('Düzenle', () => appForm(a.link_id), 'ghost small'))),
+      h('span', {class: 'cell-sub', text: `${a.code} · hedef RTO ${hours(a.target_rto_hours)}`})))) : h('div', {class: 'muted small', text: 'Uygulama yok'}),
+      editable && META.def('bc_plan_applications')?.can_write ? btn('+ Uygulama', () => recordForm('bc_plan_applications', null, {defaults: {plan_id: id, recovery_order: p.applications.length + 1}, skip: ['status', 'plan_id', 'recovery_order'], onsaved: () => reload('scope')}), 'ghost small') : null),
+    removedSection([['Uygulama', 'bc_plan_applications', p.removed.applications, x => `${x.code} · ${x.name}`]], editable, () => reload('scope')));
+  const strategyForm = x => recordForm('bc_strategies', x, {defaults: {plan_id: id, decision: 'proposed'}, skip: ['plan_id'], title: x ? 'Strateji seçeneği: ' + x.title : 'Yeni strateji seçeneği',
+    extra: h('div', {class: 'notice wide', text: 'BİA yalnızca planın kapsadığı BİA\'lardan seçilir. Seçilen veya reddedilen seçenek gerekçe ister.'}), onsaved: () => reload('strategies')});
+  const strategies = () => h('div', {}, h('p', {class: 'intro', text: 'ISO 22301 8.3: kurtarma için değerlendirilen seçenekler, kurtarma süresi ve maliyetiyle. Seçilen seçeneğin kurtarma süresi kapsamdaki en kısa RTO\'yu aşmamalıdır; aşarsa planda uyarı görünür.'}),
+    recordList('bc_strategies', p.strategies, {
+      sub: s => [META.option('bc_strategies', 'strategy_type', s.strategy_type), s.recovery_hours !== null ? `kurtarma ${hours(s.recovery_hours)}` : null,
+        s.estimated_cost !== null ? `maliyet ${fmt.num(Number(s.estimated_cost), 0)}` : null, s.bia_code, s.rationale].filter(Boolean).join(' · '),
+      chips: s => [pill(META.option('bc_strategies', 'decision', s.decision), {selected: 'good', rejected: 'neutral', proposed: 'warn'}[s.decision] || 'neutral')],
+      open: s => (editable ? strategyForm(s) : null), none: 'Strateji seçeneği girilmedi'}),
+    editable && META.def('bc_strategies')?.can_write ? h('p', {}, btn('+ Seçenek', () => strategyForm(null), 'ghost small')) : null);
+  const exercises = () => h('div', {}, recordList('bc_exercises', p.exercises, {sub: x => [fmt.date(x.actual_date || x.planned_date), META.option('bc_exercises', 'exercise_type', x.exercise_type), x.cancel_reason ? 'İptal: ' + x.cancel_reason : null].filter(Boolean).join(' · '),
     chips: x => [display('bc_exercises', 'status', x.status), x.outcome ? display('bc_exercises', 'outcome', x.outcome) : null], none: 'Tatbikat yok'}),
-    canWrite('bc_exercises') ? h('p', {}, btn('+ Tatbikat planla', () => createRecord('bc_exercises', {plan_id: id}), 'secondary small')) : null);
+    canWrite('bc_exercises') && p.status === 'approved' ? h('p', {}, btn('+ Tatbikat planla', () => createRecord('bc_exercises', {plan_id: id}), 'secondary small')) : null,
+    canWrite('bc_exercises') && p.status !== 'approved' ? h('div', {class: 'muted small', text: 'Tatbikat yalnızca onaylı plana açılır (ISO 22301 8.5).'}) : null);
+  const fb = p.feedback_exercise;
   const summary = () => h('div', {},
-    statStrip([['Sürüm', p.version], ['Adım', p.steps.length], ['BİA', p.bias.length], ['Son tatbikat', p.last_exercise ? fmt.date(p.last_exercise.actual_date) : 'Yok', p.last_exercise ? '' : 'warn']]),
+    p.status === 'draft' && p.return_note ? h('div', {class: 'notice warn'}, h('strong', {text: 'İade edildi: '}), p.return_note) : null,
+    p.missing.length ? h('div', {class: 'notice warn'}, h('strong', {text: 'Onaydan önce tamamlayın: '}), p.missing.join(', ')) : null,
+    p.warnings.length ? h('div', {class: 'notice warn'}, h('strong', {text: 'Tutarlılık uyarıları'}), h('ul', {}, p.warnings.map(w => h('li', {text: w})))) : null,
+    fb ? h('div', {class: 'notice bad'}, h('strong', {text: 'Tatbikat sonrası gözden geçirme: '}), `${fb.code} ${fb.title} sonucu "${META.option('bc_exercises', 'outcome', fb.outcome)}". `,
+      'Planı gözden geçirin; içerik değişecekse revizyona alın (ISO 22301 8.6).') : null,
+    statStrip([['Sürüm', p.version], ['Adım', p.steps.length], ['BİA', p.bias.length], ['Strateji', p.strategies.length], ['Son tatbikat', p.last_exercise ? fmt.date(p.last_exercise.actual_date) : 'Yok', p.last_exercise ? '' : 'warn']]),
     p.exercise_due && p.exercise_due < today() ? h('div', {class: 'notice warn', text: `Tatbikat zamanı geçti (${fmt.date(p.exercise_due)}).`}) : null,
     section('Plan', kv([['Tür', display('bc_plans', 'plan_type', p.plan_type)], ['Şirket', display('bc_plans', 'company_id', p.company_id)], ['Sahip', personName(p.owner)],
       ['Kapsam', p.scope], ['Devreye alma ölçütü', p.activation_criteria], ['Strateji', p.strategy], ['Ekip', p.team], ['İletişim', p.communication],
@@ -872,12 +1040,16 @@ DETAILS.bc_plans = async function planDetail(id, tab) {
     section('Onay ve gözden geçirme', kv([['Hazırlayan', personName(p.prepared_by)], ['Onaylayan', personName(p.approved_by)], ['Onay zamanı', fmt.datetime(p.approved_at)],
       ['Sonraki gözden geçirme', p.review_date ? h('span', {}, fmt.date(p.review_date), late(p.review_date) && p.status === 'approved' ? h('span', {}, ' ', pill('Gecikti', 'bad')) : null) : null],
       ['Son gözden geçirme', p.last_reviewed_at ? `${fmt.datetime(p.last_reviewed_at)} · ${personName(p.last_reviewed_by)}` : null]])));
-  const managers = ['ADMIN', 'SUPPLIER_MANAGER'].includes(S.me.role);
+  const managers = MANAGERS.includes(S.me.role);
   Drawer.open(p.code + ' · ' + p.title, h('div', {}, h('div', {class: 'chips'}, display('bc_plans', 'status', p.status), display('bc_plans', 'plan_type', p.plan_type)), h('br'),
     tabs([{key: 'summary', label: 'Özet', render: summary}, {key: 'steps', label: 'Adımlar', count: p.steps.length, render: steps},
-      {key: 'scope', label: 'Kapsam', count: p.bias.length + p.applications.length, render: scope}, {key: 'exercises', label: 'Tatbikatlar', count: p.exercises.length, render: exercises}], tab)), [
-    draft && can ? btn('Düzenle', () => recordForm('bc_plans', p, {onsaved: () => reload()}), 'secondary') : null,
-    draft && managers ? btn('Onayla', () => act('approve')) : null,
+      {key: 'scope', label: 'Kapsam', count: p.bias.length + p.applications.length, render: scope}, {key: 'strategies', label: 'Strateji', count: p.strategies.length, render: strategies},
+      {key: 'exercises', label: 'Tatbikatlar', count: p.exercises.length, render: exercises}, {key: 'versions', label: 'Sürümler', count: p.versions.length, render: () => versionsTab('bc_plans', p)}], tab)), [
+    editable ? btn('Düzenle', () => recordForm('bc_plans', p, {onsaved: () => reload()}), 'secondary') : null,
+    editable ? btn('Onaya gönder', () => act('submit'), '', p.missing.length ? {title: 'Eksik: ' + p.missing.join(', ')} : {}) : null,
+    managers && p.status === 'in_review' ? btn('Onayla', () => act('approve')) : null,
+    managers && p.status === 'in_review' ? btn('İade et', () => transition('Planı iade et: ' + p.code, 'Plan taslağa döner; gerekçe hazırlayana ve sahibine iletilir. Hazırlayan ve sahip kendi planını onaylayamaz veya iade edemez.',
+      'İade gerekçesi', 'İade et', note => act('return', note)), 'secondary') : null,
     p.status === 'approved' && (META.can('manage') || (p.owner === S.me.username && META.can('write'))) ? btn('Gözden geçirildi', () => reviewDialog('bc_plans', id, p, reload), 'secondary') : null,
     p.status === 'approved' && can ? btn('Revizyona al', () => act('revise'), 'secondary') : null,
     p.status === 'approved' ? btn('Çevrimdışı kopya', () => download(`bc_plans/${id}/offline`, `${p.code}-v${p.version}.html`), 'ghost') : null,
@@ -885,30 +1057,46 @@ DETAILS.bc_plans = async function planDetail(id, tab) {
     META.can('manage') && p.status !== 'retired' ? btn('Yürürlükten kaldır', () => confirmDialog('Plan yürürlükten kaldırılsın mı?', 'Kaldırılan plan tatbikat ve kapsam hesaplarından çıkar.', 'Kaldır', 'danger').then(ok => ok && act('archive')), 'ghost') : null],
   'Süreklilik planı');
 };
+const EXERCISE_EDIT_SKIP = FORM_SKIP.bc_exercises;
 DETAILS.bc_exercises = async function exerciseDetail(id) {
   let x; try { x = await api(`bc_exercises/${id}/context`); } catch (e) { toast(e.message, false); return; }
   const can = canWrite('bc_exercises'); const planned = x.status === 'planned'; const reload = () => { refreshList('bc_exercises'); DETAILS.bc_exercises(id); };
+  const r = x.response;
+  const participantForm = p => recordForm('bc_exercise_participants', p, {defaults: {exercise_id: id, response: 'pending'}, skip: ['exercise_id'], title: p ? 'Katılımcı: ' + p.name : 'Yeni katılımcı', onsaved: reload});
   const body = h('div', {}, h('div', {class: 'chips'}, display('bc_exercises', 'status', x.status), display('bc_exercises', 'exercise_type', x.exercise_type),
     x.outcome ? display('bc_exercises', 'outcome', x.outcome) : null, x.gap_minutes > 0 ? pill(`Hedef ${x.gap_minutes} dk aşıldı`, 'bad') : null), h('br'),
+    x.status === 'cancelled' ? h('div', {class: 'notice warn'}, h('strong', {text: 'İptal edildi: '}), x.cancel_reason || '—') : null,
     statStrip([['Tarih', fmt.date(x.actual_date || x.planned_date)], ['Hedef kurtarma', x.target_recovery_minutes ? x.target_recovery_minutes + ' dk' : '—'],
       ['Gerçekleşen', x.achieved_recovery_minutes ? x.achieved_recovery_minutes + ' dk' : '—', x.gap_minutes > 0 ? 'bad' : x.gap_minutes !== null ? 'good' : ''], ['Bulgu', x.findings.length]]),
-    section('Tatbikat', kv([['Plan', x.plan ? h('a', {href: '#/r/bc_plans/' + x.plan.id, text: `${x.plan.code} · ${x.plan.title}`}) : null], ['Senaryo', x.scenario], ['Amaçlar', x.objectives],
-      ['Yöneten', x.facilitator], ['Katılımcılar', x.participants]])),
+    section('Tatbikat', kv([['Plan', x.plan ? h('a', {href: '#/r/bc_plans/' + x.plan.id, text: `${x.plan.code} · ${x.plan.title}`}) : null],
+      ['Program', x.program ? h('a', {href: '#/r/bc_exercise_programs/' + x.program.id, text: `${x.program.code} · ${x.program.title}`}) : null], ['Senaryo', x.scenario], ['Amaçlar', x.objectives],
+      ['Yöneten', x.facilitator], ['Katılımcı grupları', x.participants]])),
     x.status === 'completed' ? section('Sonuç (ISO 22301 8.5)', kv([['Sonuç', display('bc_exercises', 'outcome', x.outcome)], ['Alınan dersler', x.lessons_learned], ['Rapor', x.report]])) : null,
+    section(`Katılımcılar ve yanıtlar (${x.participants_list.length})`, h('div', {},
+      x.participants_list.length ? statStrip([['Yanıt oranı', r.rate_pct !== null ? fmt.pct(r.rate_pct) : '—', r.rate_pct !== null && r.rate_pct < 90 ? 'warn' : r.rate_pct !== null ? 'good' : ''],
+        ['Yanıt veren', `${r.responded}/${r.asked}`], ['Ortalama yanıt', r.avg_minutes !== null ? fmt.num(r.avg_minutes, 1) + ' dk' : '—'], ['En uzun', r.max_minutes !== null ? r.max_minutes + ' dk' : '—'],
+        r.pending ? ['Bekleyen', r.pending, 'warn'] : null]) : null,
+      recordList('bc_exercise_participants', x.participants_list, {sub: p => [p.team_role, p.contact, p.response_minutes !== null ? `${p.response_minutes} dk` : null, p.note].filter(Boolean).join(' · '),
+        chips: p => [display('bc_exercise_participants', 'response', p.response)], open: p => (can && planned ? participantForm(p) : null),
+        none: 'Katılımcı girilmedi; çağrı ağacı ve tam ölçekli tatbikatta yanıt oranı ve süresi katılımcılardan hesaplanır'})),
+      can && planned ? btn('+ Katılımcı', () => participantForm(null), 'ghost small') : null),
     section(`Bulgular (${x.findings.length})`, recordList('findings', x.findings, {chips: f => [display('findings', 'severity', f.severity), display('findings', 'status', f.status)], none: 'Bulgu yok'}),
-      can && canWrite('findings') ? btn('+ Bulgu', () => {
-        const form = h('form', {class: 'formgrid'}, ...['title', 'severity', 'owner', 'due_date', 'description'].map(n => inputFor('findings', META.field('findings', n), n === 'severity' ? 'medium' : n === 'due_date' ? today(30) : null)));
-        Modal.open('Tatbikat bulgusu: ' + x.code, h('div', {}, h('p', {class: 'intro', text: 'Bulgu uyum modülünde açılır ve DÖF akışına girer; tatbikata bağlı kalır.'}), form), [btn('Vazgeç', () => Modal.close(), 'secondary'),
+      x.can_open_finding ? btn('+ Bulgu', () => {
+        const names = ['title', 'severity', 'owner', 'due_date', 'description'];
+        const form = h('form', {class: 'formgrid'}, ...names.map(n => inputFor('findings', META.field('findings', n), n === 'severity' ? 'medium' : n === 'due_date' ? today(30) : null)));
+        Modal.open('Tatbikat bulgusu: ' + x.code, h('div', {}, h('p', {class: 'intro', text: 'Bulgu uyum modülünde açılır ve DÖF akışına girer; tatbikata bağlı kalır. Süreç planın en kısa RTO\'lu BİA\'sından, şirket plandan önerilir.'}), form), [btn('Vazgeç', () => Modal.close(), 'secondary'),
           btn('Bulgu aç', async () => {
-            const {data, errors} = readForm(form, 'findings', ['title', 'severity', 'owner', 'due_date', 'description'].map(n => META.field('findings', n)));
+            const {data} = readForm(form, 'findings', names.map(n => META.field('findings', n)));
             if (!data.title) { showErrors(form, {title: 'Bu alan zorunlu'}, 'Başlık gerekli'); return; }
             for (const k of Object.keys(data)) if (data[k] === null) delete data[k];
             await api(`bc_exercises/${id}/findings`, {method: 'POST', body: data}); Modal.close(); toast('Bulgu açıldı'); reload();
           })]);
       }, 'ghost small') : null));
   Drawer.open(x.code + ' · ' + x.title, body, [
-    can && planned ? btn('Düzenle', () => recordForm('bc_exercises', x, {onsaved: reload}), 'secondary') : null,
+    can && planned ? btn('Düzenle', () => recordForm('bc_exercises', x, {skip: EXERCISE_EDIT_SKIP, onsaved: reload}), 'secondary') : null,
     can && planned ? btn('Sonuçlandır', () => completeExercise(x, reload)) : null,
+    can && planned ? btn('İptal et', () => transition('Tatbikatı iptal et: ' + x.code, 'İptal edilen tatbikat silinmez; panoda, takvimde ve programda gerekçesiyle görünür. Yeni tarih için yeni tatbikat planlayın.',
+      'İptal gerekçesi', 'İptal et', note => api(`bc_exercises/${id}`, {method: 'PATCH', body: {status: 'cancelled', cancel_reason: note}, headers: versionHeader(x)}).then(() => { toast('Tatbikat iptal edildi'); reload(); })), 'ghost') : null,
     can && x.status === 'completed' ? btn('Raporu güncelle', () => recordForm('bc_exercises', x, {only: ['report', 'lessons_learned'], onsaved: reload}), 'secondary') : null], 'Tatbikat');
 };
 
@@ -917,7 +1105,7 @@ function completeExercise(x, done) {
   const fields = names.map(n => META.field('bc_exercises', n));
   const values = {actual_date: x.planned_date <= today() ? x.planned_date : today(), outcome: 'successful'};
   const form = h('form', {class: 'formgrid'}, fields.map(f => inputFor('bc_exercises', f, values[f.name] ?? x[f.name])), h('div', {class: 'notice bad wide form-error hidden', role: 'alert'}));
-  Modal.open('Tatbikatı sonuçlandır: ' + x.code, h('div', {}, h('p', {class: 'intro', text: `Hedef kurtarma süresi ${x.target_recovery_minutes ? x.target_recovery_minutes + ' dakika' : 'tanımlı değil'}. Sonuç ve alınan dersler zorunludur (ISO 22301 8.5); hedef aşıldıysa sonuç "başarılı" olamaz. Tamamlanan tatbikat değiştirilemez.`}), form), [
+  Modal.open('Tatbikatı sonuçlandır: ' + x.code, h('div', {}, h('p', {class: 'intro', text: `Hedef kurtarma süresi ${x.target_recovery_minutes ? x.target_recovery_minutes + ' dakika' : 'tanımlı değil'}. Sonuç ve alınan dersler zorunludur (ISO 22301 8.5); hedef aşıldıysa sonuç "başarılı" olamaz. Sonuç başarılı değilse plan sahibine "planı gözden geçir" bildirimi gider. Tamamlanan tatbikat değiştirilemez.`}), form), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Tatbikatı tamamla', async () => {
       const {data} = readForm(form, 'bc_exercises', fields);
@@ -928,6 +1116,46 @@ function completeExercise(x, done) {
       Modal.close(); toast('Tatbikat tamamlandı'); done();
     })], true);
 }
+
+// Tatbikat programı (BCM-AN-22): dönemdeki tatbikatlar, plan kapsaması, tür çeşitliliği ve yanıt oranı
+DETAILS.bc_exercise_programs = async function programDetail(id) {
+  let g; try { g = await api(`bc_exercise_programs/${id}/context`); } catch (e) { toast(e.message, false); return; }
+  const can = canWrite('bc_exercise_programs'); const reload = () => { refreshList('bc_exercise_programs'); DETAILS.bc_exercise_programs(id); };
+  const r = g.response; const open = g.status !== 'closed';
+  const body = h('div', {}, h('div', {class: 'chips'}, display('bc_exercise_programs', 'status', g.status)), h('br'),
+    statStrip([['Plan kapsaması', g.coverage_pct !== null ? fmt.pct(g.coverage_pct) : '—', g.coverage_pct === null ? '' : g.coverage_pct >= 100 ? 'good' : g.coverage_pct >= 50 ? 'warn' : 'bad'],
+      ['Tatbikat', g.exercises.length], ['Tamamlanan', g.counts.completed || 0], ['İptal', g.counts.cancelled || 0, g.counts.cancelled ? 'warn' : ''],
+      ['Tür çeşitliliği', `${g.types.length}${g.min_types ? ' / ' + g.min_types : ''}`, g.min_types && g.types.length < g.min_types ? 'warn' : ''], ['Yanıt oranı', r.rate_pct !== null ? fmt.pct(r.rate_pct) : '—']]),
+    section('Program', kv([['Dönem', `${fmt.date(g.period_start)} – ${fmt.date(g.period_end)}`], ['Sorumlu', personName(g.owner)], ['Hedefler', g.objectives],
+      ['Sınanan türler', g.types.map(t => META.option('bc_exercises', 'exercise_type', t)).join(', ') || null], ['Not', g.note]])),
+    g.plans_missing.length ? section(`Programda tatbikatı olmayan onaylı planlar (${g.plans_missing.length})`, recordList('bc_plans', g.plans_missing, {chips: p => [display('bc_plans', 'plan_type', p.plan_type)]}))
+      : h('div', {class: 'notice success', text: 'Tüm onaylı planlar bu programda en az bir tatbikatla yer alıyor.'}),
+    section(`Tatbikatlar (${g.exercises.length})`, recordList('bc_exercises', g.exercises, {
+      sub: x => [fmt.date(x.actual_date || x.planned_date), META.option('bc_exercises', 'exercise_type', x.exercise_type), x.plan_code, x.cancel_reason ? 'İptal: ' + x.cancel_reason : null].filter(Boolean).join(' · '),
+      chips: x => [display('bc_exercises', 'status', x.status), x.outcome ? display('bc_exercises', 'outcome', x.outcome) : null], none: 'Programa bağlı tatbikat yok'}),
+      open && canWrite('bc_exercises') ? btn('+ Tatbikat', () => createRecord('bc_exercises', {program_id: id}), 'ghost small') : null),
+    g.plans_tested.length ? section(`Sınanan planlar (${g.plans_tested.length})`, recordList('bc_plans', g.plans_tested)) : null,
+    g.plans_planned.length ? section(`Tatbikatı planlanan planlar (${g.plans_planned.length})`, recordList('bc_plans', g.plans_planned)) : null);
+  Drawer.open(g.code + ' · ' + g.title, body, [can && open ? btn('Düzenle', () => recordForm('bc_exercise_programs', g, {onsaved: reload}), 'secondary') : null,
+    can && !open ? btn('Not ekle', () => recordForm('bc_exercise_programs', g, {only: ['note'], title: 'Program notu', onsaved: reload}), 'secondary') : null], 'Tatbikat programı');
+};
+
+// Firma 360 "Süreklilik" sekmesi (BCM-AN-35): tedarikçiye doğrudan veya uygulama üzerinden dolaylı bağımlı süreçler
+SUPPLIER_TABS.push({key: 'continuity', label: 'Süreklilik', visible: () => hasModule('continuity') && !!META.def('bias'), render: async id => {
+  const d = await api(`suppliers/${id}/continuity`);
+  const base = b => [b.process_name, b.rto_hours !== null ? 'RTO ' + hours(b.rto_hours) : null, b.mtpd_hours !== null ? 'MTPD ' + hours(b.mtpd_hours) : null];
+  const chips = b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, display('bias', 'status', b.status)];
+  return h('div', {},
+    statStrip([['Bağımlı BİA', d.direct.length + d.indirect.length], ['Kritik / yüksek', d.critical, d.critical ? 'warn' : ''], ['En kısa RTO', d.min_rto_hours !== null ? hours(d.min_rto_hours) : '—'], ['Plan', d.plans.length]]),
+    section(`Doğrudan bağımlı BİA'lar (${d.direct.length})`, recordList('bias', d.direct, {
+      sub: b => [...base(b), b.committed_rto_hours !== null ? 'tedarikçinin RTO taahhüdü ' + hours(b.committed_rto_hours) : 'RTO taahhüdü girilmedi',
+        b.alternative ? 'alternatif: ' + META.option('bia_suppliers', 'alternative', b.alternative) : null].filter(Boolean).join(' · '),
+      chips: b => [...chips(b), b.rto_hours !== null && b.committed_rto_hours !== null && Number(b.committed_rto_hours) > Number(b.rto_hours) ? pill('Taahhüt RTO\'yu aşıyor', 'bad') : null],
+      none: 'Bu tedarikçiye doğrudan bağımlı BİA yok'})),
+    section(`Uygulama üzerinden dolaylı (${d.indirect.length})`, recordList('bias', d.indirect, {sub: b => [...base(b), 'uygulama: ' + b.ci_name].filter(Boolean).join(' · '), chips,
+      none: 'CMDB\'de bu tedarikçinin destek verdiği uygulamaya bağımlı BİA yok'})),
+    section(`İlgili süreklilik planları (${d.plans.length})`, recordList('bc_plans', d.plans, {none: 'Bu bağımlılıkları kapsayan onaylı plan yok'})));
+}});
 
 // Doküman yönetimi (ISO 9001 7.5): kütüphane ekranı ve doküman çekmecesi documents.js içinde (K-040).
 
@@ -1001,15 +1229,17 @@ DETAILS.cmdb_cis = async function ciDetail(id) {
       ['Ürün / sürüm', [c.vendor, c.version].filter(Boolean).join(' ')], ['Ürün destek bitişi', eos('Ürün', c.eos_date)],
       ['Son yama', c.last_patch_date ? `${fmt.date(c.last_patch_date)} (${-Math.round((parseDay(c.last_patch_date) - parseDay(today())) / 86400000)} gün önce)` : null],
       ['Eksik kritik yama', c.missing_critical_patches], ['Son açılış', c.last_boot_at ? `${fmt.datetime(c.last_boot_at)} (${Math.round((Date.now() - new Date(c.last_boot_at)) / 86400000)} gün)` : null],
-      ['Son görülme', fmt.datetime(c.last_seen_at)]])),
+      ['Son görülme', fmt.datetime(c.last_seen_at)], ['Yedekleme aralığı', c.backup_interval_hours !== null && c.backup_interval_hours !== undefined ? hours(c.backup_interval_hours) : null]])),
     section(`Bağımlılıklar`, h('div', {}, c.parents.length ? h('div', {class: 'small muted', text: 'Bu öğeyi kullananlar'}) : null, recordList('cmdb_cis', c.parents, {sub: x => x.rel_type, none: ''}),
       c.children.length ? h('div', {class: 'small muted', text: 'Bu öğenin bağımlı olduğu öğeler'}) : null, recordList('cmdb_cis', c.children, {sub: x => x.rel_type, none: c.parents.length ? '' : 'İlişki kaydı yok'}))),
     section(`Riskler (${c.risks.length})`, recordList('supplier_risks', c.risks, {chips: r => [levelPill(r.risk_level), pill(r.link_source === 'rule' ? 'CMDB kuralı' : 'Elle', r.link_source === 'rule' ? 'purple' : 'neutral')], none: 'Bağlı risk yok'})),
-    section(`Bu uygulamaya bağımlı BİA'lar (${c.bias.length})`, recordList('bias', c.bias, {chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null], none: 'BİA bağımlılığı yok'})),
+    section(`Bu uygulamaya bağımlı BİA'lar (${c.bias.length})`, recordList('bias', c.bias, {sub: b => [b.rto_hours !== null ? 'RTO ' + hours(b.rto_hours) : null, b.rpo_hours !== null ? 'RPO ' + hours(b.rpo_hours) : null].filter(Boolean).join(' · '),
+      chips: b => [b.criticality ? display('bias', 'criticality', b.criticality) : null, b.rpo_hours !== null && (c.backup_interval_hours === null || Number(c.backup_interval_hours) > Number(b.rpo_hours)) ? pill('Yedekleme RPO\'yu karşılamıyor', 'warn') : null],
+      none: 'BİA bağımlılığı yok'})),
     section(`Maruziyet geçmişi (${c.exposures.length})`, recordList('ci_exposures', c.exposures.map(x => ({...x, title: META.option('ci_exposures', 'rule', x.rule)})),
       {sub: x => `${x.detail || ''} · tespit ${fmt.date(x.detected_at)}${x.resolved_at ? ' · giderildi ' + fmt.date(x.resolved_at) : ''}`, chips: x => [display('ci_exposures', 'status', x.status)], none: 'Maruziyet yok'})));
-  Drawer.open(c.code + ' · ' + c.name, body, [canWrite('cmdb_cis') ? btn('Düzenle', () => recordForm('cmdb_cis', c, {only: synced ? ['company_id', 'supplier_id', 'description'] : undefined, onsaved: reload,
-    extra: synced ? h('div', {class: 'notice wide', text: 'Kaynaktan gelen alanlar senkronla güncellenir; burada yalnızca yerel alanlar (şirket, tedarikçi, açıklama) değişir.'}) : null}), 'secondary') : null], 'Konfigürasyon öğesi');
+  Drawer.open(c.code + ' · ' + c.name, body, [canWrite('cmdb_cis') ? btn('Düzenle', () => recordForm('cmdb_cis', c, {only: synced ? ['company_id', 'supplier_id', 'backup_interval_hours', 'description'] : undefined, onsaved: reload,
+    extra: synced ? h('div', {class: 'notice wide', text: 'Kaynaktan gelen alanlar senkronla güncellenir; burada yalnızca yerel alanlar (şirket, tedarikçi, yedekleme aralığı, açıklama) değişir.'}) : null}), 'secondary') : null], 'Konfigürasyon öğesi');
 };
 
 // ------------------------------------------------------------------ süreç haritası (ISO 9001 4.4), süreç ilişkileri ve kategoriler (K-039)

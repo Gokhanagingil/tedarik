@@ -101,8 +101,9 @@ Sonuçlandırılmış (tamamlanmış veya kapanmış) denetimde ad, amaç, tarih
 İş sürekliliği kayıtlarını okursunuz, yazamazsınız. Denetimde şunlara bakın:
 
 - **Gözden geçirme:** Süreklilik Panosu'ndaki **Gözden geçirmesi geciken** göstergesi; BİA ve plan ekranlarındaki **Son gözden geçirme** (kim, ne zaman) ve kayıt geçmişindeki gözden geçirme notları.
-- **Dört göz:** onaylayan kişinin hazırlayan ve sahip olmadığı.
-- **Tatbikat ve gerçek olaylar:** kapanmış her krizde devreye alınan her plan için bir "gerçek olay" tatbikatı bulunur; hedef ve gerçekleşen kurtarma süresi, sonuç ve dersler tatbikat kaydındadır.
+- **Dört göz ve onay geçmişi:** onaylayan kişinin hazırlayan ve sahip olmadığı; iade gerekçeleri kayıt geçmişinde. BİA ve plan ekranlarındaki **Sürümler** sekmesi her onaydaki içeriği (etki matrisi, bağımlılıklar, adımlar, strateji seçenekleri) değiştirilemez görüntü olarak gösterir. Yerini yenisine bırakmış BİA geçmiş kayıt olarak durur.
+- **Tatbikat programı:** Tatbikat Programları ekranında onaylı planların dönem içindeki kapsaması, tür çeşitliliği, iptal edilen tatbikatlar (gerekçesiyle) ve çağrı ağacı yanıt oranı.
+- **Tatbikat ve gerçek olaylar:** kapanmış her krizde devreye alınan her plan için bir "gerçek olay" tatbikatı bulunur; hedef ve gerçekleşen kurtarma süresi, sonuç ve dersler tatbikat kaydındadır. Kriz günlüğü lider devrini, plan dışı görevleri, yeniden atamaları ve iletişimin hedef kitlesini gösterir.
 - **Çevrimdışı kopya:** panodaki gösterge son kriz el kitabının tarihini verir; indirmeler kayıt geçmişinde "dışa aktarım" olarak görünür.
 
 ## Dış denetçi hesabı

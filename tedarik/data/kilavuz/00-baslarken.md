@@ -98,7 +98,7 @@ Size bir iş atandığında (ör. bir bulgunun veya düzeltici faaliyetin sahibi
 
 **"Yalnızca kendi biriminizin kayıtlarını değiştirebilirsiniz" iletisi aldım.** Birim Kullanıcısıysanız kayıt sizin biriminize ait olmalıdır: birim alanı olan kayıtta bu alan sizin biriminizdir; SLA ölçümü, performans olayı ve değerlendirmesi gibi angajmana bağlı kayıtlarda birim alanı yoktur, kapsam angajmanın **satın alan birimidir** (angajmanı yalnızca kullanan birimler bu kayıtları giremez). Birim atamanız eksikse yönetici Kullanıcılar ekranından ekler.
 
-**Kendi hazırladığım kaydı onaylayamıyorum.** Bu bilinçli bir kuraldır (dört göz ilkesi): doküman (hazırlayan, kontrol eden ve onaylayan üç ayrı kişidir), BİA, VKED, sözlük terimi, veri talebi, politika istisnası ve denetim planını hazırlayan kişi onaylayamaz.
+**Kendi hazırladığım kaydı onaylayamıyorum.** Bu bilinçli bir kuraldır (dört göz ilkesi): doküman (hazırlayan, kontrol eden ve onaylayan üç ayrı kişidir), BİA, süreklilik planı, VKED, sözlük terimi, veri talebi, politika istisnası ve denetim planını hazırlayan kişi onaylayamaz.
 
 **Bir kaydı silmek istiyorum.** Platformda silme yoktur; kayıtlar "kullanım dışı", "iptal", "kapatıldı" gibi durumlara alınır. Böylece geçmiş ve denetim izi korunur.
 

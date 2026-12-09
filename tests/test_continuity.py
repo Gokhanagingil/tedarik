@@ -57,21 +57,28 @@ class Sureklilik(Base):
         context = self.ok("GET", f"/bias/{self.bia}/context")
         self.assertEqual(context["applications"][0]["exposures"][0]["rule"], "app_eos")      # CMDB kuralından
         self.assertEqual(context["suppliers"][0]["open_risks"], 1)
-        self.assertEqual(len(context["gaps"]), 2)
+        # açık CI riski, açık tedarikçi riski ve CMDB'de yedekleme aralığı olmadığı için doğrulanamayan RPO (K-069)
+        self.assertEqual(len(context["gaps"]), 3)
+        self.assertTrue(any("yedekleme aralığı" in g for g in context["gaps"]))
         self.assertEqual(self.ok("GET", f"/cmdb_cis/{self.ci}/context")["bias"][0]["id"], self.bia)
         unit_user = self.make(role="UNIT_USER", user="birim", units="")
         self.assertEqual(self.call("PATCH", f"/bias/{self.bia}", {"description": "x"}, app=unit_user)[0], 403)
 
     def test_plan_tatbikat_ve_bulgu(self):
         self.ok("POST", f"/bias/{self.bia}/impacts", self.impacts({"operational": [1, 2, 3, 4, 4, 5, 5, 5]}))
+        self.ok("POST", f"/bias/{self.bia}/transition", {"action": "submit"})
+        self.ok("POST", f"/bias/{self.bia}/transition", {"action": "approve"}, app=self.manager)
         plan = self.ok("POST", "/bc_plans", {"title": "Ödeme sistemi felaket kurtarma planı", "plan_type": "drp",
-                                             "owner": "mehmet"}, app=self.manager)["id"]
+                                             "owner": "mehmet", "scope": "Ödeme sistemi", "activation_criteria": "1 saat kesinti",
+                                             "strategy": "DR sitesi", "team": "BT kriz ekibi", "communication": "Çağrı ağacı"},
+                       app=self.manager)["id"]
         self.ok("POST", f"/bc_plans/{plan}/bias", {"bia_ids": [self.bia]}, app=self.manager)
-        self.assertEqual(self.call("POST", f"/bc_plans/{plan}/transition", {"action": "approve"})[0], 400)   # adım yok
+        self.assertEqual(self.call("POST", f"/bc_plans/{plan}/transition", {"action": "submit"})[0], 400)   # adım yok
         self.ok("POST", "/bc_plan_steps", {"plan_id": plan, "phase": "activation", "action": "Kriz ekibini topla",
                                            "responsible": "BT nöbetçi", "target_minutes": 15})
         self.ok("POST", "/bc_plan_steps", {"plan_id": plan, "phase": "recovery", "action": "DR sitesine geç",
                                            "target_minutes": 90})
+        self.ok("POST", f"/bc_plans/{plan}/transition", {"action": "submit"}, app=self.manager)
         self.assertEqual(self.call("POST", f"/bc_plans/{plan}/transition", {"action": "approve"}, app=self.manager)[0], 403)
         self.ok("POST", f"/bc_plans/{plan}/transition", {"action": "approve"})        # hazırlayan ayse, onaylayan dev
         self.assertEqual(self.call("POST", "/bc_plan_steps", {"plan_id": plan, "action": "ekle"})[0], 409)
@@ -86,8 +93,8 @@ class Sureklilik(Base):
         self.assertEqual(self.call("PATCH", f"/bc_exercises/{exercise}", {**done, "outcome": "partially_successful",
                                                                           "lessons_learned": ""})[0], 400)
         self.ok("PATCH", f"/bc_exercises/{exercise}", {**done, "outcome": "partially_successful"})
-        manager = self.make(role="SUPPLIER_MANAGER", user="bcm.yoneticisi")     # tatbikatı yönetir ama bulgu açamaz
-        self.assertEqual(self.call("POST", f"/bc_exercises/{exercise}/findings", {"title": "x"}, app=manager)[0], 403)
+        viewer = self.make(role="VIEWER", user="izleyici")     # bulgu açan roller bcm.exercise_finding_roles (K-069)
+        self.assertEqual(self.call("POST", f"/bc_exercises/{exercise}/findings", {"title": "x"}, app=viewer)[0], 403)
         finding = self.ok("POST", f"/bc_exercises/{exercise}/findings", {"title": "Kurtarma hedef süreyi aştı",
                                                                         "severity": "high", "owner": "mehmet", "due_date": "2099-01-31"})["finding_id"]
         context = self.ok("GET", f"/bc_exercises/{exercise}/context")

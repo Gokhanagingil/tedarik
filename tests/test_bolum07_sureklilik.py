@@ -24,6 +24,11 @@ def months_later(months, start=None):
     return date(y, m, min(day.day, 28)).isoformat()
 
 
+# K-069 (BCM-AN-14): onaya göndermeden önce ISO 22301 8.4 içeriği dolu olmalı
+PLAN_TEXT = {"scope": "Ödeme hizmetleri", "activation_criteria": "Hizmet 1 saatten uzun kesilirse",
+             "strategy": "İkincil merkeze geçiş", "team": "Kriz ekibi", "communication": "Çağrı ağacı"}
+
+
 def ago(minutes):
     return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat(timespec="seconds")
 
@@ -39,8 +44,8 @@ class Base07(Base):
         self.ok("POST", f"/bias/{bia}/impacts", {"impacts": [
             {"category": "operational", "time_window": w, "level": lvl} for w, lvl in zip(windows, [1, 2, 3, 4, 4, 5, 5, 5])]})
 
-    def approved_bia(self, owner="zeynep", rto=2):
-        bia = self.ok("POST", "/bias", {"title": "Ödeme BİA", "process_id": self.process, "owner": owner,
+    def approved_bia(self, owner="zeynep", rto=2, process=None):
+        bia = self.ok("POST", "/bias", {"title": "Ödeme BİA", "process_id": process or self.process, "owner": owner,
                                         "rto_hours": rto, "rpo_hours": 0.5})["id"]
         self.impacts(bia)
         self.ok("POST", f"/bias/{bia}/transition", {"action": "submit"})
@@ -48,13 +53,15 @@ class Base07(Base):
         return bia
 
     def approved_plan(self, title="Ödeme planı", owner="mehmet", bias=(), steps=1):
-        plan = self.ok("POST", "/bc_plans", {"title": title, "plan_type": "drp", "owner": owner}, app=self.manager)["id"]
+        plan = self.ok("POST", "/bc_plans", {"title": title, "plan_type": "drp" if bias else "crisis", "owner": owner,
+                                             **PLAN_TEXT}, app=self.manager)["id"]
         if bias:
             self.ok("POST", f"/bc_plans/{plan}/bias", {"bia_ids": list(bias)}, app=self.manager)
         for i in range(steps):
             self.ok("POST", "/bc_plan_steps", {"plan_id": plan, "phase": "recovery", "position": i + 1,
                                                "action": f"Kurtarma adımı {i + 1}", "responsible": "dev",
                                                "target_minutes": 30})
+        self.ok("POST", f"/bc_plans/{plan}/transition", {"action": "submit"}, app=self.manager)
         self.ok("POST", f"/bc_plans/{plan}/transition", {"action": "approve"})        # hazırlayan yonetici, onaylayan dev
         return plan
 
@@ -146,8 +153,9 @@ class DortGoz(Base07):
                              "created_at) VALUES ('BIA-0901','Eski BİA',?,'Ayşe Yılmaz','in_review',2,1,'baska',?)",
                              (self.process, NOW)).lastrowid
             plan = db.execute("INSERT INTO tdr_bc_plans (code, title, plan_type, owner, status, version, prepared_by, "
-                              "created_at) VALUES ('BSP-0901','Eski plan','bcp','AYŞE YILMAZ','draft','1.0','baska',?)",
-                              (NOW,)).lastrowid
+                              "scope, activation_criteria, strategy, team, communication, created_at) VALUES "
+                              "('BSP-0901','Eski plan','crisis','AYŞE YILMAZ','in_review','1.0','baska','K','A','S','E',"
+                              "'İ',?)", (NOW,)).lastrowid
             db.execute("INSERT INTO tdr_bc_plan_steps (plan_id, phase, position, action) VALUES (?,'activation',1,'Topla')",
                        (plan,))
         ayse = self.make(role="SUPPLIER_MANAGER", user="ayse")
@@ -167,7 +175,8 @@ class GercekOlay(Base07):
     def test_her_plan_icin_tatbikat_kurtarma_suresi_normale_donus(self):
         """BCM-AN-27/28: her devreye alınan plan için ayrı tatbikat; kurtarma ilan → normale dönüş; sonuç plan bazında."""
         slow = self.approved_bia(rto=4)
-        fast = self.approved_bia(rto=1)
+        other = self.ok("POST", "/processes", {"name": "Tahsilat", "process_type": "core"})["id"]
+        fast = self.approved_bia(rto=1, process=other)        # aynı süreçte ikinci onay öncekinin yerini alır (K-069)
         plan_b = self.approved_plan("B planı", bias=[fast], steps=2)
         plan_a = self.approved_plan("A planı", bias=[slow], steps=1)
         made = self.crisis([plan_b, plan_a])
@@ -219,11 +228,12 @@ class KrizYetkileri(Base07):
         with self.db() as db:
             add_user(db, "lider", "UNIT_USER", "Kriz Lideri")
             add_user(db, "izleyici", "VIEWER", "İzleyici Kişi")
-        self.plan = self.ok("POST", "/bc_plans", {"title": "Kriz planı", "plan_type": "crisis", "owner": "mehmet"},
-                            app=self.manager)["id"]
+        self.plan = self.ok("POST", "/bc_plans", {"title": "Kriz planı", "plan_type": "crisis", "owner": "mehmet",
+                                                  **PLAN_TEXT}, app=self.manager)["id"]
         for pos, who in ((1, "izleyici"), (2, "baska"), (3, "lider")):
             self.ok("POST", "/bc_plan_steps", {"plan_id": self.plan, "phase": "response", "position": pos,
                                                "action": f"Adım {pos}", "responsible": who})
+        self.ok("POST", f"/bc_plans/{self.plan}/transition", {"action": "submit"}, app=self.manager)
         self.ok("POST", f"/bc_plans/{self.plan}/transition", {"action": "approve"})
 
     def test_lider_kullanici_ve_yetkileri(self):

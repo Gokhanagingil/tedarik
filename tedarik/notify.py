@@ -49,6 +49,10 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "privacy_breach.deadline": ("Kişisel veri ihlali bildirim süresi yaklaşıyor", True, True),
     "crisis.declared": ("Kriz ilan edildi", True, True),
     "crisis.closed": ("Kriz kapatıldı", True, True),
+    "crisis.task_assigned": ("Kriz görevi size atandı (ilan, plan dışı görev, yeniden atama; K-069)", True, False),
+    "crisis.task_overdue": ("Kriz görevi hedef süreyi aştı (sorumluya ve kriz liderine; K-069)", True, False),
+    "bcm.approval": ("BİA / süreklilik planı onay bekliyor, onaylandı veya iade edildi (K-069)", True, False),
+    "bcm.exercise_feedback": ("Tatbikat başarılı olmadı: plan gözden geçirilmeli (plan sahibine; K-069)", True, False),
     "glossary.review": ("Sözlük terimi onay bekliyor / iade edildi", True, False),
     "data_request.decided": ("Veri talebi onaylandı / reddedildi", True, False),
     "data_request.created": ("Başvurudan açılan silme / düzeltme görevi onay bekliyor (veri sahibine, K-072)", True, False),
@@ -285,7 +289,9 @@ DIGEST_SECTIONS = (("control_tasks", "Kontrol görevleriniz (icra)"),
                    ("documents_to_check", "Kontrolünüzü bekleyen dokümanlar"),
                    ("documents_to_approve", "Onayınızı bekleyen dokümanlar"),
                    ("documents_to_review", "Gözden geçirilecek dokümanlar"), ("bias_to_approve", "Onay bekleyen BİA"),
-                   ("exercises", "Tatbikatlar"), ("attestations", "Okundu beyanları"),
+                   ("plans_to_approve", "Onay bekleyen süreklilik planları"),
+                   ("plans_after_exercise", "Tatbikat sonrası gözden geçirilecek planlar"),
+                   ("crisis_tasks", "Kriz görevleriniz"), ("exercises", "Tatbikatlar"), ("attestations", "Okundu beyanları"),
                    ("access_reviews", "Erişim gözden geçirmeleri"), ("rcsa", "Öz değerlendirmeler"),
                    ("workpapers_to_review", "Gözden geçirilecek çalışma kâğıtları"),
                    ("exceptions_to_approve", "Onay bekleyen istisnalar"), ("surveys", "Anketler"),
@@ -328,6 +334,13 @@ def digest(db, app, day=None):
     return created
 
 
+def urgent(db, app):
+    """Acil uyarılar (K-069): kriz görevi gecikmesi gibi dakikalar içinde gitmesi gereken bildirimler. Her iletim
+    çalışmasında (10 dakikada bir) iletimden önce denetlenir; tekrar anahtarı aynı uyarıyı bir kez kuyruğa yazar."""
+    from .modules import URGENT
+    return sum(fn(db, app) or 0 for fn in URGENT)
+
+
 def reminders(db, app):
     """Modüllerin süreli hatırlatmaları (istisna bitişi, sertifika, KVKK süresi, geciken talepler)."""
     total = 0
@@ -353,6 +366,7 @@ def main(argv=None):
             code |= jobs.run(app, "notify.digest", morning)
 
         def send(db):
+            urgent(db, app)
             result = deliver(db, app)
             summary = f"Gönderildi {result['sent']}, hata {result['failed']}, bekleyen {result['waiting']}"
             if result["failed"] and not result["sent"]:          # hiçbir ileti gitmiyorsa kanal bozuk: iş hatası

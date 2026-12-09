@@ -59,6 +59,7 @@ CONTEXT = {
     "archive": ("denetci", "denetim-arsivi"), "r/audit_universe": ("denetci", "1-yillik-plan"),
     "bcm": ("is-surekliligi", "akis"), "crisis": ("is-surekliligi", "kriz-yonetimi"), "r/bias": ("is-surekliligi", "is-etki-analizi-bia"),
     "r/bc_plans": ("is-surekliligi", "sureklilik-planlari"), "r/bc_exercises": ("is-surekliligi", "tatbikatlar"),
+    "r/bc_exercise_programs": ("is-surekliligi", "tatbikatlar"),
     "r/documents": ("dokuman-ve-cmdb", "dokuman-yonetimi-iso-9001-7-5"),
     "document-library": ("dokuman-ve-cmdb", "dokuman-kutuphanesi"), "r/document_folders": ("yonetici", "dokuman-kutuphanesi-kurallari"),
     "r/document_events": ("dokuman-ve-cmdb", "gozden-gecirme-ve-revizyon"), "cmdb": ("dokuman-ve-cmdb", "cmdb-panosu"),

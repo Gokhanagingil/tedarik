@@ -108,7 +108,7 @@ Firmalar ve tedarikçiler → **[Ürün/hizmet kullanımı](#/usage)** hangi ür
 
 ## Firma 360
 
-Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İlişkiler** (tür, durum, sahip, tarih aralığı, önceki dönemler, bağlı risk kapsamı şirketi), kimlik (tedarikçide durum gerekçesi ve kritiklik dayanağı), **kaynak sistem kimlikleri**, angajmanlar (tedarikçide), riskler, anketler (tedarikçide), sözleşmeler, kişiler, **kişisel veri** (veri işleyen veya alıcı olduğu KVKK işleme faaliyetleri ve veri işleme sözleşmesi (DPA) durumu) ve **yapay zekâ** (sağladığı yapay zekâ sistemleri).
+Firmaya tıklayınca tüm bilgileri tek ekranda görürsünüz: özet ve **İlişkiler** (tür, durum, sahip, tarih aralığı, önceki dönemler, bağlı risk kapsamı şirketi), kimlik (tedarikçide durum gerekçesi ve kritiklik dayanağı), **kaynak sistem kimlikleri**, angajmanlar (tedarikçide), riskler, anketler (tedarikçide), sözleşmeler, kişiler, **kişisel veri** (veri işleyen veya alıcı olduğu KVKK işleme faaliyetleri ve veri işleme sözleşmesi (DPA) durumu), **yapay zekâ** (sağladığı yapay zekâ sistemleri) ve **süreklilik** (tedarikçiye doğrudan veya CMDB'deki destek veren tedarikçi üzerinden dolaylı bağımlı BİA'lar, kritiklik, en kısa RTO ve bunları kapsayan onaylı planlar; iş sürekliliği modülü açıksa).
 
 Özetteki uyarılar: ilişki sahibi yok, kritik tedarikçide risk yok, bitişi veya ihbar süresi yaklaşan ya da bitişi geçmiş sözleşme, angajman kritikliğinin altında kalan kritiklik seviyesi, uzun süredir görülmeyen veya aynı sistemde birden çok kaynak sistem kimliği, adı veya vergi numarası farklı bağlı şirket. Tedarikçiye özgü uyarılar yalnızca tedarikçi ilişkisi olan firmada çıkar.
 

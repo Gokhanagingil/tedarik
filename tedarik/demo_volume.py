@@ -1338,8 +1338,8 @@ class VolumeSections:
                 data.update({"status": "completed", "actual_date": day(-ago), "achieved_recovery_minutes": achieved,
                              "outcome": outcome, "lessons_learned": lessons, "report": TAG})
             elif status == "cancelled":
-                data.update({"status": "cancelled", "report": "Yönetim kurulu takvimi nedeniyle iptal edildi; "
-                                                             "bir sonraki çeyreğe taşındı."})
+                data.update({"status": "cancelled", "cancel_reason": "Yönetim kurulu takvimi nedeniyle iptal edildi; "
+                                                                    "bir sonraki çeyreğe taşındı."})
             exercise_id = crud.insert(db, RESOURCES["bc_exercises"], {k: v for k, v in data.items() if v is not None}, None)
             self._backdate("bc_exercises", exercise_id, max(ago + 30, 5))
             if outcome in ("failed", "partially_successful") and ago < 400:
@@ -1390,8 +1390,9 @@ class VolumeSections:
                                      (3, "decision", "Etkilenen hizmetler için geçici çözüm kararı verildi."),
                                      (4, "communication", "Müşterilere ve iş birimlerine ön bilgilendirme yapıldı."),
                                      (end_hour, "status", "Hizmetler normale döndü; izleme sürüyor.")):
-                db.execute("INSERT INTO tdr_bc_incident_log (incident_id, kind, text, author, logged_at) VALUES (?,?,?,?,?)",
-                           (incident, kind, text, "kerem.aksoy", stamp(ago, min(hour, 23))))
+                db.execute("INSERT INTO tdr_bc_incident_log (incident_id, kind, text, author, logged_at, audience) "
+                           "VALUES (?,?,?,?,?,?)", (incident, kind, text, "kerem.aksoy", stamp(ago, min(hour, 23)),
+                                                    "customers" if kind == "communication" else None))
             db.execute("UPDATE tdr_bc_incidents SET recovered_at=?, closed_at=?, summary=?, lessons_learned=?, created_at=? "
                        "WHERE id=?", (stamp(ago, end_hour), stamp(max(ago - 2, 0), 12), summary, lessons, stamp(ago, 2), incident))
 
@@ -2619,7 +2620,10 @@ class VolumeSections:
 
         # 2) kalkmış plan: onaylanır, sonra yürürlükten kaldırılır
         title = "Eski Veri Merkezi Taşınma Planı (2024)"
-        if not one(db, "SELECT id FROM tdr_bc_plans WHERE title=?", (title,)):
+        # K-069: DR planı kapsamında onaylı BİA ister (BCM-AN-14); BİA'sı olmayan eski demoda plan eklenmez
+        bia = one(db, "SELECT id FROM tdr_bias WHERE status='approved' ORDER BY CASE WHEN title=? THEN 0 ELSE 1 END, id "
+                      "LIMIT 1", ("Değişiklik ve sürüm yönetimi BİA",))
+        if bia and not one(db, "SELECT id FROM tdr_bc_plans WHERE title=?", (title,)):
             plan_id = crud.insert(db, B.PLANS, {
                 "title": title, "plan_type": "drp", "owner": "mehmet.kaya", "company_id": self._company("Demo Teknoloji A.Ş."),
                 "scope": "Eski veri merkezindeki sunucuların yeni yerleşkeye taşınması sırasında kesinti yönetimi",
@@ -2632,6 +2636,8 @@ class VolumeSections:
                     ("resumption", "Yeni yerleşkeye geri geçiş ve doğrulama", "Uygulama sahipleri", 240)), start=1):
                 crud.insert(db, B.STEPS, {"plan_id": plan_id, "phase": phase, "position": pos, "action": action,
                                           "responsible": who, "target_minutes": minutes}, manager)
+            db.execute("INSERT INTO tdr_bc_plan_bias (plan_id, bia_id) VALUES (?,?) ON CONFLICT DO NOTHING", (plan_id, bia["id"]))
+            B.transition(ctx(manager, plan_id, {"action": "submit"}, "plans"))
             B.transition(ctx(admin, plan_id, {"action": "approve"}, "plans"))
             B.transition(ctx(admin, plan_id, {"action": "archive"}, "plans"))
 
@@ -2667,8 +2673,9 @@ class VolumeSections:
                      "zeynep.demir"),
                     (95, "status", "Hizmetler kurtarıldı; normale dönüş aşaması.", "zeynep.demir"),
                     (260, "update", "İtfaiye binayı güvenli ilan etti; ekipler yerleşkeye döndü.", "zeynep.demir")):
-                db.execute("INSERT INTO tdr_bc_incident_log (incident_id, kind, text, author, logged_at) VALUES (?,?,?,?,?)",
-                           (incident, kind, text, who, at(minutes)))
+                db.execute("INSERT INTO tdr_bc_incident_log (incident_id, kind, text, author, logged_at, audience) "
+                           "VALUES (?,?,?,?,?,?)", (incident, kind, text, who, at(minutes),
+                                                    "internal" if kind == "communication" else None))
             closed = stamp(ago - 1, 11)
             db.execute("UPDATE tdr_bc_incidents SET status='recovering', recovered_at=?, created_at=? WHERE id=?",
                        (at(95), declared, incident))
@@ -3134,6 +3141,261 @@ class VolumeSections:
         db.execute("UPDATE tdr_bias SET status='approved', approved_by='selin.aydin', approved_at=? WHERE id=?",
                    (stamp(10), bia_id))
 
+    def volume_bcm_k069(self):
+        """K-069 (Bölüm 07 iş sürekliliği), uygulamanın kendi kuralları ve işlevleriyle:
+        - Onaylı BİA ve planların sürüm numarası ve onay anındaki içerik görüntüsü (BCM-AN-02); "Ödeme İşlemleri"
+          sürecinin önceki yıl BİA'sı yerini yenisine bırakmış geçmiş kayıttır (BCM-AN-10).
+        - BİA kaynak gereksinimleri (personel, yer, ekipman, hayati kayıt; hayati kayıt veri kataloğundaki tabloya bağlı),
+          tedarikçinin RTO taahhüdü ve alternatifi, uygulamaların yedekleme aralığı (BCM-AN-06/37/38, RPO açığı).
+        - Strateji seçenekleri: seçilen, değerlendirilen ve gerekçesiyle reddedilen (BCM-AN-18).
+        - Yıllık tatbikat programları (geçen yıl kapandı, bu yıl etkin, gelecek yıl taslak; BCM-AN-22) ve çağrı ağacı
+          katılımcı yanıtları (BCM-AN-25).
+        - Gerekçeyle iade edilmiş BİA, BİA'dan açılmış risk ve kaldırılmış bağ (BCM-AN-01/07/09); onayda bekleyen plan
+          revizyonu: bir adım kaldırıldı, bir adım ve strateji seçenekleri eklendi (BCM-AN-13/17/18).
+        - Krizlerde etkilenen BİA'lar, görev hedef zamanı, kayıp olayı ve ITSM kaydı (BCM-AN-30/32)."""
+        import json as _json
+        from types import SimpleNamespace
+        from . import audit as audit_log, crud
+        from .demo_platform import TAG, day, stamp
+        from .modules import continuity as B, crisis as CR
+        db, r = self.db, random.Random(20261209)
+        if not one(db, "SELECT id FROM tdr_bias WHERE status='approved' LIMIT 1"):
+            return                                       # süreklilik temel verisi yoksa (eski demo) eklenmez
+        manager = Principal("ayse.yilmaz", "SUPPLIER_MANAGER", "session", "Ayşe Yılmaz")
+        admin = Principal("selin.aydin", "ADMIN", "session", "Selin Aydın")
+        system = Principal("system", "ADMIN", "system", "Demo verisi")
+
+        def ctx(principal, record_id=None, body=None, kind=None):
+            return SimpleNamespace(db=db, principal=principal, params={"id": record_id}, body=body or {}, app=self.app,
+                                   query={}, path_kind=kind)
+
+        def snapshot(res, record, version, approved_by, approved_at, patch=None):
+            content = B.snapshot_content(db, res, record["id"])
+            content["record"].update(patch or {})
+            db.execute("INSERT INTO tdr_bcm_versions (object_type, object_id, version, approved_by, approved_at, "
+                       "content_json, created_at) VALUES (?,?,?,?,?,?,?)",
+                       (res.name, record["id"], str(version), approved_by or "selin.aydin", approved_at,
+                        _json.dumps(content, default=str, ensure_ascii=False), approved_at))
+
+        # 1) tedarikçinin RTO taahhüdü ve alternatifi; uygulamaların yedekleme aralığı (bazısı RPO'yu karşılamaz)
+        for link in rows(db, """SELECT d.id, b.rto_hours FROM tdr_bia_suppliers d JOIN tdr_bias b ON b.id=d.bia_id
+            WHERE d.status='active' AND d.committed_rto_hours IS NULL ORDER BY d.id"""):
+            rto = link["rto_hours"]
+            committed = None if rto is None else max(0.5, float(rto) * r.choice([0.5, 1, 1, 2, 4]))
+            db.execute("UPDATE tdr_bia_suppliers SET committed_rto_hours=?, alternative=? WHERE id=?",
+                       (committed, r.choice(["none", "possible", "possible", "ready"]), link["id"]))
+        if "backup_interval_hours" in db.columns("tdr_cmdb_cis"):
+            apps = rows(db, """SELECT ci.id, MIN(b.rpo_hours) AS rpo FROM tdr_bia_applications a JOIN tdr_cmdb_cis ci
+                ON ci.id=a.ci_id JOIN tdr_bias b ON b.id=a.bia_id WHERE a.status='active' AND b.status NOT IN
+                ('archived','superseded') AND ci.backup_interval_hours IS NULL GROUP BY ci.id ORDER BY ci.id""")
+            for i, app in enumerate(apps):
+                rpo = app["rpo"]
+                interval = 24 if rpo is None else float(rpo) * 3 if i % 4 == 1 and rpo else max(float(rpo) / 2, 0.25)
+                db.execute("UPDATE tdr_cmdb_cis SET backup_interval_hours=? WHERE id=?", (interval, app["id"]))
+
+        # 2) kaynak gereksinimleri; hayati kayıt veri kataloğundaki tabloya bağlanır (veri yönetişimi açıksa)
+        tables = {}
+        if "id" in db.columns("tdr_data_tables"):
+            for name in ("account", "KNA1", "PA0002", "incident"):
+                t = one(db, "SELECT id FROM tdr_data_tables WHERE name=? AND status<>'removed' ORDER BY id LIMIT 1", (name,))
+                if t:
+                    tables[name] = t["id"]
+        records = {"Ödeme İşlemleri": ("Müşteri ana verisi (SAP KNA1)", "KNA1"),
+                   "Finans ve Muhasebe": ("Müşteri ana verisi (SAP KNA1)", "KNA1"),
+                   "Satış ve Sipariş Yönetimi": ("CRM müşteri hesapları", "account"),
+                   "İnsan Kaynakları": ("Personel özlük kayıtları (SAP PA0002)", "PA0002"),
+                   "Olay Yönetimi": ("ITSM olay kayıtları", "incident")}
+        for bia in rows(db, """SELECT b.*, p.name AS process_name FROM tdr_bias b LEFT JOIN tdr_processes p
+            ON p.id=b.process_id WHERE b.status IN ('draft','in_review','approved') AND NOT EXISTS
+            (SELECT 1 FROM tdr_bia_resources x WHERE x.bia_id=b.id) ORDER BY b.id"""):
+            rto = float(bia["rto_hours"]) if bia["rto_hours"] is not None else 24
+            staff = bia["min_staff"] or 3
+            record, table = records.get(bia["process_name"], ("Süreç prosedürleri ve yetki matrisi", None))
+            for kind, name, quantity, within, note, table_id in (
+                    ("staff", "Süreci yürüten eğitimli personel", staff, rto, "Yedek personel listesi süreç sahibinde", None),
+                    ("location", "Ankara ofisi alternatif çalışma alanı", None, max(rto, 4), "Uzaktan çalışma da kabul edilir",
+                     None),
+                    ("equipment", "VPN erişimli dizüstü bilgisayar", staff, rto, None, None),
+                    ("vital_record", record, None, rto, "Son yedekten erişilebilir olmalı", tables.get(table))):
+                data = {"bia_id": bia["id"], "resource_type": kind, "name": name, "quantity": quantity,
+                        "needed_within_hours": within, "note": note, "data_table_id": table_id}
+                if bia["status"] == "draft":
+                    self.add("bia_resources", {k: v for k, v in data.items() if v is not None})
+                else:                             # onaylı / onaydaki BİA kilitli: kaynaklar onaydan önce girilmişti
+                    db.execute("INSERT INTO tdr_bia_resources (bia_id, resource_type, name, quantity, needed_within_hours, "
+                               "data_table_id, note, status) VALUES (?,?,?,?,?,?,?,'active')",
+                               (bia["id"], kind, name, quantity, within, table_id, note))
+
+        # 3) strateji seçenekleri (onaylı planlarda onaydan önce değerlendirilmişti)
+        strategies = {
+            "Veri Merkezi Felaket Kurtarma Planı": (
+                ("İkincil veri merkezinde sıcak yedek", "redundancy", 2, 1800000, "selected",
+                 "Kritik uygulamaların 2 saatlik RTO hedefini karşılayan tek seçenek; bütçe yönetim kurulunca onaylandı."),
+                ("Buluta yedekten geri yükleme", "backup_restore", 12, 350000, "rejected",
+                 "Kurtarma süresi kritik uygulamaların RTO hedefini aşıyor; yalnızca arşiv sistemleri için uygun."),
+                ("Barındırma sağlayıcısında soğuk site", "alternate_site", 48, 600000, "proposed", None)),
+            "Kurumsal İş Sürekliliği Planı": (
+                ("Uzaktan çalışma ve VPN kapasite artırımı", "remote_work", 4, 250000, "selected",
+                 "Bina erişim kaybında personelin %90'ı 4 saat içinde uzaktan çalışabiliyor."),
+                ("Ankara ofisinde ayrılmış alternatif çalışma alanı", "alternate_site", 8, 420000, "selected",
+                 "Çağrı merkezi ve ödeme operasyonu uzaktan sürdürülemiyor; 40 masa ayrıldı."),
+                ("İş kesintisi sigortası", "insurance", None, 90000, "proposed", None)),
+            "Ödeme Hizmetleri Süreklilik Planı": (
+                ("Yedek sanal POS sağlayıcısı", "alternate_supplier", 1, 150000, "selected",
+                 "Birincil sağlayıcı kesintisinde trafik 1 saat içinde yedek sağlayıcıya yönlendiriliyor."),
+                ("Elle onay ve sonradan işleme", "manual_workaround", 0.5, 20000, "rejected",
+                 "Günlük işlem hacminde sürdürülebilir değil; yalnızca kritik müşteriler için geçici çözüm."))}
+        for title, options in strategies.items():
+            plan = one(db, "SELECT id, approved_at FROM tdr_bc_plans WHERE title=? AND status='approved'", (title,))
+            if not plan or one(db, "SELECT id FROM tdr_bc_strategies WHERE plan_id=?", (plan["id"],)):
+                continue
+            first_bia = one(db, "SELECT bia_id FROM tdr_bc_plan_bias WHERE plan_id=? ORDER BY bia_id LIMIT 1", (plan["id"],))
+            for i, (name, kind, hours, cost, decision, rationale) in enumerate(options):
+                db.execute("INSERT INTO tdr_bc_strategies (plan_id, bia_id, title, strategy_type, description, recovery_hours, "
+                           "estimated_cost, resource_needs, decision, rationale, created_at, updated_at) "
+                           "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (plan["id"], first_bia["bia_id"] if first_bia and i == 0 else None, name, kind, TAG, hours, cost,
+                            "Bütçe, sözleşme ve eğitim gereksinimi strateji çalıştayında belirlendi", decision, rationale,
+                            stamp(220), stamp(200)))
+
+        # 4) yerini yenisine bırakmış BİA ve onay görüntüleri (sürüm numarasıyla)
+        current = one(db, "SELECT * FROM tdr_bias WHERE title='Ödeme işlemleri BİA' AND status='approved'")
+        if current and not one(db, "SELECT id FROM tdr_bias WHERE superseded_by=?", (current["id"],)):
+            old_id = self.add("bias", {
+                "title": f"Ödeme işlemleri BİA ({(date.today() - timedelta(days=430)).year})", "process_id": current["process_id"],
+                "company_id": current["company_id"], "org_unit_id": current["org_unit_id"], "owner": current["owner"],
+                "rto_hours": 1, "rpo_hours": 0.5, "min_staff": 4,
+                "description": TAG + " Önceki yılın analizi; yeni BİA onaylanınca yerini ona bıraktı.",
+                "workaround": "Kritik ödemeler için elle onay ve telefonla teyit", "review_date": day(-60)},
+                created_days_ago=430)
+            for impact in rows(db, "SELECT category, time_window, level FROM tdr_bia_impacts WHERE bia_id=?", (current["id"],)):
+                db.execute("INSERT INTO tdr_bia_impacts (bia_id, category, time_window, level, note) VALUES (?,?,?,?,?)",
+                           (old_id, impact["category"], impact["time_window"], max(1, impact["level"] - 1), None))
+            for app in rows(db, "SELECT ci_id, required_rto_hours FROM tdr_bia_applications WHERE bia_id=?", (current["id"],)):
+                db.execute("INSERT INTO tdr_bia_applications (bia_id, ci_id, required_rto_hours, note) VALUES (?,?,?,?)",
+                           (old_id, app["ci_id"], 1, "Süreç bu uygulama olmadan yürütülemez"))
+            mtpd_hours, criticality = B.derive(db, old_id)
+            db.execute("UPDATE tdr_bias SET mtpd_hours=?, criticality=?, prepared_by=?, status='approved', version=1, "
+                       "approved_by='selin.aydin', approved_at=? WHERE id=?",
+                       (mtpd_hours, criticality, current["owner"], stamp(420), old_id))
+            snapshot(B.BIAS, {"id": old_id}, 1, "selin.aydin", stamp(420))
+            db.execute("UPDATE tdr_bias SET status='superseded', superseded_by=?, updated_at=? WHERE id=?",
+                       (current["id"], current["approved_at"], old_id))
+            db.execute("UPDATE tdr_bias SET version=2 WHERE id=?", (current["id"],))
+            audit_log.log(db, system, "SUPERSEDE", "bias", old_id, {"from": "approved", "to": "superseded",
+                                                                     "superseded_by": current["code"]})
+        for bia in rows(db, "SELECT * FROM tdr_bias WHERE status='approved' AND approved_at IS NOT NULL ORDER BY id"):
+            if not one(db, "SELECT id FROM tdr_bcm_versions WHERE object_type='bias' AND object_id=?", (bia["id"],)):
+                version = max(int(bia["version"] or 0), 1)
+                db.execute("UPDATE tdr_bias SET version=? WHERE id=?", (version, bia["id"]))
+                snapshot(B.BIAS, bia, version, bia["approved_by"], bia["approved_at"], {"version": version})
+        for plan in rows(db, "SELECT * FROM tdr_bc_plans WHERE status='approved' AND approved_at IS NOT NULL ORDER BY id"):
+            if not one(db, "SELECT id FROM tdr_bcm_versions WHERE object_type='bc_plans' AND object_id=?", (plan["id"],)):
+                snapshot(B.PLANS, plan, plan["version"], plan["approved_by"], plan["approved_at"])
+
+        # 5) tatbikat programları: dönemdeki tatbikatlar programa bağlanır (gerçek olay tatbikatları program dışında)
+        year = date.today().year
+        for y, status, objectives, min_types, note in (
+                (year - 1, "closed", "Her onaylı plan yılda en az bir kez sınanır; çağrı ağacı yarıyılda bir.", 3,
+                 "Dönem kapandı; sınanmayan planlar bu yılın programına taşındı."),
+                (year, "active", "Her onaylı plan yılda en az bir kez sınanır; en az üç farklı tatbikat türü; çağrı ağacı "
+                                 "yarıyılda bir; DR planı fonksiyonel tatbikatla.", 3, None),
+                (year + 1, "draft", "Tam ölçekli tatbikat ve ödeme ağ geçidi geçişi öncelikli.", 4,
+                 "Bütçe onayı bekleniyor.")):
+            start, end = f"{y}-01-01", f"{y}-12-31"
+            if one(db, "SELECT id FROM tdr_bc_exercise_programs WHERE period_start=?", (start,)):
+                continue
+            program_id = crud.insert(db, B.PROGRAMS, {
+                "code": self._vcode(B.PROGRAMS, start), "title": f"{y} Tatbikat Programı", "period_start": start,
+                "period_end": end, "owner": "zeynep.demir", "status": status, "objectives": objectives,
+                "min_types": min_types, "note": note}, None)
+            self._backdate("bc_exercise_programs", program_id, max((date.today() - date(y - 1, 12, 15)).days, 1))
+            db.execute("UPDATE tdr_bc_exercises SET program_id=? WHERE program_id IS NULL AND exercise_type<>'real_incident' "
+                       "AND planned_date>=? AND planned_date<=?", (program_id, start, end))
+
+        # 6) çağrı ağacı katılımcıları: tamamlanan testte yanıtlar, yaklaşan testte bekleyen davet
+        people = (("Kerem Aksoy", "Kriz yöneticisi", "responded", 3), ("Zeynep Demir", "Müşteri hizmetleri", "responded", 9),
+                  ("Mehmet Kaya", "BT altyapı", "responded", 14), ("Okan Yıldız", "Bilgi güvenliği", "responded", 22),
+                  ("Ayşe Yılmaz", "Tedarik yönetimi", "responded", 31), ("Deniz Koç", "Uygulama sahipleri", "no_response", None),
+                  ("Emre Tan", "Hukuk", "responded", 34), ("Nazlı Er", "İnsan kaynakları", "unreachable", None))
+        done = one(db, "SELECT id FROM tdr_bc_exercises WHERE title='Çağrı ağacı testi — ikinci yarıyıl' AND status='completed'")
+        if done and not one(db, "SELECT id FROM tdr_bc_exercise_participants WHERE exercise_id=?", (done["id"],)):
+            for level, (name, role, response, minutes) in enumerate(people):
+                db.execute("INSERT INTO tdr_bc_exercise_participants (exercise_id, name, team_role, contact, response, "
+                           "response_minutes, note) VALUES (?,?,?,?,?,?,?)",
+                           (done["id"], name, role, f"Çağrı ağacı listesi, {level // 3 + 1}. seviye", response, minutes,
+                            "Kayıtlı telefon numarası güncel değildi; liste güncellendi" if response == "unreachable" else
+                            "Mesai dışı; yedek irtibat kişisine ulaşıldı" if response == "no_response" else None))
+        upcoming = one(db, "SELECT id FROM tdr_bc_exercises WHERE title='Çağrı ağacı testi' AND status='planned'")
+        if upcoming and not one(db, "SELECT id FROM tdr_bc_exercise_participants WHERE exercise_id=?", (upcoming["id"],)):
+            for level, (name, role, _, _) in enumerate(people):
+                crud.insert(db, B.PARTICIPANTS, {"exercise_id": upcoming["id"], "name": name, "team_role": role,
+                                                 "contact": f"Çağrı ağacı listesi, {level // 3 + 1}. seviye"}, None)
+
+        # 7) iade edilen BİA: gerekçe, BİA'dan açılan risk, yanlışlıkla eklenip kaldırılan uygulama bağı
+        bia = one(db, "SELECT * FROM tdr_bias WHERE title='Problem yönetimi BİA' AND status='draft' AND return_note IS NULL")
+        if bia:
+            B.transition(ctx(manager, bia["id"], {"action": "submit"}, "bias"))
+            B.transition(ctx(admin, bia["id"], {
+                "action": "return", "note": "RTO 72 saat, bağlı ITSM Platformu'nun 8 saatlik kurtarma hedefiyle tutarsız; "
+                                            "kök neden analizi için gereken personel ve kayıt kaynaklarını da ekleyin."}, "bias"))
+            portal = self._by("cmdb_cis", "name", "Müşteri Portalı")
+            if portal and not one(db, "SELECT id FROM tdr_bia_applications WHERE bia_id=? AND ci_id=?", (bia["id"], portal)):
+                link = crud.insert(db, B.BIA_APPS, {"bia_id": bia["id"], "ci_id": portal, "required_rto_hours": 24}, manager)
+                crud.update(db, B.BIA_APPS, link, {"status": "removed",
+                                                   "note": "Süreç bu uygulamayı kullanmıyor; yanlışlıkla eklenmişti"}, manager)
+            B.bia_risk(ctx(manager, bia["id"], {
+                "title": "Problem kayıtlarının uzun kesintide izlenememesi", "category": "continuity", "likelihood": 2,
+                "impact": 3, "owner": "kerem.aksoy", "cause": "ITSM Platformu'nun uzun süreli kesintisi",
+                "risk_event": "Açık problem kayıtlarına ve kök neden analizlerine erişilemez",
+                "consequence": "Tekrarlayan olayların kök nedeni geç bulunur; hizmet seviyesi düşer",
+                "description": TAG}))
+
+        # 8) onayda bekleyen plan revizyonu: bir adım kaldırıldı, bir adım ve strateji seçenekleri eklendi
+        plan = one(db, "SELECT * FROM tdr_bc_plans WHERE title='Kriz İletişim Planı' AND status='approved'")
+        if plan:
+            B.transition(ctx(manager, plan["id"], {"action": "revise"}, "plans"))
+            step = one(db, "SELECT id FROM tdr_bc_plan_steps WHERE plan_id=? AND action LIKE ? AND status='active'",
+                       (plan["id"], "Alternatif çalışma yerine%"))
+            if step:
+                crud.update(db, B.STEPS, step["id"], {"status": "removed"}, manager)
+            crud.insert(db, B.STEPS, {"plan_id": plan["id"], "phase": "response", "position": 2,
+                                      "action": "Basın açıklaması taslağının hukuk ve üst yönetim onayına sunulması",
+                                      "responsible": "Kurumsal iletişim", "target_minutes": 90}, manager)
+            for name, kind, hours, cost, decision, rationale in (
+                    ("Hazır açıklama şablonları ve onay zinciri", "manual_workaround", 1, 15000, "selected",
+                     "İlk açıklama 1 saat içinde yayımlanabiliyor; hukuk onayı şablon üzerinden hızlanıyor."),
+                    ("Dış iletişim ajansıyla kriz destek sözleşmesi", "alternate_supplier", 2, 180000, "proposed", None)):
+                crud.insert(db, B.STRATEGIES, {"plan_id": plan["id"], "title": name, "strategy_type": kind,
+                                               "recovery_hours": hours, "estimated_cost": cost, "decision": decision,
+                                               "rationale": rationale, "description": TAG}, manager)
+            B.transition(ctx(manager, plan["id"], {"action": "submit"}, "plans"))
+
+        # 9) krizler: etkilenen BİA'lar, görev hedef zamanı, kayıp olayı ve ITSM kaydı
+        linked = 0
+        for k in rows(db, "SELECT * FROM tdr_bc_incidents ORDER BY id"):
+            bia_ids = [x["bia_id"] for x in rows(db, """SELECT DISTINCT pb.bia_id FROM tdr_bc_incident_plans m
+                JOIN tdr_bc_plan_bias pb ON pb.plan_id=m.plan_id JOIN tdr_bias b ON b.id=pb.bia_id
+                WHERE m.incident_id=? AND b.status='approved'""", (k["id"],))]
+            CR._set_bias(db, k["id"], bia_ids, "plan")
+            for t in rows(db, "SELECT id, target_minutes, created_at FROM tdr_bc_incident_tasks WHERE incident_id=? "
+                              "AND due_at IS NULL AND target_minutes IS NOT NULL", (k["id"],)):
+                db.execute("UPDATE tdr_bc_incident_tasks SET due_at=? WHERE id=?",
+                           (CR._due(k["declared_at"], t["target_minutes"]), t["id"]))
+            linked += len(bia_ids)
+        for title, loss, ref in (("Ödeme ağ geçidine dağıtık hizmet engelleme saldırısı", "DDoS saldırısı%", "INC0031907"),
+                                 ("Bulut sağlayıcının bölgesel kesintisi", None, "INC0041872"),
+                                 ("Ana yerleşkede yangın alarmı ve bina tahliyesi", None, "INC0045120")):
+            k = one(db, "SELECT id FROM tdr_bc_incidents WHERE title=? AND external_ref IS NULL", (title,))
+            if not k:
+                continue
+            event = one(db, "SELECT id FROM tdr_loss_events WHERE title LIKE ? ORDER BY id LIMIT 1", (loss,)) \
+                if loss and "id" in db.columns("tdr_loss_events") else None
+            db.execute("UPDATE tdr_bc_incidents SET external_ref=?, loss_event_id=? WHERE id=?",
+                       (ref, event["id"] if event else None, k["id"]))
+        audit_log.log(db, system, "UPDATE", "bc_incidents", None,
+                      {"etkilenen_bia": linked, "rule": "K-069 (etkilenen BİA, görev hedef zamanı, kayıp olayı, ITSM kaydı)"})
+
     def volume_conflict_privacy(self):
         """K-061 md. 14–15 (KVY-AN-05, KVY-AN-13): Politika Parametreleri'nde resmî tatil listesi (yalnızca boşsa;
         sabit tarihli ulusal bayramlar 2026–2027 ve 2026 dinî bayramları; kurum Diyanet takvimiyle tamamlar) ve
@@ -3267,4 +3529,5 @@ VOLUME_SECTIONS = (("volume_audits", "grc"), ("volume_compliance", "grc"), ("vol
                    ("volume_doc_cmdb_controls", "core"), ("volume_datagov_controls", "datagov"),
                    ("volume_privacy_controls", "datagov"), ("volume_conflict_fixes", "risks"),
                    ("volume_conflict_continuity", "continuity"), ("volume_conflict_privacy", "datagov"),
-                   ("volume_health_history", "insights"), ("volume_risk_governance", "risks"))
+                   ("volume_health_history", "insights"), ("volume_risk_governance", "risks"),
+                   ("volume_bcm_k069", "continuity"))

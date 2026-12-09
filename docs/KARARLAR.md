@@ -1217,6 +1217,173 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - Önceden kaydedilmiş değerlendirme, ölçüm ve nicel çalıştırmalar değişmez. Yeni kurallar bundan sonraki işlemlere uygulanır.
 - Var olan kapalı dönemler için dondurulmuş sonuç yoktur. Bu dönemlerin bağlamı eskisi gibi canlı hesaplanır.
 
+## K-069 İş sürekliliği ve kriz yönetiminin eksik işlevleri (Bölüm 07 [Eksik])
+
+**Bağlam.** Analiz Bölüm 07'de 24 [Eksik] madde açıktı. Bir madde de (BCM-AN-10) [Karar bekliyor] durumundaydı. Açık konular:
+- BİA ve planda iade, onay kuyruğu ve sürüm görüntüsü;
+- yapılandırılmış kaynak gereksinimleri ve bağların kaldırılması;
+- RTO/RPO ve tedarikçi taahhüdü tutarlılığı; strateji seçenekleri;
+- tatbikat programı, katılımcılar ve plana geri besleme;
+- kriz görevlerinin atanması, gecikmesi ve etkilenen süreçler;
+- tedarikçi tarafından görünürlük.
+
+Kural değişikliği içeren maddeler için karar gerekir. Kurum seçimi gerektiren noktalar, kurumun değiştirebileceği politika parametrelerine bağlandı.
+
+**Karar.**
+1. **BİA iadesi ve Onayda kilidi (BCM-AN-01).**
+   - Onayda olan BİA'yı Yönetici veya Tedarikçi Yöneticisi "İade et" ile taslağa döndürür. Hazırlayan ve sahip iade edemez.
+   - En az 10 karakterlik gerekçe istenir. Gerekçe kayıtta (`return_note`) ve denetim izinde (`RETURN`) durur, yeni onayda temizlenir. Hazırlayana ve sahibe bildirim gider.
+   - Taslak dışındaki her durumda BİA'nın alanları, etki matrisi, bağları ve kaynakları sunucuda kilitlidir (409).
+2. **Sürüm görüntüsü (BCM-AN-02).** Her onayda içerik değiştirilemez `tdr_bcm_versions` kaydına yazılır.
+   - BİA için: kayıt, etki matrisi, etkin uygulama, tedarikçi, risk ve kaynak bağları.
+   - Plan için: kayıt, etkin adımlar ve uygulamalar, kapsam BİA'ları ve strateji seçenekleri.
+   - BİA'nın sürüm numarası (`version`) her onayda bir artar; plan kendi "1.0, 1.1" sürümünü kullanır.
+   - Kayıt ekranında "Sürümler" sekmesi bulunur. Bu karardan önce onaylanmış kayıtların görüntüsü yoktur; ilk görüntü sonraki onayda oluşur.
+3. **RTO ve RPO tutarlılığı (BCM-AN-05).** CMDB öğesine yerel `backup_interval_hours` (Yedekleme aralığı, saat) alanı eklenir; senkron bu alanı değiştirmez. Şu durumlar BİA açığıdır:
+   - gereken RTO, BİA RTO'sundan uzun;
+   - yedekleme aralığı RPO'dan uzun veya tanımsız.
+
+   Açık bir uyarıdır, kaydı engellemez.
+4. **Kaynak gereksinimleri (BCM-AN-06).** Yeni tablo `tdr_bia_resources`.
+   - Alanlar: tür (personel, konum / tesis, ekipman, hayati kayıt, diğer), ad, miktar, gerektiği süre (saat), not.
+   - Hayati kayıt veri kataloğundaki tabloya (`data_table_id`) bağlanabilir. Veri yönetişimi modülü kapalı olabileceği için bu bağ düz tamsayıdır; varlığı kayıtta denetlenir.
+   - Eski serbest metin alanları özet olarak kalır.
+5. **Bağ ve satır kaldırma (BCM-AN-07, 17).** Şu tablolara `status` (`active`, `removed`) eklenir: `bia_applications`, `bia_suppliers`, `bia_risks`, `bia_resources`, `bc_plan_steps`, `bc_plan_applications`. Silme uç noktası eklenmez (K-009).
+   - Kaldırılmış satır şuralara girmez: açıklar, pano, sağlık kontrolü, CI ve soy kütüğü ekranları, Firma 360, sürüm görüntüsü, kriz görevleri. "Geri al" ile döner.
+   - Aynı bağ ikinci kez eklenmez.
+   - Satırın üst kaydı (`bia_id`, `plan_id`, `exercise_id`) değiştirilemez; böylece eski kaydın kilidi aşılamaz.
+6. **BİA açıkları (BCM-AN-08).** Özet sekmesinde "Açıklar" bölümü şunları gösterir:
+   - açık CI riski;
+   - açık tedarikçi riski (dolaylı dahil);
+   - md. 3 ve md. 24'teki uyumsuzluklar;
+   - onaylı BİA'yı kapsayan planın olmaması.
+7. **BİA'dan risk (BCM-AN-09).** `POST /bias/{id}/risk` taslak BİA'dan risk açar.
+   - Riskin kaynağı "İş etki analizi"dir (`source = bia`, `origin_ref = bia:<kod>`).
+   - Süreç, şirket ve birim BİA'dan gelir. Sahip boşsa BİA sahibi, etkilenen hizmet boşsa süreç adı yazılır.
+   - Risk BİA'ya bağlanır.
+   - BİA ve risk yazma yetkisi ile BİA'nın birim kapsamı birlikte aranır.
+   - Risk ekranında "İlgili BİA'lar" bölümü bulunur.
+8. **Tek geçerli BİA (BCM-AN-10).** Yeni politika `bcm.single_valid_bia` (varsayılan açık).
+   - Aynı süreç ve şirket için yeni BİA onaylanınca önceki onaylı BİA "Yerini yenisi aldı" (`superseded`) olur. `superseded_by` yenisini gösterir; denetim izine `SUPERSEDE` yazılır.
+   - Bu durum son durumdur ve kayıt değişmez.
+   - Geçerli BİA'yı kullananlar: süreç haritası, plan hedef süresi, krizin etkilenen BİA'ları ve plan uyarıları. Pano, kritiklik ve maruziyet listelerinde eski BİA sayılmaz.
+   - Kurum birden çok geçerli BİA istiyorsa parametreyi kapatır.
+9. **Plan onay akışı (BCM-AN-13).** Planda "Onaya gönder" ile `in_review` durumu açılır.
+   - Onay ve gerekçeli iade yalnızca bu durumda, BİA ile aynı dört göz kuralıyla yapılır.
+   - Onaydaki planın kendisi, adımları, uygulamaları, strateji seçenekleri ve kapsamı kilitlidir.
+   - İşlerim'de "Onay bekleyen süreklilik planları" listelenir (yönetim seviyesine; kendi kayıtları hariç). Günlük özette aynı bölüm, panoda onay bekleyen plan sayısı görünür.
+   - Yeni olay `bcm.approval` (varsayılan e-posta). Gönderimde onaylayıcılara, onay ve iadede hazırlayan ve sahibe gider. BİA için de geçerlidir.
+10. **Plan ön koşulları (BCM-AN-14).** Gönderim ve onayda şunlar aranır:
+    - `bcm.plan_required_fields` alanları. Varsayılan: kapsam, devreye alma ölçütü, strateji, ekip, iletişim. Seçilebilecek diğerleri: bağlı doküman ve `selected_strategy` (en az bir seçilmiş strateji seçeneği).
+    - En az bir etkin adım (her zaman).
+    - `bcm.plan_bia_required_types` türlerinde (varsayılan `bcp`, `drp`, `pandemic`) kapsamda en az bir onaylı BİA.
+
+    Eksikler plan ekranında listelenir. İki liste de kurumun seçimidir.
+11. **Kurtarılacak uygulamalar (BCM-AN-16).** Hedef RTO ≥ 0 olmalıdır. Kurtarma sırası 1'den başlar ve etkin satırlarda tekildir. Plan ekranındaki "Tutarlılık uyarıları":
+    - kapsam BİA'sının uygulama bağımlılığı planda yok;
+    - uygulamanın hedef RTO'su BİA gereksiniminden (gereken RTO, yoksa BİA RTO'su) uzun;
+    - kapsamdaki BİA'nın yerini yenisi aldı.
+
+    Uygulama karşılaştırması `bcm.plan_bia_required_types` türlerinde yapılır. Uyarılar onayı engellemez.
+12. **Adım ve uygulama sırası (BCM-AN-17).**
+    - Etkin satırlar kaldırma ve geri almada 1'den yeniden numaralanır; geri alınan satır sona eklenir.
+    - `POST /bc_plans/{id}/order` sırayı değiştirir: yalnızca taslakta, etkin satırların tamamıyla. Denetim izine `ORDER` yazılır.
+    - Kaldırılan adım krizde göreve dönüşmez.
+13. **Strateji seçenekleri (BCM-AN-18).** Yeni tablo `tdr_bc_strategies`.
+    - Alanlar: plan, isteğe bağlı kapsam BİA'sı, başlık, tür, açıklama, kurtarma süresi (saat), tahmini maliyet (`DECIMAL`), kaynak gereksinimi, karar (önerildi, seçildi, reddedildi), gerekçe.
+    - Seçim ve ret en az 10 karakterlik gerekçe ister.
+    - Seçenek yalnızca taslak planda değişir.
+    - Seçilen seçeneğin kurtarma süresi kapsamdaki en kısa RTO'dan uzunsa uyarı verilir.
+14. **Tatbikat bulgusu rolleri (BCM-AN-21).** Yeni politika `bcm.exercise_finding_roles` (varsayılan Yönetici, Denetçi, Tedarikçi Yöneticisi; liste boş olamaz).
+    - Bulgu ucu kullanıcı oturumu ve tatbikat okuma yetkisi ister.
+    - İptal edilen tatbikattan bulgu açılmaz.
+    - Bulgu GRC'de açılır; DÖF akışı ve etkinlik doğrulaması Bölüm 06 kurallarıyla sürer.
+15. **Tatbikat programı (BCM-AN-22).** Yeni tablo `tdr_bc_exercise_programs` (`TAP-YYYY`).
+    - Alanlar: dönem, sorumlu, durum (taslak, yürürlükte, kapandı), hedefler, en az tür sayısı.
+    - Tatbikat `program_id` ile programa bağlanır. Tarihi dönem içinde olmalıdır. Kapanmış programa tatbikat eklenmez; kapanmış programda yalnızca not değişir.
+    - `GET /bc_exercise_programs/{id}/context` kapsamayı hesaplar: sınanan, planlanan ve programda tatbikatı olmayan onaylı planlar, tür çeşitliliği, yanıt oranı.
+    - Tatbikat yalnızca onaylı plana açılır. Gerçek olay kaydı kriz kapanışında sistemce açılır ve bu koşula girmez.
+16. **İptal gerekçesi (BCM-AN-23).** `cancel_reason` en az 10 karakterdir. İptal edilen tatbikat şuralarda görünür: panoda (bu yıl), GRC Takvimi'nde ("İptal:" önekiyle) ve programda.
+17. **Plana geri besleme (BCM-AN-24).**
+    - Başarılı olmayan tamamlanmış tatbikat, plan sahibine `bcm.exercise_feedback` (varsayılan e-posta) gönderir.
+    - Plan onayından sonra böyle bir tatbikatı olan onaylı plan, "Gözden geçirildi" veya revizyona kadar sahibin İşlerim'inde ("Tatbikat sonrası gözden geçirilecek planlarım") ve plan ekranında kalır. Günlük özette de bu bölüm vardır.
+    - Tatbikat bulgusuna süreç önerilir: planın en kısa RTO'lu geçerli BİA'sının süreci. Şirket önerisi planın şirketidir.
+    - Risk bağı otomatik verilmez.
+18. **Katılımcılar (BCM-AN-25).** Yeni tablo `tdr_bc_exercise_participants`.
+    - Alanlar: ad, ekipteki rol, iletişim, yanıt, yanıt süresi (dk), not.
+    - Tatbikat Planlandı değilse kayıt değişmez.
+    - Yanıt oranı, yanıt bekleyenler hariç hesaplanır.
+    - Katılımcı kurum dışından olabileceği için kişi alanı değildir.
+19. **Kriz görevi ekleme, atama ve güncelleme (BCM-AN-29).** Kriz ekibi (yönetim seviyesi) ve kriz lideri şu uçları kullanır:
+    - `POST /bc_incidents/{id}/tasks`: plan dışı görev ekler.
+    - `POST /bc_incident_tasks/{id}/assign`: tamamlanmamış görevi yeniden atar.
+    - `POST /bc_incidents/{id}/update`: lider, önem, açıklama, etkilenen BİA'lar, şirket, kayıp olayı ve ITSM kaydını değiştirir.
+
+    Kurallar:
+    - Lider devri, önem ve açıklama değişikliği, plan dışı görev ve atama günlüğe kendiliğinden yazılır. Yeni lidere bildirim gider.
+    - Başlık değişmez.
+    - Kapanmış krizde yalnızca kayıp olayı ve dış kayıt numarası bağlanır.
+    - "Yeniden etkin" arayüzde bir düğmedir.
+20. **Atama bildirimi ve gecikme (BCM-AN-30).**
+    - Görevin hedef zamanı (`due_at`), ilan ya da eklenme anı ile hedef sürenin toplamıdır.
+    - Yeni olaylar: `crisis.task_assigned` ve `crisis.task_overdue` (varsayılan e-posta).
+    - Sorumlu bir kullanıcıya çevrilebiliyorsa atama bildirimi gider; rol adına gitmez.
+    - Gecikme uyarısı sorumluya ve lidere, görev başına bir kez gider. Günlük özeti beklemez: yeni acil uyarı kaydı (`modules.urgent`), her bildirim iletiminde (yaklaşık 10 dakikada bir) iletimden önce çalışır.
+    - Kriz odasında gecikme süresi ve "Geciken görev" sayısı görünür. Günlük özette "Kriz görevleriniz" bölümü vardır.
+21. **Etkilenen süreçler, kayıp olayı, ITSM kaydı ve hedef kitle (BCM-AN-32, 34).**
+    - Yeni tablo `tdr_bc_incident_bias`. Planların kapsadığı geçerli onaylı BİA'lar ilanda kendiliğinden (`plan`), diğerleri elle (`manual`) eklenir.
+    - Kriz odasında her BİA için RTO geri sayımı görünür: ilandan başlar, kurtarma anında durur.
+    - Krize `loss_event_id` (kayıp olayı) ve `external_ref` (ITSM büyük olay numarası, serbest metin) eklenir. ITSM kaydı ServiceNow'dan okunmaz, oraya yazılmaz; K-027 (7) değişmez.
+    - Günlükte İletişim kaydı `audience` ister: çalışanlar, müşteriler, düzenleyici kurum, basın / kamuoyu, tedarikçiler, diğer.
+    - Çağrı ağacı yanıt takibi tatbikat katılımcılarında tutulur (md. 18).
+22. **Firma 360 Süreklilik sekmesi (BCM-AN-35).** `GET /suppliers/{id}/continuity` ve Firma 360'taki "Süreklilik" sekmesi şunları gösterir:
+    - tedarikçiye doğrudan veya dolaylı (md. 25) bağımlı BİA'lar (arşivlenmemiş ve yerini yenisine bırakmamış olanlar);
+    - her BİA'nın kritikliği, RTO'su, MTPD'si, taahhüdü ve alternatifi;
+    - kritik / yüksek BİA sayısı ve en kısa onaylı RTO;
+    - bu BİA'ları kapsayan onaylı planlar.
+23. **Angajman tutarlılığı (BCM-AN-37).** Tedarikçi bağımlılığında seçilen angajman o tedarikçiye ait olmalıdır; `before_save` kancası denetler.
+24. **Tedarikçi taahhüdü ve tek kaynak (BCM-AN-38).** `bia_suppliers` tablosuna `committed_rto_hours` (≥ 0) ve `alternative` (`none`, `possible`, `ready`) eklenir. Şu durumlar BİA açığıdır:
+    - taahhüt BİA RTO'sundan uzun;
+    - kritik / yüksek BİA'da alternatif yok ya da belirtilmemiş.
+
+    SLA tanımlarıyla (Bölüm 03) otomatik eşleme yapılmaz; taahhüt sözleşmeden elle girilir.
+25. **Dolaylı tedarikçi (BCM-AN-39).** BİA'nın etkin uygulama bağlarındaki CI'ların "Destek veren tedarikçi"si (`cmdb_cis.supplier_id`), doğrudan bağlı değilse dolaylı bağımlılık olarak gösterilir. Açık riskleri BİA açığına girer. Dolaylı bağımlılık kayıt açmaz; taahhüt veya alternatif kaydedilecekse tedarikçi doğrudan eklenir.
+
+BCM-AN-26 (kriz görevlerinin ServiceNow'da izlenmesi) bu kararın dışındadır ve karar beklemeye devam eder.
+
+**Sonuç.**
+- BİA ve plan dört gözle onaylanır veya gerekçeyle iade edilir. Her onaylı sürüm değiştirilemez görüntüyle okunur.
+- Bağ ve satırlar silinmeden kaldırılır; kayıt geçmişi bozulmaz (K-009). Eski verideki bağlar ve satırlar "Etkin" sayılır.
+- Kurum seçimleri politika parametrelerindedir ve her birinin doğrulayıcısı vardır: `bcm.single_valid_bia`, `bcm.plan_required_fields`, `bcm.plan_bia_required_types`, `bcm.exercise_finding_roles`.
+- Yeni bildirim olayları (varsayılan e-posta): `bcm.approval`, `bcm.exercise_feedback`, `crisis.task_assigned`, `crisis.task_overdue`. Kriz görevi gecikmesi günlük özeti beklemez.
+- Yeni tablolar:
+  - `tdr_bia_resources`
+  - `tdr_bc_strategies`
+  - `tdr_bc_exercise_programs`
+  - `tdr_bc_exercise_participants`
+  - `tdr_bcm_versions` (değiştirilemez)
+  - `tdr_bc_incident_bias`
+- Yeni alanlar:
+  - `bias.version`, `return_note`, `superseded_by`
+  - `bc_plans.return_note`
+  - `bia_suppliers.committed_rto_hours`, `alternative`
+  - `status` (altı bağ / satır tablosunda)
+  - `bc_exercises.program_id`, `cancel_reason`
+  - `bc_incidents.loss_event_id`, `external_ref`
+  - `bc_incident_tasks.due_at`
+  - `bc_incident_log.audience`
+  - `cmdb_cis.backup_interval_hours`
+- Yeni uç noktalar:
+  - `POST /bias/{id}/risk`
+  - `POST /bc_plans/{id}/order`
+  - `GET /bc_exercise_programs/{id}/context`
+  - `GET /suppliers/{id}/continuity`
+  - `POST /bc_incidents/{id}/tasks`
+  - `POST /bc_incidents/{id}/update`
+  - `POST /bc_incident_tasks/{id}/assign`
+- Kriz görevleri ServiceNow'a yazılmaz; ITSM kaydı numarası yalnızca başvurudur.
+- Kurallar `tests/test_bolum07_eksik.py` ile denetlenir. Kullanım kılavuzu (`23-is-surekliligi.md` ve rol kılavuzları) ve demo verisi bu kararla birlikte güncellendi.
+
 ## K-071 Veri yönetişiminin eksik işlevleri (Bölüm 09 [Eksik])
 
 **Bağlam.** Analiz Bölüm 09'da 29 [Eksik] madde açıktı: yeniden adlandırılan tablonun iş tanımının kaybolması, kataloğun ve soy kütüğünün tazeliğinin ölçülmemesi, sahipliğin teyit edilmemesi, rol görevlerinin ekrana bağlanmaması, terim sürümü ve gözden geçirme izi, kullanım dışı terimin etkin bağları, kritiklik seçiminin gerekçesizliği, kayıt kümelerinin sayılmaması, etki bildiriminin izlenmemesi, toplayıcı anahtarı ve sunucusu, ölçüm kayıtlarının süresiz büyümesi, elle kalite sonucunun kanıtsızlığı, kural kapatma yetkisi ve göstergelerin veri alanı kırılımı ile uyarısı. VY-AN-39 (bulgu termini) [Karar bekliyor] olarak kalır; süreler politikaya taşındı, değerleri kurum seçer.

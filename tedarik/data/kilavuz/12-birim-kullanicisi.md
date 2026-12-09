@@ -81,8 +81,9 @@ Size atanan her hesap–yetki satırı için **Kalsın** veya kaldırılsın kar
 ### İş sürekliliği
 
 - Sahibi olduğunuz onaylı BİA veya süreklilik planının gözden geçirme zamanı gelince İşlerim'e düşer. İçerik hâlâ geçerliyse kayıt ekranında **Gözden geçirildi** deyip kısa bir not yazın; sonraki tarih sistemce yeniden hesaplanır. İçerik değişecekse **Revizyona al**.
-- Kriz sırasında size atanan görevleri kriz ekranında **Başladım** ve **Tamamlandı** ile ilerletirsiniz; kriz günlüğüne de yazabilirsiniz.
-- **Kriz lideri** olarak atandıysanız kendi krizinizin durum geçişlerini (normale dönüş, kapanış) ve tüm görevlerini yönetirsiniz.
+- Sahibi olduğunuz planın tatbikatı başarılı olmazsa bildirim alırsınız ve plan İşlerim'de **Tatbikat sonrası gözden geçirilecek planlarım** altına düşer: dersler plana gerekmiyorsa **Gözden geçirildi**, içerik değişecekse **Revizyona al** deyin.
+- Kriz sırasında size atanan görevler için bildirim alırsınız; görevler İşlerim'de hedef zamanıyla görünür. Kriz ekranında **Başladım** ve **Tamamlandı** ile ilerletirsiniz; hedef zamanı geçen görev için size ve kriz liderine uyarı gider. Kriz günlüğüne de yazabilirsiniz.
+- **Kriz lideri** olarak atandıysanız kendi krizinizin durum geçişlerini (normale dönüş, kapanış) ve tüm görevlerini yönetirsiniz; **+ Görev** ile plan dışı görev ekler, **Yeniden ata** ile görevi başkasına verir, **Güncelle** ile liderliği devreder, önemi ve etkilenen süreçleri değiştirirsiniz.
 - Onaylı bir planın çevrimdışı kopyasını plan ekranındaki **Çevrimdışı kopya** düğmesiyle indirebilirsiniz.
 
 ## Biriminizde açabileceğiniz kayıtlar

@@ -39,7 +39,7 @@ from .core import POLICY_DB_RULES, POLICY_RULES, policy
 M = "cmdb"
 REQUIRES = ("risks",)
 CLASSES = ("business_app", "application", "server", "database", "network", "cloud", "other")
-LOCAL_FIELDS = {"company_id", "supplier_id", "description"}
+LOCAL_FIELDS = {"company_id", "supplier_id", "description", "backup_interval_hours"}   # yedekleme: K-069 (BCM-AN-05)
 SYNCED = ("name", "ci_class", "sn_class", "environment", "operational_status", "business_criticality", "owner",
           "support_group", "os", "os_version", "version", "vendor", "os_eos_date", "eos_date", "last_patch_date",
           "missing_critical_patches", "last_boot_at", "ip_address", "fqdn", "location")
@@ -52,7 +52,7 @@ CIS = Resource("cmdb_cis", "Konfigürasyon Öğeleri", {
     "supplier_id": fk("suppliers", False), "os_eos_date": "DATE", "eos_date": "DATE", "last_patch_date": "DATE",
     "missing_critical_patches": "INTEGER", "last_boot_at": "TIMESTAMP", "ip_address": "TEXT", "fqdn": "TEXT",
     "location": "TEXT", "source": "TEXT NOT NULL DEFAULT 'manual'", "last_seen_at": "TIMESTAMP",
-    "stale": "INTEGER NOT NULL DEFAULT 0", "description": "TEXT",
+    "stale": "INTEGER NOT NULL DEFAULT 0", "description": "TEXT", "backup_interval_hours": "REAL",
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, write="admin", code_prefix="CI", machine="r", search=("code", "name", "fqdn", "ip_address", "sys_id"),
     readonly=("sys_id", "sn_class", "source", "last_seen_at", "stale"), indexes=(("ci_class", "environment"),),
@@ -147,6 +147,9 @@ def _ci_rules(db, data, current, principal):
         if locked:
             raise crud.Conflict("Bu alanlar kaynak sistemden (ServiceNow / MCP) gelir; portalda değiştirilmez: "
                                 + ", ".join(sorted(locked)))
+    backup = data.get("backup_interval_hours")              # BCM-AN-05 (K-069): BİA RPO'su ile karşılaştırılır
+    if backup is not None and backup < 0:
+        raise crud.Invalid("backup_interval_hours: yedekleme aralığı sıfır veya pozitif saat olmalı")
 
 
 CIS.before_save = _ci_rules
@@ -726,8 +729,9 @@ def ci_context(c):
     ci["exposures"] = rows(c.db, "SELECT * FROM tdr_ci_exposures WHERE ci_id=? ORDER BY status, rule", (ci["id"],))
     ci["risks"] = rows(c.db, """SELECT r.id, r.code, r.title, r.status, r.risk_level, m.link_source
         FROM tdr_supplier_risks r JOIN tdr_risk_cis m ON m.risk_id=r.id WHERE m.ci_id=? ORDER BY r.code""", (ci["id"],))
-    ci["bias"] = rows(c.db, """SELECT b.id, b.code, b.title, b.rto_hours, b.status FROM tdr_bias b
-        JOIN tdr_bia_applications a ON a.bia_id=b.id WHERE a.ci_id=? ORDER BY b.code""", (ci["id"],)) \
+    ci["bias"] = rows(c.db, """SELECT b.id, b.code, b.title, b.rto_hours, b.rpo_hours, b.criticality, b.status
+        FROM tdr_bias b JOIN tdr_bia_applications a ON a.bia_id=b.id WHERE a.ci_id=? AND a.status='active'
+        AND b.status NOT IN ('archived','superseded') ORDER BY b.code""", (ci["id"],)) \
         if c.app.enabled("continuity") else []
     return ci
 

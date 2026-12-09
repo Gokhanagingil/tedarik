@@ -79,7 +79,7 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     enums={"category": CATEGORIES, "status": ("open", "in_treatment", "accepted", "closed"),
            "response_strategy": ("mitigate", "avoid", "transfer", "accept", "exploit"),
            "risk_type": ("threat", "opportunity"), "impact_area": IMPACT_AREAS,
-           "source": ("manual", "supplier", "survey", "cmdb_rule", "data_asset", "exception", "dpia"),
+           "source": ("manual", "supplier", "survey", "cmdb_rule", "data_asset", "exception", "dpia", "bia"),
            "risk_level": tuple(LEVELS)})
 
 ASSESSMENTS = Resource("risk_assessments", "Risk Değerlendirmeleri", {
@@ -317,6 +317,7 @@ def _risk_fields(db, data, current, principal):
                           else "exception" if str(merged.get("origin_ref") or "").startswith("exception:")
                           else "data_asset" if str(merged.get("origin_ref") or "").startswith("data_table:")
                           else "dpia" if str(merged.get("origin_ref") or "").startswith("dpia:")      # K-072
+                          else "bia" if str(merged.get("origin_ref") or "").startswith("bia:")          # K-069
                           else "supplier" if merged.get("supplier_id") else "manual")
     if type(merged.get("appetite")) is not int or not 1 <= merged["appetite"] <= 25:
         raise crud.Invalid("Risk iştahı eşiği 1–25 aralığında tamsayı olmalı")
@@ -1114,6 +1115,10 @@ def risk_context(c):
     if c.app.enabled("cmdb"):        # etkilenen CI'lar (elle veya CMDB kuralıyla bağlı)
         from .cmdb import risk_cis
         risk["cis"] = risk_cis(c.db, risk["id"])
+    risk["bias"] = []
+    if c.app.enabled("continuity"):  # BCM-AN-09 (K-069): risk ekranında ilgili BİA'lar
+        from .continuity import risk_bias
+        risk["bias"] = risk_bias(c.db, risk["id"])
     risk["controls"], risk["exceptions"] = [], []
     if c.app.enabled("grc"):        # bağlı kontroller ve son test sonuçları (kontrol etkinliği kanıtı)
         risk["controls"] = rows(c.db, """SELECT k.id, k.code, k.name, k.active, (SELECT x.status FROM tdr_executions x

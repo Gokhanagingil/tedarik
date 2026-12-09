@@ -150,6 +150,12 @@ Madde ekranında **Türler rehberi** düğmesine basın. Emin değilseniz **Kesi
 **BİA veya planda "Sonraki gözden geçirme" tarihini değiştiremiyorum.**
 Tarihi sistem yazar: onayda ve **Gözden geçirildi** işleminde gözden geçirme aralığı (Yönetim → Politikalar, `bcm.review_months`) eklenerek hesaplanır. Kayıt hâlâ geçerliyse **Gözden geçirildi** deyip not yazın; içerik değişecekse **Revizyona al**.
 
+**Onaya gönderdiğim BİA'yı veya planı düzeltemiyorum.**
+Onaydaki kayıt kilitlidir. Onaylayıcıdan (Yönetici veya Tedarikçi Yöneticisi) **İade et** ile gerekçe yazarak taslağa geri göndermesini isteyin; iade gerekçesi kaydın Özet sekmesinde görünür.
+
+**BİA'daki bir bağımlılığı yanlış ekledim, silemiyorum.**
+Bağlar silinmez: satırdaki **Kaldır** ile "Kaldırıldı" olur, **Kaldırılanlar** listesinden **Geri al** ile döner. BİA onaylıysa önce **Revizyona al**.
+
 **Yürürlükten kalkmış planı düzenleyemiyorum.**
 Kalkmış plan geçmiş kaydıdır ve kilitlidir. Planı yeniden kullanmak istiyorsanız yeni bir plan açın veya onaylı sürümden revizyon alın.
 

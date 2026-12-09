@@ -137,7 +137,7 @@ Eşikler ve kural risklerinin sahibi (`risk_owner`, bir kullanıcı adı) Yönet
 
 ### CI'lar nerede kullanılır
 
-- **BİA:** sürecin bağlı olduğu uygulamalar CMDB'den seçilir.
+- **BİA:** sürecin bağlı olduğu uygulamalar CMDB'den seçilir. CI'daki **Yedekleme aralığı (saat)** platformda girilen yerel alandır (ServiceNow'dan gelmez, senkron üzerine yazmaz); BİA'nın RPO'suyla karşılaştırılır ve aralık RPO'dan uzunsa veya girilmemişse BİA'nın Açıklar listesinde görünür. CI'ın **Destek veren tedarikçi**si BİA'da dolaylı tedarikçi bağımlılığı olarak listelenir.
 - **Süreklilik planı:** kurtarılacak uygulamalar.
 - **Risk:** etkilenen CI'lar.
 - **Veri kaynakları:** veri kaynağının çalıştığı CI; soy kütüğü etki analizi bu bağdan BİA'lı süreçleri bulur.

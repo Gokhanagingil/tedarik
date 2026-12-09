@@ -23,7 +23,7 @@ Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, 
 | Memnuniyet | Anket Şablonları, Anket Kampanyaları | Ayrıntı "Tedarikçi yönetimi" kılavuzunda. |
 | Çıkış | Firma 360 → **Durumu değiştir** (askıda, çıkış sürecinde, sona erdi) ve **Çıkış kontrol listesi** | Gerekçe yazılır; sona erdirmeyi Yönetici yapar. Kontrol listesi erişim, veri iadesi/imhası, varlık iadesi ve hizmet devrini, açık angajman, sözleşme, SLA, risk ve işleme faaliyetlerini gösterir. Kayıt silinmez; geçmiş korunur. |
 
-Mükerrer açılmış firmayı Yönetici Firma 360 → **Birleştir** ile kalacak firmaya birleştirir. Firmaya tıkladığınızda **Firma 360** açılır: özet ve ilişkiler (önceki dönemlerle), kaynak sistem kimlikleri, angajmanlar, riskler, anketler, sözleşmeler, kişiler, kişisel veri (veri işleyen olduğu işleme faaliyetleri ve DPA durumu) ve yapay zekâ (sağladığı yapay zekâ sistemleri) sekmeleri.
+Mükerrer açılmış firmayı Yönetici Firma 360 → **Birleştir** ile kalacak firmaya birleştirir. Firmaya tıkladığınızda **Firma 360** açılır: özet ve ilişkiler (önceki dönemlerle), kaynak sistem kimlikleri, angajmanlar, riskler, anketler, sözleşmeler, kişiler, kişisel veri (veri işleyen olduğu işleme faaliyetleri ve DPA durumu) yapay zekâ (sağladığı yapay zekâ sistemleri) ve süreklilik (tedarikçiye bağımlı BİA ve planlar) sekmeleri.
 
 ## Riskler
 
@@ -45,7 +45,9 @@ Bu rol KVKK kayıtlarının tamamına yazabilir. Ayrıntı "KVKK ve kişisel ver
 
 - Onaylı BİA ve planların gözden geçirme tarihini sistem yazar; içerik değişmeden yeniden değerlendirilen kayıtta **Gözden geçirildi** deyip not yazarsınız.
 - **Süreklilik Panosu → Kriz el kitabı (çevrimdışı)** ile tüm onaylı planları tek dosyada indirir, platform dışında saklarsınız. Pano, kopya eskidiğinde veya sonrasında yeni plan onaylandığında "yenilenmeli" uyarısı verir.
-- Kriz ilan edebilir, kriz ekibi olarak durum geçişlerini ve görevleri yönetebilirsiniz.
+- Onaya gönderilen BİA ve planlar size bildirilir; planlar İşlerim'de **Onay bekleyen süreklilik planları** altında görünür. **Onayla** ya da **İade et** (gerekçeyle) dersiniz; hazırladığınız veya sahibi olduğunuz kaydı onaylayamaz, iade edemezsiniz.
+- **Tatbikat Programları**'nda yıllık programı açar, onaylı planların programdaki kapsamasını izlersiniz. Tatbikattan **+ Bulgu** açabilirsiniz (yetkili roller `bcm.exercise_finding_roles` politikasındadır).
+- Kriz ilan edebilir, kriz ekibi olarak durum geçişlerini ve görevleri yönetebilir, plan dışı görev ekleyip görevi yeniden atayabilirsiniz.
 
 ## Veri yönetişimi
 

@@ -140,6 +140,7 @@ button.chip.link{text-align:left}
 .section{padding:0 0 16px;margin-bottom:16px;border-bottom:1px solid #eef0f2}.section:last-child{border:0;margin-bottom:0}
 .section h3{font-size:13.5px;margin:0 0 10px;color:var(--text);display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700}
 .mini{list-style:none;margin:0;padding:0;display:grid;gap:6px}.mini li{padding:9px 11px;border:1px solid var(--stroke);background:#fff;border-radius:8px;font-size:13px}
+.mini li .row-buttons{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.mini li.removed-row{background:var(--hover)}
 .mini li.link{cursor:pointer}.mini li.link:hover{border-color:#c6cad1;background:var(--hover)}.mini li.file-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .timeline{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--stroke)}.timeline li{position:relative;padding:0 0 12px 12px;font-size:13px}
 .timeline li:before{content:"";position:absolute;left:-20px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid #fff}

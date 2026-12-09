@@ -909,3 +909,45 @@ CHOICES.update({
     "risk_quant_runs.basis": {"loss_data": "Kayıp verisi", "expert": "Uzman görüşü", "external": "Dış veri / sektör",
                               "mixed": "Karma"},
 })
+
+# K-069: iş sürekliliği ve kriz yönetimi (Bölüm 07 [Eksik])
+_LINK_STATUS = {"active": "Etkin", "removed": "Kaldırıldı"}
+FIELDS.update({
+    "return_note": "İade gerekçesi", "bias.superseded_by": "Yerini alan BİA", "bias.version": "Onaylı sürüm no",
+    "committed_rto_hours": "Tedarikçinin RTO taahhüdü (saat)", "alternative": "Alternatif tedarikçi",
+    "resource_type": "Kaynak türü", "quantity": "Miktar / kişi sayısı", "needed_within_hours": "Gerektiği süre (saat)",
+    "data_table_id": "Veri kataloğu tablosu", "bia_resources.name": "Kaynak", "strategy_type": "Strateji türü",
+    "recovery_hours": "Kurtarma süresi (saat)", "estimated_cost": "Tahmini maliyet", "resource_needs": "Kaynak gereksinimi",
+    "bc_strategies.decision": "Karar", "bc_strategies.rationale": "Seçim / ret gerekçesi",
+    "bc_strategies.title": "Seçenek", "min_types": "En az tatbikat türü sayısı", "program_id": "Tatbikat programı",
+    "cancel_reason": "İptal gerekçesi", "bc_exercise_participants.name": "Katılımcı", "team_role": "Ekipteki rolü",
+    "contact": "İletişim", "response": "Yanıt", "response_minutes": "Yanıt süresi (dk)", "content_json": "İçerik",
+    "bcm_versions.version": "Sürüm", "bcm_versions.approved_at": "Onay zamanı",
+    "backup_interval_hours": "Yedekleme aralığı (saat)", "bc_incident_log.audience": "Hedef kitle",
+    "due_at": "Hedef zaman", "bc_incident_bias.source": "Kaynak",
+    "bc_incidents.external_ref": "Dış kayıt no (ITSM büyük olay)",
+})
+CHOICES.update({
+    "bias.status": {"draft": "Taslak", "in_review": "Onayda", "approved": "Onaylı", "superseded": "Yerini yenisi aldı",
+                    "archived": "Arşiv"},
+    "bc_plans.status": {"draft": "Taslak", "in_review": "Onayda", "approved": "Onaylı", "retired": "Yürürlükten kalktı"},
+    "bia_applications.status": _LINK_STATUS, "bia_suppliers.status": _LINK_STATUS, "bia_risks.status": _LINK_STATUS,
+    "bia_resources.status": _LINK_STATUS, "bc_plan_applications.status": _LINK_STATUS,
+    "bc_plan_steps.status": _LINK_STATUS,
+    "alternative": {"none": "Yok (tek kaynak)", "possible": "Var, hazırlık gerekir", "ready": "Var, hazır"},
+    "resource_type": {"staff": "Personel", "location": "Konum / tesis", "equipment": "Ekipman",
+                      "vital_record": "Hayati kayıt", "other": "Diğer"},
+    "strategy_type": {"alternate_site": "Alternatif yerleşke", "remote_work": "Uzaktan çalışma",
+                      "manual_workaround": "Elle geçici yöntem", "redundancy": "Yedekli altyapı",
+                      "backup_restore": "Yedekten geri yükleme", "alternate_supplier": "Alternatif tedarikçi",
+                      "insurance": "Sigorta / risk transferi", "other": "Diğer"},
+    "bc_strategies.decision": {"proposed": "Önerildi", "selected": "Seçildi", "rejected": "Reddedildi"},
+    "bc_exercise_programs.status": {"draft": "Taslak", "active": "Yürürlükte", "closed": "Kapandı"},
+    "response": {"pending": "Bekleniyor", "responded": "Yanıt verdi", "no_response": "Yanıt vermedi",
+                 "unreachable": "Ulaşılamadı"},
+    "bcm_versions.object_type": {"bias": "BİA", "bc_plans": "Süreklilik planı"},
+    "bc_incident_bias.source": {"plan": "Plandan", "manual": "Elle eklendi"},
+    "bc_incident_log.audience": {"internal": "Çalışanlar", "customers": "Müşteriler", "regulator": "Düzenleyici kurum",
+                                 "media": "Basın / kamuoyu", "suppliers": "Tedarikçiler", "other": "Diğer"},
+})
+CHOICES["supplier_risks.source"]["bia"] = "İş etki analizi"

@@ -315,69 +315,157 @@ PAGES.crisis = async function crisisPage(parts) {
   const active = await api('bc_incidents/active');
   const target = id || (active[0] && active[0].id);
   const canManage = META.can('manage');
+  const field = (fid, label, control, cls = 'field') => h('label', {class: cls, for: fid}, label, h('div', {class: 'control'}, control));
+  const approvedBias = () => api('bias?status=approved&limit=500').then(r => r.sort((a, b) => a.code.localeCompare(b.code))).catch(() => []);
+  const biaLabel = b => `${b.code} · ${b.title}${b.rto_hours !== null && b.rto_hours !== undefined ? ' · RTO ' + hours(b.rto_hours) : ''}`;
   const declare = async () => {
-    await ensurePeople();
+    await Promise.all([ensurePeople(), list('companies').catch(() => [])]);
     const plans = (await api('bc_plans?status=approved&limit=200')).sort((a, b) => a.code.localeCompare(b.code));
+    const bias = await approvedBias();
     const title = h('input', {id: 'crT', placeholder: 'ör. Birincil veri merkezine erişim yok'}); const desc = h('textarea', {id: 'crD', placeholder: 'Ne oldu, ne zaman, hangi hizmetler etkileniyor?'});
     const sev = h('select', {id: 'crS'}, ['critical', 'high', 'medium'].map(v => h('option', {value: v, text: META.option('bc_incidents', 'severity', v)})));
     const lead = h('input', {id: 'crL', value: S.me.username, list: 'peopleList', autocomplete: 'off', placeholder: 'Kullanıcı seçin (Birim Kullanıcısı ve üstü)'});
+    const company = h('select', {id: 'crC'}, h('option', {value: '', text: '— Seçin —'}), (S.cache.companies || []).map(c => h('option', {value: c.id, text: titleOf(c)})));
+    const ref = h('input', {id: 'crR', placeholder: 'ör. INC0012345'});
     const box = checklist(plans, [], {label: p => `${p.code} · ${p.title}`});
-    Modal.open('Kriz ilan et', h('div', {}, h('div', {class: 'notice warn', text: 'Kriz ilan edilince seçilen planların adımları görev listesine dönüşür, tüm kullanıcılar üst bantta görür ve e-posta/Teams bildirimi gider.'}),
-      h('label', {class: 'field', for: 'crT'}, 'Başlık', h('div', {class: 'control'}, title)), h('label', {class: 'field', for: 'crD'}, 'Durum', h('div', {class: 'control'}, desc)),
-      h('div', {class: 'formgrid'}, h('label', {class: 'field', for: 'crS'}, 'Önem', h('div', {class: 'control'}, sev)), h('label', {class: 'field', for: 'crL'}, 'Kriz lideri', h('div', {class: 'control'}, lead))),
+    const biaBox = checklist(bias, [], {label: biaLabel});
+    Modal.open('Kriz ilan et', h('div', {}, h('div', {class: 'notice warn', text: 'Kriz ilan edilince seçilen planların adımları görev listesine dönüşür, tüm kullanıcılar üst bantta görür ve e-posta/Teams bildirimi gider. Görev sorumlusu bir kullanıcıysa atama bildirimi alır.'}),
+      field('crT', 'Başlık', title), field('crD', 'Durum', desc),
+      h('div', {class: 'formgrid'}, field('crS', 'Önem', sev), field('crL', 'Kriz lideri', lead), field('crC', 'Etkilenen şirket', company), field('crR', 'ITSM / olay kaydı numarası', ref)),
       h('p', {class: 'muted small', text: 'Kriz lideri bu krizde aşama geçişi, kapanış, tüm görevler ve günlük için kriz ekibiyle aynı yetkiye sahip olur; Görüntüleyici ve Denetçi lider olamaz.'}),
-      h('div', {class: 'field'}, 'Devreye alınacak onaylı planlar', box.node)), [
+      h('div', {class: 'field'}, 'Devreye alınacak onaylı planlar', box.node),
+      h('div', {class: 'field'}, 'Plan dışında etkilenen süreçler (onaylı BİA)', h('p', {class: 'muted small', text: 'Seçilen planların BİA\'ları kendiliğinden eklenir; RTO geri sayımı kriz odasında görünür.'}), biaBox.node)), [
       btn('Vazgeç', () => Modal.close(), 'secondary'),
-      btn('Kriz ilan et', async () => { const r = await api('bc_incidents/declare', {method: 'POST', body: {title: title.value.trim(), description: desc.value.trim(), severity: sev.value, commander: lead.value.trim(), plan_ids: box.value()}});
-        Modal.close(); alertBand(); Router.go('crisis/' + r.id); }, 'danger')], true);
+      btn('Kriz ilan et', async () => {
+        const r = await api('bc_incidents/declare', {method: 'POST', body: {title: title.value.trim(), description: desc.value.trim(), severity: sev.value, commander: lead.value.trim(), plan_ids: box.value(),
+          bia_ids: biaBox.value(), company_id: company.value ? Number(company.value) : null, external_ref: ref.value.trim() || null}});
+        Modal.close(); alertBand(); Router.go('crisis/' + r.id);
+      }, 'danger')], true);
   };
   if (!target) {
     const past = await api('bc_incidents?order=-declared_at&limit=50');
     setPage('Kriz Yönetimi', 'Etkin kriz yok. Kriz ilan edildiğinde planların adımları görev listesine dönüşür; kararlar ve iletişim değiştirilemez günlüğe yazılır.', [canManage ? btn('Kriz ilan et', declare, 'danger') : null]);
     content(panel('Geçmiş krizler', past.length ? h('ul', {class: 'mini'}, past.map(k => h('li', {class: 'link', onclick: () => Router.go('crisis/' + k.id)}, h('strong', {text: `${k.code} · ${k.title}`}),
-      h('span', {class: 'cell-sub', text: `${fmt.datetime(k.declared_at)} – ${fmt.datetime(k.closed_at)} · lider ${personName(k.commander)}`}), h('div', {class: 'chips'}, display('bc_incidents', 'status', k.status), display('bc_incidents', 'severity', k.severity))))) : empty('Kriz kaydı yok', '')));
+      h('span', {class: 'cell-sub', text: `${fmt.datetime(k.declared_at)} – ${fmt.datetime(k.closed_at)} · lider ${personName(k.commander)}${k.external_ref ? ' · ' + k.external_ref : ''}`}), h('div', {class: 'chips'}, display('bc_incidents', 'status', k.status), display('bc_incidents', 'severity', k.severity))))) : empty('Kriz kaydı yok', '')));
     return;
   }
+  await list('companies').catch(() => []);
   const k = await api(`bc_incidents/${target}/context`); const open = k.status !== 'closed';
   const reload = () => { alertBand(); render(); };
   const post = (path, body) => api(path, {method: 'POST', body});
   const team = canManage || (META.can('write') && k.commander === S.me.username);       // kriz ekibi veya bu krizin lideri (K-056)
   const span = m => `${Math.floor(m / 60)} sa ${m % 60} dk`;
+  const PH = ['activation', 'response', 'recovery', 'resumption'];
+  // BCM-AN-29/32 (K-069): lider, önem, durum, etkilenen BİA'lar, kayıp olayı ve ITSM kaydı
+  const edit = async () => {
+    await ensurePeople();
+    const bias = open ? await approvedBias() : [];
+    const losses = hasModule('risks') ? await api('loss_events?limit=500').catch(() => []) : [];
+    const lead = h('input', {id: 'cuL', value: k.commander, list: 'peopleList', autocomplete: 'off'});
+    const sev = h('select', {id: 'cuS'}, ['critical', 'high', 'medium'].map(v => h('option', {value: v, text: META.option('bc_incidents', 'severity', v), selected: v === k.severity})));
+    const desc = h('textarea', {id: 'cuD'}); desc.value = k.description;
+    const loss = h('select', {id: 'cuE'}, h('option', {value: '', text: '— Bağlanmadı —'}), losses.map(e => h('option', {value: e.id, text: `${e.code} · ${e.title}`, selected: e.id === k.loss_event_id})));
+    const ref = h('input', {id: 'cuR', value: k.external_ref || '', placeholder: 'ör. INC0012345'});
+    const fromPlan = new Set(k.bias.filter(b => b.source === 'plan').map(b => b.id));
+    const box = checklist(bias.filter(b => !fromPlan.has(b.id)), k.bias.filter(b => b.source === 'manual').map(b => b.id), {label: biaLabel});
+    Modal.open('Krizi güncelle: ' + k.code, h('div', {},
+      h('p', {class: 'intro', text: open ? 'Lider devri, önem ve durum değişikliği günlüğe kendiliğinden yazılır; yeni lidere bildirim gider. Planlardan gelen BİA\'lar burada değişmez.' : 'Kapanmış krizde yalnızca kayıp olayı ve ITSM kaydı bağlanır (olay sonrası kayıp hesabı).'}),
+      open ? h('div', {class: 'formgrid'}, field('cuL', 'Kriz lideri', lead), field('cuS', 'Önem', sev)) : null,
+      open ? field('cuD', 'Durum', desc) : null,
+      h('div', {class: 'formgrid'}, hasModule('risks') ? field('cuE', 'Kayıp olayı', loss) : null, field('cuR', 'ITSM / olay kaydı numarası', ref)),
+      open ? h('div', {class: 'field'}, 'Plan dışında etkilenen süreçler (onaylı BİA)', box.node) : null), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'),
+      btn('Kaydet', async () => {
+        const body = {external_ref: ref.value.trim() || null};
+        if (hasModule('risks')) body.loss_event_id = loss.value ? Number(loss.value) : null;
+        if (open) Object.assign(body, {commander: lead.value.trim(), severity: sev.value, description: desc.value.trim(), bia_ids: box.value()});
+        await post(`bc_incidents/${k.id}/update`, body); Modal.close(); toast('Kriz güncellendi'); reload();
+      })], true);
+  };
+  const addTask = async () => {
+    await ensurePeople();
+    const action = h('textarea', {id: 'ctA', placeholder: 'Yapılacak iş'}); const who = h('input', {id: 'ctR', list: 'peopleList', autocomplete: 'off', placeholder: 'Kullanıcı veya ekip adı'});
+    const phase = h('select', {id: 'ctP'}, PH.map(v => h('option', {value: v, text: META.option('bc_incident_tasks', 'phase', v), selected: v === 'response'})));
+    const minutes = h('input', {id: 'ctM', type: 'number', min: '0', step: '1', placeholder: 'dakika'});
+    Modal.open('Plan dışı görev ekle', h('div', {}, h('p', {class: 'intro', text: 'Görev günlüğe yazılır; sorumlu bir kullanıcıysa atama bildirimi gider. Hedef zamanı şimdi + hedef süredir; aşılırsa sorumluya ve kriz liderine uyarı gider.'}),
+      field('ctA', 'Görev', action), h('div', {class: 'formgrid'}, field('ctR', 'Sorumlu', who), field('ctP', 'Aşama', phase), field('ctM', 'Hedef süre (dakika)', minutes))), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'),
+      btn('Görevi ekle', async () => {
+        await post(`bc_incidents/${k.id}/tasks`, {action: action.value.trim(), responsible: who.value.trim(), phase: phase.value, target_minutes: minutes.value === '' ? null : Number(minutes.value)});
+        Modal.close(); toast('Görev eklendi'); reload();
+      })]);
+  };
+  const reassign = async t => {
+    await ensurePeople();
+    const who = h('input', {id: 'caR', list: 'peopleList', autocomplete: 'off', placeholder: 'Kullanıcı veya ekip adı'}); const note = h('textarea', {id: 'caN', placeholder: 'Neden (isteğe bağlı)'});
+    Modal.open('Görevi yeniden ata', h('div', {}, h('p', {class: 'intro', text: `${t.action} — şimdiki sorumlu: ${t.responsible || '—'}. Atama günlüğe yazılır; yeni sorumlu kullanıcıysa bildirim alır.`}),
+      field('caR', 'Yeni sorumlu', who), field('caN', 'Not', note)), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'),
+      btn('Ata', async () => { await post(`bc_incident_tasks/${t.id}/assign`, {responsible: who.value.trim(), note: note.value.trim()}); Modal.close(); toast('Görev yeniden atandı'); reload(); })]);
+  };
   setPage(`${k.code} · ${k.title}`, `Lider: ${k.commander_name || k.commander} · ilan ${fmt.datetime(k.declared_at)} · ${span(k.progress.elapsed_minutes)}`, [
     open && team && k.status === 'active' ? btn('Normale dönüşe geç', () => post(`bc_incidents/${k.id}/transition`, {status: 'recovering'}).then(reload), 'secondary') : null,
+    open && team && k.status === 'recovering' ? btn('Yeniden etkin', () => confirmDialog('Kriz yeniden etkin olsun mu?', 'Hizmet yeniden kesildiyse kullanın. Kurtarma zamanı silinir ve RTO geri sayımı sürer; önceki kurtarma anı günlükte kalır.', 'Yeniden etkin', 'danger')
+      .then(ok => ok && post(`bc_incidents/${k.id}/transition`, {status: 'active'}).then(reload)), 'secondary') : null,
+    open && team ? btn('+ Görev', addTask, 'secondary') : null,
+    team ? btn(open ? 'Güncelle' : 'Kayıp olayı / ITSM kaydı', edit, 'secondary') : null,
     open && team ? btn('Krizi kapat', () => {
       const sum = h('textarea', {id: 'ckS', placeholder: 'Olay sonrası rapor: zaman çizelgesi, etki, kök neden, kurtarma'}); const les = h('textarea', {id: 'ckL', placeholder: 'Alınan dersler ve iyileştirmeler'});
       Modal.open('Krizi kapat', h('div', {}, h('p', {class: 'intro', text: 'Devreye alınan her plan için ayrı bir "gerçek olay" tatbikat kaydı açılır; alınan dersler planın gözden geçirilmesine girdi olur. Gerçekleşen kurtarma süresi ilandan normale dönüşe kadardır' + (k.recovered_at ? '.' : '; normale dönüşe geçilmediği için kapanış anı esas alınır.')}),
-        h('label', {class: 'field', for: 'ckS'}, 'Olay sonrası rapor', h('div', {class: 'control'}, sum)), h('label', {class: 'field', for: 'ckL'}, 'Alınan dersler', h('div', {class: 'control'}, les))), [
+        field('ckS', 'Olay sonrası rapor', sum), field('ckL', 'Alınan dersler', les)), [
         btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kapat', async () => { await post(`bc_incidents/${k.id}/transition`, {status: 'closed', summary: sum.value.trim(), lessons_learned: les.value.trim()}); Modal.close(); reload(); })]);
     }, 'danger') : null,
     canManage && !open ? btn('Yeni kriz ilan et', declare, 'secondary') : null]);
-  const PH = ['activation', 'response', 'recovery', 'resumption'];
   const phases = PH.map(ph => {
     const tasks = k.tasks.filter(t => t.phase === ph); if (!tasks.length) return null;
     return panel(META.option('bc_incident_tasks', 'phase', ph), h('ul', {class: 'mini crisis-tasks'}, tasks.map(t => {
       const mine = ([S.me.username, S.me.display_name].includes(t.responsible) && META.can('write')) || team;
-      return h('li', {class: 'task ' + t.status}, h('div', {class: 'test-head'}, h('strong', {text: t.action}), display('bc_incident_tasks', 'status', t.status)),
-        h('span', {class: 'cell-sub', text: [t.responsible, t.target_minutes ? `hedef ${t.target_minutes} dk` : null, t.plan_code, t.done_by ? `${t.done_by} · ${fmt.datetime(t.done_at)}` : null, t.note].filter(Boolean).join(' · ')}),
+      const pending = ['todo', 'doing'].includes(t.status);
+      const lateText = t.overdue_minutes ? pill(pending ? `${span(t.overdue_minutes)} gecikti` : `${span(t.overdue_minutes)} geç tamamlandı`, pending ? 'bad' : 'warn') : null;
+      return h('li', {class: 'task ' + t.status}, h('div', {class: 'test-head'}, h('strong', {text: t.action}), h('span', {class: 'chips'}, lateText, display('bc_incident_tasks', 'status', t.status))),
+        h('span', {class: 'cell-sub', text: [personName(t.responsible), t.target_minutes !== null ? `hedef ${t.target_minutes} dk` : null, t.due_at ? 'hedef zamanı ' + fmt.datetime(t.due_at) : null,
+          t.plan_code || 'plan dışı görev', t.done_by ? `${t.done_by} · ${fmt.datetime(t.done_at)}` : null, t.note].filter(Boolean).join(' · ')}),
         open && mine ? h('div', {class: 'toolbar'}, t.status === 'todo' ? btn('Başladım', () => post(`bc_incident_tasks/${t.id}/status`, {status: 'doing'}).then(reload), 'ghost small') : null,
           t.status !== 'done' ? btn('Tamamlandı', () => post(`bc_incident_tasks/${t.id}/status`, {status: 'done'}).then(reload), 'ghost small') : null,
-          t.status !== 'skipped' && t.status !== 'done' ? btn('Atla', () => transition('Görevi atla', 'Neden atlandığını yazın.', 'Gerekçe', 'Atla', note => post(`bc_incident_tasks/${t.id}/status`, {status: 'skipped', note}).then(reload)), 'ghost small') : null) : null);
+          t.status !== 'skipped' && t.status !== 'done' ? btn('Atla', () => transition('Görevi atla', 'Neden atlandığını yazın.', 'Gerekçe', 'Atla', note => post(`bc_incident_tasks/${t.id}/status`, {status: 'skipped', note}).then(reload)), 'ghost small') : null,
+          team && pending ? btn('Yeniden ata', () => reassign(t), 'ghost small') : null) : null);
     })));
   }).filter(Boolean);
-  const text = h('textarea', {id: 'clText', placeholder: 'Karar, iletişim veya durum notu…'}); const kind = h('select', {id: 'clKind', class: 'compact'}, ['decision', 'communication', 'update'].map(v => h('option', {value: v, text: META.option('bc_incident_log', 'kind', v)})));
+  // BCM-AN-32: etkilenen BİA'lar ve RTO geri sayımı (ilandan itibaren; kurtarma anında durur)
+  const countdown = b => b.remaining_minutes === null ? pill('RTO tanımsız', 'neutral') : b.remaining_minutes >= 0
+    ? pill(`RTO'ya ${span(b.remaining_minutes)}`, b.remaining_minutes < 60 ? 'warn' : 'neutral') : pill(`RTO ${span(-b.remaining_minutes)} aşıldı`, 'bad');
+  const biaPanel = panel(`Etkilenen süreçler (${k.bias.length})`, k.bias.length ? h('ul', {class: 'mini'}, k.bias.map(b => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord('bias', b.id)},
+    h('div', {class: 'test-head'}, h('strong', {text: `${b.code} · ${b.title}`}), countdown(b)),
+    h('span', {class: 'cell-sub', text: [b.process_name, b.rto_hours !== null ? 'RTO ' + hours(b.rto_hours) : null, b.mtpd_hours !== null ? 'MTPD ' + hours(b.mtpd_hours) : null, b.source === 'manual' ? 'elle eklendi' : 'plandan'].filter(Boolean).join(' · ')}))))
+    : h('div', {class: 'muted small', text: 'Etkilenen BİA yok. Planların BİA\'sı yoksa "Güncelle" ile ekleyin.'}), null, k.recovered_at ? 'geri sayım kurtarma anında durdu' : 'ilandan itibaren');
+  const text = h('textarea', {id: 'clText', placeholder: 'Karar, iletişim veya durum notu…'}); const kind = h('select', {id: 'clKind', class: 'compact', 'aria-label': 'Kayıt türü'}, ['decision', 'communication', 'update'].map(v => h('option', {value: v, text: META.option('bc_incident_log', 'kind', v)})));
+  const audience = h('select', {id: 'clAud', class: 'compact hidden', 'aria-label': 'Hedef kitle'}, h('option', {value: '', text: 'Hedef kitle…'}),
+    META.field('bc_incident_log', 'audience').options.map(o => h('option', {value: o.value, text: o.label})));
+  kind.addEventListener('change', () => audience.classList.toggle('hidden', kind.value !== 'communication'));
+  const links = [k.company_id ? h('span', {class: 'chip', text: 'Şirket: ' + titleOf(refRecord('companies', k.company_id))}) : null,
+    k.external_ref ? h('span', {class: 'chip', text: 'ITSM: ' + k.external_ref}) : null,
+    k.loss_event ? h('a', {class: 'chip', href: '#/r/loss_events/' + k.loss_event.id, text: `Kayıp olayı: ${k.loss_event.code}`}) : null].filter(Boolean);
   content(
     h('div', {class: 'notice ' + (open ? 'bad' : ''), text: k.description}),
+    links.length ? h('div', {class: 'chips'}, links) : null,
     statStrip([['Durum', META.option('bc_incidents', 'status', k.status), open ? 'bad' : 'good'], ['Görev', `${k.progress.done}/${k.progress.total}`], ['İlerleme', fmt.pct(k.progress.pct)],
+      open ? ['Geciken görev', k.progress.overdue, k.progress.overdue ? 'bad' : 'good'] : null,
       ['Kurtarma', k.recovered_at ? span(k.progress.recovery_minutes) : 'Sürüyor', k.recovered_at ? '' : 'warn'], ['Planlar', k.plans.map(p => p.code).join(', ') || '—']]),
     k.summary ? panel('Olay sonrası rapor', h('div', {}, kv([['Özet', k.summary], ['Alınan dersler', k.lessons_learned]]),
       section('Gerçek olay tatbikatları (plan bazında)', k.plans.some(p => p.exercise_id) ? h('ul', {class: 'mini'}, k.plans.filter(p => p.exercise_id).map(p => h('li', {class: 'link', onclick: () => openRecord('bc_exercises', p.exercise_id)},
         h('strong', {text: `${p.exercise_code} · ${p.code} ${p.title}`}),
         h('span', {class: 'cell-sub', text: `Hedef ${p.target_recovery_minutes ?? '—'} dk · gerçekleşen ${p.achieved_recovery_minutes ?? '—'} dk`}),
         h('div', {class: 'chips'}, p.exercise_outcome ? display('bc_exercises', 'outcome', p.exercise_outcome) : null)))) : h('div', {class: 'muted small', text: 'Plan devreye alınmadığı için tatbikat kaydı açılmadı.'})))) : null,
-    h('div', {class: 'grid two crisis'}, h('div', {}, phases.length ? phases : empty('Görev yok', 'Plan seçilmeden ilan edildi; günlüğü kullanın.')),
-      panel('Kriz günlüğü', h('div', {}, open && META.can('write') ? h('div', {class: 'log-form'}, kind, text, btn('Ekle', async () => { if (!text.value.trim()) return; await post(`bc_incidents/${k.id}/log`, {kind: kind.value, text: text.value.trim()}); reload(); }, 'small')) : null,
-        h('ul', {class: 'timeline'}, k.log.map(l => h('li', {}, h('div', {class: 'chips'}, pill(META.option('bc_incident_log', 'kind', l.kind), {decision: 'purple', communication: 'warn', status: 'bad'}[l.kind] || 'neutral'),
-          h('span', {class: 'muted small', text: `${fmt.datetime(l.logged_at)} · ${l.author}`})), h('div', {class: 'small', text: l.text}))))))));
+    h('div', {class: 'grid two crisis'}, h('div', {}, phases.length ? phases : empty('Görev yok', 'Plan seçilmeden ilan edildi; "+ Görev" ile plan dışı görev ekleyin veya günlüğü kullanın.')),
+      h('div', {}, biaPanel,
+        panel('Kriz günlüğü', h('div', {}, open && META.can('write') ? h('div', {class: 'log-form'}, kind, audience, text, btn('Ekle', async () => {
+          if (!text.value.trim()) return;
+          if (kind.value === 'communication' && !audience.value) { audience.focus(); throw new Error('İletişim kaydında hedef kitleyi seçin'); }
+          await post(`bc_incidents/${k.id}/log`, {kind: kind.value, text: text.value.trim(), audience: kind.value === 'communication' ? audience.value : null}); reload();
+        }, 'small')) : null,
+          h('ul', {class: 'timeline'}, k.log.map(l => h('li', {}, h('div', {class: 'chips'}, pill(META.option('bc_incident_log', 'kind', l.kind), {decision: 'purple', communication: 'warn', status: 'bad'}[l.kind] || 'neutral'),
+            l.audience ? h('span', {class: 'chip', text: 'Hedef kitle: ' + META.option('bc_incident_log', 'audience', l.audience)}) : null,
+            h('span', {class: 'muted small', text: `${fmt.datetime(l.logged_at)} · ${personName(l.author)}`})), h('div', {class: 'small', text: l.text})))))))));
 };
 
 // ------------------------------------------------------------------ DÖF → ServiceNow

@@ -148,8 +148,9 @@ def process_context(c):
         item["documents"] = rows(c.db, "SELECT id, code, title, category, status, version, parent_id, confidentiality "
                                        "FROM tdr_documents WHERE process_id=? ORDER BY code", (pid,))
     if _enabled(c, "continuity"):
-        item["bias"] = rows(c.db, "SELECT id, code, title, status, criticality, rto_hours, mtpd_hours FROM tdr_bias "
-                                  "WHERE process_id=? ORDER BY code", (pid,))
+        item["bias"] = rows(c.db, "SELECT id, code, title, status, criticality, rto_hours, mtpd_hours, superseded_by "
+                                  "FROM tdr_bias WHERE process_id=? ORDER BY CASE status WHEN 'approved' THEN 0 WHEN "
+                                  "'superseded' THEN 2 WHEN 'archived' THEN 3 ELSE 1 END, code", (pid,))
     return item
 
 
@@ -176,8 +177,10 @@ def process_map(c):
             p["documents"] = one(c.db, "SELECT COUNT(*) AS n FROM tdr_documents WHERE process_id=? AND status IN "
                                        "('published','active')", (pid,))["n"]
         if _enabled(c, "continuity"):
+            # BCM-AN-10 (K-069): geçerli BİA; onaylı olan öne gelir, yerini yenisine bırakmış ve arşiv BİA gösterilmez
             p["bia"] = one(c.db, "SELECT id, code, status, criticality, rto_hours, mtpd_hours FROM tdr_bias WHERE "
-                                 "process_id=? AND status<>'archived' ORDER BY id DESC LIMIT 1", (pid,))
+                                 "process_id=? AND status NOT IN ('archived','superseded') ORDER BY CASE status WHEN "
+                                 "'approved' THEN 0 ELSE 1 END, id DESC LIMIT 1", (pid,))
     categories = rows(c.db, "SELECT id, code, name, parent_id, clause, standard, description, position FROM "
                             "tdr_process_categories WHERE active=1 ORDER BY COALESCE(position, 9999), name")
     active = {p["id"] for p in processes}
@@ -237,9 +240,10 @@ def calendar(c):
         for a in rows(db, "SELECT id, code, name, status, planned_start, planned_end FROM tdr_audits WHERE status<>'cancelled'"):
             add("audit", f"{a['code']} {a['name']}", a["planned_start"], a["planned_end"], "audits", a["id"], a["status"])
     if on("exercise") and _readable(c, "bc_exercises"):
-        for x in rows(db, "SELECT id, code, title, status, planned_date, actual_date FROM tdr_bc_exercises WHERE status<>'cancelled'"):
-            add("exercise", f"{x['code']} {x['title']}", x["actual_date"] or x["planned_date"], None, "bc_exercises", x["id"],
-                x["status"])
+        for x in rows(db, "SELECT id, code, title, status, planned_date, actual_date FROM tdr_bc_exercises"):
+            # BCM-AN-23 (K-069): iptal edilen tatbikat takvimde iptal işaretiyle kalır
+            add("exercise", ("İptal: " if x["status"] == "cancelled" else "") + f"{x['code']} {x['title']}",
+                x["actual_date"] or x["planned_date"], None, "bc_exercises", x["id"], x["status"])
     if on("risk_cycle") and _readable(c, "risk_cycles"):
         for r in rows(db, "SELECT id, code, name, status, period_start, period_end FROM tdr_risk_cycles"):
             add("risk_cycle", r["name"], r["period_start"], r["period_end"], "risk_cycles", r["id"], r["status"])
@@ -424,6 +428,21 @@ def my_work(c):
         status='approved' AND review_date <= ?""", (*names, soon))
     take("plans_to_review", "bc_plans", f"""SELECT id, code, title, review_date FROM tdr_bc_plans WHERE owner IN ({marks})
         AND status='approved' AND review_date <= ? ORDER BY review_date""", (*names, soon))      # K-056
+    if c.principal.role in ("ADMIN", "SUPPLIER_MANAGER"):                  # BCM-AN-13 (K-069): plan onay kuyruğu
+        take("plans_to_approve", "bc_plans", f"""SELECT id, code, title, owner, plan_type FROM tdr_bc_plans WHERE
+            status='in_review' AND owner NOT IN ({marks}) AND COALESCE(prepared_by,'') NOT IN ({marks}) ORDER BY code""",
+             (*names, *names))
+    if _readable(c, "bc_plans"):                                           # BCM-AN-24 (K-069): tatbikat geri beslemesi
+        from .continuity import feedback_due
+        due = []
+        for plan in rows(db, f"""SELECT id, code, title, status, approved_at, last_reviewed_at FROM tdr_bc_plans
+                WHERE owner IN ({marks}) AND status='approved' ORDER BY code""", names):
+            hit = feedback_due(plan, rows(db, """SELECT id, code, status, outcome, actual_date FROM tdr_bc_exercises
+                WHERE plan_id=? AND status='completed' ORDER BY actual_date DESC, id DESC""", (plan["id"],)))
+            if hit:
+                due.append({"id": plan["id"], "code": plan["code"], "title": plan["title"], "exercise_code": hit["code"],
+                            "outcome": hit["outcome"], "due_date": hit["actual_date"]})
+        out["plans_after_exercise"] = due
     take("exercises", "bc_exercises", f"""SELECT id, code, title, planned_date FROM tdr_bc_exercises WHERE
         facilitator IN ({marks}) AND status='planned' ORDER BY planned_date""", names)
     take("controls", "controls", f"""SELECT id, code, name FROM tdr_controls WHERE owner IN ({marks}) AND active=1
@@ -473,7 +492,7 @@ def my_work(c):
     take("breaches", "privacy_breaches", f"""SELECT id, code, title, detected_at FROM tdr_privacy_breaches
         WHERE owner IN ({marks}) AND status<>'closed' ORDER BY detected_at""", names)
     if c.principal.can("write"):                         # görev güncellemesi en az Yazma seviyesi (K-046, K-056)
-        take("crisis_tasks", "bc_incident_tasks", f"""SELECT t.id, k.code, t.action AS title, t.phase, t.incident_id
+        take("crisis_tasks", "bc_incident_tasks", f"""SELECT t.id, k.code, t.action AS title, t.phase, t.incident_id, t.due_at
             FROM tdr_bc_incident_tasks t JOIN tdr_bc_incidents k ON k.id=t.incident_id WHERE t.responsible IN ({marks})
             AND t.status IN ('todo','doing') AND k.status<>'closed' ORDER BY t.id""", names)
     take("attestations", "attestations", """SELECT a.id, k.code, k.title, k.due_date, k.statement, k.document_id
@@ -754,7 +773,8 @@ def evaluate_health(c):
         # BCM-AN-36: kritik/yüksek BİA'nın bağımlı olduğu tedarikçinin etkin sözleşmesi olmalı (süreklilik ve denetim hakkı
         # maddesi sözleşme metninde aranır; sistem metni tutmaz, sözleşmenin varlığını ve geçerliliğini izler)
         dep = """FROM tdr_suppliers s WHERE EXISTS (SELECT 1 FROM tdr_bia_suppliers d JOIN tdr_bias b ON b.id=d.bia_id
-                 WHERE d.supplier_id=s.id AND b.status='approved' AND b.criticality IN ('critical','high'))"""
+                 WHERE d.supplier_id=s.id AND d.status='active' AND b.status='approved'
+                 AND b.criticality IN ('critical','high'))"""
         checks.append(_check("bia_suppliers_no_contract", "Kritik / yüksek BİA'ya bağımlı, etkin sözleşmesi olmayan tedarikçiler",
                              "ISO 22301 8.3.2 ve 8.4: kritik faaliyetin dayandığı tedarikçinin süreklilik yükümlülüğü ve "
                              "denetim hakkı sözleşmeyle güvenceye alınır. Sözleşme kaydı yoksa veya süresi geçmişse bu güvence "

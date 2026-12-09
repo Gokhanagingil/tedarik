@@ -37,6 +37,7 @@ FIELDS = {
     "control_tasks": ("assignee",),
     # süreklilik
     "bias": ("owner",), "bc_plans": ("owner",), "bc_exercises": ("facilitator",), "bc_incidents": ("commander",),
+    "bc_exercise_programs": ("owner",),
     # veri yönetişimi
     "data_domains": ("owner", "steward"), "data_sources": ("owner", "steward", "custodian"),
     "data_tables": ("owner", "steward", "custodian"), "glossary_terms": ("owner", "steward"),
@@ -50,6 +51,7 @@ EXCLUDED = {
     "access_review_items.person": "gözden geçirilen dış sistemdeki hesap sahibi; platform kullanıcısı olmayabilir",
     "bc_plan_steps.responsible": "süreklilik planında adım sorumlusu bir roldür (ör. Kriz yöneticisi)",
     "bc_incident_tasks.responsible": "plandan kopyalanan rol",
+    "bc_exercise_participants.name": "tatbikat katılımcısı (çağrı ağacındaki kişi) kurum dışından olabilir",
     "audits.lead_auditor": "dış denetimde baş denetçi kurum dışından olabilir",
     "audits.auditors": "denetim ekibi (serbest liste, kurum dışı kişiler olabilir)",
 }

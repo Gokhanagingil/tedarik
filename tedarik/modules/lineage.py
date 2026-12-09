@@ -757,7 +757,8 @@ def _impact(db, app, table, column_id):
     processes = {}
     if app.enabled("continuity") and ci_ids:
         for p in rows(db, f"""SELECT DISTINCT p.id, p.code, p.name FROM tdr_bia_applications a JOIN tdr_bias b ON b.id=a.bia_id
-                JOIN tdr_processes p ON p.id=b.process_id WHERE a.ci_id IN ({','.join('?' * len(ci_ids))})""", ci_ids):
+                JOIN tdr_processes p ON p.id=b.process_id WHERE a.ci_id IN ({','.join('?' * len(ci_ids))})
+                AND a.status='active' AND b.status NOT IN ('archived','superseded')""", ci_ids):
             processes[p["id"]] = {**p, "via": "BİA (uygulama)"}
     activities = rows(db, f"""SELECT DISTINCT a.id, a.code, a.name, a.process_id, a.status FROM tdr_processing_activities a
         WHERE a.id IN (SELECT activity_id FROM tdr_processing_tables WHERE table_id IN ({marks}))

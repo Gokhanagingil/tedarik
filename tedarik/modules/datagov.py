@@ -1893,7 +1893,7 @@ def _processes(c, ci_id):
         return []
     return rows(c.db, """SELECT DISTINCT p.id, p.code, p.name, b.id AS bia_id, b.code AS bia_code
         FROM tdr_bia_applications a JOIN tdr_bias b ON b.id=a.bia_id JOIN tdr_processes p ON p.id=b.process_id
-        WHERE a.ci_id=? ORDER BY p.name""", (ci_id,))
+        WHERE a.ci_id=? AND a.status='active' AND b.status NOT IN ('archived','superseded') ORDER BY p.name""", (ci_id,))
 
 
 def table_context(c):
