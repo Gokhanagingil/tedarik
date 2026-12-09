@@ -44,6 +44,8 @@ def summary(c):
         sla = one(db, """SELECT COUNT(*) AS total, COALESCE(SUM(met), 0) AS met FROM tdr_sla_measurements
             WHERE period_start >= ?""", (today(months=-3),))
         sla["rate"] = round(100 * sla["met"] / sla["total"], 1) if sla["total"] else None
+        from .performance import rate_thresholds
+        sla["thresholds"] = rate_thresholds(db)            # PRF-AN-06 (K-074)
         data["sla_90d"] = sla
         data["events_90d"] = rows(db, """SELECT event_type AS key, COUNT(*) AS count FROM tdr_performance_events
             WHERE occurred_at >= ? GROUP BY event_type ORDER BY count DESC""", (today(months=-3),))

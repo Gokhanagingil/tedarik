@@ -583,6 +583,17 @@ class YanitIzi(KampanyaYardimci):                             # PRF-AN-35
                                  ("DRAFT", "anonim", {"anonymous": True, "answered": 1})])
         self.assertNotIn("ayse", json.dumps(trail))
 
+    def test_anonim_gonderim_izi_kisi_tasimaz(self):                 # K-074
+        template, q = self.template()
+        campaign = self.open_campaign(template, anonymous=1)
+        response, _ = self.draft("ayse", campaign, {q["kalite"]: 4})
+        self.ok("POST", f"/survey_responses/{response}/answers",
+                {"answers": [{"question_id": q["kalite"], "value": 4}, {"question_id": q["olay"], "value": "no"}],
+                 "submit": True}, app=self.as_user("ayse"))
+        answers = [e for e in self.ok("GET", f"/audit_log?object_type=survey_campaigns&object_id={campaign}")
+                   if e["method"] == "ANSWER"]
+        self.assertEqual([(e["actor"], json.loads(e["changes_json"])) for e in answers], [("anonim", {"anonymous": True})])
+
 
 class SonucRaporu(KampanyaYardimci):                          # PRF-AN-36
     def two_campaigns(self):

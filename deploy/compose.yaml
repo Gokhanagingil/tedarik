@@ -65,6 +65,7 @@ services:
       TEDARIK_ENTRA_CLIENT_SECRET_FILE: ${TEDARIK_ENTRA_CLIENT_SECRET_FILE:-}
       # Etkin modüller (boş: varsayılan liste) ve dış HTTPS istekleri için kurum çıkış vekili (K-063)
       TEDARIK_MODULES: ${TEDARIK_MODULES:-}
+      TEDARIK_PREVIEW_MODULES: ${TEDARIK_PREVIEW_MODULES:-}
       HTTPS_PROXY: ${TEDARIK_OUTBOUND_PROXY:-}
       HTTP_PROXY: ${TEDARIK_OUTBOUND_PROXY:-}
       NO_PROXY: ${TEDARIK_NO_PROXY_ALL:-db,localhost,127.0.0.1}

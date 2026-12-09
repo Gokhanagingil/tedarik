@@ -7,6 +7,9 @@ KNOWN_MODULES = ("core", "performance", "surveys", "risks", "documents", "grc", 
                  "insights", "datagov", "workflow", "sourcing")
 DEFAULT_MODULES = "core,performance,surveys,risks,documents,grc,cmdb,continuity,transfer,dashboard,insights,datagov"
 AUTH_MODES = {"dev", "local", "entra"}
+# FRM-AN-40 (K-074): arayüzü tamamlanmamış modüller; yalnızca API ile yürür. Üretim kimlik modlarında (local, entra)
+# ancak TEDARIK_PREVIEW_MODULES=1 ile bilinçli olarak açılır.
+PREVIEW_MODULES = ("workflow", "sourcing")
 
 
 class Config:
@@ -93,3 +96,7 @@ class Config:
         unknown = set(self.modules) - set(KNOWN_MODULES)
         if unknown:
             raise ValueError("Bilinmeyen modül: " + ", ".join(sorted(unknown)))
+        preview = [m for m in PREVIEW_MODULES if m in self.modules]
+        if preview and self.auth_mode != "dev" and self.env.get("TEDARIK_PREVIEW_MODULES") != "1":
+            raise ValueError(f"{', '.join(preview)} modülünün arayüzü tamamlanmadı; süreç yalnızca API ile yürür. Üretimde "
+                             "açmak için TEDARIK_PREVIEW_MODULES=1 verin (FRM-AN-40, K-074)")

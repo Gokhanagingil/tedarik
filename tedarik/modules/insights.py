@@ -707,6 +707,13 @@ def evaluate_health(c):
                              NOT EXISTS (SELECT 1 FROM tdr_risk_actions a WHERE a.risk_id=r.id AND a.status IN
                              ('open','in_progress','validation')) ORDER BY code"""), "supplier_risks",
                              population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status='in_treatment'")))
+        from .risks import expired_acceptances                             # RSK-AN-26 (K-074)
+        checks.append(_check("risks_acceptance_expired", "Kabul süresi dolmuş riskler",
+                             "Risk kabulü süreli bir karardır; gözden geçirme tarihi geçen kabul yeniden değerlendirilip "
+                             "yenilenmeli ya da risk işlenmelidir (ISO 31000 6.5.3, 6.6). Davranış: risk.acceptance_expiry.",
+                             "high", [{"id": r["id"], "code": r["code"], "title": r["title"]}
+                                      for r in expired_acceptances(db)], "supplier_risks",
+                             population=_n(db, "SELECT COUNT(*) AS n FROM tdr_supplier_risks WHERE status='accepted'")))
         from .risks import overdue_kris                                    # RSK-AN-29 (K-066)
         checks.append(_check("kris_overdue", "Ölçümü geciken anahtar risk göstergeleri",
                              "Gösterge sıklığında ölçülmezse erken uyarı işlevini yitirir (ISO 31000 6.6). Süre: sıklık + "

@@ -393,7 +393,7 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
                     "owner": r.choice(["ayse.yilmaz", "okan.yildiz", "mehmet.kaya"]),
                     "response_strategy": "mitigate", "treatment": "Önlemler işleme faaliyetlerinde izlenir.",
                     "review_date": day(r.choice([-25, -5, 30, 60, 120, 180])),
-                    "control_risk_ref": "SUPPLIER" if n % 5 == 0 else None}, created_days_ago=r.randint(90, 400))
+                    "control_risk_ref": f"ESKI-RSK-{n:04d}" if n % 5 == 0 else None}, created_days_ago=r.randint(90, 400))
                 risk = crud.get(self.db, RESOURCES["supplier_risks"], risk_id)
                 if n % 6 == 0:                       # değerlendirilmemiş açık risk
                     continue

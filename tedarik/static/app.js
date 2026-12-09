@@ -475,6 +475,18 @@ function editableFields(res, {only, skip = []} = {}) {
   const fields = (META.def(res).fields || []).filter(f => !f.readonly && !AUTO.has(f.name) && (!f.name.endsWith('_json') || res === 'policies') && !skip.includes(f.name) && (!only || only.includes(f.name)));
   return only ? fields.sort((a, b) => only.indexOf(a.name) - only.indexOf(b.name)) : fields;      // form sırası `only` listesindeki sıradır
 }
+/** Formda tedarikçi seçilince angajman seçici yalnızca o tedarikçinin angajmanlarını gösterir (BİA tedarikçi bağımlılığı,
+ * sorumluluk, değerlendirme, risk). Uymayan seçim temizlenir; sunucu kuralı yine uygulanır. */
+function linkEngagementToSupplier(form) {
+  const sup = form.querySelector('select[name="supplier_id"]'), eng = form.querySelector('select[name="engagement_id"]');
+  if (!sup || !eng) return;
+  const owner = new Map((S.cache.engagements || []).map(e => [String(e.id), String(e.supplier_id)]));
+  const apply = () => {
+    for (const o of eng.options) if (o.value) o.hidden = o.disabled = !!sup.value && owner.has(o.value) && owner.get(o.value) !== sup.value;
+    if (eng.selectedOptions[0]?.disabled) eng.value = '';
+  };
+  sup.addEventListener('change', apply); apply();
+}
 /** Kayıt formu: oluşturma ve düzenleme. Yalnızca değişen alanlar gönderilir. */
 async function recordForm(res, record = null, {defaults = {}, only, skip, title, onsaved, extra, choices, collect, oncancel} = {}) {
   // PLT-AN-21: parametre kodu açıldıktan sonra değişmez (modüller parametreyi bu kodla okur)
@@ -492,6 +504,7 @@ async function recordForm(res, record = null, {defaults = {}, only, skip, title,
     form.append(inputFor(res, narrowed, record ? record[f.name] : defaults[f.name]));
   }
   if (extra) form.append(extra);
+  linkEngagementToSupplier(form);
   const save = async button => {
     const {data, errors} = readForm(form, res, fields);
     if (Object.keys(errors).length) { showErrors(form, errors, 'Eksik veya hatalı alanları düzeltin'); return; }
@@ -603,6 +616,7 @@ const COLUMNS = {
   companies: ['code', 'name', 'kind', 'parent_id', 'sector', 'active'],
   kris: ['code', 'name', 'risk_id', 'last_value', 'unit', 'last_status', 'last_measured_at', 'owner'],
   kri_values: ['kri_id', 'period', 'value', 'status', 'source', 'recorded_by'],
+  kri_value_corrections: ['kri_id', 'period', 'previous_value', 'value', 'status', 'corrected_by', 'corrected_at'],
   risk_cycles: ['code', 'name', 'company_id', 'period_start', 'period_end', 'status', 'owner'],
   risk_appetites: ['code', 'category', 'appetite', 'tolerance', 'statement', 'review_date', 'active'],
   risk_criteria: ['dimension', 'level', 'label', 'frequency', 'financial', 'operational'],
@@ -693,6 +707,7 @@ const DESCRIPTIONS = {
   companies: 'Kendi grup şirketlerimiz ve müşterilerimiz (risk kapsamı). Her risk, BİA, plan ve CI bir şirkete bağlanır; müşteri şirketi firma kaydına bağlıdır, böylece aynı kurum iki kez girilmez.',
   kris: 'Anahtar risk göstergeleri: eşik aşıldığında riskin yeniden değerlendirilmesi gerektiğini erken bildirir.',
   kri_values: 'Gösterge ölçümleri; durum (yeşil, sarı, kırmızı) eşiklere göre sunucuda hesaplanır ve değiştirilemez.',
+  kri_value_corrections: 'Hatalı KRİ ölçümünün gerekçeli düzeltmeleri. Ölçüm silinmez ve değişmez; geçerli değer en son düzeltmedir. Düzeltme de değiştirilemez.',
   risk_cycles: 'Dönemsel risk değerlendirmeleri (ör. yarıyıl). İlerleme, dönem içinde değerlendirilen risklerle ölçülür.',
   risk_appetites: 'Kategori bazında risk iştahı ve toleransı; yeni riskin iştah eşiği buradan gelir.',
   risk_criteria: 'Olasılık ve etki ölçeklerinin tanımları (ISO 31000 6.3.4). Değerlendirmede ortak dil sağlar.',
@@ -1038,7 +1053,7 @@ DETAILS.suppliers = async function supplierDetail(id) {
       supplier ? ['Kritiklik dayanağı', basis] : null, ['Açıklama', ctx.description]])),
     sourceRefsSection(ctx, editable, new Set(src.stale || [])),
     card && supplier ? section('Son 12 ay', h('div', {}, h('div', {class: 'grid two'},
-      gauge(card.sla.rate, 'SLA başarısı', {suffix: '%', good: 95, mid: 85, sub: `${card.sla.met}/${card.sla.total} ölçüm`}),
+      gauge(card.sla.rate, 'SLA başarısı', {suffix: '%', good: card.sla.thresholds?.good ?? 95, mid: card.sla.thresholds?.warn ?? 85, sub: `${card.sla.met}/${card.sla.total} ölçüm`}),
       gauge(card.review.score === null ? null : (card.review.score - 1) * 25, 'Değerlendirme puanı', {sub: card.review.score === null ? 'Değerlendirme yok' : `${fmt.num(card.review.score, 2)} / 5 · ${card.review.reviews} değerlendirme`}),
       'survey' in card ? surveyGauge(card.survey) : null), eventSummary(card, id))) : null);
   const engagementsTab = () => h('div', {}, ctx.engagements.length ? h('ul', {class: 'mini'}, ctx.engagements.map(e => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord('engagements', e.id)},

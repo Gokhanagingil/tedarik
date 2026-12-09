@@ -26,6 +26,10 @@ DEFAULT_POLICIES = {
                                "(referans: SLA kodu ve dönem; ölçüm başına en çok bir olay). false: olay yazılmaz, ölçüm "
                                "ekranı olayı elle açmayı önerir. Angajmanın iş sahibine ve ilişki sahibine bildirim her "
                                "durumda gider (sla.missed)"),
+    "sla.rate_thresholds": ({"good": 95, "warn": 85},
+                            "SLA başarı oranının renk eşikleri (%): good ve üstü yeşil, warn ve üstü sarı, altı kırmızı. "
+                            "Firma 360 \"Son 12 ay\" göstergesi ve Genel Bakış SLA kartı bu eşikleri kullanır "
+                            "(PRF-AN-06, K-074)"),
     "review.require_all_criteria": (True, "Performans değerlendirmesi tüm etkin kriterler puanlanmadan tamamlanamaz. "
                                           "false: en az bir kriter puanı yeter"),
     "review.approval_outcomes": (["improve", "warning", "exit"],
@@ -36,9 +40,32 @@ DEFAULT_POLICIES = {
 }
 POLICY_RULES.update({
     "sla.missed_event": bool_rule(),
+    "sla.rate_thresholds": lambda value: _rate_thresholds_rule(value),
     "review.require_all_criteria": bool_rule(),
     "review.approval_outcomes": subset_rule(OUTCOMES, "Onay isteyen sonuç kararları"),
 })
+
+
+
+def _rate_thresholds_rule(value):
+    if not isinstance(value, dict) or set(value) != {"good", "warn"}:
+        raise crud.Invalid("SLA eşikleri good ve warn anahtarlı sözlük olmalı (ör. {\"good\": 95, \"warn\": 85})")
+    for key in ("good", "warn"):
+        if isinstance(value[key], bool) or not isinstance(value[key], (int, float)) or not 0 < value[key] <= 100:
+            raise crud.Invalid(f"SLA eşiği {key} 0'dan büyük, en çok 100 olan bir yüzde olmalı")
+    if value["warn"] >= value["good"]:
+        raise crud.Invalid("SLA sarı eşiği (warn) yeşil eşikten (good) küçük olmalı")
+
+
+def rate_thresholds(db):
+    """PRF-AN-06 (K-074): SLA başarı oranı renk eşikleri; geçersiz kayıtlı değer varsayılana döner."""
+    value = policy(db, "sla.rate_thresholds", None)
+    try:
+        _rate_thresholds_rule(value)
+    except crud.Invalid:
+        return {"good": 95, "warn": 85}
+    return value
+
 
 SLAS = Resource("sla_definitions", "SLA Tanımları", {
     "engagement_id": fk("engagements"), "code": "TEXT NOT NULL", "name": "TEXT NOT NULL",
@@ -549,6 +576,7 @@ def scorecard(c):
         JOIN tdr_sla_definitions d ON d.id=m.sla_id JOIN tdr_engagements e ON e.id=d.engagement_id
         WHERE e.supplier_id=? AND m.period_start >= ?""", (sid, since))
     sla["rate"] = round(100 * sla["met"] / sla["total"], 1) if sla["total"] else None
+    sla["thresholds"] = rate_thresholds(c.db)
     review = one(c.db, """SELECT SUM(s.score * k.weight) AS weighted, SUM(k.weight) AS weights,
         COUNT(DISTINCT r.id) AS reviews FROM tdr_review_scores s
         JOIN tdr_performance_reviews r ON r.id=s.review_id JOIN tdr_review_criteria k ON k.id=s.criterion_id

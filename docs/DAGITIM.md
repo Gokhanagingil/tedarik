@@ -144,7 +144,7 @@ Bu kip yerelde nginx ile denendi: aynı kökenden gelen giriş isteği işlendi,
 | Anahtar | Anlamı | Varsayılan |
 | --- | --- | --- |
 | `TEDARIK_APP_NAME` | Uygulamanın görünen adı (başlık, giriş sayfası, e-postalar) | `GRC Platformu` |
-| `TEDARIK_MODULES` | Etkin modüller, virgülle. Boş bırakılırsa varsayılan liste geçerli olur. `workflow` ve `sourcing` (kaynak bulma) süreç tasarımı onaylanınca açılır. | `core,performance,surveys,risks,documents,grc,cmdb,continuity,transfer,dashboard,insights,datagov` |
+| `TEDARIK_MODULES` | Etkin modüller, virgülle. Boş bırakılırsa varsayılan liste geçerli olur. `workflow` ve `sourcing` (kaynak bulma) süreç tasarımı onaylanınca açılır; arayüzleri tamamlanmadığı için `local` ve `entra` kimlik modlarında yalnızca `TEDARIK_PREVIEW_MODULES=1` ile açılabilir, aksi halde uygulama başlamaz (K-074). | `core,performance,surveys,risks,documents,grc,cmdb,continuity,transfer,dashboard,insights,datagov` |
 | `TEDARIK_PORT` | Uygulamanın sunucudaki portu | `18090` |
 | `TEDARIK_OUTBOUND_PROXY` | Uygulamanın dış HTTPS istekleri (Entra, ServiceNow, Teams) için kurum vekili, ör. `http://vekil.kurum:8080` | yok |
 | `TEDARIK_NO_PROXY` | Vekilden geçmeyecek ek adresler, virgülle (ör. `.kurum.local`). `db` ve `localhost` her zaman muaftır. | yok |

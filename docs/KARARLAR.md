@@ -1504,3 +1504,47 @@ BCM-AN-26 (kriz görevlerinin ServiceNow'da izlenmesi) bu kararın dışındadı
   - ihlal ilgili kişi kararı olmadan kapanmaz.
 
   Mevcut kurulumlarda açık imha ve ihlal kayıtları bu kurallara göre tamamlanır.
+
+## K-074 Karar bekleyen maddelerde kurum seçimine bırakılan varsayılanlar (Bölüm 01–04)
+
+**Bağlam.** Analizin karar bekleyen maddelerinden bir kısmı (11.3) kurumun seçimini gerektirir ama seçim yapılana kadar sistemin bir varsayılanla çalışması gerekir. Bu karar, kurumun değiştirebileceği politika parametreleri ve açık ayarlarla bu maddeleri kapatır; seçim Yönetim → Politika Parametreleri veya ortam değişkeniyle değişir. Maddelerin `[Karar bekliyor]` etiketi kurumun son sözü için kalır.
+
+**Karar.**
+1. **SLA renk eşikleri (PRF-AN-06).**
+   - Yeni politika `sla.rate_thresholds` (varsayılan `{"good": 95, "warn": 85}`): good ve üstü yeşil, warn ve üstü sarı, altı kırmızı.
+   - Doğrulayıcı: iki anahtar, 0'dan büyük en çok 100 yüzde, warn < good.
+   - Eşikler sunucudan yanıtla gelir: Firma 360 "Son 12 ay" SLA göstergesi (`/suppliers/{id}/scorecard` → `sla.thresholds`) ve Genel Bakış SLA kartı (`/dashboard/summary` → `sla_90d.thresholds`). Arayüzde sabit değer kalmadı.
+2. **Risk dış kayıt numarası (RSK-AN-14).**
+   - "KS GRC risk kodu" alanı (`control_risk_ref`) kaldırılmadı; "Dış kayıt no (önceki sistem / ITSM)" olarak yeniden adlandırıldı. Önceki sistemden veya ITSM aracından gelen risk numarasını taşır.
+   - Alan risk listesinde aranabilir (`q`). Veri modeli değişmedi; mevcut değerler korunur.
+3. **Süresi dolan risk kabulü (RSK-AN-26).**
+   - Yeni politika `risk.acceptance_expiry`: `remind`, `flag` (varsayılan) veya `reopen`.
+   - `remind`: bugünkü davranış. Yalnızca gözden geçirme hatırlatması (`risk.review_due`) gider; risk kabul edilmiş kalır.
+   - `flag`: günlük hatırlatma işi gözden geçirme tarihi geçmiş kabul edilmiş riski "yeniden değerlendirilmeli" işaretler ve nedeni yazar ("Kabulün gözden geçirme tarihi (…) geçti"). Risk sahibine `risk.reassessment_needed` bildirimi tarih başına bir kez gider.
+     - İşaretli kabul "Gözden geçirildi, değişiklik yok" kaydıyla uzatılamaz. Risk yeniden açılır, değerlendirilir ve yeni kararla yeniden kabul edilir ya da işlenir.
+     - Tarih geçmeden yapılan "Gözden geçirildi" kaydı kabulü yeni tarihe taşır; bu, kabulün yenilenmesidir.
+   - `reopen`: iş riski sistem kararıyla Açık durumuna döndürür. Değiştirilemez karar kaydı (`actor` system, gerekçede politika adı) yazılır, `DECIDE` izi düşer ve risk işaretlenir.
+   - Yeni sağlık kontrolü maddesi `risks_acceptance_expired` (yüksek): gözden geçirme tarihi geçmiş kabul edilmiş riskler.
+   - Varsayılan `flag`'dir, çünkü kabul süreli bir karardır (ISO 31000 6.5.3, 6.6). Riskin durumu kendiliğinden değişmez; kurum isterse `remind` ile bugünkü davranışa döner.
+4. **KRİ ölçüm düzeltmesi (RSK-AN-31).**
+   - Ölçüm değişmez ve dönem tekil kalır. Hatalı ölçüm yeni değiştirilemez kayıtla düzeltilir: `tdr_kri_value_corrections` (`POST /kri_value_corrections`; alanlar: ölçüm, düzeltilmiş değer, gerekçe).
+   - Sunucu şunları yazar: KRİ, dönem, önceki geçerli değer, yeni değerin eşiklere göre durumu, düzelten ve zaman.
+   - Gerekçe en az 10 karakterdir. Geçerli değerle aynı değer reddedilir. MCP anahtarı düzeltme yapamaz. Birim Kullanıcısı yalnızca kendi biriminin riskine bağlı göstergeyi düzeltir.
+   - Ölçümün geçerli değeri en son düzeltmedir; düzeltme zinciri izde kalır.
+   - Düzeltilen ölçüm göstergenin son dönemi ise son değer ve durum yenilenir. Durum kırmızıya dönerse risk işareti ve `kri.red` bildirimi uygulanır. İz `KRI_CORRECT` (önceki ve yeni değer, gerekçe) yazılır.
+   - KRİ ayrıntısında her ölçümün yanında **Düzelt** düğmesi vardır. Düzeltilen değer eski değerin üstü çizili hâliyle ve "Düzeltildi" etiketiyle görünür. Eğilim grafiği geçerli değerleri kullanır. "Düzeltmeler" tablosu gerekçeleri listeler.
+5. **Arayüzü tamamlanmamış modüller (FRM-AN-40).**
+   - `workflow` ve `sourcing` modülleri `local` ve `entra` kimlik modlarında yalnızca `TEDARIK_PREVIEW_MODULES=1` ile açılabilir; aksi halde uygulama açık bir iletiyle başlamaz.
+   - `dev` modu ve testler etkilenmez. Kurulum dosyası (`deploy/compose.yaml`) değişkeni geçirir.
+   - Ekranlar tamamlanınca (DURUM.md adım 12) koruma kaldırılır.
+6. **Anonim anket gönderim izi.**
+   - Anonim kampanyada yanıtın gönderilmesi (`ANSWER`) de başlatma ve taslak gibi (PRF-AN-35, K-065) kişi taşımayan "anonim yanıtlayan" izine yazılır.
+   - Kimin yanıtladığı yalnızca hatırlatma için davet durumunda kalır ve yanıtla eşlenmez.
+7. **Arayüz düzeltmeleri.**
+   - Tedarikçi ve angajman alanı birlikte olan formlarda (BİA tedarikçi bağımlılığı, sorumluluk, değerlendirme, risk) angajman seçici yalnızca seçilen tedarikçinin angajmanlarını gösterir.
+   - Ayrıntı panelinde sekme çubuğu dar ekranda alt satıra kayar (süreklilik planı ayrıntısı 1500 px).
+
+**Sonuç.**
+- PRF-AN-06, RSK-AN-14, RSK-AN-26, RSK-AN-31 ve FRM-AN-40 kurumun değiştirebileceği varsayılanlarla kapandı.
+- Varsayılan davranış değişikliği: süresi dolan risk kabulü artık işaretlenir (`risk.acceptance_expiry=flag`). Önceki davranış için parametre `remind` yapılır.
+- PRF-AN-28 (tedarikçinin dış katılımcı olarak anket yanıtlaması) bu kararın kapsamı dışında kaldı: dış kimlik ve erişim modeli gerektirir, kurum ihtiyacı doğrulayınca ayrı karar yazılır.

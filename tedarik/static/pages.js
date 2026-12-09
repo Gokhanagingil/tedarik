@@ -157,7 +157,7 @@ PAGES.home = async function overview() {
         `İhbar son gününe ${sum.contracts.warning_days} gün kala` + (sum.contracts.expired_open ? ` · ${sum.contracts.expired_open} bitişi geçmiş` : ''),
         sum.contracts.expired_open ? 'bad' : sum.contracts.ending ? 'warn' : 'good', () => Router.go('r/contracts?status=expiring')),
       sum.sla_90d ? metric('SLA başarısı (son 3 ay)', sum.sla_90d.rate === null ? '—' : fmt.pct(sum.sla_90d.rate), `${sum.sla_90d.met} / ${sum.sla_90d.total} ölçüm`,
-        sum.sla_90d.rate === null ? '' : sum.sla_90d.rate >= 95 ? 'good' : sum.sla_90d.rate >= 85 ? 'warn' : 'bad', () => Router.go('r/sla_measurements')) : null,
+        sum.sla_90d.rate === null ? '' : sum.sla_90d.rate >= (sum.sla_90d.thresholds?.good ?? 95) ? 'good' : sum.sla_90d.rate >= (sum.sla_90d.thresholds?.warn ?? 85) ? 'warn' : 'bad', () => Router.go('r/sla_measurements')) : null,
       metric('Sahibi olmayan tedarikçi', fmt.num(sum.suppliers.without_owner, 0), 'İlişki sahibi atanmalı', sum.suppliers.without_owner ? 'warn' : 'good', () => Router.go('r/suppliers?owner__null=1&status=active'))]);
   }
   const upcoming = cal ? cal.events.filter(e => (e.start || '') >= start).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 9) : [];
@@ -669,7 +669,15 @@ DETAILS.kris = async function kriDetail(id) {
   await list('supplier_risks');
   let k, values; try { [k, values] = await Promise.all([api(`kris/${id}`), api(`kri_values?kri_id=${id}&limit=200`)]); } catch (e) { toast(e.message, false); return; }
   Object.assign(k, await api(`kris/${id}/schedule`).catch(() => ({})));
+  // RSK-AN-31 (K-074): ölçüm değişmez; geçerli değer en son gerekçeli düzeltmedir
+  const fixes = META.def('kri_value_corrections') ? await api(`kri_value_corrections?kri_id=${id}&limit=500`).catch(() => []) : [];
+  fixes.sort((a, b) => a.id - b.id);
+  const lastFix = {}; fixes.forEach(f => { lastFix[f.value_id] = f; });
+  values = values.map(v => lastFix[v.id] ? {...v, original: v.value, value: lastFix[v.id].value, status: lastFix[v.id].status, fix: lastFix[v.id]} : v);
   values.sort((a, b) => String(a.period).localeCompare(String(b.period)));
+  const canFix = META.def('kri_value_corrections')?.can_write;
+  const correct = v => recordForm('kri_value_corrections', null, {only: ['value', 'reason'], defaults: {value_id: v.id, value: v.value},
+    title: `Ölçümü düzelt: ${fmt.date(v.period)} (geçerli değer ${fmt.num(v.value, 2)})`, onsaved: reload});
   const reload = () => { refreshList('kris'); DETAILS.kris(id); };
   const body = h('div', {}, h('div', {class: 'chips'}, k.last_status ? pill(KRI_TEXT[k.last_status], KRI_TONE[k.last_status]) : pill('Ölçüm yok', 'neutral'),
     display('kris', 'frequency', k.frequency), k.active ? null : pill('Pasif', 'neutral'), k.overdue ? pill('Ölçüm gecikti', 'bad') : null), h('br'),
@@ -680,9 +688,14 @@ DETAILS.kris = async function kriDetail(id) {
     section('Eğilim', sparkline(values, {amber: k.threshold_amber, red: k.threshold_red, direction: k.direction})),
     section('Bilgiler', kv([['Risk', k.risk_id ? h('a', {href: '#/r/supplier_risks/' + k.risk_id, text: titleOf(refRecord('supplier_risks', k.risk_id))}) : null],
       ['Sahip', k.owner], ['Birim', k.unit], ['Açıklama', k.description]])),
-    section(`Ölçümler (${values.length})`, values.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Dönem', 'Değer', 'Durum', 'Kaynak', 'Kaydeden'].map((t, i) => h('th', {class: i === 1 ? 'num' : '', text: t})))),
-      h('tbody', {}, values.slice().reverse().map(v => h('tr', {}, h('td', {text: fmt.date(v.period)}), h('td', {class: 'num', text: fmt.num(v.value, 2)}),
-        h('td', {}, pill(KRI_TEXT[v.status], KRI_TONE[v.status])), h('td', {}, display('kri_values', 'source', v.source)), h('td', {text: v.recorded_by})))))) : h('div', {class: 'muted small', text: 'Ölçüm yok'})));
+    section(`Ölçümler (${values.length})`, values.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Dönem', 'Değer', 'Durum', 'Kaynak', 'Kaydeden', ''].map((t, i) => h('th', {class: i === 1 ? 'num' : '', text: t})))),
+      h('tbody', {}, values.slice().reverse().map(v => h('tr', {}, h('td', {text: fmt.date(v.period)}),
+        h('td', {class: 'num'}, v.fix ? h('span', {title: `Düzeltildi: ${v.fix.reason} (${v.fix.corrected_by}, ${fmt.datetime(v.fix.corrected_at)})`}, h('s', {class: 'muted', text: fmt.num(v.original, 2)}), ' ', fmt.num(v.value, 2)) : fmt.num(v.value, 2)),
+        h('td', {}, pill(KRI_TEXT[v.status], KRI_TONE[v.status]), v.fix ? pill('Düzeltildi', 'purple') : null), h('td', {}, display('kri_values', 'source', v.source)), h('td', {text: v.recorded_by}),
+        h('td', {}, canFix ? btn('Düzelt', () => correct(v), 'ghost') : null)))))) : h('div', {class: 'muted small', text: 'Ölçüm yok'})),
+    fixes.length ? section(`Düzeltmeler (${fixes.length})`, h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Dönem', 'Önceki', 'Yeni', 'Gerekçe', 'Düzelten', 'Zaman'].map((t, i) => h('th', {class: i === 1 || i === 2 ? 'num' : '', text: t})))),
+      h('tbody', {}, fixes.slice().reverse().map(f => h('tr', {}, h('td', {text: fmt.date(f.period)}), h('td', {class: 'num', text: fmt.num(f.previous_value, 2)}),
+        h('td', {class: 'num', text: fmt.num(f.value, 2)}), h('td', {text: f.reason}), h('td', {text: f.corrected_by}), h('td', {text: fmt.datetime(f.corrected_at)}))))))) : null);
   Drawer.open(k.code + ' · ' + k.name, body, [
     META.def('kri_values')?.can_write && k.active ? btn('+ Ölçüm', () => recordForm('kri_values', null, {only: ['period', 'value', 'note'], defaults: {kri_id: id, period: nextPeriod(k.last_measured_at)},
       title: 'Yeni ölçüm: ' + k.name, onsaved: reload})) : null,

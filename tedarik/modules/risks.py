@@ -72,7 +72,8 @@ RISKS = Resource("supplier_risks", "Risk Kaydı", {
     "inherent_score": "INTEGER", "residual_score": "REAL", "risk_level": "TEXT", "last_assessed_at": "TIMESTAMP",
     "needs_reassessment": "INTEGER NOT NULL DEFAULT 0", "reassessment_reason": "TEXT", "ale": "DECIMAL",
     "quantified_at": "TIMESTAMP", "closed_at": "TIMESTAMP", "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
-    module=M, write="write", api=("list", "get", "create"), search=("code", "title"), machine="r", code_prefix="RSK",
+    module=M, write="write", api=("list", "get", "create"), search=("code", "title", "control_risk_ref"), machine="r",
+    code_prefix="RSK",
     readonly=("origin_ref", "source", "inherent_score", "residual_score", "risk_level", "last_assessed_at",
               "needs_reassessment", "reassessment_reason", "ale", "quantified_at", "closed_at"),
     indexes=(("company_id", "status"),),
@@ -176,6 +177,16 @@ KRI_VALUES = Resource("kri_values", "KRİ Ölçümleri", {
     module=M, write="write", api=("list", "get", "create"), search=(), machine="rw", immutable=True,
     unique=(("kri_id", "period"),), readonly=("status", "recorded_by", "recorded_at"),
     enums={"status": ("green", "amber", "red"), "source": ("manual", "mcp")})
+
+# RSK-AN-31 (K-074): ölçüm değişmez ve dönem tekildir; hatalı ölçüm silinmez, gerekçeli düzeltme kaydıyla geçersiz
+# kılınır. Ölçümün geçerli değeri en son düzeltmedir; orijinal ölçüm ve her düzeltme izde kalır.
+KRI_CORRECTIONS = Resource("kri_value_corrections", "KRİ Ölçüm Düzeltmeleri", {
+    "value_id": fk("kri_values"), "kri_id": fk("kris", False), "period": "DATE", "previous_value": "REAL",
+    "value": "REAL NOT NULL", "status": "TEXT", "reason": "TEXT NOT NULL", "corrected_by": "TEXT",
+    "corrected_at": "TIMESTAMP"},
+    module=M, write="write", api=("list", "get", "create"), search=("reason",), machine="r", immutable=True,
+    readonly=("kri_id", "period", "previous_value", "status", "corrected_by", "corrected_at"),
+    enums={"status": ("green", "amber", "red")})
 
 # PRF-AN-32 (K-065): anket sinyali yeni risk açmadan var olan açık riske kanıt olarak bağlanır. Bağlantı değişmez
 # kayıttır; yalnızca anket sonuç ekranındaki "Mevcut riske bağla" işlemi yazar (surveys.link_signal).
@@ -688,6 +699,43 @@ def _kri_value_rules(db, data, current, principal):
             _kri_turned_red(db, kri, data, principal)
 
 
+def effective_value(db, value_id):
+    """Ölçümün geçerli değeri ve durumu: en son düzeltme, yoksa ölçümün kendisi (RSK-AN-31, K-074)."""
+    fix = one(db, "SELECT value, status FROM tdr_kri_value_corrections WHERE value_id=? ORDER BY id DESC LIMIT 1",
+              (value_id,))
+    return fix or one(db, "SELECT value, status FROM tdr_kri_values WHERE id=?", (value_id,))
+
+
+def _kri_correction_rules(db, data, current, principal):
+    """RSK-AN-31 (K-074): düzeltme ölçümün yerine geçen değeri gerekçesiyle kaydeder; ölçümün kendisi değişmez."""
+    if principal is not None and principal.role == "MACHINE":
+        raise crud.Forbidden("Ölçüm düzeltmesini yalnızca kullanıcı kaydeder")
+    measured = crud.get(db, KRI_VALUES, data["value_id"])
+    kri = crud.get(db, KRIS, measured["kri_id"])
+    reason = (data.get("reason") or "").strip()
+    if len(reason) < 10:
+        raise crud.Invalid("Düzeltme gerekçesi en az 10 karakter olmalı (hata neydi, doğru değer nereden geldi)")
+    previous = effective_value(db, measured["id"])
+    if float(previous["value"]) == float(data["value"]):
+        raise crud.Invalid("Düzeltilen değer ölçümün geçerli değeriyle aynı")
+    data.update(reason=reason, kri_id=kri["id"], period=measured["period"], previous_value=previous["value"],
+                status=kri_status(kri, float(data["value"])), corrected_by=principal.username if principal else "system",
+                corrected_at=utcnow())
+
+
+def _kri_corrected(db, record_id, data, principal):
+    """Düzeltilen ölçüm göstergenin son ölçümüyse son değer ve durum yenilenir; kırmızıya dönerse risk işaretlenir."""
+    kri = crud.get(db, KRIS, data["kri_id"])
+    audit.log(db, principal or SYSTEM, "KRI_CORRECT", KRIS.name, kri["id"],
+              {"dönem": str(data["period"]), "önceki": data["previous_value"], "yeni": data["value"],
+               "durum": data["status"], "gerekçe": data["reason"], "düzeltme": record_id})
+    latest = one(db, "SELECT MAX(period) AS p FROM tdr_kri_values WHERE kri_id=?", (kri["id"],))
+    if latest and str(latest["p"]) == str(data["period"]):
+        db.execute("UPDATE tdr_kris SET last_value=?, last_status=? WHERE id=?", (data["value"], data["status"], kri["id"]))
+        if data["status"] == "red" and kri["last_status"] != "red" and kri["active"]:
+            _kri_turned_red(db, kri, {"period": data["period"], "value": data["value"]}, principal)
+
+
 def _kri_turned_red(db, kri, data, principal):
     """RSK-AN-28 (K-060): son ölçüm kırmızıya geçince değerlendirilmiş açık risk "yeniden değerlendirilmeli"
     işaretlenir (yeni değerlendirme işareti kaldırır) ve risk sahibi ile gösterge sahibine bildirim gider."""
@@ -1008,6 +1056,8 @@ def _criteria_rules(db, data, current, principal):
 
 
 KRI_VALUES.before_save = _kri_value_rules
+KRI_CORRECTIONS.before_save = _kri_correction_rules
+KRI_CORRECTIONS.after_insert = _kri_corrected
 KRIS.before_save = _kri_rules
 APPETITES.before_save = _appetite_rules
 APPETITES.after_insert = _appetite_inserted
@@ -1019,6 +1069,7 @@ CRITERIA.before_save = _criteria_rules
 KRIS.scope = lambda db, record: RISKS.scope(db, one(db, "SELECT * FROM tdr_supplier_risks WHERE id=?",
                                                     (record.get("risk_id"),)) or {})
 KRI_VALUES.scope = via("kris", "kri_id")
+KRI_CORRECTIONS.scope = via("kri_values", "value_id")
 
 
 def _action_rules(db, data, current, principal):
@@ -1505,6 +1556,37 @@ def risk_action_reminders(db, app):
     return n
 
 
+def expired_acceptances(db):
+    """Gözden geçirme tarihi geçmiş kabul edilmiş riskler (RSK-AN-26, K-074)."""
+    return rows(db, "SELECT id, code, title, owner, review_date FROM tdr_supplier_risks WHERE status='accepted' AND "
+                    "review_date IS NOT NULL AND review_date < ? ORDER BY review_date, code", (date.today().isoformat(),))
+
+
+@reminder
+def acceptance_expiry(db, app):
+    """RSK-AN-26 (K-074): kabulün gözden geçirme tarihi geçince `risk.acceptance_expiry` uygulanır. flag: risk yeniden
+    değerlendirilmeli işaretlenir (bildirim flag_reassessment'tan); reopen: risk sistem kararıyla (değiştirilemez karar
+    kaydı, gerekçeli) Açık durumuna döner ve işaretlenir; remind: yalnızca risk_review_reminders bildirimi."""
+    if not app.enabled(M):
+        return 0
+    mode = policy(db, "risk.acceptance_expiry", "flag")
+    if mode not in ("flag", "reopen"):
+        return 0
+    n = 0
+    for r in expired_acceptances(db):
+        reason = f"Kabulün gözden geçirme tarihi ({r['review_date']}) geçti; kabul yeniden değerlendirilip yenilenmeli"
+        if mode == "reopen":
+            current = crud.get(db, RISKS, r["id"])
+            rationale = (f"Kabulün gözden geçirme tarihi {r['review_date']} geçti; risk.acceptance_expiry=reopen "
+                         "politikası gereği sistem tarafından yeniden açıldı (RSK-AN-26)")
+            decision_id = decide(db, current, {**current, "status": "open"}, {"decision_rationale": rationale}, SYSTEM)
+            crud.update(db, RISKS, r["id"], {"status": "open"}, SYSTEM)
+            audit.log(db, SYSTEM, "DECIDE", RISKS.name, r["id"], {"to_status": "open", "decision_id": decision_id,
+                                                                  "neden": "acceptance_expired"})
+        n += int(flag_reassessment(db, r["id"], reason, dedupe=f"risk.acceptance_expired:{r['id']}:{r['review_date']}"))
+    return n
+
+
 # ------------------------------------------------------------------ yönetim raporu (RSK-AN-55)
 
 def report_data(db, company_id=None):
@@ -1630,6 +1712,11 @@ DEFAULT_POLICIES = (
     ("risk.review_notice_days", 14, "Risk gözden geçirme tarihinden kaç gün önce sahibine bildirim gider (1–90)"),
     ("kri.grace_days", 10, "KRİ ölçüm dönemi bittikten sonra ölçüm için tanınan süre (gün, 0–60); aşılınca ölçüm "
      "gecikmiş sayılır"),
+    ("risk.acceptance_expiry", "flag", "Kabul edilmiş riskin gözden geçirme tarihi geçince (RSK-AN-26, K-074): remind "
+     "(yalnızca gözden geçirme hatırlatması; risk kabul edilmiş kalır), flag (varsayılan: risk 'yeniden "
+     "değerlendirilmeli' işaretlenir, sahibine bildirim gider; kabul yeniden açılıp değerlendirilerek yenilenir) veya "
+     "reopen (risk sistem kararıyla kendiliğinden Açık durumuna döner). Tarih geçmeden 'Gözden geçirildi' kaydı kabulü "
+     "yeni tarihe taşır"),
 )
 
 
@@ -1674,7 +1761,8 @@ POLICY_RULES.update({"risk.levels": _levels_rule,
                      "risk.review_months": keyed_ints_rule(("critical", "high", "medium", "low"), 1, 36,
                                                            "Gözden geçirme aralığı (ay)", ascending=True),
                      "risk.review_notice_days": int_rule(1, 90, "Gözden geçirme bildirimi (gün)"),
-                     "kri.grace_days": int_rule(0, 60, "KRİ ölçüm ek süresi (gün)")})
+                     "kri.grace_days": int_rule(0, 60, "KRİ ölçüm ek süresi (gün)"),
+                     "risk.acceptance_expiry": choice_rule(("remind", "flag", "reopen"), "Süresi dolan kabul")})
 POLICY_EFFECTS["risk.levels"] = relevel
 LIKELIHOOD = (
     (1, "Çok düşük", "Olağanüstü koşullarda olabilir", "10 yılda bir veya daha seyrek"),

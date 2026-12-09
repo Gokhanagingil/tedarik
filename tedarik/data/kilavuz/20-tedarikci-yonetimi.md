@@ -177,7 +177,7 @@ Firma 360 → Özet → **Kaynak sistem kimlikleri** firmanın SAP, CRM gibi sis
 - Kimlik yanlış firmaya eşlenmişse **Başka firmaya taşı** deyin: doğru firmayı seçin ve gerekçeyi yazın (en az 10 karakter). Önceki ve yeni firma denetim izine yazılır. Düzenle formu eşlemenin firmasını değiştirmez.
 - `source_refs.stale_days` gündür (varsayılan 365) aktarımda görülmeyen kimlik *Uzun süredir görülmedi* olarak işaretlenir; aynı kaynak sistemde birden çok kimliği olan firma uyarı verir. İkisi de GRC Sağlık Kontrolü'nde listelenir.
 
-Tedarikçide Özet'teki **Son 12 ay** bölümü SLA başarısını, değerlendirme puanını, son anket kampanyasının **Anket puanını** (önceki kampanyaya göre değişimle; anonim kampanyada yanıt eşiğin altındaysa gizli) ve performans olaylarının özetini (toplam, öneme ve türe göre sayılar, **Olayları listele**) gösterir.
+Tedarikçide Özet'teki **Son 12 ay** bölümü SLA başarısını (renk eşikleri `sla.rate_thresholds` parametresinden; varsayılan %95 ve üstü yeşil, %85 ve üstü sarı), değerlendirme puanını, son anket kampanyasının **Anket puanını** (önceki kampanyaya göre değişimle; anonim kampanyada yanıt eşiğin altındaysa gizli) ve performans olaylarının özetini (toplam, öneme ve türe göre sayılar, **Olayları listele**) gösterir.
 
 ## Hizmet seviyesi (SLA)
 

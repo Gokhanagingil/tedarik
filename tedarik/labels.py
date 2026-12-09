@@ -32,7 +32,7 @@ FIELDS = {
     "cause": "Neden", "risk_event": "Risk olayı", "consequence": "İş etkisi", "likelihood": "Olasılık (1–5)",
     "impact": "Etki (1–5)", "appetite": "Risk iştahı eşiği (1–25)", "response_strategy": "Yanıt stratejisi",
     "treatment": "Risk işleme planı", "review_date": "Gözden geçirme tarihi",
-    "control_risk_ref": "KS GRC risk kodu", "risk_id": "Risk", "assessed_at": "Değerlendirme zamanı",
+    "control_risk_ref": "Dış kayıt no (önceki sistem / ITSM)", "risk_id": "Risk", "assessed_at": "Değerlendirme zamanı",
     "assessor": "Değerlendiren", "rationale": "Gerekçe", "inherent": "İçsel risk", "mitigation_pct": "Azaltım (%)",
     "residual": "Artık risk", "snapshot": "Anlık görüntü", "assessment_id": "Değerlendirme",
     "from_status": "Önceki durum", "to_status": "Yeni durum", "actor": "Karar veren", "actor_role": "Rolü",
@@ -951,3 +951,15 @@ CHOICES.update({
                                  "media": "Basın / kamuoyu", "suppliers": "Tedarikçiler", "other": "Diğer"},
 })
 CHOICES["supplier_risks.source"]["bia"] = "İş etki analizi"
+
+# K-074: karar bekleyen risk maddeleri (Bölüm 01–04)
+FIELDS.update({
+    "kri_value_corrections.value_id": "Düzeltilen ölçüm", "kri_value_corrections.kri_id": "KRİ",
+    "kri_value_corrections.period": "Ölçüm dönemi", "kri_value_corrections.previous_value": "Önceki değer",
+    "kri_value_corrections.value": "Düzeltilmiş değer", "kri_value_corrections.status": "Durum",
+    "kri_value_corrections.reason": "Düzeltme gerekçesi", "kri_value_corrections.corrected_by": "Düzelten",
+    "kri_value_corrections.corrected_at": "Düzeltme zamanı", "value_id": "Ölçüm", "previous_value": "Önceki değer",
+})
+CHOICES.update({
+    "kri_value_corrections.status": {"green": "Yeşil", "amber": "Sarı", "red": "Kırmızı"},
+})

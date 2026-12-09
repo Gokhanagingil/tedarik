@@ -187,6 +187,7 @@ flowchart TD
 | SLA Ölçümleri (`tdr_sla_measurements`) | Dönemlik gerçekleşen değer ve sonuç | `sla_id`, `period_start`, `actual_value`, `met` (sunucu), `source` (Elle, İçe aktarım, MCP), `note`, `recorded_by`, `recorded_at`; (SLA, dönem) tekil | Değiştirilebilir, silinemez / kodsuz |
 | İçe Aktarım Kayıtları ve Satırları (`tdr_import_batches`, `tdr_import_rows`) | SLA tanımı aktarımının sonucu | tür, dosya, özet, satır sonucu | Satırlar değişmez (bkz. Bölüm 01) |
 | Politika Parametreleri (`tdr_policies`) | Hedef tutmayan ölçümde olay | `sla.missed_event` (varsayılan açık) | Yönetici değiştirir (bkz. Bölüm 01) |
+| Politika Parametreleri (`tdr_policies`) | SLA başarı oranı renk eşikleri | `sla.rate_thresholds` (varsayılan yeşil 95, sarı 85; K-074) | Yönetici değiştirir (bkz. Bölüm 01) |
 
 ### Kontroller, izlenebilirlik ve raporlama
 
@@ -227,7 +228,7 @@ flowchart TD
   "SLA ihlali" düşmez, angajmanın iş sahibine bildirim gitmez. Öneri: hedef tutmayan ölçümde olay kaydı önerisi ve
   bildirim olayı (ör. `sla.missed`) ekleyin. **Giderildi (2026-12-09):** Hedefi tutmayan ölçüm (düzeltmeyle hedefin altına düşen dahil) olay günlüğüne kendiliğinden "SLA ihlali" olayı yazar; referans SLA kodu ve dönemdir, aynı dönem için ikinci olay açılmaz. Angajmanın iş sahibine ve tedarikçinin ilişki sahibine yeni `sla.missed` bildirimi gider. Kurum olay yazmayı `sla.missed_event` parametresiyle kapatabilir; bildirim yine gider (K-065 md. 2).
 - `PRF-AN-06` **[Karar bekliyor]** SLA başarı göstergesinin renk eşikleri (%95, %85) arayüz kodunda sabittir; proje
-  kuralı süreç eşiklerinin `policies` tablosunda tutulmasını ister. Öneri: `sla.rate_thresholds` politika parametresi.
+  kuralı süreç eşiklerinin `policies` tablosunda tutulmasını ister. Öneri: `sla.rate_thresholds` politika parametresi. **Giderildi (2026-12-09):** Eşikler `sla.rate_thresholds` politikasındadır (varsayılan yeşil %95, sarı %85; sarı < yeşil doğrulanır). Firma 360 SLA göstergesi ve Genel Bakış SLA kartı eşikleri sunucudan alır. Kurum eşikleri Politika Parametreleri'nden değiştirir (K-074 md. 1).
 
 ---
 

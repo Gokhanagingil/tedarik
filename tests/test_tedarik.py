@@ -308,7 +308,7 @@ class Veritabani(Base):
     def test_sayisal_ozetler_iki_motorda_ayni(self):
         _, _, supplier, engagement = self.base_data()
         card = self.ok("GET", f"/suppliers/{supplier}/scorecard")
-        self.assertEqual(card["sla"], {"total": 0, "met": 0, "rate": None})
+        self.assertEqual(card["sla"], {"total": 0, "met": 0, "rate": None, "thresholds": {"good": 95, "warn": 85}})
         self.assertIs(type(card["sla"]["total"]), int)
         summary = self.ok("GET", "/dashboard/summary")
         self.assertIs(type(summary["suppliers"]["total"]), int)
@@ -457,7 +457,7 @@ class Performans(Base):
         self.assertEqual(self.call("POST", "/review_scores", {"review_id": review,
                                                               "criterion_id": criteria["İletişim ve Çözüm Hızı"], "score": 9})[0], 400)
         card = self.ok("GET", f"/suppliers/{supplier}/scorecard")
-        self.assertEqual(card["sla"], {"total": 2, "met": 1, "rate": 50.0})
+        self.assertEqual(card["sla"], {"total": 2, "met": 1, "rate": 50.0, "thresholds": {"good": 95, "warn": 85}})
         self.assertEqual(card["review"], {"reviews": 0, "score": None})   # taslak karnede sayılmaz (PRF-AN-11)
         with self.db() as db:          # kurum kısmi puanlamaya izin verebilir (review.require_all_criteria, K-065)
             db.execute("UPDATE tdr_policies SET value_json='false' WHERE code='review.require_all_criteria'")

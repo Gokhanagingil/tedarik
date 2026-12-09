@@ -932,8 +932,9 @@ def save_answers(c):
         c.db.execute("UPDATE tdr_survey_invitations SET status='answered', answered_at=? WHERE campaign_id=? AND "
                      "respondent=? AND COALESCE(target_id, 0)=?",
                      (now, campaign["id"], c.principal.username, response["target_id"] or 0))
-    audit.log(c.db, c.principal, "ANSWER", CAMPAIGNS.name, campaign["id"],
-              {"anonymous": bool(campaign["anonymous"])})
+    # K-074: anonim kampanyada gönderim izi de kişi taşımaz (PRF-AN-35 başlatma ve taslak iziyle aynı kural); kimin
+    # yanıtladığı yalnızca hatırlatma için davet durumunda kalır, yanıtla eşlenmez
+    _trail(c, campaign, "ANSWER", {"anonymous": bool(campaign["anonymous"])})
     return {**result, "status": "submitted", "score": score, "required_missing": []}
 
 

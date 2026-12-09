@@ -132,6 +132,7 @@ tr.clickable{cursor:pointer}tr.selected td{background:var(--accent-soft)}td.num,
 button.chip{cursor:pointer}button.chip:hover{border-color:var(--stroke2);background:#fff}.chip.on,button.chip.on:hover{background:var(--ink);color:#fff;border-color:transparent}
 button.chip.link{text-align:left}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--stroke);margin:-4px 0 16px;overflow-x:auto}
+#detail .tabs{flex-wrap:wrap;overflow-x:visible;row-gap:0}
 .tab{border:0;background:transparent;padding:9px 12px;font-size:13px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
 .tab:hover{color:var(--text)}.tab.active{color:var(--accent-dark);border-bottom-color:var(--accent)}
 .tab .count{font-size:10.5px;background:#f0f1f3;border-radius:999px;padding:1px 6px;margin-left:5px;color:var(--text2)}
