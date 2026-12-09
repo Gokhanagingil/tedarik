@@ -53,7 +53,7 @@ sudo ln -sfn "$(ls -1dt /opt/tedarik/releases/* | head -n 1)" /opt/tedarik/curre
 
 Depo kurumun Git sunucusuna aktarıldıysa adres oradan verilir. Çalışma `claude/affectionate-dijkstra-e8jhza` dalındadır; `main` dalında bu çalışma yoktur.
 
-Demo verisi depoyla birlikte gelir: `veri-dokumu/hetzner-demo.json.gz` (yaklaşık 0,8 MB). Ayrıca indirilmesi gerekmez.
+Demo verisi depoyla birlikte gelir: `veri-dokumu/hetzner-demo.json.gz` (yaklaşık 0,9 MB). Ayrıca indirilmesi gerekmez.
 
 ## 3. Erişim biçimini seçme
 
@@ -127,7 +127,7 @@ cd /opt/tedarik/current && sudo env TEDARIK_INSTALL_DOCKER=1 sh deploy/deploy.sh
 
 ```
 İlk yönetici oluşturuldu; geçici parola: /opt/tedarik/.first-login (yalnızca root okur)
-Veri dökümü yüklendi: 173 tablo, 16628 satır
+Veri dökümü yüklendi: 191 tablo, 16572 satır
 Demo hesapları açıldı; geçici parolalar: /opt/tedarik/.demo-users (yalnızca root okur, ilk girişte değişir)
 NIST SP 800-53 Rev. 5.2.0: 0 yeni, 0 güncellenen, 1034 değişmeyen madde; 0 yeni resmî ilişki
 GRC Platformu çalışıyor: https://grc.kurum.com.tr (...). Diğer konteynerler değişmedi.

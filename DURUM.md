@@ -1302,6 +1302,15 @@ Ayrıntı `docs/KARARLAR.md` içinde.
     - Demo yöneticisi ve birim kullanıcısı girip parola değiştirdi. Ekranlar dolu geldi, sağlık puanı 79 oldu, İşlerim doldu.
     - İkinci kurulum dökümü atladı.
     - Çalışan kapsayıcıdan alınan `--public` dökümde 1.000 hesap olayı çıkarıldı ve IP adresi yoktu.
+  - *Test sunucusu ve güncel döküm (2026-12-09):*
+    - CI 6/6 yeşil (`718a154`) ve dağıtım tamamlandı (demo, kabul, döküm).
+    - Kabul testi ilk denemede 39/40 geçti. Tek kalan denetim uzak istemciden yanıt süresiydi (risk listesi 1,64 sn; sınır
+      1,5 sn). Aynı gün 10:56'daki çalıştırmada da başka bir ekranda tek seferlik aşım olmuştu. Kabul yeniden
+      çalıştırıldı: 40/40, en yavaş istek 0,92 sn.
+    - Döküm `--public` ile alındı: 200 tablo, 16.572 satır, 0,86 MB. 1.211 hesap olayı çıkarıldı; parola özeti ve izin
+      dışı e-posta yok.
+    - Yerelde boş PostgreSQL veritabanına `import --if-empty` ile yüklendi (191 tablo, 16.572 satır). 10 demo hesabı
+      rolleriyle açıldı; ikinci yükleme atlandı.
   - Test: `tests/test_k078.py` (3), `tests/test_kurulum.py` (betik akışı; parola ve iz günlüğe gitmez).
 
 ## Bilinen eksikler
