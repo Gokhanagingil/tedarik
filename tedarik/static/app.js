@@ -203,7 +203,17 @@ function display(res, name, value) {
 // listede yalnızca görünen kimlikler istenir (ensureRefs).
 const LARGE_REFS = new Set(['clauses', 'data_tables', 'data_columns', 'glossary_terms', 'evidence']);
 const SUPPLIER_REFS = new Set(['engagements.supplier_id', 'performance_reviews.supplier_id', 'performance_events.supplier_id',
-  'survey_targets.supplier_id', 'bia_suppliers.supplier_id', 'need_candidates.supplier_id', 'quotes.supplier_id']);
+  'survey_targets.supplier_id', 'bia_suppliers.supplier_id']);
+/** Seçim listesinde gösterilmeyen kayıt: pasif ana veri, birleştirilmiş firma, tedarikçi olmayan firma, müşteri olmayan şirket
+ * (FRM-AN-23). Kayıtta zaten seçili olan değer her zaman listede kalır; sunucu kuralı yine uygular. */
+function refHidden(res, f, r, value) {
+  if (r.id === value) return false;
+  if (r.active === 0) return true;
+  if (f.ref === 'suppliers' && r.merged_into_id) return true;
+  if (f.ref === 'suppliers' && SUPPLIER_REFS.has(res + '.' + f.name) && !isSupplierFirm(r)) return true;
+  if (res === 'engagements' && f.name === 'customer_company_id' && r.kind !== 'customer') return true;
+  return false;
+}
 async function loadRefs(res, fields) {
   const refs = new Set((META.def(res)?.fields || []).filter(f => f.ref && !LARGE_REFS.has(f.ref) && (!fields || fields.includes(f.name))).map(f => f.ref));
   await Promise.all([...refs].map(r => list(r).catch(() => [])));
@@ -411,8 +421,7 @@ function inputFor(res, f, value) {
   } else if (f.ref) {
     const records = S.cache[f.ref] || [];
     control = h('select', {id, name: f.name}, h('option', {value: '', text: f.required ? '— Seçin —' : '— Yok —'}),
-      records.slice().filter(r => !(f.ref === 'data_criticality_levels' && r.active === 0 && r.id !== value))
-        .filter(r => !(f.ref === 'suppliers' && SUPPLIER_REFS.has(res + '.' + f.name) && !isSupplierFirm(r) && r.id !== value))
+      records.filter(r => !refHidden(res, f, r, value))
         .sort((a, b) => (f.ref === 'data_criticality_levels' ? a.position - b.position : 0) || titleOf(a).localeCompare(titleOf(b), TR, {numeric: true}))
         .map(r => h('option', {value: r.id, text: titleOf(r), selected: r.id === value})));
   } else if (FLAGS.has(f.name)) {
@@ -543,7 +552,7 @@ const MENU = [
   ['Kişisel veri (KVKK)', [['privacy', 'shield', 'KVKK Panosu'], ['regulation', 'target', 'KVKK / GDPR Boşluk Analizi'], ['discovery', 'search', 'Kişisel Veri Keşfi'], ['r/processing_activities', 'clipboard'],
     ['r/subject_requests', 'mail'], ['r/data_requests', 'inbox'], ['r/privacy_breaches', 'alert'], ['r/dpias', 'scale'], ['r/retention_rules', 'clock'],
     ['r/disposal_runs', 'archive']]],
-  ['Firmalar ve tedarikçiler', [['r/suppliers', 'building'], ['r/engagements', 'link'], ['r/contracts', 'file'], ['r/catalog_items', 'grid'], ['schedule', 'clock', 'Değerlendirme takvimi'], ['r/sla_definitions', 'clock'], ['r/sla_measurements', 'check'], ['r/performance_events', 'flag'], ['r/performance_reviews', 'star'], ['r/survey_templates', 'list'], ['r/survey_campaigns', 'mail']]],
+  ['Firmalar ve tedarikçiler', [['r/suppliers', 'building'], ['r/engagements', 'link'], ['r/contracts', 'file'], ['r/catalog_items', 'grid'], ['usage', 'list', 'Ürün/hizmet kullanımı'], ['schedule', 'clock', 'Değerlendirme takvimi'], ['r/sla_definitions', 'clock'], ['r/sla_measurements', 'check'], ['r/performance_events', 'flag'], ['r/performance_reviews', 'star'], ['r/survey_templates', 'list'], ['r/survey_campaigns', 'mail']]],
   ['Mimari', [['process-map', 'flow', 'Süreç Haritası'], ['map', 'share', 'İlişki Haritası'], ['r/processes', 'flow'], ['r/process_categories', 'layers'], ['r/audit_universe', 'grid']]],
   ['Kaynak bulma', [['r/needs', 'search'], ['r/quotes', 'coin']]],
   ['Yönetim', [['roadmap', 'route', 'Yol Haritası'], ['integrations', 'plug', 'Entegrasyonlar', 'admin'], ['notifications', 'bell', 'Bildirimler', 'admin'], ['jobs', 'repeat', 'Zamanlanmış İşler', 'admin'], ['users', 'users', 'Kullanıcılar', 'admin'], ['roles', 'key', 'Rol ve Yetki Matrisi'], ['platform-access', 'shield', 'Platform Erişim Gözden Geçirmesi'], ['r/companies', 'building'], ['r/org_units', 'home'], ['r/policies', 'sliders'], ['transfer', 'swap', 'Aktarım', 'manage'], ['r/import_batches', 'list'], ['r/cmdb_sync_runs', 'repeat'], ['r/personal_data_categories', 'list'], ['r/data_subject_groups', 'users'], ['r/supplier_types', 'grid'], ['r/review_criteria', 'star'], ['r/audit_log', 'list']]],
@@ -770,8 +779,9 @@ function navVisible([key, , , need]) {
   if (key === 'roles') return !!S.me && ['ADMIN', 'AUDITOR', 'COMPLIANCE'].includes(S.me.role) && !S.me.external;
   if (key === 'platform-access') return !!S.me && ['ADMIN', 'AUDITOR'].includes(S.me.role) && !S.me.external;
   if (key.startsWith('r/')) return !!META.def(key.slice(2));
+  if (key === 'usage' && !META.def('engagements')) return false;
   if (S.me && S.me.external && !EXTERNAL_NAV.has(key)) return false;
-  const modules = {'my-surveys': 'surveys', compliance: 'grc', archive: 'grc', library: 'grc', trace: 'grc', obligations: 'grc', 'audit-plan': 'grc', crisis: 'continuity', risk: 'risks', bcm: 'continuity', cmdb: 'cmdb', schedule: 'dashboard',
+  const modules = {'my-surveys': 'surveys', compliance: 'grc', archive: 'grc', library: 'grc', trace: 'grc', obligations: 'grc', 'audit-plan': 'grc', crisis: 'continuity', risk: 'risks', bcm: 'continuity', cmdb: 'cmdb', schedule: 'dashboard', usage: 'core',
     calendar: 'insights', 'my-work': 'insights', health: 'insights', map: 'insights', 'process-map': 'insights', 'document-library': 'documents',
     datagov: 'datagov', glossary: 'datagov', catalog: 'datagov', stewardship: 'datagov', privacy: 'datagov', discovery: 'datagov', collectors: 'datagov', lineage: 'datagov', quality: 'datagov', regulation: 'datagov', ai: 'datagov'}[key];
   return !modules || S.meta.modules.includes(modules);
@@ -965,9 +975,11 @@ async function openRecord(res, id) {
     canEdit ? btn('Düzenle', () => recordForm(res, record, {skip: FORM_SKIP[res], onsaved: () => { refreshList(res); openRecord(res, id); }})) : null], def.label);
 }
 async function editEngagementUsers(engagement) {
-  const units = await list('org_units');
-  const boxes = h('div', {class: 'choices'}, units.filter(u => u.id !== engagement.org_unit_id).map(u => h('label', {}, h('input', {type: 'checkbox', value: u.id}), titleOf(u))));
-  Modal.open('Kullanan birimler: ' + engagement.code, h('div', {}, h('p', {class: 'intro', text: 'Satın alan birim dışında bu angajmandan yararlanan birimleri seçin. Kayıt mevcut listenin yerine geçer.'}), boxes), [
+  const [units, current] = await Promise.all([list('org_units'), api(`engagements/${engagement.id}/users`)]);
+  const chosen = new Set(current.org_unit_ids);   // pasif birim yeni seçilemez; var olan bağ işaretli kalır (FRM-AN-03)
+  const boxes = h('div', {class: 'choices'}, units.filter(u => u.id !== engagement.org_unit_id && (u.active !== 0 || chosen.has(u.id)))
+    .map(u => h('label', {}, h('input', {type: 'checkbox', value: u.id, checked: chosen.has(u.id)}), titleOf(u) + (u.active === 0 ? ' (pasif)' : ''))));
+  Modal.open('Kullanan birimler: ' + engagement.code, h('div', {}, h('p', {class: 'intro', text: 'Satın alan birim dışında bu angajmandan yararlanan birimleri seçin. Kayıt mevcut listenin yerine geçer; pasif birim yeni eklenemez.'}), boxes), [
     btn('Vazgeç', () => Modal.close(), 'secondary'),
     btn('Kaydet', async () => {
       const ids = [...boxes.querySelectorAll('input:checked')].map(i => Number(i.value));
@@ -985,22 +997,44 @@ DETAILS.suppliers = async function supplierDetail(id) {
     has('risks') ? api(`supplier_risks?supplier_id=${id}&limit=200`).catch(() => []) : [],
     has('surveys') ? api(`suppliers/${id}/surveys`).catch(() => []) : []]);
   const def = META.def('suppliers'); const can = def.can_write;
+  const merged = ctx.merged_into; const editable = can && !merged;
   const supplier = ctx.relations.some(r => r.relation === 'supplier');
+  const leaving = supplier && ['offboarding', 'terminated'].includes(ctx.status) && !merged;
+  const exit = leaving ? await api(`suppliers/${id}/offboarding`).catch(() => null) : null;
+  const tierName = v => META.option('suppliers', 'tier', v);
   const warnings = [];
-  if (!ctx.relations.some(r => r.status !== 'ended')) warnings.push('Sürmekte olan ilişki yok; firma yalnızca geçmiş kayıtlar için tutuluyor.');
+  if (!merged && !ctx.relations.some(r => r.status !== 'ended')) warnings.push('Sürmekte olan ilişki yok; firma yalnızca geçmiş kayıtlar için tutuluyor.');
   if (supplier && !ctx.owner && ctx.status === 'active') warnings.push('İlişki sahibi atanmamış.');
   if (supplier && ctx.tier === 'critical' && has('risks') && !risks.length) warnings.push('Kritik tedarikçi için kayıtlı risk yok.');
-  const ending = ctx.contracts.filter(k => k.status === 'active' && k.end_date && k.end_date <= today(90));
-  if (ending.length) warnings.push(`${ending.length} sözleşme 90 gün içinde bitiyor.`);
+  // FRM-AN-29, FRM-AN-31: uyarı ufku ve ihbar son günü sunucudan gelir (contract.warning_days); sabit gün sayısı yok
+  const alerts = ctx.contract_alerts || [];
+  const expired = alerts.filter(k => k.due_state === 'expired'); const expiring = alerts.filter(k => k.due_state === 'expiring');
+  if (expired.length) warnings.push(`${expired.length} sözleşmenin bitiş tarihi geçti; yenileyin ya da sona erdi veya feshedildi olarak kapatın.`);
+  if (expiring.length) warnings.push(`${expiring.length} sözleşmenin bitişi yaklaşıyor; en yakın fesih ihbarı son günü ${fmt.date(expiring.map(k => k.notice_deadline).sort()[0])}. Yenileme, yeniden ihale veya çıkış kararı verin.`);
+  if (ctx.tier_mismatch) warnings.push(`Süren angajmanların kritikliği en az «${tierName(ctx.tier_mismatch)}» seviyesini gerektiriyor; tedarikçi «${tierName(ctx.tier)}». Kritiklik belirle ile gözden geçirin.`);
+  const src = ctx.source_alerts || {};
+  if (src.stale?.length) warnings.push(`${src.stale.length} kaynak sistem kimliği ${src.stale_days} günden uzun süredir aktarımda görülmedi; eşleme hâlâ geçerli mi denetleyin.`);
+  if (src.multiple?.length) warnings.push(`Aynı kaynak sistemde birden çok kimlik var (${src.multiple.map(x => META.option('source_refs', 'source_system', x)).join(', ')}); yanlış eşleme olabilir.`);
+  for (const c of ctx.companies) if (companyDiffers(c, ctx)) warnings.push(`Bağlı şirket kaydı ${c.code} (${c.name}) adı veya VKN'si bakımından firma kaydından farklı; birini düzeltin.`);
+  const basis = ctx.tier_assessed_at ? h('div', {}, h('div', {text: `${ctx.tier_score} puan · ${fmt.date(ctx.tier_assessed_at)} · ${personName(ctx.tier_assessed_by)}`}),
+    ctx.tier_basis_labels?.length ? h('ul', {class: 'mini small'}, ctx.tier_basis_labels.map(l => h('li', {text: l}))) : h('div', {class: 'muted small', text: 'Ölçüt seçilmedi'}),
+    ctx.tier_reason ? h('div', {class: 'small', text: 'Gerekçe: ' + ctx.tier_reason}) : null)
+    : h('span', {class: 'muted', text: 'Belirlenmedi' + (editable ? ' (Kritiklik belirle)' : '')});
   const summary = () => h('div', {},
+    merged ? h('div', {class: 'notice bad'}, 'Bu firma ', h('a', {href: '#/r/suppliers/' + merged.id, text: `${merged.code} ${merged.name}`}),
+      ' firmasıyla birleştirildi. Kayıt kapalıdır ve yalnızca geçmiş için tutulur; yeni işlemleri birleştirilen firmada yapın.') : null,
+    ctx.merged_from?.length ? h('div', {class: 'notice'}, 'Bu firmaya birleştirilen mükerrer kayıtlar: ',
+      ctx.merged_from.map((m, i) => [i ? ', ' : '', h('a', {href: '#/r/suppliers/' + m.id, text: `${m.code} ${m.name}`})])) : null,
     h('div', {class: 'chips'}, ctx.relation_kinds ? relationChips(ctx.relation_kinds) : null, supplier ? [display('suppliers', 'tier', ctx.tier), display('suppliers', 'status', ctx.status), ctx.segment ? display('suppliers', 'segment', ctx.segment) : null] : null,
       ctx.types.map(t => h('span', {class: 'chip', text: t.name}))), h('br'),
     warnings.length ? h('div', {class: 'notice warn'}, warnings.map(w => h('div', {text: '• ' + w}))) : null,
-    firmRelations(ctx),
+    exit ? offboardingPanel(ctx, exit, editable) : null,
+    firmRelations(ctx, editable),
     section('Kimlik', kv([['Kod', ctx.code], ['VKN', ctx.tax_id], ['Ülke / şehir', [ctx.country, ctx.city].filter(Boolean).join(' / ')], ['Web', ctx.website],
-      ['İlişki sahibi', ctx.owner], supplier ? ['Tedarikçi durumu', display('suppliers', 'status', ctx.status)] : null, ['Açıklama', ctx.description]])),
-    section('Kaynak sistem kimlikleri', ctx.source_refs.length ? h('ul', {class: 'mini'}, ctx.source_refs.map(r => h('li', {}, h('strong', {text: META.option('source_refs', 'source_system', r.source_system)}), ' · ', r.external_id, r.external_name ? ' · ' + r.external_name : '')))
-      : h('div', {class: 'muted small', text: 'Kaynak sistem eşlemesi yok'})),
+      ['İlişki sahibi', ctx.owner], supplier ? ['Tedarikçi durumu', h('span', {}, display('suppliers', 'status', ctx.status), ctx.status_reason ? h('div', {class: 'small', text: 'Gerekçe: ' + ctx.status_reason}) : null,
+        ctx.status_changed_at ? h('div', {class: 'muted small', text: `${fmt.datetime(ctx.status_changed_at)} · ${personName(ctx.status_changed_by)}`}) : null)] : null,
+      supplier ? ['Kritiklik dayanağı', basis] : null, ['Açıklama', ctx.description]])),
+    sourceRefsSection(ctx, editable, new Set(src.stale || [])),
     card && supplier ? section('Son 12 ay', h('div', {}, h('div', {class: 'grid two'},
       gauge(card.sla.rate, 'SLA başarısı', {suffix: '%', good: 95, mid: 85, sub: `${card.sla.met}/${card.sla.total} ölçüm`}),
       gauge(card.review.score === null ? null : (card.review.score - 1) * 25, 'Değerlendirme puanı', {sub: card.review.score === null ? 'Değerlendirme yok' : `${fmt.num(card.review.score, 2)} / 5 · ${card.review.reviews} değerlendirme`}),
@@ -1036,9 +1070,14 @@ DETAILS.suppliers = async function supplierDetail(id) {
   if (has('surveys') && (supplier || surveys.length)) items.push({key: 'surveys', label: 'Anketler', count: surveys.length, render: surveyTab});
   items.push({key: 'contracts', label: 'Sözleşmeler', count: ctx.contracts.length, render: contractTab}, {key: 'people', label: 'Kişiler', count: ctx.contacts.length + ctx.responsibilities.length, render: peopleTab});
   for (const t of SUPPLIER_TABS) if (!t.visible || t.visible()) items.push({key: t.key, label: t.label, render: () => t.render(id)});
+  // durum ve dayanağı belirlenmiş kritiklik kendi pencerelerinden değişir (gerekçe, ön koşul, ölçüt; FRM-AN-18, FRM-AN-20)
+  const skip = ['relation_kinds', 'status', 'status_reason', ...(supplier ? (ctx.tier_assessed_at ? ['tier'] : []) : SUPPLIER_ONLY)];
   Drawer.open(ctx.name, tabs(items), [
-    can && supplier ? btn('Tipler', () => editTypes(ctx), 'secondary') : null,
-    can ? btn('Düzenle', () => recordForm('suppliers', ctx, {skip: ['relation_kinds', ...(supplier ? [] : SUPPLIER_ONLY)], oncancel: () => DETAILS.suppliers(id),
+    editable && supplier ? btn('Durumu değiştir', () => supplierStatusDialog(ctx), 'secondary') : null,
+    editable && supplier ? btn('Kritiklik belirle', () => supplierTierDialog(ctx), 'secondary') : null,
+    editable && supplier ? btn('Tipler', () => editTypes(ctx), 'secondary') : null,
+    !merged && S.me?.role === 'ADMIN' ? btn('Birleştir', () => mergeFirmDialog(ctx), 'secondary', {title: 'Mükerrer firma kaydını başka bir firma kaydıyla birleştir'}) : null,
+    editable ? btn('Düzenle', () => recordForm('suppliers', ctx, {skip, oncancel: () => DETAILS.suppliers(id),
       onsaved: () => { refreshList('suppliers'); DETAILS.suppliers(id); }})) : null], 'Firma 360 · ' + ctx.code);
 };
 // PRF-AN-36 (K-065): son anket kampanyasının puanı (0–100) ve önceki kampanyaya göre değişim
@@ -1060,16 +1099,23 @@ function eventSummary(card, id) {
     h('div', {class: 'chips'}, card.events.map(x => h('span', {class: 'chip', text: `${META.option('performance_events', 'event_type', x.event_type)}: ${x.count}`}))),
     h('div', {}, btn('Olayları listele', () => Router.go(`r/performance_events?supplier_id=${id}`), 'ghost small')));
 }
-function firmRelations(ctx) {
-  const can = META.def('firm_relations')?.can_write; const reopen = () => { refreshList('suppliers'); DETAILS.suppliers(ctx.id); };
+/** Bağlı şirket kaydının adı (büyük/küçük harf ve boşluk farkı önemsiz) veya iki tarafta dolu VKN'si firmadan farklı mı (FRM-AN-11). */
+function companyDiffers(company, firm) {
+  const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase(TR);
+  return norm(company.name) !== norm(firm.name) || !!(company.tax_id && firm.tax_id && company.tax_id !== firm.tax_id);
+}
+function firmRelations(ctx, editable = true) {
+  const can = editable && META.def('firm_relations')?.can_write; const reopen = () => { refreshList('suppliers'); DETAILS.suppliers(ctx.id); };
   const company = kind => ctx.companies.find(c => c.kind === kind);
   const row = r => {
     const linked = r.relation === 'customer' ? company('customer') : r.relation === 'group_company' ? company('own') : null;
     const when = r.start_date || r.end_date ? `${r.start_date ? fmt.date(r.start_date) : '?'} – ${r.end_date ? fmt.date(r.end_date) : 'sürüyor'}` : null;
+    const periods = r.periods || [];   // FRM-AN-05: yeniden başlatılan ilişkinin önceki dönemleri
     return h('li', {class: 'rel-row' + (r.status === 'ended' ? ' ended' : '')},
       h('div', {class: 'rel-head'}, h('span', {class: 'pill rel-' + r.relation, text: META.option('firm_relations', 'relation', r.relation)}), display('firm_relations', 'status', r.status),
         can ? h('button', {type: 'button', class: 'btn ghost small', text: 'Düzenle', 'aria-label': META.option('firm_relations', 'relation', r.relation) + ' ilişkisini düzenle', onclick: () => editFirmRelation(ctx, r)}) : null),
       h('span', {class: 'cell-sub', text: [r.owner ? 'Sahip: ' + personName(r.owner) : null, when, r.note].filter(Boolean).join(' · ')}),
+      periods.length ? h('span', {class: 'cell-sub', text: 'Önceki dönemler: ' + periods.map(p => `${p.start_date ? fmt.date(p.start_date) : '?'} – ${p.end_date ? fmt.date(p.end_date) : '?'}${p.owner ? ' (' + personName(p.owner) + ')' : ''}`).join('; ')}) : null,
       linked ? h('a', {class: 'small', href: '#/r/companies/' + linked.id, text: `Risk kapsamı: ${linked.code} · ${linked.name}`}) :
         r.relation === 'customer' && r.status !== 'ended' && META.def('companies')?.can_write ? h('button', {type: 'button', class: 'btn ghost small', text: 'Risk kapsamı için şirket kaydı aç',
           onclick: () => createRecord('companies', {kind: 'customer', name: ctx.name, tax_id: ctx.tax_id, country: ctx.country, firm_id: ctx.id})}) : null);
@@ -1104,7 +1150,7 @@ function editFirmRelation(ctx, r) {
   return recordForm('firm_relations', r, {only: supplier ? ['owner', 'start_date', 'note'] : ['status', 'owner', 'start_date', 'end_date', 'note'],
     title: META.option('firm_relations', 'relation', r.relation) + ' ilişkisi: ' + ctx.name, oncancel: () => DETAILS.suppliers(ctx.id),
     onsaved: () => { refreshList('suppliers'); DETAILS.suppliers(ctx.id); },
-    extra: supplier ? h('div', {class: 'notice wide', text: 'Tedarikçi ilişkisinin durumu firmanın tedarikçi durumundan gelir (Firma → Düzenle → Tedarikçi durumu). Sonlandırılan tedarikçinin ilişkisi sona erer.'}) : null});
+    extra: supplier ? h('div', {class: 'notice wide', text: 'Tedarikçi ilişkisinin durumu firmanın tedarikçi durumundan gelir (Firma 360 → Durumu değiştir). Sona eren tedarikçinin ilişkisi sona erer; yeniden Aday yapıldığında önceki dönem saklanır.'}) : null});
 }
 CREATE.suppliers = defaults => {
   const options = META.field('firm_relations', 'relation')?.options || [];
@@ -1118,7 +1164,7 @@ CREATE.suppliers = defaults => {
     h('div', {class: 'choices'}, options.map(o => h('label', {}, h('input', {type: 'checkbox', value: o.value, checked: chosen.has(o.value), onchange: sync}), o.label))),
     h('div', {class: 'muted small', text: 'Firma bir kez kaydedilir. Aynı firma hem tedarikçi hem müşteri olabilir; ilişkiler sonradan da eklenir. Kritiklik ve tedarikçi durumu yalnızca tedarikçi ilişkisinde kullanılır.'}));
   const {relation_kinds, ...rest} = defaults;
-  const opened = recordForm('suppliers', null, {skip: ['relation_kinds'], defaults: rest, extra: boxes, title: 'Yeni firma',
+  const opened = recordForm('suppliers', null, {skip: ['relation_kinds', 'status_reason'], defaults: rest, extra: boxes, title: 'Yeni firma', choices: {status: ['prospect', 'active']},
     collect: () => {
       const kinds = [...boxes.querySelectorAll('input:checked')].map(i => i.value);
       if (!kinds.length) throw new Error('En az bir ilişki türü seçin');
@@ -1145,11 +1191,154 @@ CREATE.suppliers = defaults => {
 
 async function editTypes(supplier) {
   const types = await list('supplier_types'); const chosen = new Set(supplier.types.map(t => t.id));
-  const boxes = h('div', {class: 'choices'}, types.map(t => h('label', {}, h('input', {type: 'checkbox', value: t.id, checked: chosen.has(t.id)}), t.name)));
+  const boxes = h('div', {class: 'choices'}, types.filter(t => t.active !== 0 || chosen.has(t.id))      // pasif tip yeni seçilemez (FRM-AN-03)
+    .map(t => h('label', {}, h('input', {type: 'checkbox', value: t.id, checked: chosen.has(t.id)}), t.name + (t.active === 0 ? ' (pasif)' : ''))));
   Modal.open('Tedarikçi tipleri: ' + supplier.name, boxes, [btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => {
     await api(`suppliers/${supplier.id}/types`, {method: 'POST', body: {type_ids: [...boxes.querySelectorAll('input:checked')].map(i => Number(i.value))}});
     Modal.close(); toast('Tipler kaydedildi'); DETAILS.suppliers(supplier.id);
   })]);
+}
+
+// ------------------------------------------------------------------ tedarikçi yaşam döngüsü, kritiklik, çıkış, birleştirme (K-064)
+const TIER_ORDER = ['critical', 'important', 'standard'];
+const reopenFirm = id => { refreshList('suppliers'); DETAILS.suppliers(id); };
+const formField = (id, label, control, hint) => h('label', {class: 'field wide', for: id}, h('span', {text: label}), h('div', {class: 'control'}, control), hint || null);
+const pickedRef = box => Number(box.querySelector('input[type="hidden"]').value) || null;
+/** FRM-AN-18: geçilebilecek durumlar, gerekçe, Yönetici şartı ve Aktif ön koşulları kurum kuralından (Yönetim → Politikalar) gelir. */
+async function supplierStatusDialog(ctx) {
+  const lc = await api(`suppliers/${ctx.id}/lifecycle`); const name = v => META.option('suppliers', 'status', v);
+  if (!lc.targets.length) { toast(`«${name(lc.status)}» durumundan geçiş tanımlı değil`, false); return; }
+  const first = lc.targets.find(t => t.allowed);
+  const pick = h('select', {id: 'lcTarget'}, lc.targets.map(t => h('option', {value: t.value, disabled: !t.allowed, selected: t === first,
+    text: t.label + (t.admin_only ? ' (yalnızca Yönetici)' : '')})));
+  const reason = h('textarea', {id: 'lcReason', rows: 3}); const info = h('div', {class: 'wide'});
+  const refresh = () => {
+    const t = lc.targets.find(x => x.value === pick.value) || {}; const parts = [];
+    reason.placeholder = t.needs_reason ? 'Zorunlu, en az 10 karakter (ör. sözleşme feshi, denetim bulgusu, hizmetin taşınması)' : 'İsteğe bağlı';
+    if (t.value === 'active' && lc.requirements.length) parts.push(h('div', {class: 'notice' + (lc.requirements.every(r => r.met) ? ' success' : ' warn')},
+      h('strong', {text: 'Aktif için ön koşullar'}), lc.requirements.map(r => h('div', {text: (r.met ? '✓ ' : '✗ ') + r.label}))));
+    if (t.value === 'terminated') {
+      const o = lc.offboarding; const done = o.checklist.filter(i => i.done).length;
+      parts.push(h('div', {class: 'notice ' + (o.complete ? 'success' : 'warn')}, h('strong', {text: `Çıkış kontrol listesi: ${done}/${o.checklist.length} madde tamam`}),
+        o.open.length ? h('div', {text: 'Kapanmamış bağlı kayıtlar: ' + o.open.map(g => `${g.label} (${g.count})`).join(', ')}) : null,
+        o.complete ? null : h('div', {class: 'small', text: lc.offboarding_block ? 'Kurum kuralı gereği liste tamamlanmadan ve angajman/sözleşmeler kapanmadan sona erdirilemez.' : 'Sona erdirmeden önce listeyi tamamlamanız önerilir.'})));
+    }
+    info.replaceChildren(...parts);
+  };
+  pick.addEventListener('change', refresh); refresh();
+  Modal.open('Durumu değiştir: ' + ctx.name, h('div', {class: 'formgrid'},
+    h('p', {class: 'intro wide', text: `Şu anki durum: ${name(lc.status)}${lc.status_reason ? ' (' + lc.status_reason + ')' : ''}. Geçilebilecek durumlar, gerekçe isteyen durumlar ve ön koşullar kurum kuralıdır.`}),
+    formField('lcTarget', 'Yeni durum', pick), formField('lcReason', 'Gerekçe', reason), info), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    first ? btn('Durumu değiştir', async () => {
+      await api(`suppliers/${ctx.id}`, {method: 'PATCH', body: {status: pick.value, status_reason: reason.value.trim() || null}, headers: versionHeader(ctx)});
+      Modal.close(); toast('Tedarikçi durumu değişti'); reopenFirm(ctx.id);
+    }) : null]);
+}
+/** FRM-AN-20: ölçütler ve eşikler `supplier.tier_criteria` politikasından; önerilenden farklı veya angajmanların gerektirdiğinden düşük seviyede gerekçe zorunlu. */
+async function supplierTierDialog(ctx) {
+  const t = await api(`suppliers/${ctx.id}/tier`); const chosen = new Set(t.basis); const label = v => META.option('suppliers', 'tier', v);
+  const score = h('strong'); const hint = h('div', {class: 'small muted'}); let suggested = null; let manual = !!t.assessed_at;
+  const pick = h('select', {id: 'tierPick'}, (META.field('suppliers', 'tier')?.options || []).map(o => h('option', {value: o.value, text: o.label, selected: o.value === t.tier})));
+  const reason = h('textarea', {id: 'tierReason', rows: 3, placeholder: t.reason ? 'Önceki gerekçe: ' + t.reason : 'Önerilen seviyeyi seçtiyseniz isteğe bağlı'});
+  const boxes = h('div', {class: 'choices'}, t.criteria.map(c => h('label', {}, h('input', {type: 'checkbox', value: c.key, checked: chosen.has(c.key)}), `${c.label} (${c.points} puan)`)));
+  const keys = () => [...boxes.querySelectorAll('input:checked')].map(i => i.value);
+  const calc = () => {
+    const points = t.criteria.filter(c => keys().includes(c.key)).reduce((a, c) => a + c.points, 0);
+    suggested = points >= t.thresholds.critical ? 'critical' : points >= t.thresholds.important ? 'important' : 'standard';
+    if (!manual) pick.value = suggested;
+    score.textContent = `${points} puan → önerilen seviye: ${label(suggested)}`;
+    const notes = [];
+    if (pick.value !== suggested) notes.push('Önerilenden farklı seviye için en az 10 karakter gerekçe yazın.');
+    if (t.floor && TIER_ORDER.indexOf(pick.value) > TIER_ORDER.indexOf(t.floor)) notes.push(`Süren angajmanların kritikliği en az «${label(t.floor)}» seviyesini gerektiriyor; daha düşük seviye için gerekçe zorunlu.`);
+    hint.textContent = notes.join(' ');
+  };
+  boxes.addEventListener('change', calc); pick.addEventListener('change', () => { manual = true; calc(); }); calc();
+  Modal.open('Kritiklik belirle: ' + ctx.name, h('div', {class: 'formgrid'},
+    h('p', {class: 'intro wide', text: `Tedarikçiye uyan ölçütleri işaretleyin; puan seviyeyi önerir (Kritik ≥ ${t.thresholds.critical}, Önemli ≥ ${t.thresholds.important} puan). Ölçütler ve eşikler kurum kuralıdır (supplier.tier_criteria).`}),
+    h('div', {class: 'wide'}, boxes), h('div', {class: 'wide notice'}, score),
+    formField('tierPick', 'Kritiklik seviyesi', pick, hint), formField('tierReason', 'Gerekçe', reason),
+    t.assessed_at ? h('p', {class: 'muted small wide', text: `Son belirleme: ${fmt.datetime(t.assessed_at)} · ${personName(t.assessed_by)} · ${label(t.tier)} (${t.score} puan)`}) : null), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Kaydet', async () => {
+      await api(`suppliers/${ctx.id}/tier`, {method: 'POST', body: {criteria: keys(), tier: pick.value, reason: reason.value.trim() || null}});
+      Modal.close(); toast('Kritiklik kaydedildi'); reopenFirm(ctx.id);
+    })], true);
+}
+/** FRM-AN-19: çıkış maddeleri (politika) ve kapanmamış bağlı kayıtlar. */
+function offboardingPanel(ctx, state, can) {
+  const save = async (item, done, note) => {
+    await api(`suppliers/${ctx.id}/offboarding`, {method: 'POST', body: {item: item.key, done, note}}); toast('Çıkış listesi güncellendi'); DETAILS.suppliers(ctx.id);
+  };
+  const editNote = item => {
+    const note = h('textarea', {id: 'obNote', rows: 3, value: item.note || ''});
+    Modal.open('Not: ' + item.label, h('div', {class: 'formgrid'}, formField('obNote', 'Not (ör. iade tutanağı no, devralan birim)', note)), [
+      btn('Vazgeç', () => Modal.close(), 'secondary'), btn('Kaydet', async () => { await save(item, item.done, note.value.trim() || null); Modal.close(); })]);
+  };
+  const done = state.checklist.filter(i => i.done).length;
+  const items = state.checklist.map(i => h('li', {},
+    h('label', {class: 'toggle'}, h('input', {type: 'checkbox', checked: i.done, disabled: !can, onchange: e => guard(null, () => save(i, e.target.checked, i.note)).catch(() => { e.target.checked = i.done; })}), h('span', {text: i.label})),
+    can ? h('button', {type: 'button', class: 'btn ghost small', text: 'Not', 'aria-label': i.label + ' notu', onclick: () => editNote(i)}) : null,
+    i.checked_at ? h('span', {class: 'cell-sub', text: `${personName(i.checked_by)} · ${fmt.datetime(i.checked_at)}${i.note ? ' · ' + i.note : ''}`}) : null));
+  const groups = state.open.map(g => h('div', {class: 'ob-group'}, h('strong', {text: `${g.label} (${g.count}) `}), g.blocking ? pill('Sona erdirmeden kapatın', 'warn') : null,
+    h('ul', {class: 'mini'}, g.items.map(it => h('li', {class: 'link', tabindex: '0', onclick: () => openRecord(g.resource, it.id)},
+      h('strong', {text: it.code || '#' + it.id}), it.title ? ' · ' + it.title : '')))));
+  return section(`Çıkış kontrol listesi (${done}/${state.checklist.length})`, h('div', {},
+    h('ul', {class: 'mini'}, items),
+    groups.length ? h('div', {}, h('p', {class: 'muted small', text: 'Kapanmamış bağlı kayıtlar (kendiliğinden listelenir):'}), groups) : h('p', {class: 'muted small', text: 'Kapanmamış bağlı kayıt yok.'}),
+    state.complete ? h('div', {class: 'notice success', text: 'Çıkış listesi tamamlandı.'}) : null));
+}
+/** FRM-AN-14: mükerrer firma kaydını Yönetici birleştirir; önce önizleme, sonra gerekçeyle onay. */
+function mergeFirmDialog(ctx) {
+  const target = refSearch({name: 'into', ref: 'suppliers'}, null, 'mergeInto');
+  const reason = h('textarea', {id: 'mergeReason', rows: 3, placeholder: 'Neden aynı firma olduğunu yazın (en az 10 karakter)'});
+  const preview = h('div', {class: 'wide'}); let ready = null;
+  const show = async () => {
+    const into = pickedRef(target); if (!into) throw new Error('Kalacak firmayı seçin');
+    const p = await api(`suppliers/${ctx.id}/merge?into=${into}`); ready = into;
+    preview.replaceChildren(h('div', {class: 'notice warn'}, `${p.source.code} ${p.source.name} kapanacak; taşınabilen bağlı kayıtlar ${p.target.code} ${p.target.name} firmasına geçecek. İşlem geri alınmaz.`),
+      p.items.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Kayıt türü', 'Toplam', 'Taşınacak', 'Eski firmada kalacak'].map((x, i) => h('th', {class: i ? 'num' : '', text: x})))),
+        h('tbody', {}, p.items.map(r => h('tr', {}, h('td', {text: r.label}), h('td', {class: 'num', text: r.total}), h('td', {class: 'num', text: r.movable}), h('td', {class: 'num', text: r.total - r.movable}))))))
+        : h('p', {class: 'muted small', text: 'Taşınacak bağlı kayıt yok.'}),
+      h('p', {class: 'muted small', text: 'Değiştirilemez kayıtlar (ör. tamamlanmış değerlendirme, iz) ve hedefte karşılığı olan tekil kayıtlar eski firmada kalır; eski firma kodu ve kaydı korunur.'}),
+      p.fill.length ? h('p', {class: 'small', text: 'Hedefte boş olup bu firmadan doldurulacak alanlar: ' + p.fill.map(f => META.label('suppliers', f)).join(', ')}) : null,
+      p.company ? h('p', {class: 'small', text: `Bağlı şirket kaydı ${p.company.code} hedef firmaya bağlanacak.`}) : null);
+  };
+  Modal.open('Firmayı birleştir: ' + ctx.code + ' ' + ctx.name, h('div', {class: 'formgrid'},
+    h('p', {class: 'intro wide', text: 'Bu firma kaydı mükerrerse kalacak firmayı seçin. Önizlemede hangi kayıtların taşınacağını görün, gerekçeyi yazıp birleştirin. Yalnızca Yönetici yapabilir; iki firmanın denetim izine yazılır.'}),
+    formField('mergeInto', 'Kalacak firma', target), h('div', {class: 'wide'}, btn('Önizle', show, 'secondary small')), preview, formField('mergeReason', 'Gerekçe', reason)), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Birleştir', async () => {
+      if (!ready || ready !== pickedRef(target)) { await show(); toast('Önizlemeyi inceleyip yeniden Birleştir\'e basın'); return; }
+      const r = await api(`suppliers/${ctx.id}/merge`, {method: 'POST', body: {into: ready, reason: reason.value.trim()}});
+      Modal.close(); toast(`${r.source.code} kaydı ${r.target.code} firmasıyla birleştirildi`); invalidate('suppliers'); reopenFirm(r.target.id);
+    }, 'danger')], true);
+}
+/** FRM-AN-35, FRM-AN-39: kaynak sistem kimlikleri; düzeltme, yanlış eşlemeyi taşıma, uzun süredir görülmeyen uyarısı. */
+function sourceRefsSection(ctx, editable, stale) {
+  const can = editable && META.def('source_refs')?.can_write; const system = v => META.option('source_refs', 'source_system', v);
+  const row = r => h('li', {}, h('strong', {text: system(r.source_system)}), ' · ', r.external_id, r.external_name ? ' · ' + r.external_name : '',
+    stale.has(r.id) ? [' ', pill('Uzun süredir görülmedi', 'warn')] : null,
+    h('span', {class: 'cell-sub', text: r.last_seen_at ? 'Aktarımda son görülme: ' + fmt.datetime(r.last_seen_at) : 'Aktarımda görülme kaydı yok'}),
+    can ? h('div', {class: 'chips'},
+      h('button', {type: 'button', class: 'btn ghost small', text: 'Düzenle', 'aria-label': r.external_id + ' eşlemesini düzenle', onclick: () => recordForm('source_refs', r, {only: ['source_system', 'external_id', 'external_name'],
+        title: 'Kaynak sistem kimliği: ' + ctx.name, oncancel: () => DETAILS.suppliers(ctx.id), onsaved: () => reopenFirm(ctx.id)})}),
+      h('button', {type: 'button', class: 'btn ghost small', text: 'Başka firmaya taşı', 'aria-label': r.external_id + ' eşlemesini başka firmaya taşı', onclick: () => moveSourceRef(ctx, r)})) : null);
+  return section('Kaynak sistem kimlikleri', ctx.source_refs.length ? h('ul', {class: 'mini'}, ctx.source_refs.map(row)) : h('div', {class: 'muted small', text: 'Kaynak sistem eşlemesi yok'}),
+    can ? btn('+ Eşleme', () => createRecord('source_refs', {supplier_id: ctx.id}), 'ghost small') : null);
+}
+function moveSourceRef(ctx, ref) {
+  const target = refSearch({name: 'supplier_id', ref: 'suppliers'}, null, 'moveTarget');
+  const reason = h('textarea', {id: 'moveReason', rows: 3, placeholder: 'Neden yanlış eşlendiğini yazın (en az 10 karakter)'});
+  Modal.open('Eşlemeyi taşı: ' + ref.external_id, h('div', {class: 'formgrid'},
+    h('p', {class: 'intro wide', text: `${META.option('source_refs', 'source_system', ref.source_system)} kimliği ${ref.external_id} şu anda ${ctx.code} ${ctx.name} firmasına bağlı. Yanlış eşlemeyi doğru firmaya taşıyın; önceki ve yeni firma denetim izine yazılır.`}),
+    formField('moveTarget', 'Doğru firma', target), formField('moveReason', 'Gerekçe', reason)), [
+    btn('Vazgeç', () => Modal.close(), 'secondary'),
+    btn('Taşı', async () => {
+      const to = pickedRef(target); if (!to) throw new Error('Doğru firmayı seçin');
+      await api(`source_refs/${ref.id}/move`, {method: 'POST', body: {supplier_id: to, reason: reason.value.trim()}});
+      Modal.close(); toast('Eşleme taşındı'); reopenFirm(ctx.id);
+    })]);
 }
 
 // ------------------------------------------------------------------ risk

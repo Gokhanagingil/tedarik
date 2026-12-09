@@ -24,13 +24,13 @@ NEEDS = Resource("needs", "İş İhtiyaçları", {
     module=M, code_prefix="IHT", write="write", api=("list", "get", "update"), search=("code", "title"),
     readonly=("requester", "workflow_instance_id"))
 
-Resource("need_candidates", "Aday Tedarikçiler", {
+CANDIDATES = Resource("need_candidates", "Aday Tedarikçiler", {
     "need_id": fk("needs"), "supplier_id": fk("suppliers"), "origin": "TEXT NOT NULL DEFAULT 'existing'",
     "selected": "INTEGER NOT NULL DEFAULT 0", "note": "TEXT"},
     module=M, write="write", unique=(("need_id", "supplier_id"),), search=(),
     enums={"origin": ("existing", "new")})
 
-Resource("quotes", "Teklifler", {
+QUOTES = Resource("quotes", "Teklifler", {
     "need_id": fk("needs"), "supplier_id": fk("suppliers"), "amount": "DECIMAL NOT NULL",
     "currency": "TEXT NOT NULL DEFAULT 'TRY'", "received_at": "DATE NOT NULL", "valid_until": "DATE",
     "document_ref": "TEXT", "note": "TEXT"}, module=M, write="write", search=("note",))
@@ -55,10 +55,66 @@ DEFINITION = {
 
 
 NEEDS.scope = lambda db, record: {record.get("org_unit_id")}
-RESOURCES["need_candidates"].scope = via("needs", "need_id")
-RESOURCES["quotes"].scope = via("needs", "need_id")
-firms.require_supplier(RESOURCES["need_candidates"], "Aday tedarikçi")    # K-044
-firms.require_supplier(RESOURCES["quotes"], "Teklif")
+CANDIDATES.scope = via("needs", "need_id")
+QUOTES.scope = via("needs", "need_id")
+CURRENCIES = ("TRY", "USD", "EUR", "GBP")
+
+
+def need_closed(db, need_id):
+    """İhtiyacın iş akışı sonlanmış mı (Tamamlandı / İptal; tanımın terminal listesi)."""
+    row = one(db, """SELECT i.state, i.definition_id FROM tdr_needs n JOIN tdr_workflow_instances i
+        ON i.id=n.workflow_instance_id WHERE n.id=?""", (need_id,))
+    return bool(row) and row["state"] in workflow._spec(db, row["definition_id"]).get("terminal", [])
+
+
+def _not_closed(db, *need_ids):
+    if any(need_id and need_closed(db, need_id) for need_id in set(need_ids)):
+        raise crud.Invalid("Sonlanmış (Tamamlandı veya İptal) ihtiyaç, adayları ve teklifleri değiştirilemez")
+
+
+def _need_rules(db, data, current, principal):
+    if current is not None:                                       # FRM-AN-42: sonlanmış ihtiyaç kilitli
+        _not_closed(db, current["id"])
+
+
+def _candidate_rules(db, data, current, principal):
+    """K-044, FRM-AN-42 (K-064): "Mevcut tedarikçi" adayı tedarikçi ilişkisi olan firmadır; "Yeni tedarikçi" adayı
+    platformda kayıtlı herhangi bir firma olabilir (onayda tedarikçi ilişkisi Aday olarak açılır, FRM-AN-43)."""
+    merged = {**(current or {}), **data}
+    _not_closed(db, merged.get("need_id"), (current or {}).get("need_id"))
+    if current is None or {"supplier_id", "origin"} & set(data):
+        firms.require_open_firm(db, merged["supplier_id"])
+        if merged.get("origin", "existing") == "existing" and not firms.is_supplier(db, merged["supplier_id"]):
+            raise crud.Invalid("supplier_id: Mevcut tedarikçi adayı tedarikçi ilişkisi olan firmadır; firma henüz "
+                               "tedarikçimiz değilse Kaynak alanında Yeni tedarikçi seçin")
+
+
+def _quote_rules(db, data, current, principal):
+    """FRM-AN-42 (K-064): teklif veren ihtiyacın adayı olmalı; geçerlilik sonu alınma tarihinden önce olamaz; para
+    birimi `sourcing.currencies` listesinden."""
+    merged = {**(current or {}), **data}
+    _not_closed(db, merged.get("need_id"), (current or {}).get("need_id"))
+    if current is None or {"supplier_id", "need_id"} & set(data):
+        firms.require_open_firm(db, merged["supplier_id"])
+        if not one(db, "SELECT 1 AS x FROM tdr_need_candidates WHERE need_id=? AND supplier_id=?",
+                   (merged["need_id"], merged["supplier_id"])):
+            raise crud.Invalid("supplier_id: Teklif veren firma bu ihtiyacın adayı değil; önce firmayı aday olarak ekleyin")
+    if merged.get("received_at") and merged.get("valid_until") and str(merged["valid_until"]) < str(merged["received_at"]):
+        raise crud.Invalid("valid_until: Geçerlilik sonu alınma tarihinden önce olamaz")
+    if "currency" in data or current is None:
+        allowed = workflow.policy(db, "sourcing.currencies", list(CURRENCIES)) or list(CURRENCIES)
+        currency = str(data.get("currency") or "TRY").strip().upper()
+        if currency not in allowed:
+            raise crud.Invalid("currency: Para birimi şunlardan biri olmalı: " + ", ".join(allowed)
+                               + " (sourcing.currencies)")
+        data["currency"] = currency
+    if data.get("amount") is not None and data["amount"] < 0:
+        raise crud.Invalid("amount: Tutar negatif olamaz")
+
+
+NEEDS.before_save = _need_rules
+CANDIDATES.before_save = _candidate_rules
+QUOTES.before_save = _quote_rules
 
 
 def _selected(db, need_id, extra=""):
@@ -136,7 +192,50 @@ def need_transition(c):
     state = workflow.transition(c.db, need["workflow_instance_id"], c.body["action"], c.principal,
                                 c.body.get("comment"))
     audit.log(c.db, c.principal, "TRANSITION", "needs", need["id"], {"action": c.body["action"], "to": state})
-    return {"id": need["id"], "state": state}
+    result = {"id": need["id"], "state": state}
+    if c.body["action"] == "approve" and state == "completed":
+        result["outcome"] = complete_selection(c.db, need, c.principal)
+    return result
+
+
+def complete_selection(db, need, principal):
+    """FRM-AN-43 (K-064): onaylanan seçimden sonra kazanan firmada tedarikçi ilişkisi yoksa Aday durumunda açılır;
+    ihtiyaçta ürün/hizmet varsa ve aynı birimde açık angajman yoksa Planlandı durumunda angajman açılır. Angajman
+    açılamazsa (ör. tedarikçi sona ermiş, ürün pasif) neden yanıtta döner; seçim yine tamamlanır."""
+    winner = one(db, """SELECT k.supplier_id, s.code, s.name FROM tdr_need_candidates k JOIN tdr_suppliers s
+        ON s.id=k.supplier_id WHERE k.need_id=? AND k.selected=1""", (need["id"],))
+    if not winner:
+        return {}
+    out = {"supplier_id": winner["supplier_id"], "supplier_code": winner["code"], "relation": "existing"}
+    if not firms.is_supplier(db, winner["supplier_id"]):
+        relation = crud.insert(db, firms.FIRM_RELATIONS, {
+            "supplier_id": winner["supplier_id"], "relation": "supplier", "status": "prospect",
+            "note": f"{need['code']} kaynak bulma seçimiyle eklendi"}, principal)
+        audit.log(db, principal, "CREATE", "firm_relations", relation,
+                  {"relation": "supplier", "status": "prospect", "need": need["code"]})
+        out["relation"] = "added"
+    if not need.get("catalog_item_id"):
+        out["engagement_note"] = "İhtiyaçta ürün / hizmet seçili değil; angajmanı elle açın"
+        return out
+    existing = one(db, """SELECT id, code FROM tdr_engagements WHERE supplier_id=? AND catalog_item_id=? AND org_unit_id=?
+        AND status IN ('planned','active','ending')""", (winner["supplier_id"], need["catalog_item_id"],
+                                                        need["org_unit_id"]))
+    if existing:
+        out.update(engagement_id=existing["id"], engagement_code=existing["code"], engagement="existing")
+        return out
+    payload = {"supplier_id": winner["supplier_id"], "catalog_item_id": need["catalog_item_id"],
+               "org_unit_id": need["org_unit_id"], "status": "planned",
+               "description": f"{need['code']} kaynak bulma seçiminden açıldı: {need['title']}"}
+    try:
+        with db.savepoint():
+            engagement = crud.insert(db, RESOURCES["engagements"], payload, principal)
+            audit.log(db, principal, "CREATE", "engagements", engagement, {**payload, "need": need["code"]})
+    except crud.Invalid as exc:
+        out["engagement_note"] = f"Angajman açılamadı: {exc}"
+        return out
+    out.update(engagement_id=engagement, engagement="added",
+               engagement_code=one(db, "SELECT code FROM tdr_engagements WHERE id=?", (engagement,))["code"])
+    return out
 
 
 def register(app):
@@ -158,3 +257,6 @@ def seed(db):
                        (json.dumps(spec, ensure_ascii=False), stored["id"]))
     db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                ("sourcing.min_quotes", "3", "Mevcut tedarikçi seçilmediğinde alınması gereken en az teklif sayısı"))
+    db.execute("INSERT INTO tdr_policies (code, value_json, description) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+               ("sourcing.currencies", json.dumps(list(CURRENCIES)), "Teklifte kabul edilen para birimleri (ISO 4217 "
+                "kodları; FRM-AN-42)"))

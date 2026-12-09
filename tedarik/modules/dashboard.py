@@ -5,7 +5,7 @@ from datetime import date
 from ..db import one, rows, today
 from ..http import API
 from ..schema import RESOURCES
-from .core import add_months, policy
+from .core import add_months, contract_warning_days, contracts_due, policy
 from .firms import supplier_only
 
 M = "dashboard"
@@ -18,7 +18,7 @@ def _count(db, column, table):
 def summary(c):
     authz.check(c.principal, RESOURCES["suppliers"], "read")
     db, data = c.db, {}
-    suppliers = f"(SELECT * FROM tdr_suppliers WHERE {supplier_only()}) s"     # K-044: yalnızca tedarikçi ilişkisi
+    suppliers = f"(SELECT * FROM tdr_suppliers WHERE {supplier_only()} AND merged_into_id IS NULL) s"   # K-044, K-064
     data["suppliers"] = {
         "total": one(db, f"SELECT COUNT(*) AS n FROM {suppliers}")["n"],
         "by_status": _count(db, "status", suppliers),
@@ -36,8 +36,10 @@ def summary(c):
         "without_owner": one(db, "SELECT COUNT(*) AS n FROM tdr_engagements WHERE business_owner IS NULL "
                                  "AND status='active'")["n"],
     }
-    data["contracts_ending_90d"] = one(db, """SELECT COUNT(*) AS n FROM tdr_contracts WHERE status='active'
-        AND end_date BETWEEN ? AND ?""", (today(), today(days=90)))["n"]
+    due = contracts_due(db)        # FRM-AN-29/31 (K-064): ihbar son günü ve contract.warning_days ufku
+    data["contracts"] = {"ending": sum(1 for k in due if k["due_state"] == "expiring"),
+                         "expired_open": sum(1 for k in due if k["due_state"] == "expired"),
+                         "warning_days": contract_warning_days(db)}
     if c.app.enabled("performance"):
         sla = one(db, """SELECT COUNT(*) AS total, COALESCE(SUM(met), 0) AS met FROM tdr_sla_measurements
             WHERE period_start >= ?""", (today(months=-3),))

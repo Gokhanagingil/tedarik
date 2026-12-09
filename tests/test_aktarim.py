@@ -65,6 +65,7 @@ class Excel(Base):
         for item in ("Barındırma", "Yedekleme", "Destek"):
             self.ok("POST", "/catalog_items", {"name": item})
         self.ok("POST", "/suppliers", {"name": "Örnek Bilişim"})
+        self.ok("POST", "/companies", {"name": "Banka A", "kind": "customer"})    # FRM-AN-24: ad şirketle eşleşir
         index = {h.rstrip(" *"): i for i, h in enumerate(header)}
 
         def row(**values):
@@ -86,7 +87,7 @@ class Excel(Base):
         self.assertEqual({k: preview[k] for k in ("total", "create", "error")}, {"total": 4, "create": 1, "error": 3})
         self.assertEqual(self.ok("GET", "/engagements"), [])
         self.assertIn("'YOK' kodlu veya adlı kayıt bulunamadı", preview["rows"][1]["message"])
-        self.assertIn("customer_name", preview["rows"][2]["message"])
+        self.assertIn("Müşteri şirket", preview["rows"][2]["message"])
         self.assertIn("izin verilenler: Kritik, Yüksek, Orta, Düşük", preview["rows"][3]["message"])
         result = self.upload("engagements", {"Veri": data})[1]
         self.assertEqual((result["create"], result["error"]), (1, 3))

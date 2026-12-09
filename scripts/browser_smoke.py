@@ -42,6 +42,7 @@ def seed(base):
     item = call(base, "POST", "catalog_items", {"name": "Veri merkezi barındırma"})["id"]
     s1 = call(base, "POST", "suppliers", {"name": "Örnek Bilişim A.Ş.", "tier": "critical", "owner": "ayse"})["id"]
     s2 = call(base, "POST", "suppliers", {"name": "Deneme Lojistik Ltd.", "tier": "important"})["id"]
+    call(base, "POST", "companies", {"name": "Müşteri A", "kind": "customer"})    # K-064: müşteri, Müşteri türünde şirket
     e1 = call(base, "POST", "engagements", {"supplier_id": s1, "catalog_item_id": item, "org_unit_id": unit,
                                             "business_owner": "ayse", "beneficiary": "customer", "customer_name": "Müşteri A"})["id"]
     call(base, "POST", "engagements", {"supplier_id": s2, "catalog_item_id": item, "org_unit_id": ops})

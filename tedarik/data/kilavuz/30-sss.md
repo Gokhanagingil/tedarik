@@ -133,10 +133,13 @@ En büyük dosya 12 MB'tır. Kabul edilen türler: PDF, Word, Excel, PowerPoint,
 [İzlenebilirlik](#/trace) ekranı (Uyum menüsü) standardın her maddesi için zinciri tek satırda gösterir ve boşlukları işaretler. Excel veya CSV olarak da indirilebilir.
 
 **Bir firma hem tedarikçimiz hem müşterimiz; iki kez mi kaydetmeliyim?**
-Hayır. Firmayı bir kez kaydedin ve Firma 360 → İlişkiler → **+ İlişki ekle** ile ikinci ilişkiyi ekleyin. Aynı adla (vergi numarası olmadan) ikinci firma açılmaz; ileti var olan firmanın kodunu gösterir.
+Hayır. Firmayı bir kez kaydedin ve Firma 360 → İlişkiler → **+ İlişki ekle** ile ikinci ilişkiyi ekleyin. Aynı adla (vergi numarası olmadan) ikinci firma açılmaz; ileti var olan firmanın kodunu gösterir. Yine de iki kayıt açıldıysa Yönetici Firma 360 → **Birleştir** ile ikisini tek kayıtta toplar.
+
+**Tedarikçinin durumunu neden Düzenle formunda değiştiremiyorum?**
+Durum değişikliği gerekçe, onay ve ön koşul kurallarına bağlıdır. Firma 360 → **Durumu değiştir** penceresini kullanın; pencere izin verilen durumları ve eksik ön koşulları gösterir.
 
 **Müşteri firmasına angajman açamıyorum.**
-Angajman, firmadan ürün veya hizmet aldığınızı gösterir; yalnızca tedarikçi ilişkisi olan firmada açılır. Firmaya tedarikçi ilişkisi ekleyin veya hizmeti müşteriye sunduğunuz angajmanda faydalanan olarak müşteriyi seçin.
+Angajman, firmadan ürün veya hizmet aldığınızı gösterir; yalnızca tedarikçi ilişkisi olan firmada açılır. Firmaya tedarikçi ilişkisi ekleyin veya hizmeti müşteriye sunduğunuz angajmanda faydalanan olarak Müşteri, **Müşteri şirket** alanında da Şirketler ekranındaki müşteri kaydını seçin.
 
 **Neden bazı firma kodları TED-, bazıları FRM- ile başlıyor?**
 Firma modeline geçişten önce açılan tedarikçiler TED- kodlarını korur (dış sistemlerde kullanılıyor olabilir); sonra açılan firmalar FRM- alır. İkisi de aynı türden kayıttır.

@@ -175,6 +175,19 @@ Parametreler modüllerle birlikte gelir: yalnızca **değeri** değiştirilir. P
 
 Yeni angajman açılabilecek tedarikçi durumları `engagement.supplier_statuses` parametresindedir (varsayılan Aday, Aktif ve Askıda). Çıkış sürecindeki ve sona ermiş tedarikçiye yeni angajman açılmaz; mevcut angajmanlar etkilenmez.
 
+Firma ve tedarikçi parametreleri (K-064):
+- `supplier.status_transitions`: tedarikçi durumu → geçilebilecek durumlar listesi (varsayılan Aday → Aktif/Sona erdi, Aktif → Askıda/Çıkış sürecinde, Askıda → Aktif/Çıkış sürecinde, Çıkış sürecinde → Aktif/Sona erdi, Sona erdi → Aday). Beş durum da anahtar olmalıdır.
+- `supplier.status_reason_statuses`: gerekçe istenen hedef durumlar (varsayılan Askıda, Çıkış sürecinde, Sona erdi). `supplier.status_approval`: hedef durum → geçişi yapabilecek roller (varsayılan Sona erdi yalnızca Yönetici).
+- `supplier.activation_requirements`: Aktif'e geçiş ön koşulları; `owner`, `tier_basis`, `risk`, `contract`, `dpa` değerlerinden seçilir (varsayılan `owner`, `tier_basis`).
+- `supplier.offboarding_checklist`: çıkış kontrol listesi maddeleri (`key`, `label`). `supplier.offboarding_block` (varsayılan `false`): açıkken liste tamamlanmadan ve angajman/sözleşmeler kapanmadan tedarikçi sona erdirilemez.
+- `supplier.tier_criteria`: kritiklik ölçütleri ve puanları, `thresholds` (critical, important) ve `engagement_floor` (angajman kritikliği → en düşük tedarikçi kritikliği).
+- `firm.tax_id_check` (varsayılan `true`): Türkiye'deki firmada vergi numarası 10 (VKN) veya 11 (TCKN) hane olmalı.
+- `company.end_relation_on_change` (varsayılan `true`): şirketin firma bağı veya türü değişince eski firmadaki ilişki sona erer. `engagement.customer_company_required` (varsayılan `true`): müşteriye sunulan angajmanda müşteri şirketi seçilmeli.
+- `contract.warning_days` (varsayılan 90): fesih ihbar son gününden kaç gün önce uyarı başlar. `contract.auto_status` (varsayılan `true`): sözleşme durumu tarihe göre Süresi doluyor/Süresi doldu olarak güncellenir.
+- `source_refs.stale_days` (varsayılan 365): aktarımda bu kadar gün görülmeyen kaynak sistem kimliği uyarı verir. `sourcing.currencies`: teklif para birimleri (varsayılan TRY, USD, EUR, GBP).
+
+Mükerrer firmaları birleştirmek yalnızca Yöneticinin işidir: kapanacak firmanın Firma 360 → **Birleştir** düğmesi (ayrıntı "Tedarikçi yönetimi" kılavuzunda).
+
 Kontrol ve uyum parametreleri (K-054):
 - `roles.auditor_second_line` (varsayılan `false`): Denetçi yükümlülük envanterini ve erişim gözden geçirmelerini de yazsın mı. Kapalıyken bu kayıtları Uyum Sorumlusu ve Yönetici yazar (üçüncü hat bağımsızlığı).
 - `platform_access.apply_separation` (varsayılan `true`): platform erişim gözden geçirmesinde "değiştirilsin" kararını veren Yönetici kararı uygulayamaz.

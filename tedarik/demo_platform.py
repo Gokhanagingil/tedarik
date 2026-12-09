@@ -341,10 +341,16 @@ class PlatformSections:
             data = {"name": name, "kind": kind, "parent_id": ids.get(parent), "sector": sector, "country": "Türkiye",
                     "servicenow_ref": sn, "description": TAG,
                     "tax_id": str(self.rnd.randint(1000000000, 9999999999))}
+            existing = self._company(name) if kind == "customer" else None   # K-064: angajmanlardan önce açıldı
             if name == "Demo Teknoloji A.Ş." and own:
                 sets = ", ".join(f"{k}=?" for k in data)
                 db.execute(f"UPDATE tdr_companies SET {sets}, updated_at=? WHERE id=?", (*data.values(), utcnow(), own["id"]))
                 ids[name] = own["id"]
+            elif existing:
+                data.pop("tax_id")                          # VKN firma kaydıyla aynı kalır (FRM-AN-11)
+                sets = ", ".join(f"{k}=?" for k in data)
+                db.execute(f"UPDATE tdr_companies SET {sets}, updated_at=? WHERE id=?", (*data.values(), utcnow(), existing))
+                ids[name] = existing
             else:
                 ids[name] = self.add("companies", data)
         self.ids["company"] = ids

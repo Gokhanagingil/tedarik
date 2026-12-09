@@ -883,17 +883,14 @@ def _rule_risk_reviews(db, app):
 
 
 def _rule_contracts(db, app):
-    horizon = (date.today() + timedelta(days=90)).isoformat()
-    items = rows(db, """SELECT c.code, c.title, c.end_date FROM tdr_contracts c
-        LEFT JOIN tdr_engagements e ON e.id=c.engagement_id JOIN tdr_suppliers s ON s.id=c.supplier_id
-        WHERE c.status='active' AND c.end_date BETWEEN ? AND ?
-        AND COALESCE(e.business_owner, s.owner, '')='' AND NOT EXISTS (SELECT 1 FROM tdr_responsibilities p
-            WHERE p.role='contract_owner' AND (p.engagement_id=c.engagement_id
-            OR (p.supplier_id=c.supplier_id AND p.engagement_id IS NULL)))
-        ORDER BY c.end_date""", (_today(), horizon))
-    checked = one(db, "SELECT COUNT(*) AS n FROM tdr_contracts WHERE status='active' AND end_date BETWEEN ? AND ?",
-                  (_today(), horizon))["n"]
-    return checked, items, "90 gün içinde biten sözleşmelerin sorumlusu belli"
+    """FRM-AN-29/31 (K-064): uyarı penceresindeki (ihbar son günü − contract.warning_days) veya bitişi geçmiş, kapanmamış
+    sözleşmelerin sorumlusu (sözleşme sorumlusu, iş sahibi veya ilişki sahibi) belli olmalı."""
+    from .core import contract_owners, contract_warning_days, contracts_due
+    due = contracts_due(db)
+    items = [{"code": k["code"], "title": k["title"], "end_date": k["end_date"]} for k in due
+             if not contract_owners(db, k)]
+    return len(due), items, (f"Bitişi veya ihbar son günü yaklaşan ({contract_warning_days(db)} gün) sözleşmelerin "
+                             "sorumlusu belli")
 
 
 def _rule_sla(db, app):
@@ -924,8 +921,8 @@ AUTOMATIONS = {
                               "description": "Değerlendirmesi olmayan veya gözden geçirme tarihi geçmiş açık risk varsa "
                                              "başarısız."},
     "supplier.contracts": {"label": "Biten sözleşmelerin sorumlusu belli", "module": "core", "fn": _rule_contracts,
-                           "description": "90 gün içinde biten ve iş sahibi/ilişki sahibi olmayan sözleşme varsa "
-                                          "başarısız."},
+                           "description": "İhbar son gününe contract.warning_days (varsayılan 90) gün kalan veya "
+                                          "bitişi geçmiş, sorumlusu olmayan sözleşme varsa başarısız."},
     "supplier.sla": {"label": "SLA hedefleri art arda kaçırılmıyor", "module": "performance", "fn": _rule_sla,
                      "description": "Son iki dönemi hedefi tutmayan SLA varsa başarısız."},
     "supplier.surveys": {"label": "Kritik tedarikçiler periyodik ankete konu", "module": "surveys",

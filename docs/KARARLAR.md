@@ -1043,6 +1043,69 @@ Her karar: bağlam, karar, sonuç. Yeni karar sona eklenir; eskisi değişirse "
 - TLS sonlandırma kurum vekilindeyse vekil ile uygulama arasındaki ağ kesimi kurumun sorumluluğundadır. Bunun için port yalnızca vekile açılır.
 - TLS denetimi (SSL inspection) yapan çıkış vekilinde kurum kök sertifikasının uygulamaya eklenmesi henüz yok. Entra, ServiceNow ve Teams adresleri denetimden muaf tutulmalıdır.
 
+## K-064 Firma ve tedarikçi yönetiminin eksik işlevleri (Bölüm 02 [Eksik])
+
+**Bağlam.** Analiz Bölüm 02'de 24 [Eksik] madde açıktı, FRM-AN-42 kısmen giderilmişti. Açık maddeler şunlardı: ana veride döngü, pasif kayıt ve ad tekilliği; ürün/hizmet kullanımı ekranı; ilişki dönemleri; şirket–firma bağı; VKN biçimi; mükerrer firmayı birleştirme; toplu aktarım; tedarikçi yaşam döngüsü, çıkış ve kritiklik dayanağı; angajman ve sözleşme tarihleri; müşteri şirketi; kişiler; kaynak sistem eşlemesi; kaynak bulma. Süreç kuralı içerenler `policies` tablosuna alındı. Varsayılanlar öneridir; kurum Politika Parametreleri'nden değiştirir.
+
+**Karar.**
+1. **Ana veri bütünlüğü (FRM-AN-01, 03, 05).**
+   - Birim ve şirket kendi alt kaydının altına bağlanamaz (süreç kategorisindeki döngü kuralı).
+   - Pasif birim, ürün/hizmet, süreç ve tedarikçi tipi yeni bağda (yeni angajman, bağın değiştirilmesi, kullanan birim ve tip eklenmesi) reddedilir. Var olan bağ korunur. Seçim listeleri pasif kaydı göstermez; kayıtta seçili olan değer listede kalır.
+   - Ürün/hizmet ve tedarikçi tipi adı Türkçe harf ve boşluk farkı gözetmeden tekildir; ileti çakışan kaydın kodunu ve pasifse bunu söyler.
+2. **Ürün/hizmet kullanımı (FRM-AN-04).** Firmalar ve tedarikçiler menüsünde "Ürün/hizmet kullanımı" ekranı. Durum süzgeci (varsayılan: süren angajmanlar) ve ürün, firma, birim, müşteri araması vardır. Excel çıktısı ekranla aynı sorgudan gelir, yalnızca kişi oturumuna açıktır ve denetim izine EXPORT yazar.
+3. **İlişki dönemleri, şirket bağı, VKN (FRM-AN-09, 11, 12).**
+   - Sona ermiş ilişki yeniden başlatılınca (Müşteri, İş ortağı...; tedarikçide Sona erdi → Aday) önceki dönem yeni değiştirilemez tabloya (`tdr_firm_relation_periods`) yazılır. Bitiş tarihi temizlenir; başlangıç bugün olur. Firma 360 önceki dönemleri gösterir.
+   - Şirketin firma bağı veya türü değişince eski firmadaki Müşteri / Grup şirketi ilişkisi sona erer (`company.end_relation_on_change`, varsayılan açık). Bir firma tek şirkete bağlanır. Adı veya VKN'si bağlı firmadan farklı şirket Firma 360'ta uyarı olur ve sağlık kontrolünde listelenir.
+   - Ülkesi boş veya Türkiye olan firmada VKN 10, şahıs firmasında TCKN 11 haneli sayıdır (`firm.tax_id_check`, varsayılan açık). Boşluklar atılır. VKN çakışmasında ileti çakışan firmanın kodunu ve adını söyler (409).
+4. **Firma birleştirme (FRM-AN-14).** Yönetici, mükerrer firmayı Firma 360'tan "Birleştir" ile kalacak firmaya birleştirir. Önce önizleme gösterilir, sonra en az 10 karakter gerekçe istenir.
+   - Bağlı kayıtlar taşınır. Değiştirilemez kayıtlar, kilitli kayıtlar ve hedefte karşılığı olan tekil kayıtlar eski firmada kalır.
+   - Hedefin boş kimlik alanları doldurulur; bağlı şirket kaydı hedefe geçer.
+   - Eski firma kapanır: `merged_into_id` dolar, VKN boşalır, durum Sona erdi olur, ilişkileri sona erer. Kodu ve kaydı korunur; kişi değiştiremez ve yeni bağ alamaz.
+   - Farklı VKN'li iki firma birleştirilmez; iki firma da şirkete bağlıysa önce bir bağ kaldırılır. İki firmanın denetim izine MERGE yazılır.
+5. **Aktarım (FRM-AN-15, 37).** Firma İlişkileri ve Şirketler toplu dışa aktarımda Firmalar'dan hemen sonra gelir ve içe aktarılabilir. Doğal anahtar firma + ilişki türü ile şirket adıdır. Var olan firmada "İlişki türleri" sütunu okunmaz; ilişki Firma İlişkileri aktarımıyla veya Firma 360'tan eklenir.
+6. **Tedarikçi yaşam döngüsü (FRM-AN-18).** Kişinin yaptığı her durum değişikliğinde (genel düzenleme dahil) sunucu şu kuralları uygular. Sistem işlemleri (göç, demo, içe aktarım) bu kuralları atlar.
+   - Geçilebilecek durumlar `supplier.status_transitions` parametresindedir. Varsayılan: Aday → Aktif / Sona erdi; Aktif → Askıda / Çıkış sürecinde; Askıda → Aktif / Çıkış sürecinde; Çıkış sürecinde → Aktif / Sona erdi; Sona erdi → Aday.
+   - `supplier.status_reason_statuses` parametresindeki durumlar (varsayılan Askıda, Çıkış sürecinde, Sona erdi) en az 10 karakter gerekçe ister. Gerekçe, değiştiren ve zaman firmada ve izde durur.
+   - `supplier.status_approval` parametresindeki durumlara (varsayılan Sona erdi) yalnızca Yönetici geçirir.
+   - Aday veya Sona erdi durumundan Aktif'e geçişin ön koşulları `supplier.activation_requirements` parametresindedir. Varsayılan: ilişki sahibi ve kritiklik dayanağı. Seçilebilecek diğer ön koşullar: değerlendirilmiş risk, sözleşme, imzalı veri işleme sözleşmesi.
+   - Firma 360'ta "Durumu değiştir" penceresi izinli geçişleri, ön koşulları ve çıkış listesini gösterir. Genel düzenleme formunda durum alanı yoktur.
+   - Yeni kayıt Aday veya Aktif açılır (var olan tedarikçilerin ilk kaydı için).
+7. **Çıkış kontrol listesi (FRM-AN-19).** Çıkış sürecindeki veya sona ermiş tedarikçide `supplier.offboarding_checklist` maddeleri işaretlenir. Varsayılan maddeler: erişimler kapatıldı, veri iade/imha, varlık iadesi, hizmet devri. Her işaret notu, kim ve ne zaman bilgisiyle yeni `tdr_offboarding_checks` tablosunda durur ve izlenir.
+   - Açık angajman ve sözleşmeler (engelleyici), etkin SLA'lar, açık riskler ve kişisel veri işleme faaliyetleri kendiliğinden listelenir.
+   - `supplier.offboarding_block` açıksa (varsayılan kapalı) liste tamamlanmadan tedarikçi sona erdirilemez.
+   - Sona ermiş tedarikçide açık angajman veya sözleşme sağlık kontrolünde listelenir.
+8. **Kritiklik dayanağı (FRM-AN-20).** "Kritiklik belirle" penceresi `supplier.tier_criteria` ölçütlerini puanla sunar. Puan eşiklere göre seviye önerir (varsayılan: Kritik ≥ 6, Önemli ≥ 3).
+   - Önerilenden farklı seçimde gerekçe zorunludur. Ölçüt, puan, gerekçe, belirleyen ve tarih firmada saklanır ve denetim izine (TIER) yazılır.
+   - Dayanağı belirlenmiş tedarikçide seviye genel düzenlemeyle değişmez.
+   - Süren angajmanların kritikliği en düşük seviyeyi belirler (`engagement_floor`; varsayılan: kritik angajman → Kritik, yüksek → Önemli). Altında kalan tedarikçi Firma 360'ta uyarı verir ve sağlık kontrolünde listelenir; bu seviyenin altını seçmek gerekçe ister.
+9. **Angajman (FRM-AN-23, 24, 26).**
+   - Bitiş başlangıçtan önce olamaz. Sona erdi yapılan angajmanın bitiş tarihi boşsa bugün yazılır. Bitişi geçmiş süren angajman sağlık kontrolünde listelenir.
+   - Faydalanan Müşteri ise Müşteri türündeki etkin şirket seçilir (`engagement.customer_company_required`, varsayılan açık). Müşteri adı şirketten gelir. Yalnızca ad yazılırsa tek eşleşen müşteri şirketi bağlanır. Parametre kapalıyken ileti "Müşteri adı" etiketini kullanır.
+   - Kullanan birim ve tedarikçi tipi değişikliğinin izi önceki ve yeni listeyi, eklenen ve çıkarılanları birlikte tutar. Düzenleme penceresi var olan listeyle açılır.
+10. **Sözleşme takvimi (FRM-AN-29, 30, 31).**
+    - Bitiş başlangıçtan önce olamaz; seçilen angajman aynı firmaya ait olmalıdır.
+    - İhbar son günü bitiş − fesih ihbar süresidir. Uyarı ihbar son gününden `contract.warning_days` gün (varsayılan 90) önce başlar.
+    - Günlük iş (`contract.auto_status`, varsayılan açık) durumu tarihe göre Aktif → Süresi doluyor → Süresi doldu yapar ve izler.
+    - Sorumlulara (sözleşme sorumlusu RACI kaydı, angajmanın iş sahibi, ilişki sahibi) yeni `contract.ending` bildirimi bir kez gider; sözleşme İşlerim'de ve günlük özette görünür.
+    - Pano, takvim, Firma 360, otomatik kontrol ve sağlık kontrolü aynı hesabı kullanır ve "Süresi doluyor" durumunu da izler.
+11. **Kişiler ve kaynak sistem listesi (FRM-AN-34).** Firma başına tek birincil kişi vardır: yeni birincil, öncekini birincil olmaktan çıkarır. E-posta biçimi denetlenir. Sözleşmenin kaynak sistemi, eşlemedeki ortak listeden seçilir.
+12. **Kaynak sistem eşlemesi (FRM-AN-35, 39).**
+    - Firma 360'ta eşleme eklenir ve düzeltilir. Yanlış eşleme "Başka firmaya taşı" ile en az 10 karakter gerekçeyle taşınır; izde önceki ve yeni firma durur. Genel düzenleme firmayı değiştiremez.
+    - `source_refs.stale_days` (varsayılan 365) gündür aktarımda görülmeyen eşleme ve aynı kaynak sistemde birden çok kimliği olan firma Firma 360'ta uyarı verir ve sağlık kontrolünde listelenir.
+13. **Kaynak bulma (FRM-AN-42, 43, 44).**
+    - Teklif veren ihtiyacın adayı olmalıdır. Geçerlilik sonu alınma tarihinden önce olamaz; tutar negatif olamaz. Para birimi `sourcing.currencies` listesindendir (varsayılan TRY, USD, EUR, GBP).
+    - Sonlanmış (Tamamlandı / İptal) ihtiyaç, adayları ve teklifleri değiştirilemez.
+    - "Mevcut tedarikçi" adayı tedarikçi ilişkisi ister; "Yeni tedarikçi" adayı kayıtlı herhangi bir firma olabilir.
+    - Onayda kazanan firmada tedarikçi ilişkisi yoksa Aday olarak açılır. İhtiyaçta ürün/hizmet varsa ve aynı birimde açık angajman yoksa Planlandı durumunda angajman açılır; açılamazsa nedeni yanıtta döner.
+    - `sourcing.min_quotes` 1–10 arası tamsayıdır.
+
+**Sonuç.**
+- Yeni tablolar: `tdr_firm_relation_periods` (değiştirilemez), `tdr_offboarding_checks`.
+- Yeni firma alanları: durum gerekçesi, kim ve ne zaman; kritiklik dayanağı, puanı, gerekçesi, kim ve ne zaman; `merged_into_id`.
+- Yeni uç noktalar: `/suppliers/{id}/lifecycle`, `/offboarding`, `/tier`, `/merge`; `/source_refs/{id}/move`; `GET /engagements/{id}/users`.
+- Yeni bildirim olayı `contract.ending`; yeni sağlık kontrolü maddeleri ve İşlerim bölümü "Sözleşmeler".
+- Varsayılan yaşam döngüsü kuralları sıkıdır (sona erme çıkış sürecinden geçer ve Yönetici işidir). Kurum daha esnek bir akış isterse parametreleri değiştirir; kural koda gömülü değildir.
+
 ## K-065 Performans ve anket sürecinin eksik işlevleri (Bölüm 03 [Eksik])
 
 **Bağlam.** Analiz Bölüm 03'te 14 [Eksik] madde açıktı: SLA ölçümünde dönem, gelecek dönem, pasif SLA ve değer aralığı denetimi; hedefi tutmayan ölçümün olay günlüğüne ve iş sahibine ulaşmaması; aynı dış referansla ikinci olay; Firma 360'ta olay özeti; değerlendirmenin eksik puanla tamamlanması; kriter ağırlığı ve pasif kriter; değerlendirmede sonuç kararı, dört göz ve atama; şablonun yeni sürümü yayımlanınca öncekinin kalması; kampanyada süzgeçle hedefleme; davet ve hatırlatma iletisi; davetli doğrulaması ve birim kırılımı; sinyal başvurusu ve var olan riske bağlama; yanıt başlatma ve taslak izi; sonuç dışa aktarımı, eğilim ve skor kartında anket puanı. Kurumun seçimi olan değerler politika parametresine kondu; kurum Politika Parametreleri ekranından değiştirebilir.

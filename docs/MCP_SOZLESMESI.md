@@ -155,7 +155,7 @@ KS GRC'deki otomatik kontroller portal API'sini okuyarak `POST /api/executions` 
 | --- | --- | --- |
 | Kritik tedarikçiler periyodik değerlendirildi (ISO 27001 A.5.22, ISO 20000 8.3.4) | `GET /api/tdr/schedule` (`summary.review_overdue`, `items[].tier`) | Değerlendirmesi gecikmiş kritik tedarikçi var |
 | Kritik tedarikçi riskleri değerlendirildi | `GET /api/tdr/supplier_risks?status=open` + `GET /api/tdr/risk_assessments?risk_id=` | Açık risk için değerlendirme yok veya gözden geçirme tarihi geçti |
-| Sözleşme bitişleri izleniyor | `GET /api/tdr/contracts?status=active&end_date__lte=<bugün+90>` | 90 gün içinde biten ve sahibi olmayan sözleşme |
+| Sözleşme bitişleri izleniyor | `GET /api/tdr/contracts?status__in=active,expiring&end_date__lte=<bugün+ihbar süresi+contract.warning_days>` | İhbar son gününe `contract.warning_days` (varsayılan 90) gün kalan veya bitişi geçmiş, sahibi olmayan sözleşme (ihbar son günü = bitiş − fesih ihbar süresi; K-064) |
 | SLA hedefleri izleniyor | `GET /api/tdr/sla_measurements?met=0` (dönem süzgeciyle) | Ardışık iki dönem hedef tutmadı |
 
 Kanıt olarak sorgu adresi, yanıtın SHA-256 özeti ve kayıt sayısı `provenance` alanına yazılır. Sorgu başarısızsa `collection_status: "error"` ve yalnızca `inconclusive` (KS GRC kuralı).

@@ -27,17 +27,17 @@ org_units ──────┘        │               │
 | `org_units` | İş birimleri (hiyerarşik) | `parent_id`, `manager` |
 | `supplier_types` | Filtreleme için tipler; bir tedarikçi birden çok tipe girebilir | `code`, `name` |
 | `catalog_items` | Alınan ürün ve hizmetler | `kind`: product, service |
-| `suppliers` | Tekil tüzel kişi | `tax_id` (tekil), `status`, `tier`: critical, important, standard; `segment`: strategic, leverage, bottleneck, routine; `owner` (ilişki sahibi) |
-| `engagements` | Kim, neyi, kimden, kimin için alıyor | `supplier_id`, `catalog_item_id`, `org_unit_id` (satın alan birim), `beneficiary`: internal, customer; `customer_name`, `business_owner` (hesap veren), `criticality` |
+| `suppliers` | Tekil tüzel kişi | `tax_id` (tekil; Türkiye'de 10/11 hane), `status`: prospect, active, suspended, offboarding, terminated; `tier`: critical, important, standard; `segment`: strategic, leverage, bottleneck, routine; `owner` (ilişki sahibi); K-064 alanları aşağıda |
+| `engagements` | Kim, neyi, kimden, kimin için alıyor | `supplier_id`, `catalog_item_id`, `org_unit_id` (satın alan birim), `beneficiary`: internal, customer; `customer_company_id` (Müşteri türünde şirket; `customer_name` ondan dolar), `business_owner` (hesap veren), `criticality`; `end_date` ≥ `start_date` |
 | `engagement_users` | Angajmanı kullanan diğer birimler | çoktan çoğa |
 | `responsibilities` | Ek roller ve RACI | tedarikçiye veya angajmana bağlanır; `role`, `raci`, `person` |
-| `contracts` | Sözleşme referansı (asıl kayıt SAP/CRM'de) | `source_system`, `external_id`, `end_date`, `notice_days` |
+| `contracts` | Sözleşme referansı (asıl kayıt SAP/CRM'de) | `source_system` (`source_refs` ile aynı liste: sap, crm, outsourcing, servicenow, manual), `external_id`, `end_date` ≥ `start_date`, `notice_days` (ihbar son günü = bitiş − ihbar süresi); `status` günlük işle tarihe göre güncellenir |
 | `source_refs` | Aynı tedarikçinin farklı sistemlerdeki kimlikleri | (`source_system`, `external_id`) tekil |
 
 Temel amaçların karşılığı:
 
 - Tipe göre filtre: `GET /api/tdr/suppliers?type_id=`
-- Ürün/hizmet ve kullanan birim raporu: `GET /api/tdr/reports/usage`
+- Ürün/hizmet ve kullanan birim raporu: `GET /api/tdr/reports/usage` (ekran `#/usage`, Excel `format=xlsx`)
 - Şirkete mi müşteriye mi: `engagements.beneficiary`
 - Sahiplik: `suppliers.owner`, `engagements.business_owner`, `responsibilities`; panoda sahibi olmayan kayıt sayısı
 
@@ -300,3 +300,18 @@ K-062 ile eklenenler:
 | `policies.pending_value_json`, `pending_reason`, `pending_by`, `pending_at` | Çift onaylı parametrede (`policy.dual_control`) ikinci Yönetici onayını bekleyen öneri; `POST /policies/{id}/decide` (approve, reject, withdraw) |
 | `auth_sessions.last_seen_at` | Oturumun son etkinlik zamanı (en çok dakikada bir yazılır); `session.idle_minutes` ve `session.max_hours` buna ve `created_at`'e göre uygulanır |
 | `health_snapshots` | Günlük sağlık puanı (değiştirilemez; `snapshot_date` tekil, `score`, `checks_json`); `grc.run` işi Yönetici görünümüyle yazar, sağlık ekranı son 30 günü gösterir |
+
+K-064 ile eklenenler (Bölüm 02 firma ve tedarikçi):
+
+| Kaynak / alan | Amaç |
+| --- | --- |
+| `suppliers.status_reason`, `status_changed_at`, `status_changed_by` | Son tedarikçi durumu değişikliğinin gerekçesi, zamanı ve yapanı; geçişler `supplier.status_transitions`, gerekçe `supplier.status_reason_statuses`, onay `supplier.status_approval`, Aktif ön koşulları `supplier.activation_requirements` parametrelerindedir (`GET /suppliers/{id}/lifecycle`) |
+| `suppliers.tier_basis` (JSON ölçüt anahtarları), `tier_score`, `tier_reason`, `tier_assessed_at`, `tier_assessed_by` | Kritiklik dayanağı; ölçüt ve eşikler `supplier.tier_criteria`. Yalnızca `GET/POST /suppliers/{id}/tier` yazar |
+| `suppliers.merged_into_id` | Birleştirilerek kapatılan firmanın kalan firması; dolu firmaya yeni bağ kurulmaz, kişi değiştiremez (`GET/POST /suppliers/{id}/merge`, yalnızca Yönetici) |
+| `firm_relation_periods` | Değiştirilemez ilişki dönemi geçmişi: sona ermiş ilişki yeniden başlatılınca önceki dönem (`relation_id`, `relation`, `owner`, `start_date`, `end_date`, `note`, `recorded_by`) |
+| `offboarding_checks` | Çıkış kontrol listesi işaretleri (`supplier_id`, `item` tekil çift, `label`, `done`, `note`, `checked_by`, `checked_at`); maddeler `supplier.offboarding_checklist`, engelleme `supplier.offboarding_block` (`GET/POST /suppliers/{id}/offboarding`) |
+| `source_refs` taşıma | `POST /source_refs/{id}/move` (gerekçeli, MOVE izi); eskime eşiği `source_refs.stale_days` |
+| `engagement_users` okuma | `GET /engagements/{id}/users` (düzenleme penceresi için mevcut liste) |
+| `quotes.currency` | `sourcing.currencies` listesinden; teklif veren ihtiyacın adayı olmalı. Onayda kazanana Aday tedarikçi ilişkisi ve Planlandı angajman açılır |
+
+Yeni parametreler: `firm.tax_id_check`, `company.end_relation_on_change`, `engagement.customer_company_required`, `contract.warning_days`, `contract.auto_status`, `source_refs.stale_days`, `sourcing.currencies` ve yukarıdaki `supplier.*` kodları. Yeni bildirim olayı: `contract.ending`. Firma İlişkileri (`firm_relations`) ve Şirketler (`companies`) toplu içe ve dışa aktarılır.

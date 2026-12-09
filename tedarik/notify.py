@@ -44,6 +44,7 @@ EVENTS = {   # olay: (Türkçe ad, varsayılan e-posta, varsayılan Teams)
     "policy.change_requested": ("Parametre değişikliği ikinci Yönetici onayı bekliyor (K-062)", True, False),
     "rcsa.assigned": ("Öz değerlendirme atandı", True, False),
     "certification.expiring": ("Sertifika süresi doluyor", True, True),
+    "contract.ending": ("Sözleşme bitişi / fesih ihbar süresi yaklaşıyor veya süresi doldu (sorumlulara, K-064)", True, False),
     "privacy_breach.detected": ("Kişisel veri ihlali kaydedildi (72 saat)", True, True),
     "privacy_breach.deadline": ("Kişisel veri ihlali bildirim süresi yaklaşıyor", True, True),
     "crisis.declared": ("Kriz ilan edildi", True, True),
@@ -281,7 +282,8 @@ DIGEST_SECTIONS = (("control_tasks", "Kontrol görevleriniz (icra)"),
                    ("exceptions_to_approve", "Onay bekleyen istisnalar"), ("surveys", "Anketler"),
                    ("reviews_to_approve", "Onayınızı bekleyen performans değerlendirmeleri"),
                    ("reviews_draft", "Taslak veya iade edilen performans değerlendirmeleriniz"),
-                   ("reviews_due", "Vadesi gelen performans değerlendirmeleri (sorumlu olduğunuz tedarikçiler)"))
+                   ("reviews_due", "Vadesi gelen performans değerlendirmeleri (sorumlu olduğunuz tedarikçiler)"),
+                   ("contracts", "Bitişi / ihbar süresi yaklaşan sözleşmeler"))
 
 
 def digest(db, app, day=None):

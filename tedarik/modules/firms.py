@@ -12,6 +12,10 @@ bir kez kaydedilir (firma), ilişkiler firmaya eklenir.
   firmaya müşteri ilişkisi eklenir. Bağsız açılan müşteri şirketi VKN veya adla var olan firmaya bağlanır, yoksa
   firma açılır; böylece aynı kurum iki kez girilmez.
 - `suppliers.relation_kinds` sona ermemiş ilişki türlerinin sunucuda tutulan özetidir (liste ve rozetler için).
+- Sona ermiş ilişki yeniden başlatılınca önceki dönem (başlangıç–bitiş, sahip, not) değiştirilemez
+  `tdr_firm_relation_periods` kaydına yazılır; ilişki satırı yeni dönemi gösterir (FRM-AN-09, K-064).
+- VKN biçimi (Türkiye'de 10 hane VKN / 11 hane TCKN) `firm.tax_id_check` parametresiyle denetlenir; aynı VKN'li
+  firma varsa ileti o firmanın kodunu söyler (FRM-AN-12, K-064).
 """
 from datetime import date
 import re
@@ -37,6 +41,15 @@ FIRM_RELATIONS = Resource("firm_relations", "Firma İlişkileri", {
     "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP"},
     module=M, unique=(("supplier_id", "relation"),), search=("owner", "note"), machine="r",
     enums={"relation": RELATIONS, "status": RELATION_STATUSES})
+
+# FRM-AN-09 (K-064): ilişkinin önceki dönemleri. İlişki satırı güncel dönemi tutar; yeniden başlatılan ilişkinin
+# kapanmış dönemi buraya bir kez yazılır ve değiştirilemez.
+RELATION_PERIODS = Resource("firm_relation_periods", "İlişki Dönemleri", {
+    "relation_id": fk("firm_relations"), "relation": "TEXT NOT NULL", "owner": "TEXT", "start_date": "DATE",
+    "end_date": "DATE", "note": "TEXT", "recorded_by": "TEXT", "created_at": "TIMESTAMP NOT NULL"},
+    module=M, api=("list", "get"), write="admin", immutable=True, machine="r", search=("note",),
+    enums={"relation": RELATIONS})
+TURKEY = {"turkiye", "tr", "tur", "turkey", "turkiye cumhuriyeti", "republic of turkiye"}
 
 
 def supplier_only(alias=""):
@@ -77,10 +90,18 @@ def refresh_kinds(db, firm_id):
     db.execute("UPDATE tdr_suppliers SET relation_kinds=? WHERE id=?", (kinds_of(db, firm_id), firm_id))
 
 
-def add_relation(db, firm_id, relation, principal=None, *, owner=None, start=None, note=None, status=None):
-    """İlişki yoksa ekler (varsa dokunmaz) ve kimliğini döner. Tedarikçi ilişkisinin durumu yaşam döngüsünden gelir."""
-    existing = one(db, "SELECT id FROM tdr_firm_relations WHERE supplier_id=? AND relation=?", (firm_id, relation))
+def add_relation(db, firm_id, relation, principal=None, *, owner=None, start=None, note=None, status=None,
+                 restart=False):
+    """İlişki yoksa ekler (varsa dokunmaz) ve kimliğini döner. Tedarikçi ilişkisinin durumu yaşam döngüsünden gelir.
+    restart: sona ermiş ilişki yeniden başlatılır (önceki dönem geçmişe yazılır; ör. şirket bağı yeniden kuruldu)."""
+    existing = one(db, "SELECT id, status FROM tdr_firm_relations WHERE supplier_id=? AND relation=?",
+                   (firm_id, relation))
     if existing:
+        if restart and existing["status"] == "ended" and relation != "supplier":
+            crud.update(db, FIRM_RELATIONS, existing["id"], {"status": status or "active"}, principal)
+            if principal is not None:
+                audit.log(db, principal, "UPDATE", "firm_relations", existing["id"],
+                          {"status": status or "active", "reason": "ilişki yeniden başlatıldı (şirket bağı)"})
         return existing["id"]
     payload = {"supplier_id": firm_id, "relation": relation, "owner": owner, "note": note,
                "start_date": start or date.today().isoformat()}
@@ -94,8 +115,35 @@ def add_relation(db, firm_id, relation, principal=None, *, owner=None, start=Non
 
 # ---- firma (suppliers) kancaları
 
+def clean_tax_id(db, tax_id, country):
+    """FRM-AN-12 (K-064): VKN boşlukları atılır; Türkiye'deki (ülke boş veya Türkiye) firmada 10 haneli VKN veya
+    11 haneli TCKN olmalı. Denetim `firm.tax_id_check` parametresiyle kapatılabilir; yabancı firmada biçim serbesttir."""
+    if tax_id in (None, ""):
+        return None
+    value = re.sub(r"\s+", "", str(tax_id))
+    if not value:
+        return None
+    from .core import policy
+    domestic = not str(country or "").strip() or fold(country).strip() in TURKEY
+    if domestic and policy(db, "firm.tax_id_check", True) is not False \
+            and not (value.isascii() and value.isdigit() and len(value) in (10, 11)):
+        raise crud.Invalid("tax_id: Türkiye'deki firmada vergi kimlik no 10 haneli VKN veya şahıs firmasında 11 haneli "
+                           "TCKN olmalı (yalnızca rakam). Yabancı firmada önce Ülke alanını doldurun (firm.tax_id_check)")
+    return value
+
+
+def archive_period(db, relation, principal=None):
+    """Sona ermiş ilişkinin dönemini değiştirilemez geçmişe yazar (FRM-AN-09)."""
+    crud.insert(db, RELATION_PERIODS, {
+        "relation_id": relation["id"], "relation": relation["relation"], "owner": relation.get("owner"),
+        "start_date": relation.get("start_date"), "end_date": relation.get("end_date") or date.today().isoformat(),
+        "note": relation.get("note"), "recorded_by": getattr(principal, "username", None) or "system"})
+
+
 def _firm_rules(db, data, current, principal):
     if current is None:
+        if data.get("tax_id") is not None:
+            data["tax_id"] = clean_tax_id(db, data["tax_id"], data.get("country"))
         kinds = parse_kinds(data.get("relation_kinds")) or ("supplier",)   # eski istemci: tedarikçi kaydı açar
         data["relation_kinds"] = ",".join(kinds)
         if "other" in kinds and not (data.get("description") or "").strip():
@@ -109,6 +157,10 @@ def _firm_rules(db, data, current, principal):
     if changed and not is_supplier(db, current["id"]):
         raise crud.Invalid(f"{changed[0]}: Tedarikçi durumu, kritiklik ve segment yalnızca tedarikçi ilişkisi olan "
                            "firmada değiştirilir; önce firmaya tedarikçi ilişkisi ekleyin")
+    if "tax_id" in data or "country" in data:
+        value = clean_tax_id(db, data.get("tax_id", current.get("tax_id")), data.get("country", current.get("country")))
+        if "tax_id" in data:
+            data["tax_id"] = value
     if "name" in data or "tax_id" in data:
         merged = {**current, **data}
         _no_duplicate(db, merged["name"], merged.get("tax_id"), current["id"])
@@ -117,13 +169,17 @@ def _firm_rules(db, data, current, principal):
     if "owner" in data and (data["owner"] or None) != (current.get("owner") or None):
         _sync_supplier_owner(db, current["id"], data["owner"], principal)
     if "status" in data and data["status"] != current["status"]:
-        relation = one(db, "SELECT id, end_date FROM tdr_firm_relations WHERE supplier_id=? AND relation='supplier'",
+        relation = one(db, "SELECT * FROM tdr_firm_relations WHERE supplier_id=? AND relation='supplier'",
                        (current["id"],))
         if relation:
             state = SUPPLIER_STATUS[data["status"]]
             end = (relation["end_date"] or date.today().isoformat()) if state == "ended" else None
-            db.execute("UPDATE tdr_firm_relations SET status=?, end_date=?, updated_at=? WHERE id=?",
-                       (state, end, utcnow(), relation["id"]))
+            start = relation["start_date"]
+            if relation["status"] == "ended" and state != "ended":      # FRM-AN-09: yeni dönem bugün başlar
+                archive_period(db, relation, principal)
+                start = date.today().isoformat()
+            db.execute("UPDATE tdr_firm_relations SET status=?, start_date=?, end_date=?, updated_at=? WHERE id=?",
+                       (state, start, end, utcnow(), relation["id"]))
             data["relation_kinds"] = kinds_of(db, current["id"])
 
 
@@ -142,11 +198,17 @@ def _sync_supplier_owner(db, firm_id, owner, principal):
 
 def _no_duplicate(db, name, tax_id, exclude=None):
     """Aynı kurum iki kez girilmez: VKN tekildir (veritabanı); VKN'siz kayıtta aynı ad da başka firmada olamaz.
-    Denetim kilit altında yapılır: aynı adla eşzamanlı iki istek sıraya girer, ikincisi ilkini görür (FRM-AN-13)."""
-    if not name:
-        return
+    Denetim kilit altında yapılır: aynı adla eşzamanlı iki istek sıraya girer, ikincisi ilkini görür (FRM-AN-13).
+    VKN çakışmasında ileti çakışan firmanın kodunu ve adını söyler (FRM-AN-12)."""
     db.lock("firm-name")
     tax_id = str(tax_id).strip() if tax_id else None
+    if tax_id:
+        other = one(db, "SELECT code, name FROM tdr_suppliers WHERE tax_id=? AND id<>?", (tax_id, exclude or 0))
+        if other:
+            raise crud.Conflict(f"tax_id: Bu VKN {other['code']} ({other['name']}) firmasında kayıtlı. Aynı firmaysa "
+                                "yeni kayıt açmayın, o firmaya ilişki ekleyin")
+    if not name:
+        return
     found = same_name(db, name, tax_id, exclude)     # VKN'li kayıt yalnızca VKN'siz aynı adlı kayıtla çakışır
     if found:
         raise crud.Invalid(f"name: Bu adla kayıtlı firma var ({found[0]['code']}). Aynı firmaysa yeni kayıt açmayın, "
@@ -169,6 +231,8 @@ def _relation_rules(db, data, current, principal):
             if key in data and data[key] != current[key]:
                 raise crud.Invalid("İlişkinin firması ve türü değiştirilemez; ilişkiyi sona erdirip yenisini ekleyin")
     firm = crud.get(db, RESOURCES["suppliers"], merged["supplier_id"])
+    if firm.get("merged_into_id") and principal is not None:
+        require_open_firm(db, firm["id"])
     if current is None and one(db, "SELECT 1 AS x FROM tdr_firm_relations WHERE supplier_id=? AND relation=?",
                                (merged["supplier_id"], merged["relation"])):
         raise crud.Invalid("Bu firmada bu ilişki türü zaten var; var olan ilişkinin durumunu güncelleyin")
@@ -199,6 +263,13 @@ def _relation_rules(db, data, current, principal):
         data["status"] = merged["status"] = derived
     if current is None and not data.get("start_date"):          # ilişki, aksi belirtilmedikçe bugün başlar
         data["start_date"] = merged["start_date"] = date.today().isoformat()
+    if current is not None and current["status"] == "ended" and merged.get("status") != "ended":
+        # FRM-AN-09 (K-064): yeniden başlatma. Kapanan dönem geçmişe yazılır; yeni dönem bugün (veya verilen tarihte)
+        # başlar, eski bitiş tarihi temizlenir.
+        archive_period(db, current, principal)
+        if not data.get("start_date") or str(data["start_date"]) == str(current.get("start_date")):
+            data["start_date"] = merged["start_date"] = date.today().isoformat()
+        data["end_date"] = merged["end_date"] = None
     if merged["relation"] == "other" and not (merged.get("note") or "").strip():
         raise crud.Invalid("note: 'Diğer' ilişki türünde ilişkinin ne olduğunu açıklayın")
     if merged.get("status") == "ended" and not merged.get("end_date"):
@@ -224,17 +295,45 @@ COMPANY_RELATION = {"customer": "customer", "own": "group_company"}
 
 
 def _company_rules(db, data, current, principal):
+    if data.get("parent_id") is not None:                       # FRM-AN-01: üst şirket zinciri kendine dönmez
+        from .core import _no_cycle
+        _no_cycle(db, "tdr_companies", current, data["parent_id"],
+                  "parent_id: Şirket kendisinin veya bağlı şirketinin altına bağlanamaz")
     merged = {**(current or {}), **data}
     firm_id = merged.get("firm_id")
-    if not firm_id or ("firm_id" not in data and "kind" not in data):
+    if "firm_id" not in data and "kind" not in data:
         return
-    crud.get(db, RESOURCES["suppliers"], firm_id)
-    other = one(db, "SELECT code FROM tdr_companies WHERE firm_id=? AND id<>?", (firm_id, (current or {}).get("id", 0)))
-    if other:
-        raise crud.Invalid(f"firm_id: Bu firma zaten {other['code']} şirketine bağlı")
-    if current is not None:
-        add_relation(db, firm_id, COMPANY_RELATION[merged["kind"]], principal)
+    if firm_id:
+        firm = crud.get(db, RESOURCES["suppliers"], firm_id)
+        if firm.get("merged_into_id") and (current is None or firm_id != current.get("firm_id")):
+            raise crud.Invalid("firm_id: Bu firma başka bir firmayla birleştirildi; birleştirilen firmayı seçin")
+        other = one(db, "SELECT code FROM tdr_companies WHERE firm_id=? AND id<>?", (firm_id, (current or {}).get("id", 0)))
+        if other:
+            raise crud.Invalid(f"firm_id: Bu firma zaten {other['code']} şirketine bağlı")
+    if current is None:
+        return
+    old_firm, old_kind = current.get("firm_id"), current.get("kind") or "own"
+    if old_firm and (old_firm != firm_id or old_kind != merged.get("kind")):    # FRM-AN-11: eski bağ sona erer
+        _end_company_relation(db, old_firm, COMPANY_RELATION[old_kind], current, principal)
+    if firm_id:
+        add_relation(db, firm_id, COMPANY_RELATION[merged["kind"]], principal, restart=True)
         refresh_kinds(db, firm_id)
+
+
+def _end_company_relation(db, firm_id, relation, company, principal):
+    """FRM-AN-11 (K-064): şirketin firma bağı veya türü değişince eski firmadaki Müşteri / Grup şirketi ilişkisi sona
+    erdirilir (`company.end_relation_on_change`, varsayılan açık). Kapatılırsa ilişki elle sona erdirilir."""
+    from .core import policy
+    if policy(db, "company.end_relation_on_change", True) is False:
+        return
+    row = one(db, "SELECT id FROM tdr_firm_relations WHERE supplier_id=? AND relation=? AND status<>'ended'",
+              (firm_id, relation))
+    if not row:
+        return
+    crud.update(db, FIRM_RELATIONS, row["id"], {"status": "ended"}, principal)
+    if principal is not None:
+        audit.log(db, principal, "UPDATE", "firm_relations", row["id"],
+                  {"status": "ended", "reason": f"{company['code']} şirketinin firma bağı veya türü değişti"})
 
 
 def same_name(db, name, tax_id=None, exclude=None):
@@ -296,7 +395,7 @@ def link_company(db, company, principal=None):
     elif one(db, "SELECT 1 AS x FROM tdr_companies WHERE firm_id=?", (firm_id,)):
         return None                       # firma başka bir şirkete bağlı: elle karar verilir
     db.execute("UPDATE tdr_companies SET firm_id=? WHERE id=?", (firm_id, company["id"]))
-    add_relation(db, firm_id, "customer", principal)
+    add_relation(db, firm_id, "customer", principal, restart=True)
     refresh_kinds(db, firm_id)
     return firm_id
 
@@ -333,7 +432,11 @@ def backfill(db):
         refresh_kinds(db, firm["id"])
     for company in rows(db, "SELECT * FROM tdr_companies WHERE firm_id IS NULL ORDER BY id"):
         if company["kind"] == "customer":
-            link_company(db, company)
+            try:                          # biçimi geçersiz eski VKN göçü durdurmaz; şirket sağlık kontrolünde görünür
+                with db.savepoint():
+                    link_company(db, company)
+            except crud.Invalid:
+                pass
         elif (company["tax_id"] or "").strip():
             row = one(db, "SELECT id FROM tdr_suppliers WHERE tax_id=?", (company["tax_id"].strip(),))
             found = row["id"] if row else None
@@ -343,6 +446,28 @@ def backfill(db):
                 refresh_kinds(db, found)
 
 
+def require_open_firm(db, firm_id, field="supplier_id"):
+    """FRM-AN-14 (K-064): birleştirilerek kapatılmış firmaya yeni bağ kurulmaz; kayıtlar birleştirilen firmada açılır."""
+    firm = one(db, "SELECT s.merged_into_id, t.code FROM tdr_suppliers s LEFT JOIN tdr_suppliers t ON t.id=s.merged_into_id "
+                   "WHERE s.id=?", (firm_id,))
+    if firm and firm["merged_into_id"]:
+        raise crud.Invalid(f"{field}: Bu firma {firm['code']} firmasıyla birleştirildi; kaydı {firm['code']} firmasına "
+                           "bağlayın")
+
+
+def open_firm_rule(res, field="supplier_id"):
+    """Kaynağa birleştirilmiş firma denetimini ekler (yalnızca firma bağı yeni kurulduğunda)."""
+    previous = res.before_save
+
+    def rules(db, data, current, principal):
+        value = data.get(field)
+        if value and (current is None or value != current.get(field)):
+            require_open_firm(db, value, field)
+        if previous:
+            previous(db, data, current, principal)
+    res.before_save = rules
+
+
 def require_supplier(res, what):
     """Kaydın firması tedarikçi ilişkisi taşımalı (angajman, performans, anket hedefi, BİA tedarikçisi, aday, teklif).
     Yalnızca firma değişince denetlenir; ilişkisi sonradan sona eren tedarikçinin geçmiş kayıtları etkilenmez."""
@@ -350,10 +475,11 @@ def require_supplier(res, what):
 
     def rules(db, data, current, principal):
         supplier_id = data.get("supplier_id")
-        if supplier_id and (current is None or supplier_id != current.get("supplier_id")) \
-                and not is_supplier(db, supplier_id):
-            raise crud.Invalid(f"supplier_id: {what} yalnızca tedarikçi ilişkisi olan firmaya açılır; "
-                               "önce firmaya tedarikçi ilişkisi ekleyin")
+        if supplier_id and (current is None or supplier_id != current.get("supplier_id")):
+            require_open_firm(db, supplier_id)
+            if not is_supplier(db, supplier_id):
+                raise crud.Invalid(f"supplier_id: {what} yalnızca tedarikçi ilişkisi olan firmaya açılır; "
+                                   "önce firmaya tedarikçi ilişkisi ekleyin")
         if previous:
             previous(db, data, current, principal)
     res.before_save = rules
@@ -382,5 +508,12 @@ def firm_context(db, firm_id):
     order = {k: i for i, k in enumerate(RELATIONS)}
     relations = sorted(rows(db, "SELECT * FROM tdr_firm_relations WHERE supplier_id=?", (firm_id,)),
                        key=lambda r: (r["status"] == "ended", order.get(r["relation"], 99)))
-    companies = rows(db, "SELECT id, code, name, kind FROM tdr_companies WHERE firm_id=? ORDER BY code", (firm_id,))
+    companies = rows(db, "SELECT id, code, name, kind, tax_id, active FROM tdr_companies WHERE firm_id=? ORDER BY code",
+                     (firm_id,))
+    periods = {}
+    for p in rows(db, """SELECT p.* FROM tdr_firm_relation_periods p JOIN tdr_firm_relations r ON r.id=p.relation_id
+            WHERE r.supplier_id=? ORDER BY p.start_date DESC, p.id DESC""", (firm_id,)):
+        periods.setdefault(p["relation_id"], []).append(p)
+    for r in relations:
+        r["periods"] = periods.get(r["id"], [])
     return relations, companies

@@ -409,7 +409,10 @@ class Cekirdek(Base):
         body = {"supplier_id": supplier, "catalog_item_id": item, "org_unit_id": unit,
                 "beneficiary": "customer"}
         self.assertEqual(self.call("POST", "/engagements", body)[0], 400)
-        self.ok("POST", "/engagements", {**body, "customer_name": "Müşteri A"})
+        self.ok("POST", "/companies", {"name": "Müşteri A", "kind": "customer"})
+        made = self.ok("POST", "/engagements", {**body, "customer_name": "müşteri a"})   # ad şirketle eşleşir (K-064)
+        made = self.ok("GET", f"/engagements/{made['id']}")
+        self.assertEqual((made["customer_company_id"] is not None, made["customer_name"]), (True, "Müşteri A"))
         self.assertEqual(len(self.ok("GET", "/engagements?beneficiary=customer")), 1)
         self.assertEqual(len(self.ok("GET", "/engagements?beneficiary=internal")), 1)
 
@@ -677,9 +680,11 @@ class KaynakBulma(Base):
         self.assertEqual(self.step(need, "submit")[0], 200)
         self.assertEqual(self.step(need, "select_existing")[0], 409)   # seçili mevcut tedarikçi yok
         self.assertEqual(self.step(need, "request_quotes")[0], 200)
+        candidates = {}
+        for supplier in suppliers:
+            candidates[supplier] = self.ok("POST", "/need_candidates", {"need_id": need, "supplier_id": supplier,
+                                                                        "origin": "new"}, app=self.full)["id"]
         for supplier in suppliers[:2]:
-            self.ok("POST", "/need_candidates", {"need_id": need, "supplier_id": supplier, "origin": "new"},
-                    app=self.full)
             self.ok("POST", "/quotes", {"need_id": need, "supplier_id": supplier, "amount": 100,
                                         "received_at": "2026-11-01"}, app=self.full)
         blocked = self.step(need, "evaluate")
@@ -689,8 +694,7 @@ class KaynakBulma(Base):
                                     "received_at": "2026-11-02"}, app=self.full)
         self.assertEqual(self.step(need, "evaluate")[0], 200)
         self.assertEqual(self.step(need, "award")[0], 409)             # kazanan seçilmedi
-        winner = self.ok("POST", "/need_candidates", {"need_id": need, "supplier_id": suppliers[2], "origin": "new",
-                                                      "selected": 1}, app=self.full)
+        winner = self.ok("PATCH", f"/need_candidates/{candidates[suppliers[2]]}", {"selected": 1}, app=self.full)
         self.assertTrue(winner["id"])
         self.assertEqual(self.step(need, "award")[0], 200)
         unit_user = self.make(role="UNIT_USER", modules="core,workflow,sourcing", units="1")
@@ -715,6 +719,7 @@ class KaynakBulma(Base):
         unit, _, supplier, _ = self.base_data()
         need = self.ok("POST", "/needs", {"title": "x", "org_unit_id": unit}, app=self.full)["id"]
         self.step(need, "submit"), self.step(need, "request_quotes")
+        self.ok("POST", "/need_candidates", {"need_id": need, "supplier_id": supplier}, app=self.full)
         self.ok("POST", "/quotes", {"need_id": need, "supplier_id": supplier, "amount": 1,
                                     "received_at": "2026-11-01"}, app=self.full)
         self.assertEqual(self.step(need, "evaluate")[0], 200)

@@ -14,15 +14,16 @@ Tedarikçi Yöneticisi yönetim seviyesindeki kayıtları yazar: tedarikçiler, 
 
 | Adım | Ekran | Not |
 |---|---|---|
-| Kayıt | Firmalar ve tedarikçiler → Firmalar → **+ Yeni Firma** (ilişki türü: Tedarikçi) | Firma bir kez kaydedilir; aynı firma müşteri veya iş ortağıysa ilişki olarak eklenir. Vergi numarası tekildir. **Kritiklik** (kritik, önemli, standart) performans değerlendirmesi ve anket sıklığını belirler. |
-| Kullanım | Angajmanlar | Hangi birim, hangi ürün/hizmeti, kimin için (iç birim veya müşteri) ve kimin sahipliğinde alıyor. |
-| Sözleşme | Sözleşme Referansları | Asıl sözleşme kaynak sistemdedir; burada referans ve tarihler tutulur. Sözleşmenin ayrı sorumlu alanı yoktur: sorumlusu Sorumluluklar'daki **Sözleşme sahibi**, yoksa angajmanın iş sahibi, o da yoksa firmanın ilişki sahibidir. |
+| Kayıt | Firmalar ve tedarikçiler → Firmalar → **+ Yeni Firma** (ilişki türü: Tedarikçi) | Firma bir kez kaydedilir; aynı firma müşteri veya iş ortağıysa ilişki olarak eklenir. Vergi numarası tekildir. **Kritiklik** (kritik, önemli, standart) performans değerlendirmesi ve anket sıklığını belirler; dayanağını Firma 360 → **Kritiklik belirle** ile kaydedin. |
+| Etkinleştirme | Firma 360 → **Durumu değiştir** → Aktif | Varsayılan ön koşullar: ilişki sahibi atanmış ve kritiklik dayanağı belirlenmiş olmalı. |
+| Kullanım | Angajmanlar, **[Ürün/hizmet kullanımı](#/usage)** | Hangi birim, hangi ürün/hizmeti, kimin için (iç birim veya müşteri) ve kimin sahipliğinde alıyor. Kullanım ekranı bunu tek tabloda gösterir ve Excel'e indirir. |
+| Sözleşme | Sözleşme Referansları | Asıl sözleşme kaynak sistemdedir; burada referans ve tarihler tutulur. Sözleşmenin ayrı sorumlu alanı yoktur: sorumlusu Sorumluluklar'daki **Sözleşme sahibi**, yoksa angajmanın iş sahibi, o da yoksa firmanın ilişki sahibidir. Fesih ihbar son gününden önce sorumluya bildirim gider ve sözleşme İşlerim'e düşer. |
 | Hizmet seviyesi | SLA Tanımları, SLA Ölçümleri | Hedef ve dönem (aylık/çeyreklik/yıllık); ölçüm girildiğinde "karşılandı" sistemce hesaplanır. Hedefi tutmayan ölçüm kendiliğinden "SLA ihlali" olayı açar ve iş sahibine bildirilir. |
 | Performans | Performans Olayları, Performans Değerlendirmeleri | İhlal, kesinti, eskalasyon ve takdir olayları (referans tedarikçide tekil); kriter bazında puanlı dönemsel değerlendirme ve sonuç kararı. Geliştirme planı, uyarı ve çıkış önerisi kararlarını değerlendiren dışındaki bir Tedarikçi Yöneticisi **Onayla** / **İade et** ile karara bağlar. |
 | Memnuniyet | Anket Şablonları, Anket Kampanyaları | Ayrıntı "Tedarikçi yönetimi" kılavuzunda. |
-| Çıkış | Tedarikçi durumu: askıda, çıkış sürecinde, sona erdi | Kayıt silinmez; geçmiş korunur. |
+| Çıkış | Firma 360 → **Durumu değiştir** (askıda, çıkış sürecinde, sona erdi) ve **Çıkış kontrol listesi** | Gerekçe yazılır; sona erdirmeyi Yönetici yapar. Kontrol listesi erişim, veri iadesi/imhası, varlık iadesi ve hizmet devrini, açık angajman, sözleşme, SLA, risk ve işleme faaliyetlerini gösterir. Kayıt silinmez; geçmiş korunur. |
 
-Firmaya tıkladığınızda **Firma 360** açılır: özet ve ilişkiler, angajmanlar, riskler, anketler, sözleşmeler, kişiler, kişisel veri (veri işleyen olduğu işleme faaliyetleri ve DPA durumu) ve yapay zekâ (sağladığı yapay zekâ sistemleri) sekmeleri.
+Mükerrer açılmış firmayı Yönetici Firma 360 → **Birleştir** ile kalacak firmaya birleştirir. Firmaya tıkladığınızda **Firma 360** açılır: özet ve ilişkiler (önceki dönemlerle), kaynak sistem kimlikleri, angajmanlar, riskler, anketler, sözleşmeler, kişiler, kişisel veri (veri işleyen olduğu işleme faaliyetleri ve DPA durumu) ve yapay zekâ (sağladığı yapay zekâ sistemleri) sekmeleri.
 
 ## Riskler
 

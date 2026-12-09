@@ -73,15 +73,18 @@ class TedarikciIliskisi(FirmaBase):
         self.assertEqual(self.relations(firm)["supplier"]["status"], "prospect")
         supplier_rel = self.relations(firm)["supplier"]["id"]
         self.assertEqual(self.call("PATCH", f"/firm_relations/{supplier_rel}", {"status": "ended"})[0], 400)
-        self.ok("PATCH", f"/suppliers/{firm}", {"status": "active"})
+        self.ok("POST", f"/suppliers/{firm}/tier", {"criteria": ["system_access"]})       # K-064 ön koşulları
+        self.ok("PATCH", f"/suppliers/{firm}", {"status": "active", "owner": "ayse"})
         self.assertEqual(self.relations(firm)["supplier"]["status"], "active")
-        self.ok("PATCH", f"/suppliers/{firm}", {"status": "terminated"})
+        self.ok("PATCH", f"/suppliers/{firm}", {"status": "offboarding", "status_reason": "Hizmet sona eriyor"})
+        self.ok("PATCH", f"/suppliers/{firm}", {"status": "terminated", "status_reason": "Çıkış tamamlandı"})
         rel = self.relations(firm)["supplier"]
         self.assertEqual((rel["status"], bool(rel["end_date"])), ("ended", True))
         self.assertEqual(self.ok("GET", f"/suppliers/{firm}")["relation_kinds"], "customer")
-        self.ok("PATCH", f"/suppliers/{firm}", {"status": "active"})               # yeniden başlarsa bitiş silinir
+        self.ok("PATCH", f"/suppliers/{firm}", {"status": "prospect"})             # yeniden başlarsa bitiş silinir
         rel = self.relations(firm)["supplier"]
-        self.assertEqual((rel["status"], rel["end_date"]), ("active", None))
+        self.assertEqual((rel["status"], rel["end_date"]), ("prospect", None))
+        self.assertEqual(len(rel["periods"]), 1)                                    # önceki dönem geçmişte (FRM-AN-09)
 
     def test_angajman_ve_sayimlar_yalnizca_tedarikci(self):
         unit = self.ok("POST", "/org_units", {"name": "Bilgi Teknolojileri"})["id"]
@@ -136,7 +139,9 @@ class TedarikciIliskisi(FirmaBase):
         self.ok("POST", "/firm_relations", {"supplier_id": customer, "relation": "supplier", "status": "prospect"})
         self.assertEqual(self.ok("GET", f"/suppliers/{customer}")["status"], "prospect")
         self.assertEqual(self.relations(customer)["supplier"]["status"], "prospect")
-        self.ok("PATCH", f"/suppliers/{customer}", {"tier": "critical", "status": "active"})
+        self.ok("POST", f"/suppliers/{customer}/tier", {"criteria": ["critical_service", "personal_data",
+                                                                    "system_access"]})      # K-064: dayanak
+        self.ok("PATCH", f"/suppliers/{customer}", {"status": "active", "owner": "ayse"})
         self.assertEqual(self.relations(customer)["supplier"]["status"], "active")
         review = [i for i in self.ok("GET", "/schedule?all=1")["items"]
                   if i["supplier_id"] == customer and i["kind"] == "review"]

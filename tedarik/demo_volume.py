@@ -2074,11 +2074,24 @@ class VolumeSections:
                 ("suspended", "Bilgi güvenliği değerlendirmesinde kritik açık; düzeltme planı onaylanana kadar askıda (sentetik)."),
                 ("offboarding", "Hizmet şirket içine alınıyor; devir planı yürütülüyor (sentetik)."),
                 ("terminated", "Sözleşme süresi doldu, yenilenmedi; hizmet başka tedarikçiye devredildi (sentetik)."))):
-            crud.update(db, RESOURCES["suppliers"], firm["id"], {"status": status}, system)
+            crud.update(db, RESOURCES["suppliers"], firm["id"], {"status": status, "status_reason": note}, system)
+            if status in ("offboarding", "terminated"):     # K-064 (FRM-AN-19): çıkış kontrol listesi
+                from .demo_platform import stamp
+                from .modules.firm_ops import checklist_items
+                items = checklist_items(db)
+                for n, item in enumerate(items):
+                    done = status == "terminated" or n < len(items) // 2
+                    db.execute("""INSERT INTO tdr_offboarding_checks (supplier_id, item, label, done, note, checked_by,
+                        checked_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""", (firm["id"], item["key"], item["label"], int(done),
+                                                                "Sentetik demo işareti" if done else None,
+                                                                "ayse.yilmaz" if done else None,
+                                                                stamp(20 - n) if done else None))
             if status == "terminated":
                 for e in rows(db, "SELECT id FROM tdr_engagements WHERE supplier_id=? AND status<>'ended'", (firm["id"],)):
                     db.execute("UPDATE tdr_engagements SET status='ended', end_date=COALESCE(end_date, ?) WHERE id=?",
                                (today, e["id"]))
+                db.execute("UPDATE tdr_contracts SET status='terminated' WHERE supplier_id=? AND status IN "
+                           "('draft','active','expiring')", (firm["id"],))
             db.execute("UPDATE tdr_suppliers SET description=COALESCE(description || ' ', '') || ? WHERE id=?",
                        (note, firm["id"]))
             changed[firm["name"]] = status

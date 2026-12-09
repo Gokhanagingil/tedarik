@@ -287,8 +287,8 @@ def calendar(c):
                           "review_date BETWEEN ? AND ?", (lo, hi)):
             add("plan_review", f"{p['code']} {p['title']}", p["review_date"], None, "bc_plans", p["id"], p["status"])
     if on("contract_end") and _readable(c, "contracts"):
-        for k in rows(db, "SELECT id, code, title, status, end_date FROM tdr_contracts WHERE status='active' AND "
-                          "end_date BETWEEN ? AND ?", (lo, hi)):
+        for k in rows(db, "SELECT id, code, title, status, end_date FROM tdr_contracts WHERE status IN ('active',"
+                          "'expiring') AND end_date BETWEEN ? AND ?", (lo, hi)):      # FRM-AN-29: süresi dolan da
             add("contract_end", f"{k['code']} {k['title']}", k["end_date"], None, "contracts", k["id"], k["status"])
     if on("survey") and _readable(c, "survey_campaigns"):
         for s in rows(db, "SELECT id, code, name, status, opens_on, closes_on, opened_at FROM tdr_survey_campaigns WHERE "
@@ -403,6 +403,12 @@ def my_work(c):
              WHERE engagement_id IS NOT NULL AND raci='A' AND person IN ({marks})))
         AND (e.review_date <= ? OR (e.end_date IS NOT NULL AND e.end_date <= ?)) ORDER BY due_date""",
          (later, *names, *names, soon, later))
+    if _readable(c, "contracts"):          # FRM-AN-31 (K-064): uyarı penceresindeki sözleşmeler sorumlularına
+        from .core import contract_owners, contracts_due
+        out["contracts"] = [{"id": k["id"], "code": k["code"], "title": k["title"], "supplier": k["supplier_name"],
+                             "status": k["status"], "due_state": k["due_state"], "end_date": k["end_date"],
+                             "notice_days": k["notice_days"], "due_date": k["notice_deadline"]}
+                            for k in contracts_due(db) if c.principal.username in contract_owners(db, k)]
     if _readable(c, "control_tasks"):
         from .control_tasks import my_work_items as task_items      # okuma veri yazmaz (PLT-AN-41)
         out.update(task_items(db, c.principal, names))
@@ -463,7 +469,7 @@ def my_work(c):
             JOIN tdr_survey_campaigns c ON c.id=i.campaign_id WHERE i.respondent=? AND i.status='pending'
             AND c.status='open' AND (c.closes_on IS NULL OR c.closes_on >= ?)""", (c.principal.username, today))
     out["overdue"] = sum(1 for key in ("risk_actions", "capa", "findings", "evidence_requests", "finding_responses",
-                                       "control_tasks", "engagements", "reviews_due")
+                                       "control_tasks", "engagements", "reviews_due", "contracts")
                          for r in out.get(key, [])
                          if r.get("due_date") and str(r["due_date"]) < today)
     out["total"] = sum(len(v) for k, v in out.items() if isinstance(v, list) and k != "controls")
@@ -710,6 +716,7 @@ def evaluate_health(c):
                          rows(db, """SELECT id, code, name AS title FROM tdr_companies WHERE kind='customer' AND active=1
                          AND firm_id IS NULL ORDER BY code"""), "companies",
                          population=_n(db, "SELECT COUNT(*) AS n FROM tdr_companies WHERE kind='customer' AND active=1")))
+    checks += supplier_checks(db, today)
     if c.app.enabled("datagov"):
         from .datagov import health_checks
         checks += health_checks(db, _check, _n, lambda name: _readable(c, name))
@@ -729,6 +736,76 @@ def evaluate_health(c):
     total = sum(weights[x["severity"]] for x in checks)
     passed = sum(weights[x["severity"]] * (1 - x["count"] / x["population"] if x["population"] else 1) for x in checks)
     return {"score": round(100 * passed / total) if total else None, "checks": checks, "weights": weights}
+
+
+def supplier_checks(db, today):
+    """K-064 (Bölüm 02): firma ve tedarikçi kayıtlarının tarih, yaşam döngüsü, kritiklik ve eşleme bütünlüğü."""
+    from .core import CONTRACT_OPEN
+    from .firm_ops import source_ref_alerts, tier_mismatch
+    out = []
+    open_engagements = "SELECT COUNT(*) AS n FROM tdr_engagements WHERE status IN ('planned','active','ending')"
+    out.append(_check("engagements_past_end", "Bitiş tarihi geçmiş, sona erdirilmemiş angajmanlar",
+                      "FRM-AN-23: bitiş tarihi geçen angajman ya uzatılmalı (yeni bitiş) ya da Sona erdi yapılmalı; "
+                      "aksi halde İşlerim, takvim ve kapsam sayımları gerçeği göstermez.", "medium",
+                      rows(db, """SELECT e.id, e.code, s.name AS title FROM tdr_engagements e JOIN tdr_suppliers s
+                      ON s.id=e.supplier_id WHERE e.status IN ('planned','active','ending') AND e.end_date < ?
+                      ORDER BY e.end_date""", (today,)), "engagements", population=_n(db, open_engagements)))
+    marks = ",".join("?" * len(CONTRACT_OPEN))
+    out.append(_check("contracts_past_end", "Bitişi geçmiş ama Aktif / Süresi doluyor görünen sözleşmeler",
+                      "FRM-AN-29: süresi dolan sözleşme Süresi doldu olmalı veya yenilenmeli; günlük iş durumu tarihe "
+                      "göre günceller (contract.auto_status). Listede kalan kayıt elle kapatılmayı bekliyor.", "high",
+                      rows(db, f"""SELECT id, code, title FROM tdr_contracts WHERE status IN ({marks}) AND end_date < ?
+                      ORDER BY end_date""", (*CONTRACT_OPEN, today)), "contracts",
+                      population=_n(db, f"SELECT COUNT(*) AS n FROM tdr_contracts WHERE status IN ({marks})",
+                                    CONTRACT_OPEN)))
+    out.append(_check("terminated_suppliers_open", "Sona ermiş tedarikçide açık angajman veya sözleşme",
+                      "FRM-AN-19 (ISO/IEC 27001 Ek A 5.19–5.20): ilişkisi sona eren tedarikçinin hizmeti, sözleşmesi ve "
+                      "erişimi kapanmalı. Firma 360'taki çıkış kontrol listesinden izlenir.", "high",
+                      rows(db, f"""SELECT s.id, s.code, s.name AS title FROM tdr_suppliers s WHERE s.status='terminated'
+                      AND s.merged_into_id IS NULL AND (EXISTS (SELECT 1 FROM tdr_engagements e WHERE e.supplier_id=s.id
+                      AND e.status IN ('planned','active','ending')) OR EXISTS (SELECT 1 FROM tdr_contracts k
+                      WHERE k.supplier_id=s.id AND k.status IN ('draft',{marks}))) ORDER BY s.code""", CONTRACT_OPEN),
+                      "suppliers", population=_n(db, "SELECT COUNT(*) AS n FROM tdr_suppliers WHERE status='terminated'")))
+    suppliers = rows(db, """SELECT id, code, name, tier FROM tdr_suppliers WHERE status IN ('prospect','active',
+        'suspended','offboarding') AND merged_into_id IS NULL AND id IN (SELECT supplier_id FROM tdr_engagements
+        WHERE status IN ('planned','active','ending')) ORDER BY code""")
+    out.append(_check("supplier_tier_mismatch", "Kritikliği angajman kritikliğinin altında kalan tedarikçiler",
+                      "FRM-AN-20: kritik angajmanı olan tedarikçi en az Kritik, yüksek kritiklikteki angajmanı olan en "
+                      "az Önemli olmalı (supplier.tier_criteria, engagement_floor). Seviye değerlendirme ve anket "
+                      "sıklığını belirler.", "medium",
+                      [{"id": s["id"], "code": s["code"], "title": s["name"]} for s in suppliers if tier_mismatch(db, s)],
+                      "suppliers", population=len(suppliers)))
+    stale, multiple = source_ref_alerts(db)
+    names = {r["id"]: r for r in rows(db, "SELECT id, code, name FROM tdr_suppliers WHERE id IN (SELECT supplier_id "
+                                          "FROM tdr_source_refs)")}
+    out.append(_check("source_refs_stale", "Uzun süredir kaynak sistemde görülmeyen eşlemeler",
+                      "FRM-AN-39: aktarımda görülmeyen kimlik kaynak sistemde kapanmış veya değişmiş olabilir; eşleme "
+                      "düzeltilmeli ya da taşınmalı (source_refs.stale_days).", "low",
+                      [{"id": r["supplier_id"], "code": names[r["supplier_id"]]["code"],
+                        "title": f"{names[r['supplier_id']]['name']} · {r['source_system']} {r['external_id']}"}
+                       for r in stale if r["supplier_id"] in names], "suppliers",
+                      population=_n(db, "SELECT COUNT(*) AS n FROM tdr_source_refs")))
+    out.append(_check("source_refs_multiple", "Aynı kaynak sistemde birden çok kimliği olan firmalar",
+                      "FRM-AN-39: aynı firmanın kaynak sistemde iki kaydı olması mükerrer satıcı kaydına işaret eder; "
+                      "kaynak sistemde birleştirilmeli veya eşleme doğru firmaya taşınmalı.", "low",
+                      [{"id": r["supplier_id"], "code": names[r["supplier_id"]]["code"],
+                        "title": f"{names[r['supplier_id']]['name']} · {r['source_system']} ({r['n']} kimlik)"}
+                       for r in multiple if r["supplier_id"] in names], "suppliers", population=len(names)))
+    linked = rows(db, """SELECT c.id, c.code, c.name, c.tax_id, s.name AS firm_name, s.tax_id AS firm_tax_id
+        FROM tdr_companies c JOIN tdr_suppliers s ON s.id=c.firm_id ORDER BY c.code""")
+    out.append(_check("companies_firm_mismatch", "Adı veya VKN'si bağlı firma kaydından farklı şirketler",
+                      "FRM-AN-11: şirket (risk kapsamı) ile firma kaydı aynı tüzel kişidir; ad veya VKN farkı yanlış "
+                      "bağa ya da eskimiş kayda işaret eder. Şirketi veya firmayı düzeltin.", "low",
+                      [{"id": r["id"], "code": r["code"], "title": f"{r['name']} / firma: {r['firm_name']}"}
+                       for r in linked if company_differs(r)], "companies", population=len(linked)))
+    return out
+
+
+def company_differs(row):
+    """Şirket adı (Türkçe katlamalı, boşluk farkı önemsiz) veya iki tarafta da dolu VKN firma kaydından farklı mı."""
+    name, firm = (fold(" ".join(str(v or "").split())) for v in (row["name"], row["firm_name"]))
+    tax, firm_tax = (str(v or "").strip() for v in (row["tax_id"], row["firm_tax_id"]))
+    return name != firm or bool(tax and firm_tax and tax != firm_tax)
 
 
 def snapshot_health(db, app, principal):

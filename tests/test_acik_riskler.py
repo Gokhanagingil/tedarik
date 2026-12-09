@@ -240,7 +240,8 @@ class SonaErenTedarikciyeAngajman(Base):
 
     def test_sona_ermis_tedarikciye_angajman_acilmaz(self):
         unit, item, supplier, engagement = self.base_data()
-        self.ok("PATCH", f"/suppliers/{supplier}", {"status": "terminated"})
+        self.ok("PATCH", f"/suppliers/{supplier}", {"status": "offboarding", "status_reason": "Hizmet şirket içine alınıyor"})
+        self.ok("PATCH", f"/suppliers/{supplier}", {"status": "terminated", "status_reason": "Sözleşme yenilenmedi, çıkış tamam"})
         body = {"supplier_id": supplier, "catalog_item_id": item, "org_unit_id": unit}
         status, reply = self.call("POST", "/engagements", body)
         self.assertEqual(status, 400)
@@ -256,10 +257,11 @@ class SonaErenTedarikciyeAngajman(Base):
     def test_aday_ve_askidaki_tedarikciye_acilir(self):
         unit, item, supplier, _ = self.base_data()
         for status in ("prospect", "suspended"):
-            self.ok("PATCH", f"/suppliers/{supplier}", {"status": status})
+            with self.db() as db:                       # geçiş kuralı ayrı sınanır (test_bolum02_eksik, K-064)
+                db.execute("UPDATE tdr_suppliers SET status=? WHERE id=?", (status, supplier))
             self.assertEqual(self.call("POST", "/engagements", {"supplier_id": supplier, "catalog_item_id": item,
                                                                 "org_unit_id": unit})[0], 201)
-        self.ok("PATCH", f"/suppliers/{supplier}", {"status": "offboarding"})
+        self.ok("PATCH", f"/suppliers/{supplier}", {"status": "offboarding", "status_reason": "Çıkış süreci başladı"})
         self.assertEqual(self.call("POST", "/engagements", {"supplier_id": supplier, "catalog_item_id": item,
                                                             "org_unit_id": unit})[0], 400)
 

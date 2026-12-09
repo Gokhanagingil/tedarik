@@ -57,13 +57,15 @@ IMPORTABLE = OrderedDict([
     ("supplier_types", ("name",)),
     ("catalog_items", ("name",)),
     ("suppliers", ("name",)),
+    ("firm_relations", ("supplier_id", "relation")),          # FRM-AN-15 (K-064)
+    ("companies", ("name",)),
     ("engagements", ("supplier_id", "catalog_item_id", "org_unit_id")),
     ("contracts", ("supplier_id", "title")),
     ("sla_definitions", ("engagement_id", "name")),
 ])
-EXPORT_ORDER = ("org_units", "supplier_types", "catalog_items", "suppliers", "supplier_contacts", "source_refs",
-                "engagements", "responsibilities", "contracts", "sla_definitions", "sla_measurements",
-                "performance_events", "supplier_risks", "risk_actions")
+EXPORT_ORDER = ("org_units", "supplier_types", "catalog_items", "suppliers", "firm_relations", "companies",
+                "supplier_contacts", "source_refs", "engagements", "responsibilities", "contracts", "sla_definitions",
+                "sla_measurements", "performance_events", "supplier_risks", "risk_actions")
 
 BATCHES = Resource("import_batches", "İçe Aktarım Kayıtları", {
     "kind": "TEXT NOT NULL", "source_system": "TEXT NOT NULL", "filename": "TEXT NOT NULL",
@@ -382,6 +384,8 @@ def import_suppliers(c):
             return "review", known[norm_name(values["name"])], \
                 "Aynı ada sahip tedarikçi var; VKN veya harici kimlikle doğrulayın"
         current = crud.get(c.db, suppliers, match) if match else None
+        if current is not None:          # FRM-AN-37: ilişki türleri yalnızca yeni firmada okunur
+            values = {k: v for k, v in values.items() if k != "relation_kinds"}
         action, target, message = _apply(c, suppliers, values, current)
         if action == "create" and target:
             known[norm_name(values["name"])] = target

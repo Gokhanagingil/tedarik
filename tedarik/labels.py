@@ -846,7 +846,7 @@ FIELDS.update({
     "unmapped_count": "Kümeye girmeyen kayıt", "unmapped_total": "Sayılan kayıt (toplam)", "unmapped_at": "Kayıt sayımı",
     "matched_count": "Eşleşen kayıt", "matched_at": "Kayıt sayımı",
     "data_criticality_levels.questions": "Seçim soruları (satır başına bir soru; 'evet' denen en kritik seviye önerilir)",
-    "pass_streak": "Art arda geçen ölçüm", "status_reason": "Durum değişikliği gerekçesi",
+    "pass_streak": "Art arda geçen ölçüm", "dq_rules.status_reason": "Durum değişikliği gerekçesi",
     "pending_result_json": "Teyit bekleyen sonuç", "dq_results.evidence_id": "Kanıt kaydı",
     "confirmed_by": "Teyit eden (dört göz)",
     "expected_host": "Beklenen sunucu", "unexpected_host": "Beklenmeyen sunucu", "unexpected_host_at": "Beklenmeyen bağlantı",
@@ -871,3 +871,19 @@ CHOICES.update({
 CHOICES["kpi"]["stewarded_tables"] = "Veri yöneticisi atanmış veri kümeleri"
 CHOICES["datagov_domain_kpi_snapshots.kpi"] = {k: CHOICES["kpi"][k] for k in
                                                ("cataloged_tables", "linked_tables", "owned_tables", "stewarded_tables")}
+
+# K-064: Bölüm 02 (firma ve tedarikçi): yaşam döngüsü, kritiklik dayanağı, birleştirme, ilişki dönemleri, çıkış
+FIELDS.update({
+    "status_reason": "Durum gerekçesi", "status_changed_at": "Durum değişikliği", "status_changed_by": "Durumu değiştiren",
+    "tier_basis": "Kritiklik ölçütleri", "tier_score": "Kritiklik puanı", "tier_reason": "Kritiklik gerekçesi",
+    "tier_assessed_at": "Kritiklik belirleme zamanı", "tier_assessed_by": "Kritikliği belirleyen",
+    "merged_into_id": "Birleştirildiği firma", "relation_id": "İlişki", "item": "Madde", "done": "Tamamlandı",
+    "firm_relation_periods.relation": "İlişki türü", "firm_relation_periods.owner": "İlişki sahibi",
+    "firm_relation_periods.note": "Açıklama", "firm_relation_periods.recorded_by": "Kaydeden",
+    "offboarding_checks.supplier_id": "Firma", "offboarding_checks.label": "Madde adı",
+    "offboarding_checks.checked_by": "İşaretleyen", "offboarding_checks.checked_at": "İşaretleme zamanı",
+    "contracts.source_system": "Kaynak sistem",
+})
+CHOICES.update({
+    "firm_relation_periods.relation": CHOICES["firm_relations.relation"],
+})

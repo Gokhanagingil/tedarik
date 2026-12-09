@@ -85,6 +85,7 @@ CONTEXT = {
     "r/suppliers": ("tedarikci-yonetimi", "firmalar-ve-iliski-turleri"), "r/firm_relations": ("tedarikci-yonetimi", "firmalar-ve-iliski-turleri"),
     "r/engagements": ("tedarikci-yonetimi", "temel-kavramlar"), "r/contracts": ("tedarikci-yonetimi", "temel-kavramlar"),
     "r/catalog_items": ("tedarikci-yonetimi", "temel-kavramlar"), "schedule": ("tedarikci-yonetimi", "performans"),
+    "usage": ("tedarikci-yonetimi", "urun-hizmet-kullanimi"),
     "r/sla_definitions": ("tedarikci-yonetimi", "hizmet-seviyesi-sla"), "r/sla_measurements": ("tedarikci-yonetimi", "hizmet-seviyesi-sla"),
     "r/performance_events": ("tedarikci-yonetimi", "performans"), "r/performance_reviews": ("tedarikci-yonetimi", "performans"),
     "r/survey_templates": ("tedarikci-yonetimi", "anketler"), "r/survey_campaigns": ("tedarikci-yonetimi", "anketler"),

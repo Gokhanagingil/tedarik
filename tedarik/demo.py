@@ -24,6 +24,7 @@ from .demo_assurance import ASSURANCE_SECTIONS, AssuranceSections
 from .demo_datagov import DATAGOV_SECTIONS, DatagovSections
 from .demo_platform import SECTIONS as PLATFORM_SECTIONS, PlatformSections
 from .demo_volume import VOLUME_SECTIONS, VolumeSections
+from .modules.core import CONTRACT_WARNING_DAYS, contract_state
 from .schema import RESOURCES
 
 TAG = "Sentetik demo verisi"
@@ -206,6 +207,19 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
                                            "email": f"{first.lower()}.{last.lower()}@ornek.test".translate(str.maketrans("çğıöşüİ", "cgiosui")),
                                            "phone": f"+90 212 555 {r.randint(10, 99)} {r.randint(10, 99)}"})
             self.suppliers.append({"id": supplier_id, "tier": tier, "status": status, "item": item, "name": name})
+        # K-064 (FRM-AN-20): kritik ve önemli tedarikçilerin kritiklik dayanağı (ölçütler, puan, belirleyen)
+        basis = {"critical": (["critical_service", "personal_data", "system_access"], 7),
+                 "important": (["system_access", "hard_to_replace"], 4)}
+        for n, s in enumerate(self.suppliers):
+            if s["tier"] in basis and s["status"] != "prospect":
+                chosen, score = basis[s["tier"]]
+                self.db.execute("UPDATE tdr_suppliers SET tier_basis=?, tier_score=?, tier_assessed_at=?, "
+                                "tier_assessed_by=? WHERE id=?", (json.dumps(chosen), score, stamp(60 + n * 5),
+                                                                   "ayse.yilmaz", s["id"]))
+        # K-064 (FRM-AN-24): müşteriye sunulan hizmetin müşterisi Müşteri türündeki şirket kaydıdır
+        for n, customer in enumerate(("Demo Banka A.Ş.", "Örnek Sigorta A.Ş.", "Kurgu Perakende A.Ş.")):
+            self.add("companies", {"name": customer, "kind": "customer", "country": "Türkiye",
+                                   "tax_id": f"{4900000011 + n * 1111}", "description": TAG})
         # angajmanlar: her tedarikçinin ana hizmeti + kritik/önemli olanlarda ek hizmetler
         unit_for = {"Altyapı": "BTA", "Bulut": "BTA", "Bilgi güvenliği": "BGV", "Yazılım": "UYG", "Dış kaynak": "UYG",
                     "Bakım": "BTA", "Donanım": "BTA", "Telekom": "OPS", "Danışmanlık": "HKK", "Lojistik": "OPS",
@@ -240,11 +254,13 @@ class Seeder(PlatformSections, AssuranceSections, DatagovSections, VolumeSection
             if e["supplier"]["status"] == "prospect":
                 continue
             end = r.choice([-40, 25, 60, 85, 140, 220, 300, 400, 520, 700]) if k % 3 else r.randint(150, 900)
+            notice = r.choice([30, 60, 90])
+            # FRM-AN-29/31 (K-064): durum günlük işin vereceği durumdur (ihbar son günü − 90 gün uyarı ufku)
+            state = contract_state({"end_date": day(end), "notice_days": notice}, CONTRACT_WARNING_DAYS)
             self.add("contracts", {"code": f"SOZ-{k:03d}", "supplier_id": e["supplier"]["id"], "engagement_id": e["id"],
                                    "title": f"{e['item'][1]} hizmet sözleşmesi", "source_system": "sap",
                                    "external_id": f"4600{k:05d}", "start_date": day(e["start"]), "end_date": day(end),
-                                   "notice_days": r.choice([30, 60, 90]),
-                                   "status": "expired" if end < 0 else "active"})
+                                   "notice_days": notice, "status": state or "active"})
             if e["supplier"]["tier"] == "critical" and k % 2:
                 self.add("responsibilities", {"engagement_id": e["id"], "role": "service_owner", "raci": "A",
                                               "person": r.choice([u[1] for u in USERS[1:6]]),

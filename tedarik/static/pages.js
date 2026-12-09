@@ -151,8 +151,9 @@ PAGES.home = async function overview() {
     const tier = Object.fromEntries(sum.suppliers.by_tier.map(x => [x.key, x.count]));
     domain('Tedarikçi yönetimi', [
       metric('Tedarikçiler', fmt.num(sum.suppliers.total, 0), `${tier.critical || 0} kritik · ${tier.important || 0} önemli`, '', () => Router.go('r/suppliers')),
-      metric('90 gün içinde biten sözleşme', fmt.num(sum.contracts_ending_90d, 0), 'Yenileme veya çıkış kararı', sum.contracts_ending_90d ? 'warn' : 'good',
-        () => Router.go(`r/contracts?status=active&end_date__gte=${today()}&end_date__lte=${today(90)}`)),
+      metric('Süresi dolmak üzere sözleşme', fmt.num(sum.contracts.ending, 0),
+        `İhbar son gününe ${sum.contracts.warning_days} gün kala` + (sum.contracts.expired_open ? ` · ${sum.contracts.expired_open} bitişi geçmiş` : ''),
+        sum.contracts.expired_open ? 'bad' : sum.contracts.ending ? 'warn' : 'good', () => Router.go('r/contracts?status=expiring')),
       sum.sla_90d ? metric('SLA başarısı (son 3 ay)', sum.sla_90d.rate === null ? '—' : fmt.pct(sum.sla_90d.rate), `${sum.sla_90d.met} / ${sum.sla_90d.total} ölçüm`,
         sum.sla_90d.rate === null ? '' : sum.sla_90d.rate >= 95 ? 'good' : sum.sla_90d.rate >= 85 ? 'warn' : 'bad', () => Router.go('r/sla_measurements')) : null,
       metric('Sahibi olmayan tedarikçi', fmt.num(sum.suppliers.without_owner, 0), 'İlişki sahibi atanmalı', sum.suppliers.without_owner ? 'warn' : 'good', () => Router.go('r/suppliers?owner__null=1&status=active'))]);
@@ -225,6 +226,8 @@ const WORK_GROUPS = [
   ['reviews_draft', 'Taslak performans değerlendirmelerim', 'performance_reviews', r => [r.return_note ? pill('İade edildi', 'warn') : pill('Taslak', 'neutral'), r.return_note ? h('span', {class: 'chip', text: String(r.return_note).slice(0, 80)}) : null], null],
   ['reviews_due', 'Değerlendirme vadesi gelen tedarikçilerim', 'suppliers', r => [display('suppliers', 'tier', r.tier), r.never ? pill('Hiç değerlendirilmedi', 'warn') : null], 'due_date'],
   ['engagements', 'Gözden geçirmem gereken angajmanlar', 'engagements', r => [display('engagements', 'criticality', r.criticality), r.end_date && r.due_date === r.end_date ? pill('Bitiş yaklaşıyor', 'warn') : pill('Dönemsel gözden geçirme', 'neutral')], 'due_date'],
+  ['contracts', 'Bitişi veya ihbar süresi yaklaşan sözleşmeler', 'contracts', r => [h('span', {class: 'chip', text: r.supplier}), r.due_state === 'expired' ? pill('Süresi doldu ' + fmt.date(r.end_date), 'bad')
+    : pill('Bitiş ' + fmt.date(r.end_date) + (r.notice_days ? ` · ihbar ${r.notice_days} gün` : ''), 'warn')], 'due_date'],
   ['controls', 'Sahibi olduğum kontroller', 'controls', () => [], null],
 ];
 PAGES['my-work'] = async function myWork() {
@@ -349,6 +352,34 @@ PAGES.health = async function healthPage(parts, params) {
       : h('p', {class: 'muted small', text: 'Henüz günlük puan yok. İlk puan, sabah çalışan iç otomatik kontrol işiyle kaydedilir.'})) : null;
   content(summary, trend, list);
   if (opened) list.querySelector('.items:not(.hidden)')?.scrollIntoView({block: 'center'});
+};
+
+// ------------------------------------------------------------------ ürün/hizmet kullanımı (FRM-AN-04)
+/** Hangi ürün/hizmeti kimden alıyoruz, hangi birim alıyor, kimler kullanıyor, kime sunuluyor. Ekran ve Excel aynı sorgudan gelir. */
+PAGES.usage = async function usagePage(parts, params) {
+  const status = params.get('status') || 'open'; const q = (params.get('q') || '').trim();
+  const query = `status=${encodeURIComponent(status)}${q ? '&q=' + encodeURIComponent(q) : ''}`;
+  setPage('Ürün/hizmet kullanımı', 'Hangi ürün veya hizmeti hangi tedarikçiden, hangi birim alıyor; başka hangi birimler kullanıyor ve kime sunuluyor.',
+    [btn('Excel indir', () => download('reports/usage?format=xlsx&' + query, 'urun-hizmet-kullanimi.xlsx'), 'secondary', {title: 'Filtrelenmiş listeyi Excel olarak indir'})]);
+  const data = await api('reports/usage?' + query);
+  const states = [['open', 'Süren angajmanlar'], ['all', 'Tümü'], ...(META.field('engagements', 'status')?.options || []).map(o => [o.value, o.label])];
+  const pick = h('select', {class: 'compact', id: 'usageStatus', 'aria-label': 'Angajman durumu'}, states.map(([v, l]) => h('option', {value: v, text: l, selected: v === status})));
+  const text = h('input', {class: 'searchbar', id: 'usageQ', type: 'search', value: q, placeholder: 'Ara: ürün, firma, birim, müşteri', autocomplete: 'off', 'aria-label': 'Listede ara'});
+  const go = () => Router.go(`usage?status=${encodeURIComponent(pick.value)}${text.value.trim() ? '&q=' + encodeURIComponent(text.value.trim()) : ''}`);
+  const form = h('form', {class: 'toolbar', onsubmit: e => { e.preventDefault(); go(); }},
+    h('div', {class: 'filters'}, text, pick, h('button', {type: 'submit', class: 'btn secondary small', text: 'Ara'})));
+  pick.addEventListener('change', go);
+  const count = key => new Set(data.map(r => r[key])).size;
+  const table = data.length ? h('div', {class: 'tablewrap'}, h('table', {}, h('thead', {}, h('tr', {}, ['Ürün / hizmet', 'Tedarikçi', 'Angajman', 'Satın alan birim', 'Kullanan birimler', 'Faydalanan', 'Kritiklik', 'Durum'].map(t => h('th', {text: t})))),
+    h('tbody', {}, data.map(r => h('tr', {},
+      h('td', {class: 'cell-primary'}, r.item_name, h('span', {class: 'cell-sub', text: [r.item_code, r.kind ? META.option('catalog_items', 'kind', r.kind) : null].filter(Boolean).join(' · ')})),
+      h('td', {}, h('span', {text: r.supplier_name}), h('span', {class: 'cell-sub', text: r.supplier_code})),
+      h('td', {}, h('a', {href: '#/r/engagements/' + r.engagement_id, text: r.engagement_code})),
+      h('td', {text: r.buyer_unit}), h('td', {class: 'small', text: r.user_units || '—'}),
+      h('td', {text: META.option('engagements', 'beneficiary', r.beneficiary) + (r.customer_name ? ' · ' + r.customer_name : '')}),
+      h('td', {}, display('engagements', 'criticality', r.criticality)), h('td', {}, display('engagements', 'status', r.status)))))))
+    : empty('Kayıt yok', q ? 'Aramayı değiştirin veya durum filtresini "Tümü" yapın.' : 'Angajman kaydı yok.');
+  content(h('div', {class: 'panel'}, form, h('p', {class: 'muted small', text: `${data.length} angajman · ${count('item_code')} ürün/hizmet · ${count('supplier_code')} tedarikçi`}), table));
 };
 
 // ------------------------------------------------------------------ risk panosu

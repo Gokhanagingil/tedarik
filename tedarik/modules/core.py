@@ -5,7 +5,8 @@ firms.py). "Hangi birim, hangi ürün/hizmeti, kimin için,
 kimin sahipliğinde alıyor" bilgisi Angajman kaydında durur. Performans, anket ve risk angajmana bağlanır.
 """
 import json
-from datetime import date
+import re
+from datetime import date, timedelta
 from pathlib import Path
 
 from .. import audit, auth as authz, crud
@@ -201,7 +202,7 @@ COMPANIES = Resource("companies", "Şirketler", {
     enums={"kind": ("own", "customer")})     # K-018: riskler şirkete bağlıdır (kendi şirketimiz / müşterimiz)
 # K-044: müşteri şirketi (ve tedarikçimiz de olan grup şirketi) firma ana kaydına bağlanır (firm_id).
 
-Resource("org_units", "Birimler", {
+ORG_UNITS = Resource("org_units", "Birimler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "parent_id": fk("org_units", False),
     "manager": "TEXT", "active": ACTIVE}, module=M, write="admin", machine="r", code_prefix="BRM",
     search=("code", "name"))
@@ -346,14 +347,48 @@ PROCESS_CATEGORIES.before_save = _category_rules
 PROCESS_FLOWS.before_save = _flow_rules
 PROCESSES.before_save = _process_rules
 
-Resource("supplier_types", "Tedarikçi Tipleri", {
+SUPPLIER_TYPES = Resource("supplier_types", "Tedarikçi Tipleri", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "description": "TEXT", "active": ACTIVE},
     module=M, write="admin", machine="r", code_prefix="TIP")
 
-Resource("catalog_items", "Ürün ve Hizmetler", {
+CATALOG_ITEMS = Resource("catalog_items", "Ürün ve Hizmetler", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "kind": "TEXT NOT NULL DEFAULT 'service'",
     "category": "TEXT", "description": "TEXT", "active": ACTIVE},
     module=M, enums={"kind": ("product", "service")}, machine="r", code_prefix="URN")
+
+
+def _org_unit_rules(db, data, current, principal):
+    """FRM-AN-01 (K-064): birim hiyerarşisi döngü kuramaz (süreç ve kategorideki kuralla aynı)."""
+    if data.get("parent_id") is not None:
+        _no_cycle(db, "tdr_org_units", current, data["parent_id"],
+                  "parent_id: Birim kendisinin veya alt biriminin altına bağlanamaz")
+
+
+def unique_name(table, label):
+    """FRM-AN-05 (K-064): ad Türkçe harf katlamalı tekildir ('Bulut Hizmeti' = 'BULUT HİZMETİ'); içe aktarım adı
+    doğal anahtar kabul ettiği için çift ad eşleşmeyi belirsizleştirir. Var olan çift adlar değiştirilmeden kalır."""
+    def rule(db, data, current, principal):
+        if "name" not in data:
+            return
+        name = " ".join(str(data.get("name") or "").split())
+        if not name:
+            raise crud.Invalid(f"name: {label} adı boş olamaz")
+        data["name"] = name
+        if current is not None and fold(name) == fold(current.get("name")):
+            return
+        db.lock("name:" + table)
+        dup = one(db, f"SELECT code, active FROM {table} WHERE tdr_fold(name)=? AND id<>?",
+                  (fold(name), current["id"] if current else 0))
+        if dup:
+            raise crud.Invalid(f"name: Bu adla kayıtlı {label} var ({dup['code']}"
+                               + ("); aynı kaydı kullanın" if dup["active"] else
+                                  ", pasif); yeni kayıt açmak yerine o kaydı yeniden etkinleştirin"))
+    return rule
+
+
+ORG_UNITS.before_save = _org_unit_rules
+SUPPLIER_TYPES.before_save = unique_name("tdr_supplier_types", "tedarikçi tipi")
+CATALOG_ITEMS.before_save = unique_name("tdr_catalog_items", "ürün / hizmet")
 
 # K-044: firma ana kaydı. Tablo ve uç nokta adı (suppliers) tarihsel olarak korunur; kayıt bir firmadır ve firmayla
 # birden çok ilişki kurulur (firms.py). Durum, kritiklik ve segment firmanın tedarikçi ilişkisini anlatır. Yeni
@@ -362,8 +397,14 @@ SUPPLIERS = Resource("suppliers", "Firmalar", {
     "code": "TEXT NOT NULL UNIQUE", "name": "TEXT NOT NULL", "tax_id": "TEXT UNIQUE", "country": "TEXT",
     "city": "TEXT", "website": "TEXT", "status": "TEXT NOT NULL DEFAULT 'active'",
     "tier": "TEXT NOT NULL DEFAULT 'standard'", "segment": "TEXT", "owner": "TEXT", "description": "TEXT",
-    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP", "relation_kinds": "TEXT"},
+    "created_at": "TIMESTAMP NOT NULL", "updated_at": "TIMESTAMP", "relation_kinds": "TEXT",
+    # K-064: yaşam döngüsü gerekçesi (FRM-AN-18), kritiklik dayanağı (FRM-AN-20), birleştirme (FRM-AN-14)
+    "status_reason": "TEXT", "status_changed_at": "TIMESTAMP", "status_changed_by": "TEXT",
+    "tier_basis": "TEXT", "tier_score": "INTEGER", "tier_reason": "TEXT", "tier_assessed_at": "TIMESTAMP",
+    "tier_assessed_by": "TEXT", "merged_into_id": fk("suppliers", False)},
     module=M, search=("code", "name", "tax_id"), machine="r", code_prefix="FRM",
+    readonly=("status_changed_at", "status_changed_by", "tier_basis", "tier_score", "tier_reason", "tier_assessed_at",
+              "tier_assessed_by", "merged_into_id"),
     enums={"status": ("prospect", "active", "suspended", "offboarding", "terminated"),
            "tier": ("critical", "important", "standard"),
            "segment": ("strategic", "leverage", "bottleneck", "routine")},
@@ -374,15 +415,16 @@ Resource("supplier_type_map", "Tedarikçi-Tip Eşlemesi", {
     "supplier_id": fk("suppliers", cascade=True), "type_id": fk("supplier_types", cascade=True)},
     module=M, unique=(("supplier_id", "type_id"),), api=(), search=())
 
-Resource("supplier_contacts", "Tedarikçi İlgili Kişileri", {
+CONTACTS = Resource("supplier_contacts", "Tedarikçi İlgili Kişileri", {
     "supplier_id": fk("suppliers"), "name": "TEXT NOT NULL", "role": "TEXT", "email": "TEXT", "phone": "TEXT",
     "is_primary": "INTEGER NOT NULL DEFAULT 0"}, module=M, search=("name", "email"))
 
-Resource("source_refs", "Kaynak Sistem Eşlemeleri", {
+SOURCE_SYSTEMS = ("sap", "crm", "outsourcing", "servicenow", "manual")
+SOURCE_REFS = Resource("source_refs", "Kaynak Sistem Eşlemeleri", {
     "supplier_id": fk("suppliers"), "source_system": "TEXT NOT NULL", "external_id": "TEXT NOT NULL",
     "external_name": "TEXT", "last_seen_at": "TIMESTAMP"},
     module=M, unique=(("source_system", "external_id"),), search=("external_id", "external_name"), machine="r",
-    enums={"source_system": ("sap", "crm", "outsourcing", "servicenow", "manual")})
+    enums={"source_system": SOURCE_SYSTEMS})
 
 ENGAGEMENTS = Resource("engagements", "Angajmanlar", {
     "code": "TEXT NOT NULL UNIQUE", "supplier_id": fk("suppliers"), "catalog_item_id": fk("catalog_items"),
@@ -409,18 +451,69 @@ Resource("responsibilities", "Sorumluluklar", {
     enums={"role": ("relationship_owner", "contract_owner", "service_owner", "technical_owner", "security",
                     "finance", "legal", "other"), "raci": ("R", "A", "C", "I")})
 
-Resource("contracts", "Sözleşme Referansları", {
+CONTRACTS = Resource("contracts", "Sözleşme Referansları", {
     "code": "TEXT NOT NULL UNIQUE", "supplier_id": fk("suppliers"), "engagement_id": fk("engagements", False),
     "title": "TEXT NOT NULL", "source_system": "TEXT", "external_id": "TEXT", "start_date": "DATE",
     "end_date": "DATE", "notice_days": "INTEGER", "status": "TEXT NOT NULL DEFAULT 'active'"},
     module=M, search=("code", "title"), machine="r", code_prefix="SOZ",
-    enums={"status": ("draft", "active", "expiring", "expired", "terminated")})
+    enums={"status": ("draft", "active", "expiring", "expired", "terminated"),
+           "source_system": SOURCE_SYSTEMS})     # FRM-AN-34: eşlemeyle aynı seçim listesi
+
+
+def active_master(db, data, current, checks):
+    """FRM-AN-03 (K-064): yeni bağda (yeni kayıt veya değişen alan) pasif ana veri seçilemez; var olan bağ korunur.
+    checks: (alan, tablo, Türkçe ad) üçlüleri."""
+    for key, table, label in checks:
+        value = data.get(key)
+        if value and (current is None or value != current.get(key)):
+            row = one(db, f"SELECT code, name, active FROM {table} WHERE id=?", (value,))
+            if row and not row["active"]:
+                raise crud.Invalid(f"{key}: {label} pasif ({row['code']} {row['name']}); yeni bağda yalnızca etkin kayıt "
+                                   "seçilir")
+
+
+def _customer_rules(db, data, current, merged):
+    """FRM-AN-24 (K-064): müşteriye sunulan hizmette müşteri, Müşteri türündeki şirket kaydıdır; müşteri adı şirketten
+    gelir. Şirket seçilmezse ad Müşteri türündeki tek şirketle eşleşirse bağlanır. Şirket zorunluluğu
+    `engagement.customer_company_required` parametresindedir (kapalıysa yalnızca müşteri adı istenir)."""
+    keys = {"beneficiary", "customer_company_id", "customer_name"}
+    if merged.get("beneficiary") != "customer" or (current is not None and not keys & set(data)):
+        return
+    company_id = merged.get("customer_company_id")
+    if company_id:
+        company = one(db, "SELECT code, name, kind, active FROM tdr_companies WHERE id=?", (company_id,))
+        if company and company["kind"] != "customer":
+            raise crud.Invalid("customer_company_id: Müşteri şirket olarak yalnızca Müşteri türündeki şirket seçilir "
+                               f"({company['code']} kendi şirketimiz)")
+        if company and not company["active"] and (current is None or company_id != current.get("customer_company_id")):
+            raise crud.Invalid(f"customer_company_id: Müşteri şirket pasif ({company['code']}); etkin bir şirket seçin")
+        if company and merged.get("customer_name") != company["name"]:
+            data["customer_name"] = merged["customer_name"] = company["name"]
+        return
+    name = " ".join(str(merged.get("customer_name") or "").split())
+    found = rows(db, "SELECT id, name FROM tdr_companies WHERE kind='customer' AND active=1 AND tdr_fold(name)=?",
+                 (fold(name),)) if name else []
+    if len(found) == 1:
+        data["customer_company_id"], data["customer_name"] = found[0]["id"], found[0]["name"]
+        return
+    if policy(db, "engagement.customer_company_required", True) is not False:
+        raise crud.Invalid("customer_company_id: Müşteriye sunulan hizmette Müşteri şirket seçilmelidir (Şirketler "
+                           "ekranındaki Müşteri türündeki kayıt; yoksa önce şirketi açın). Müşteri adı şirketten "
+                           "doldurulur (engagement.customer_company_required)")
+    if not name:
+        raise crud.Invalid("customer_name: Müşteriye sunulan hizmette Müşteri adı veya Müşteri şirket zorunludur")
 
 
 def _engagement_rules(db, data, current, principal):
     merged = {**(current or {}), **data}
-    if merged.get("beneficiary") == "customer" and not merged.get("customer_name"):
-        raise crud.Invalid("Müşteriye sunulan hizmette customer_name zorunludur")
+    _customer_rules(db, data, current, merged)
+    active_master(db, data, current, (("org_unit_id", "tdr_org_units", "Birim"),
+                                      ("catalog_item_id", "tdr_catalog_items", "Ürün / hizmet"),
+                                      ("process_id", "tdr_processes", "Süreç")))
+    if data.get("status") == "ended" and not merged.get("end_date"):         # FRM-AN-23: sona erdiği gün
+        data["end_date"] = merged["end_date"] = date.today().isoformat()
+    if merged.get("start_date") and merged.get("end_date") and str(merged["end_date"]) < str(merged["start_date"]):
+        raise crud.Invalid("end_date: Bitiş tarihi başlangıç tarihinden önce olamaz")
     if not merged.get("review_date") and (merged.get("status") or "active") in REVIEWABLE:     # varsayılan: active
         data["review_date"] = next_engagement_review(db, merged.get("criticality"))
     supplier_id = data.get("supplier_id")
@@ -554,6 +647,123 @@ RESOURCES["responsibilities"].before_save = _responsibility_rules
 RESOURCES["responsibilities"].scope = engagement_or_supplier
 
 
+# ---- sözleşme, ilgili kişi ve kaynak sistem eşlemesi kuralları (K-064)
+
+def _contract_rules(db, data, current, principal):
+    """FRM-AN-30: bitiş başlangıçtan önce olamaz; seçilen angajman sözleşmenin firmasına ait olmalı. İhbar süresi
+    negatif olamaz (FRM-AN-31: uyarı tarihi bitiş − ihbar süresinden hesaplanır)."""
+    merged = {**(current or {}), **data}
+    if merged.get("start_date") and merged.get("end_date") and str(merged["end_date"]) < str(merged["start_date"]):
+        raise crud.Invalid("end_date: Bitiş tarihi başlangıç tarihinden önce olamaz")
+    if data.get("notice_days") is not None and not 0 <= data["notice_days"] <= 3650:
+        raise crud.Invalid("notice_days: Fesih ihbar süresi 0–3650 gün olmalı")
+    if merged.get("engagement_id") and (current is None or {"engagement_id", "supplier_id"} & set(data)):
+        engagement = one(db, "SELECT code, supplier_id FROM tdr_engagements WHERE id=?", (merged["engagement_id"],))
+        if engagement and engagement["supplier_id"] != merged.get("supplier_id"):
+            raise crud.Invalid(f"engagement_id: Seçilen angajman ({engagement['code']}) başka bir firmaya ait; sözleşme "
+                               "yalnızca aynı firmanın angajmanına bağlanır")
+
+
+EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s.]{2,}")
+
+
+def _contact_rules(db, data, current, principal):
+    """FRM-AN-34: e-posta biçimi denetlenir; birincil kişi firma başına tektir (yenisi seçilince öncekinin işareti
+    kalkar, `_contact_saved`)."""
+    if data.get("email"):
+        data["email"] = str(data["email"]).strip()
+        if not EMAIL.fullmatch(data["email"]):
+            raise crud.Invalid("email: E-posta adresi geçerli biçimde olmalı (ör. ad.soyad@firma.com.tr)")
+
+
+def _contact_saved(db, record_id, data, current, principal):
+    merged = {**(current or {}), **data}
+    if not data.get("is_primary"):
+        return
+    for other in rows(db, "SELECT id FROM tdr_supplier_contacts WHERE supplier_id=? AND is_primary=1 AND id<>?",
+                      (merged["supplier_id"], record_id)):
+        db.execute("UPDATE tdr_supplier_contacts SET is_primary=0 WHERE id=?", (other["id"],))
+        if principal is not None:
+            audit.log(db, principal, "UPDATE", CONTACTS.name, other["id"],
+                      {"is_primary": 0, "reason": "firmada başka kişi birincil seçildi"})
+
+
+def _source_ref_rules(db, data, current, principal):
+    """FRM-AN-35: eşlemenin firması düzenleme formundan değişmez; gerekçeli ve denetim izli Taşı işlemi kullanılır.
+    Harici kimlik boşluklardan arındırılır."""
+    if current is not None and "supplier_id" in data and data["supplier_id"] != current["supplier_id"]:
+        raise crud.Invalid("supplier_id: Eşleme başka firmaya Taşı işlemiyle aktarılır (gerekçe ve denetim izi)")
+    if data.get("external_id") is not None:
+        data["external_id"] = str(data["external_id"]).strip()
+        if not data["external_id"]:
+            raise crud.Invalid("external_id: Harici kimlik boş olamaz")
+
+
+CONTRACTS.before_save = _contract_rules
+CONTACTS.before_save = _contact_rules
+CONTACTS.after_insert = lambda db, record_id, data, principal: _contact_saved(db, record_id, data, None, principal)
+CONTACTS.after_update = _contact_saved
+SOURCE_REFS.before_save = _source_ref_rules
+for _res in (CONTRACTS, CONTACTS, SOURCE_REFS):
+    firms.open_firm_rule(_res)
+CONTRACT_WARNING_DAYS = 90
+CONTRACT_OPEN = ("active", "expiring")
+
+
+def contract_dates(contract, warning_days):
+    """FRM-AN-31 (K-064): ihbar son günü = bitiş − ihbar süresi; uyarı başlangıcı = ihbar son günü − uyarı ufku
+    (`contract.warning_days`). Bitişi olmayan sözleşmede None."""
+    if not contract.get("end_date"):
+        return None, None
+    end = date.fromisoformat(str(contract["end_date"])[:10])
+    deadline = end - timedelta(days=int(contract.get("notice_days") or 0))
+    return deadline, deadline - timedelta(days=int(warning_days))
+
+
+def contract_state(contract, warning_days, today=None):
+    """Tarihe göre olması gereken durum: 'expired' (bitiş geçti), 'expiring' (uyarı penceresinde) veya None."""
+    today = today or date.today()
+    deadline, warn_from = contract_dates(contract, warning_days)
+    if deadline is None:
+        return None
+    if date.fromisoformat(str(contract["end_date"])[:10]) < today:
+        return "expired"
+    return "expiring" if today >= warn_from else None
+
+
+def contract_warning_days(db):
+    value = policy(db, "contract.warning_days", CONTRACT_WARNING_DAYS)
+    return value if type(value) is int and value > 0 else CONTRACT_WARNING_DAYS
+
+
+def contracts_due(db, supplier_id=None):
+    """Uyarı penceresindeki veya bitişi geçmiş, kapanmamış (Aktif / Süresi doluyor) sözleşmeler; ihbar son günü ve
+    uyarı başlangıcıyla. Pano, takvim, İşlerim, Firma 360, otomatik kontrol ve günlük iş aynı hesabı kullanır."""
+    days = contract_warning_days(db)
+    sql = ("SELECT k.*, s.name AS supplier_name, s.owner AS firm_owner, e.business_owner FROM tdr_contracts k "
+           "JOIN tdr_suppliers s ON s.id=k.supplier_id LEFT JOIN tdr_engagements e ON e.id=k.engagement_id "
+           "WHERE k.status IN ('active','expiring') AND k.end_date IS NOT NULL")
+    out = []
+    for k in rows(db, sql + (" AND k.supplier_id=?" if supplier_id else "") + " ORDER BY k.end_date",
+                  (supplier_id,) if supplier_id else ()):
+        state = contract_state(k, days)
+        if state:
+            deadline, warn_from = contract_dates(k, days)
+            out.append({**k, "due_state": state, "notice_deadline": deadline.isoformat(),
+                        "warn_from": warn_from.isoformat()})
+    return out
+
+
+def contract_owners(db, contract):
+    """Sözleşmenin sorumluları: sözleşme sorumlusu (RACI, angajmanda veya firmada), angajmanın iş sahibi ve firmanın
+    ilişki sahibi."""
+    found = {r["person"] for r in rows(db, """SELECT person FROM tdr_responsibilities WHERE role='contract_owner' AND
+        ((engagement_id IS NOT NULL AND engagement_id=?) OR (supplier_id=? AND engagement_id IS NULL))""",
+                                       (contract.get("engagement_id") or 0, contract["supplier_id"]))}
+    found |= {contract.get("business_owner"), contract.get("firm_owner")}
+    return sorted(p for p in found if p)
+
+
 def _ids(body, key):
     ids = body[key]
     if not isinstance(ids, list) or any(type(i) is not int for i in ids):
@@ -585,6 +795,12 @@ def supplier_context(c):
         result["relations"] = []
     if not _may_read(c.principal, "companies"):
         result["companies"] = []
+    days = contract_warning_days(c.db)
+    for k in result["contracts"]:               # FRM-AN-29/31: tarihe göre olması gereken durum ve ihbar son günü
+        deadline, warn_from = contract_dates(k, days)
+        k["due_state"] = contract_state(k, days) if k["status"] in CONTRACT_OPEN else None
+        k["notice_deadline"] = deadline.isoformat() if deadline else None
+    result.update(firm_ops.context_extras(c.db, result, c.principal))
     return result
 
 
@@ -596,29 +812,81 @@ def _may_read(principal, name):
     return True
 
 
-def _replace_map(c, res, table, parent_col, child_col, key):
+def _replace_map(c, res, table, parent_col, child_col, key, child_table, child_label):
+    """Eşleme listesini yenisiyle değiştirir. FRM-AN-03: yeni eklenen öğe pasif olamaz (var olan bağ korunur).
+    FRM-AN-26: denetim izinde önceki ve yeni liste ile eklenen/çıkarılanlar birlikte tutulur."""
     authz.check(c.principal, res, "write")
     parent = c.params["id"]
-    crud.check_scope(c.db, res, c.principal, crud.get(c.db, res, parent))
-    ids = _ids(c.body, key)
+    record = crud.get(c.db, res, parent)
+    crud.check_scope(c.db, res, c.principal, record)
+    if res is SUPPLIERS:
+        firms.require_open_firm(c.db, record["id"], "id")
+    ids = list(dict.fromkeys(_ids(c.body, key)))
+    before = [r[child_col] for r in rows(c.db, f"SELECT {child_col} FROM {table} WHERE {parent_col}=? ORDER BY {child_col}",
+                                         (parent,))]
+    added, removed = [i for i in ids if i not in before], [i for i in before if i not in ids]
+    if added:
+        marks = ",".join("?" * len(added))
+        found = rows(c.db, f"SELECT id, code, name, active FROM {child_table} WHERE id IN ({marks})", tuple(added))
+        if len(found) != len(added):
+            raise crud.Invalid(f"{key}: listede bulunmayan {child_label} var")
+        inactive = [f"{r['code']} {r['name']}" for r in found if not r["active"]]
+        if inactive:
+            raise crud.Invalid(f"{key}: Pasif {child_label} yeni bağa eklenemez: " + ", ".join(inactive))
     c.db.execute(f"DELETE FROM {table} WHERE {parent_col}=?", (parent,))
     for item in ids:
         c.db.execute(f"INSERT INTO {table} ({parent_col}, {child_col}) VALUES (?,?) ON CONFLICT DO NOTHING", (parent, item))
-    audit.log(c.db, c.principal, "MAP", res.name, parent, {key: ids})
+    audit.log(c.db, c.principal, "MAP", res.name, parent,
+              {"önceki": {key: before}, "yeni": {key: ids}, "eklenen": added, "çıkarılan": removed})
     return {"id": parent, key: ids}
 
 
+USAGE_COLUMNS = (("item_code", "Ürün / hizmet kodu"), ("item_name", "Ürün / hizmet"), ("kind", "Tür"),
+                 ("supplier_code", "Firma kodu"), ("supplier_name", "Tedarikçi"), ("tier", "Kritiklik seviyesi"),
+                 ("engagement_code", "Angajman"), ("buyer_unit", "Satın alan birim"), ("user_units", "Kullanan birimler"),
+                 ("beneficiary", "Faydalanan"), ("customer_name", "Müşteri adı"), ("criticality", "Kritiklik"),
+                 ("business_owner", "İş sahibi"), ("status", "Durum"), ("start_date", "Başlangıç"), ("end_date", "Bitiş"))
+
+
 def usage_report(c):
-    """Hangi ürün/hizmeti kimden alıyoruz, hangi birim alıyor, hangi birimler kullanıyor, kime sunuluyor."""
+    """Hangi ürün/hizmeti kimden alıyoruz, hangi birim alıyor, hangi birimler kullanıyor, kime sunuluyor.
+    FRM-AN-04 (K-064): ekran ve Excel çıktısı aynı sorgudan; `status=open` süren angajmanlar, `q` ürün/firma araması."""
     authz.check(c.principal, ENGAGEMENTS, "read")
-    return rows(c.db, f"""SELECT i.code AS item_code, i.name AS item_name, i.kind, s.code AS supplier_code,
-        s.name AS supplier_name, s.tier, u.name AS buyer_unit, e.beneficiary, e.customer_name, e.criticality,
-        e.business_owner, e.status,
+    where, args = [], []
+    if c.query.get("status") == "open":
+        where.append("e.status IN ('planned','active','ending')")
+    elif c.query.get("status") in ENGAGEMENTS.enums["status"]:
+        where.append("e.status=?")
+        args.append(c.query["status"])
+    text = str(c.query.get("q") or "").strip()[:100]
+    if text:
+        where.append("(tdr_fold(i.name) LIKE ? OR tdr_fold(s.name) LIKE ? OR tdr_fold(u.name) LIKE ? "
+                     "OR tdr_fold(COALESCE(e.customer_name, '')) LIKE ?)")
+        args += [f"%{fold(text)}%"] * 4
+    data = rows(c.db, f"""SELECT i.code AS item_code, i.name AS item_name, i.kind, s.code AS supplier_code,
+        s.name AS supplier_name, s.tier, e.id AS engagement_id, e.code AS engagement_code, u.name AS buyer_unit,
+        e.beneficiary, e.customer_name, e.criticality, e.business_owner, e.status, e.start_date, e.end_date,
         (SELECT {c.db.group_concat('x.name', '; ')} FROM tdr_engagement_users eu JOIN tdr_org_units x ON x.id=eu.org_unit_id
           WHERE eu.engagement_id=e.id) AS user_units
         FROM tdr_engagements e JOIN tdr_catalog_items i ON i.id=e.catalog_item_id
         JOIN tdr_suppliers s ON s.id=e.supplier_id JOIN tdr_org_units u ON u.id=e.org_unit_id
-        ORDER BY i.name, s.name""")
+        {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY i.name, s.name, e.code""", tuple(args))
+    if c.query.get("format") != "xlsx":
+        return data
+    authz.require_human(c.principal)
+    from collections import OrderedDict
+    from ..labels import choice
+    from .transfer import _xlsx_reply
+    enum_of = {"kind": "catalog_items", "tier": "suppliers", "beneficiary": "engagements", "criticality": "engagements",
+               "status": "engagements"}
+    names = {p["username"]: p["display_name"] for p in people.directory(c.db)}
+    table = [[label for _, label in USAGE_COLUMNS]]
+    for r in data:
+        table.append([choice(enum_of[k], k, r[k]) if k in enum_of and r[k] else
+                      names.get(r[k], r[k]) if k == "business_owner" else r[k] for k, _ in USAGE_COLUMNS])
+    audit.log(c.db, c.principal, "EXPORT", "usage_report", None,
+              {"rows": len(data), "status": c.query.get("status"), "q": text or None})
+    return _xlsx_reply(OrderedDict([("Ürün-hizmet kullanımı", table)]), "urun-hizmet-kullanimi.xlsx")
 
 
 # ------------------------------------------------------------------ yol haritası (K-028)
@@ -710,14 +978,26 @@ def similar_suppliers(c):
     return {"items": firms.similar_firms(c.db, name, exclude)}
 
 
+def engagement_users(c):
+    """Angajmanı kullanan birimlerin güncel listesi (FRM-AN-03): düzenleme ekranı var olan bağları işaretli açar."""
+    authz.check(c.principal, ENGAGEMENTS, "read")
+    record = crud.get(c.db, ENGAGEMENTS, c.params["id"])
+    ids = [r["org_unit_id"] for r in rows(c.db, "SELECT org_unit_id FROM tdr_engagement_users WHERE engagement_id=? "
+                                                "ORDER BY org_unit_id", (record["id"],))]
+    return {"id": record["id"], "org_unit_ids": ids}
+
+
 def register(app):
     app.route("GET", API + "/roadmap", roadmap)
     app.route("GET", API + "/suppliers/similar", similar_suppliers)
     app.route("GET", API + "/suppliers/{id}/context", supplier_context)
     app.route("POST", API + "/suppliers/{id}/types", lambda c: _replace_map(
-        c, SUPPLIERS, "tdr_supplier_type_map", "supplier_id", "type_id", "type_ids"))
+        c, SUPPLIERS, "tdr_supplier_type_map", "supplier_id", "type_id", "type_ids", "tdr_supplier_types",
+        "tedarikçi tipi"))
+    app.route("GET", API + "/engagements/{id}/users", engagement_users)
     app.route("POST", API + "/engagements/{id}/users", lambda c: _replace_map(
-        c, ENGAGEMENTS, "tdr_engagement_users", "engagement_id", "org_unit_id", "org_unit_ids"))
+        c, ENGAGEMENTS, "tdr_engagement_users", "engagement_id", "org_unit_id", "org_unit_ids", "tdr_org_units",
+        "birim"))
     app.route("GET", API + "/reports/usage", usage_report)
     app.route("POST", API + "/engagements/{id}/review", review_engagement)
     app.route("GET", API + "/people", people_directory)
@@ -725,11 +1005,39 @@ def register(app):
     integrations.register(app)
     operations.register(app)
     platform_access.register(app)
+    firm_ops.register(app)
 
 
 STARTER_TYPES = ("Donanım", "Yazılım ve Lisans", "Bulut Hizmeti", "Danışmanlık", "Dış Kaynak Personel",
                  "Bakım ve Destek", "Telekom", "Tesis ve Veri Merkezi")
 
+
+# K-064: tedarikçi yaşam döngüsü, çıkış ve kritiklik dayanağı önerileri (Politika Parametreleri'nden değişir)
+SUPPLIER_STATUSES = ("prospect", "active", "suspended", "offboarding", "terminated")
+STATUS_TRANSITIONS = {"prospect": ("active", "terminated"), "active": ("suspended", "offboarding"),
+                      "suspended": ("active", "offboarding"), "offboarding": ("active", "terminated"),
+                      "terminated": ("prospect",)}
+STATUS_REASON_DEFAULT = ("suspended", "offboarding", "terminated")
+ACTIVATION_REQUIREMENTS = {"owner": "İlişki sahibi atanmış", "tier_basis": "Kritiklik dayanağı belirlenmiş",
+                           "risk": "Değerlendirilmiş risk kaydı var", "contract": "Taslak veya etkin sözleşme var",
+                           "dpa": "Kişisel veri işleyen firmada veri işleme sözleşmesi imzalı"}
+ACTIVATION_DEFAULT = ("owner", "tier_basis")
+STATUS_APPROVAL_DEFAULT = ("terminated",)
+OFFBOARDING_CHECKLIST = (
+    {"key": "access_revoked", "label": "Sistem, tesis ve uzaktan erişim yetkileri kapatıldı"},
+    {"key": "data_returned", "label": "Kurum verisi iade edildi veya imha tutanağı alındı"},
+    {"key": "assets_returned", "label": "Zimmetli varlıklar (cihaz, kart, belge) iade alındı"},
+    {"key": "handover_done", "label": "Hizmet devri ve bilgi aktarımı tamamlandı"})
+TIER_CRITERIA = {
+    "criteria": [
+        {"key": "critical_service", "label": "Kritik iş sürecini veya müşteriye sunulan hizmeti destekler", "points": 3},
+        {"key": "personal_data", "label": "Kişisel veya gizli veri işler ya da saklar", "points": 2},
+        {"key": "system_access", "label": "Sistemlerimize, ağımıza veya tesislerimize erişimi var", "points": 2},
+        {"key": "hard_to_replace", "label": "Kısa sürede değiştirilemez (tek veya az kaynak)", "points": 2},
+        {"key": "regulated", "label": "Hizmet düzenleyici yükümlülük kapsamında (BDDK, KVKK, SPK...)", "points": 2},
+        {"key": "high_spend", "label": "Yıllık harcama kurum eşiğinin üzerinde", "points": 1}],
+    "thresholds": {"critical": 6, "important": 3},
+    "engagement_floor": {"critical": "critical", "high": "important"}}
 
 FLAG_DAYS = {"never_logged_in": 14, "temp_password": 7, "expiring": 30}
 HEALTH_THRESHOLDS = {"finding_no_action_days": 14, "core_process_audit_months": 12}
@@ -779,6 +1087,37 @@ DEFAULT_POLICIES = (
     ("policy.dual_control", list(DUAL_CONTROL_DEFAULT), "Değeri ikinci bir Yönetici onayıyla değişen parametreler "
      "(varsayılan: mevzuat süreleri). Öneren kendi önerisini onaylayamaz; bu listenin kendisi de her zaman ikinci "
      "onayla değişir (K-062)"),
+    # K-064: Bölüm 02 (firma ve tedarikçi)
+    ("firm.tax_id_check", True, "Türkiye'deki firmada (ülke boş veya Türkiye) VKN 10, şahıs firmasında TCKN 11 haneli "
+     "sayı olmalı. false: biçim denetlenmez (FRM-AN-12)"),
+    ("company.end_relation_on_change", True, "Şirketin firma bağı veya türü değişince eski firmadaki Müşteri / Grup "
+     "şirketi ilişkisi sona erdirilir (önceki dönem geçmişte kalır). false: ilişki elle sona erdirilir (FRM-AN-11)"),
+    ("engagement.customer_company_required", True, "Müşteriye sunulan hizmette Müşteri türündeki şirket kaydı "
+     "seçilmelidir; müşteri adı şirketten gelir. false: müşteri adı yazmak yeterlidir (FRM-AN-24)"),
+    ("contract.warning_days", CONTRACT_WARNING_DAYS, "Sözleşme uyarı ufku (gün): ihbar son gününden (bitiş − fesih ihbar "
+     "süresi) bu kadar gün önce sözleşme Süresi doluyor olur; sorumlulara bildirim ve İşlerim kaydı düşer (FRM-AN-31)"),
+    ("contract.auto_status", True, "Günlük iş sözleşme durumunu tarihe göre günceller: Aktif → Süresi doluyor (uyarı "
+     "penceresi) → Süresi doldu (bitiş geçti). false: durum elle değişir, uyarılar yine çalışır (FRM-AN-29)"),
+    ("source_refs.stale_days", 365, "Bu kadar gündür kaynak sistem aktarımında görülmeyen eşleme sağlık kontrolünde "
+     "listelenir (FRM-AN-39)"),
+    ("supplier.status_transitions", {k: list(v) for k, v in STATUS_TRANSITIONS.items()}, "Tedarikçi durumu → "
+     "geçilebilecek durumlar (prospect Aday, active Aktif, suspended Askıda, offboarding Çıkış sürecinde, terminated "
+     "Sona erdi). Sona erme çıkış sürecinden geçer; sona eren tedarikçi yeniden Aday olarak başlar (FRM-AN-18)"),
+    ("supplier.status_reason_statuses", list(STATUS_REASON_DEFAULT), "Bu durumlara geçişte en az 10 karakter gerekçe "
+     "istenir; gerekçe firmada ve denetim izinde saklanır (FRM-AN-18)"),
+    ("supplier.activation_requirements", list(ACTIVATION_DEFAULT), "Aday veya Sona erdi durumundan Aktif'e geçişin ön "
+     "koşulları: owner ilişki sahibi, tier_basis kritiklik dayanağı, risk değerlendirilmiş risk kaydı, contract taslak "
+     "veya etkin sözleşme, dpa kişisel veri işleyen firmada imzalı veri işleme sözleşmesi (FRM-AN-18)"),
+    ("supplier.status_approval", list(STATUS_APPROVAL_DEFAULT), "Bu durumlara geçişi yalnızca Yönetici yapar (ör. "
+     "terminated: tedarikçi ilişkisinin sona erdirilmesi). Boş liste: Tedarikçi Yöneticisi tüm geçişleri yapar (FRM-AN-18)"),
+    ("supplier.offboarding_checklist", [dict(i) for i in OFFBOARDING_CHECKLIST], "Çıkış sürecinde işaretlenecek "
+     "maddeler (anahtar, ad). Açık angajman, sözleşme, SLA, risk ve kişisel veri işleme bağları ayrıca kendiliğinden "
+     "listelenir (FRM-AN-19)"),
+    ("supplier.offboarding_block", False, "true: kontrol listesi tamamlanmadan veya açık angajman / sözleşme varken "
+     "tedarikçi Sona erdi durumuna geçirilemez. false (varsayılan): açık maddeler uyarı olarak gösterilir (FRM-AN-19)"),
+    ("supplier.tier_criteria", json.loads(json.dumps(TIER_CRITERIA)), "Kritiklik seviyesi ölçütleri (anahtar, ad, puan), "
+     "seviye eşikleri (critical, important: en az puan) ve angajman kritikliğinin gerektirdiği en düşük seviye "
+     "(engagement_floor). Önerilen seviyeden farklı seçimde gerekçe istenir (FRM-AN-20)"),
 )
 
 
@@ -904,6 +1243,75 @@ POLICY_RULES.update({"platform_access.review_months": _positive_int(24, "Sıklı
                      "servicenow.tasks": _task_settings_rule,
                      "notify.events": _notify_events_rule})
 
+
+# ---- K-064 doğrulayıcıları (Bölüm 02)
+
+def _transitions_rule(value):
+    if not isinstance(value, dict) or set(value) - set(SUPPLIER_STATUSES):
+        raise crud.Invalid("Değer durum → geçilebilecek durumlar eşlemesi olmalı; durumlar: " + ", ".join(SUPPLIER_STATUSES))
+    for key, targets in value.items():
+        subset_rule(SUPPLIER_STATUSES, f"{key}")(targets)
+        if key in targets:
+            raise crud.Invalid(f"{key}: durum kendisine geçiş listesinde olamaz")
+
+
+def _checklist_rule(value):
+    if not isinstance(value, list) or not 1 <= len(value) <= 20:
+        raise crud.Invalid("Değer 1–20 maddelik liste olmalı: [{\"key\": \"access_revoked\", \"label\": \"Erişimler kapatıldı\"}]")
+    keys = set()
+    for item in value:
+        if not isinstance(item, dict) or set(item) != {"key", "label"} \
+                or not isinstance(item["key"], str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,39}", item["key"]) \
+                or not isinstance(item["label"], str) or not 3 <= len(item["label"].strip()) <= 200:
+            raise crud.Invalid("Her madde {\"key\": küçük harf anahtar, \"label\": 3–200 karakter ad} olmalı")
+        if item["key"] in keys:
+            raise crud.Invalid(f"{item['key']}: anahtar bir kez kullanılır")
+        keys.add(item["key"])
+
+
+def _tier_criteria_rule(value):
+    if not isinstance(value, dict) or set(value) - {"criteria", "thresholds", "engagement_floor"} \
+            or "criteria" not in value or "thresholds" not in value:
+        raise crud.Invalid("Değer {\"criteria\": [...], \"thresholds\": {\"critical\": 6, \"important\": 3}, "
+                           "\"engagement_floor\": {\"critical\": \"critical\"}} biçiminde olmalı")
+    criteria = value["criteria"]
+    if not isinstance(criteria, list) or not 1 <= len(criteria) <= 20:
+        raise crud.Invalid("criteria: 1–20 ölçütlük liste olmalı")
+    keys = set()
+    for item in criteria:
+        if not isinstance(item, dict) or set(item) != {"key", "label", "points"} \
+                or not isinstance(item["key"], str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,39}", item["key"]) \
+                or not isinstance(item["label"], str) or not 3 <= len(item["label"].strip()) <= 200 \
+                or type(item["points"]) is not int or not 0 <= item["points"] <= 10 or item["key"] in keys:
+            raise crud.Invalid("criteria: her ölçüt {\"key\": tekil anahtar, \"label\": ad, \"points\": 0–10} olmalı")
+        keys.add(item["key"])
+    keyed_ints_rule(("critical", "important"), 1, 200, "thresholds")(value["thresholds"])
+    if value["thresholds"]["critical"] <= value["thresholds"]["important"]:
+        raise crud.Invalid("thresholds: critical eşiği important eşiğinden büyük olmalı")
+    floor = value.get("engagement_floor", {})
+    if not isinstance(floor, dict) or set(floor) - set(REVIEW_MONTHS) or any(v not in TIERS for v in floor.values()):
+        raise crud.Invalid("engagement_floor: angajman kritikliği (critical, high, medium, low) → tedarikçi kritiklik "
+                           "seviyesi (critical, important, standard) eşlemesi olmalı")
+
+
+def _currencies_rule(value):
+    if not isinstance(value, list) or not 1 <= len(value) <= 30 or len(set(value)) != len(value) \
+            or any(not isinstance(v, str) or not re.fullmatch(r"[A-Z]{3}", v) for v in value):
+        raise crud.Invalid("Değer üç harfli ISO 4217 para birimi kodlarının listesi olmalı (ör. [\"TRY\", \"USD\", \"EUR\"])")
+
+
+POLICY_RULES.update({
+    "firm.tax_id_check": bool_rule(), "company.end_relation_on_change": bool_rule(),
+    "engagement.customer_company_required": bool_rule(),
+    "contract.warning_days": int_rule(1, 730, "Uyarı ufku (gün)"), "contract.auto_status": bool_rule(),
+    "source_refs.stale_days": int_rule(30, 3650, "Gün sayısı"),
+    "supplier.status_transitions": _transitions_rule,
+    "supplier.status_reason_statuses": subset_rule(SUPPLIER_STATUSES, "Gerekçe istenen durumlar"),
+    "supplier.activation_requirements": subset_rule(tuple(ACTIVATION_REQUIREMENTS), "Ön koşullar"),
+    "supplier.status_approval": subset_rule(SUPPLIER_STATUSES, "Yönetici onayı gereken durumlar"),
+    "supplier.offboarding_checklist": _checklist_rule, "supplier.offboarding_block": bool_rule(),
+    "supplier.tier_criteria": _tier_criteria_rule, "sourcing.currencies": _currencies_rule})
+
 TIERS = ("critical", "important", "standard")
 
 
@@ -1016,5 +1424,8 @@ def seed(db):
                    (code, json.dumps(value), description))
     types = RESOURCES["supplier_types"]
     for name in STARTER_TYPES:   # başlangıç önerisi; kurumun gerçek tip listesiyle değiştirilecek; adla tekil
-        if not one(db, "SELECT id FROM tdr_supplier_types WHERE name=?", (name,)):
+        if not one(db, "SELECT id FROM tdr_supplier_types WHERE tdr_fold(name)=?", (fold(name),)):
             crud.insert(db, types, {"name": name})
+
+
+from . import firm_ops   # noqa: E402  K-064: yaşam döngüsü, çıkış, kritiklik, birleştirme (core tanımlarını kullanır)
